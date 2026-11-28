@@ -28,9 +28,47 @@ export {
 };
 
 export const MANUAL_BANGLA_QR_INSTRUCTIONS_BN =
-  'আপনার ব্যাংক বা ওয়ালেট অ্যাপে Bangla QR স্ক্যান করুন। প্রাপকের নাম ও টাকার পরিমাণ মিলিয়ে পেমেন্ট করুন। তারপর রসিদ থেকে TrxID নিচে দিন।';
+  'আপনার ব্যাংক বা ওয়ালেট অ্যাপ দিয়ে Bangla QR স্ক্যান করুন। প্রাপকের নাম ও টাকার পরিমাণ মিলিয়ে পেমেন্ট করুন। এরপর রসিদে থাকা TrxID দিন।';
+
+export const NPSB_CITY_BANK_INSTRUCTIONS_BN =
+  'আপনার ব্যাংক অ্যাপে NPSB নির্বাচন করুন। প্রাপকের তথ্য ও টাকার পরিমাণ মিলিয়ে টাকা পাঠান। ট্রান্সফারের পর রসিদে থাকা রেফারেন্সটি নিচে দিন।';
 
 export const MANUAL_BANGLA_QR_PROVIDER_LABEL_BN = 'Bangla QR দিয়ে ম্যানুয়াল পেমেন্ট';
+
+export const DSLINK_PAY_MESSAGES_BN = {
+  // Storefront
+  addedToCart: 'কার্টে যোগ হয়েছে',
+  addToCartFailed: 'কার্টে যোগ করা যায়নি। আবার চেষ্টা করুন।',
+  optionUnavailable: 'এই অপশনটি বর্তমানে উপলভ্য নেই।',
+  openingCheckout: 'চেকআউট খোলা হচ্ছে…',
+  checkoutFailed: 'চেকআউট খোলা যায়নি। আবার চেষ্টা করুন।',
+  // DSLink Pay — Manual & NPSB
+  copied: 'কপি হয়েছে',
+  trxIdRequired: 'রসিদে থাকা TrxID দিন।',
+  bankRefRequired: 'ব্যাংক ট্রান্সফার রেফারেন্স দিন।',
+  submittingPayment: 'পেমেন্টের তথ্য জমা দেওয়া হচ্ছে…',
+  manualSubmitSuccess: 'পেমেন্টের তথ্য জমা হয়েছে। যাচাই শেষে নিশ্চিত করা হবে।',
+  submitFailed: 'জমা দেওয়া যায়নি। আবার চেষ্টা করুন।',
+  npsbUnavailable: 'NPSB ট্রান্সফার এই মুহূর্তে উপলভ্য নেই।',
+  // DSLink Pay — Card
+  loadingCardForm: 'নিরাপদ কার্ড ফর্ম লোড হচ্ছে…',
+  card3dsRequired: 'পেমেন্ট সম্পন্ন করতে আপনার ব্যাংকের যাচাই শেষ করুন।',
+  verifyingCardPayment: 'কার্ড পেমেন্ট যাচাই হচ্ছে। অনুগ্রহ করে আবার পেমেন্ট করবেন না।',
+  cardPaymentSuccess: 'পেমেন্ট সফল হয়েছে।',
+  cardPaymentFailed: 'পেমেন্ট সম্পন্ন হয়নি। কার্ডের তথ্য মিলিয়ে আবার চেষ্টা করুন।',
+  // DSLink Pay — COD & Confirmation
+  codAccepted: 'অর্ডার গ্রহণ করা হয়েছে।',
+  linkUnavailable: 'এই পেমেন্ট লিংকটি বর্তমানে উপলভ্য নয়।',
+  // Confirmation Headings
+  headingManualSubmitted: 'পেমেন্টের তথ্য জমা হয়েছে',
+  headingCardSuccess: 'পেমেন্ট সফল হয়েছে',
+  headingCodAccepted: 'অর্ডার গ্রহণ করা হয়েছে',
+  // Payment status badges for Order Confirmed popup
+  statusUnderReview: 'পেমেন্ট যাচাই চলছে',
+  statusAdvancePaid: 'অগ্রিম পরিশোধিত',
+  statusFullyPaid: 'সম্পূর্ণ পরিশোধিত',
+  statusCodDue: 'ডেলিভারির সময় পরিশোধযোগ্য',
+} as const;
 
 export interface ProviderAccentTheme {
   accentHex: string;
@@ -81,6 +119,14 @@ const PROVIDER_ACCENT_THEMES: Record<string, ProviderAccentTheme> = {
     amountBadgeClass: 'text-[#B9122B]',
     inputFocusClass: 'focus:border-[#E31837]',
     primaryButtonClass: 'bg-[#E31837] hover:bg-[#B9122B] text-white',
+  },
+  'npsb-city-bank': {
+    accentHex: '#B9122B',
+    headerBarClass: 'bg-[#B9122B]',
+    amountBoxClass: 'border-[#B9122B]/25 bg-[#B9122B]/[0.05]',
+    amountBadgeClass: 'text-[#9F1239]',
+    inputFocusClass: 'focus:border-[#B9122B]',
+    primaryButtonClass: 'bg-[#B9122B] hover:bg-[#881337] text-white',
   },
   'brac-bank': {
     accentHex: '#0054A6',
@@ -229,6 +275,27 @@ export interface DSLinkPayRentalBreakdown {
  * Public, strictly PII-free payment request payload returned by GET /api/pay/:token.
  * Contains ONLY reference, items, amounts, currency, eligible options, and payment status.
  */
+export interface DSLinkPayNpsbCityBankConfig {
+  available: boolean;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  branchName?: string;
+  routingNumber?: string;
+}
+
+export interface DSLinkPayReviewEntry {
+  at: string;
+  action: 'submitted' | 'approved' | 'rejected' | 'reconciled' | 'stripe_paid' | 'cod_confirmed';
+  actor: string;
+  expectedAmount?: number;
+  verifiedAmount?: number;
+  amountMismatch?: boolean;
+  reference?: string;
+  reason?: string;
+  note?: string;
+}
+
 export interface DSLinkPayRequestPublic {
   id: string;
   token: string;
@@ -236,6 +303,7 @@ export interface DSLinkPayRequestPublic {
   requestRef: string;
   /** Final orderId (present once order is created; empty string while strictly a prepaid draft) */
   orderId: string;
+  invoiceNumber?: string;
   draftId?: string;
   isDraftOnly: boolean;
   items: DSLinkPayItemSummary[];
@@ -250,6 +318,12 @@ export interface DSLinkPayRequestPublic {
   requestedAmount: number;
   requestedAmountMinor: number;
   remainingAfterThisPaymentAmount: number;
+  /** Configurable Full vs. 30% Advance payment plan metadata */
+  paymentPlanMode?: 'full' | 'advance_30';
+  advanceEligible?: boolean;
+  advancePercent?: number;
+  advanceAmount?: number;
+  remainingAfterAdvanceAmount?: number;
   /** Backward-compatible BDT amount fields (0 when USD-only or BDT equivalent for reporting) */
   subtotalBdt: number;
   shippingFeeBdt: number;
@@ -262,6 +336,7 @@ export interface DSLinkPayRequestPublic {
   status: DSLinkPayStatus;
   eligibleMethods: DSLinkPayMethod[];
   stripeCardEnabled: boolean;
+  stripePublishableKey?: string;
   cardUnavailableForDestination: boolean;
   stripePaymentStatus?: string;
   isRentalOrder: boolean;
@@ -275,16 +350,24 @@ export interface DSLinkPayRequestPublic {
   countryName?: string;
   submittedMethod?: DSLinkPayMethod;
   submittedTrxId?: string;
+  senderBankName?: string;
   selectedInstitutionId?: string;
   selectedInstitutionName?: string;
   rejectionReason?: string;
   cancellationReason?: string;
+  reconciliationRequired?: boolean;
+  reconciliationNote?: string;
+  confirmationRef?: string;
+  storefrontReturnUrl?: string;
+  reviewHistory?: DSLinkPayReviewEntry[];
   merchant: {
     name: string;
     banglaQrMerchantId: string;
     banglaQrImageUrl: string;
     supportPhone: string;
     bankTransfer?: DSLinkPayBankTransferConfig;
+    /** City Bank direct NPSB account details — displayed EXCLUSIVELY inside the NPSB modal */
+    npsbCityBank?: DSLinkPayNpsbCityBankConfig;
   };
   expiresAt: string;
   createdAt: string;
@@ -292,10 +375,105 @@ export interface DSLinkPayRequestPublic {
   submittedAt?: string;
   verifiedAt?: string;
   revokedReason?: string;
+  subscriberInvoiceId?: string;
+  subscriberInvoiceUrl?: string;
+  billingPolicyUrl?: string;
+  tenPercentBreakdown?: {
+    mode: 'inactive' | 'surcharge' | 'discount' | 'partial_10_percent_now';
+    originalBalanceAmount: number;
+    adjustmentLabel: string;
+    adjustmentAmount: number;
+    payableNowAmount: number;
+    remainingAfterPayableNowAmount: number;
+  };
+}
+
+export type DSLinkInvoiceStatusBadge =
+  | 'PENDING PAYMENT'
+  | 'PAYMENT UNDER REVIEW / পেমেন্ট যাচাই চলছে'
+  | 'PARTIALLY PAID'
+  | 'PAID'
+  | 'PAYMENT DUE ON DELIVERY';
+
+export type DSLinkInvoiceTriggerEvent =
+  | 'order_created'
+  | 'trxid_submitted'
+  | 'payment_verified'
+  | 'order_confirmed'
+  | 'cod_confirmed'
+  | 'admin_issued'
+  | 'subscription_billed';
+
+export interface DSLinkInvoiceLineItem {
+  productId: string;
+  name: string;
+  variantLabel?: string;
+  productClass?: string;
+  billingCategory?: 'hardware' | 'rental_shipping' | 'rental_one_time_fee' | 'rental_subscription';
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  currency: DSLinkPayCurrency;
+}
+
+export interface DSLinkInvoiceCustomerSnapshot {
+  name: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  district?: string;
+  countryCode?: string;
+  countryName?: string;
+}
+
+export interface DSLinkInvoiceRevision {
+  revision: number;
+  invoiceNumber: string;
+  triggerEvent: DSLinkInvoiceTriggerEvent;
+  issuedAt: string;
+  paidAt?: string;
+  paymentReference?: string;
+  orderId?: string;
+  draftId?: string;
+  paymentRequestId?: string;
+  referenceNumber: string;
+  paymentStatusBadge: DSLinkInvoiceStatusBadge | string;
+  currency: DSLinkPayCurrency;
+  customer: DSLinkInvoiceCustomerSnapshot;
+  items: DSLinkInvoiceLineItem[];
+  subtotalAmount: number;
+  shippingFeeAmount: number;
+  discountAmount: number;
+  taxAmount: number;
+  grandTotalAmount: number;
+  verifiedAmountReceived: number;
+  currentAmountDue: number;
+  remainingBalanceAmount: number;
+  isRentalOrder?: boolean;
+  isSubscriptionInvoice?: boolean;
+  subscriptionNote?: string;
+  submittedTrxId?: string;
+  submittedProviderName?: string;
+  paymentMethodLabel?: string;
+  fileName: string;
+  pdfStorageFileName: string;
+  pdfSizeBytes: number;
+}
+
+export interface DSLinkInvoiceRecord {
+  invoiceNumber: string;
+  draftId?: string;
+  orderId?: string;
+  latestRevision: number;
+  revisions: DSLinkInvoiceRevision[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface DSLinkPayDraftSummaryAdmin {
   draftId: string;
+  invoiceNumber?: string;
+  latestInvoiceRevision?: number;
   customerName: string;
   phone: string;
   email: string;
@@ -319,20 +497,41 @@ export interface DSLinkPayRequestAdmin extends DSLinkPayRequestPublic {
   verifiedAmountBdt?: number;
   note?: string;
   replacedById?: string;
+  invoiceNumber?: string;
+  invoiceRevision?: number;
+  latestInvoiceRevision?: number;
   draft?: DSLinkPayDraftSummaryAdmin;
   whatsappShareMessage: string;
   whatsappShareUrl: string;
 }
 
+export type DSLinkEmailJobType =
+  | 'trxid_submitted'
+  | 'payment_verified'
+  | 'order_confirmed'
+  | 'admin_invoice_issued'
+  | 'support_ticket_opened'
+  | 'payment_confirmed'
+  | 'payment_cancelled';
+
 export interface DSLinkPayEmailJob {
   id: string;
-  type: 'payment_confirmed' | 'payment_cancelled';
+  type: DSLinkEmailJobType;
+  dedupeKey?: string;
+  recipientRole?: 'customer' | 'admin';
+  senderEmail?: string;
   paymentRequestId: string;
   requestRef: string;
   orderId?: string;
+  draftId?: string;
+  ticketId?: string;
+  invoiceNumber?: string;
+  invoiceRevision?: number;
+  attachmentFileName?: string;
   recipientEmail: string;
   subject: string;
-  status: 'queued' | 'sent' | 'failed' | 'skipped_unconfigured';
+  htmlBody?: string;
+  status: 'queued' | 'sent' | 'failed' | 'skipped_missing_email' | 'skipped_unconfigured';
   attempts: number;
   lastError?: string;
   providerMessageId?: string;
@@ -359,6 +558,8 @@ export interface DSLinkPayConfigDiagnostics {
 export interface DSLinkPayProvider extends PaymentInstitution {
   /** Group label for DSLink Pay UI ('wallet' -> মোবাইল ওয়ালেট, 'bank' -> ব্যাংক) */
   group: 'wallet' | 'bank';
+  /** True ONLY for the dedicated NPSB — City Bank Transfer tile (never Citytouch or other Bangla QR banks) */
+  isNpsbDirectTransfer?: boolean;
   /** Bangla, English, phonetic spellings, and banking abbreviations */
   searchAliases: readonly string[];
   /** Specific bank/NPSB transfer guidance in Bangla */
@@ -463,13 +664,43 @@ function enrichInstitution(inst: PaymentInstitution): DSLinkPayProvider {
   };
 }
 
-/** Enable ONLY providers verified to support the merchant Bangla QR */
+export const NPSB_CITY_BANK_PROVIDER: DSLinkPayProvider = {
+  id: 'npsb-city-bank',
+  name: 'NPSB — City Bank Transfer',
+  nameBn: 'NPSB — City Bank Transfer',
+  shortName: 'NPSB — City Bank',
+  category: 'bank',
+  group: 'bank',
+  isNpsbDirectTransfer: true,
+  domain: 'thecitybank.com',
+  banglaQrSupported: false,
+  npsbSupported: true,
+  brandPrimaryColor: '#B9122B',
+  brandSecondaryColor: '#0F172A',
+  officialBrandSvgDataUri: createSvgDataUri(`
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 80">
+      <rect width="240" height="80" rx="10" fill="#ffffff"/>
+      <rect x="14" y="18" width="52" height="44" rx="8" fill="#B9122B"/>
+      <text x="20" y="45" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="14" fill="#ffffff">NPSB</text>
+      <text x="76" y="41" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="18" fill="#0F172A">City Bank</text>
+      <text x="76" y="58" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="11" fill="#B9122B">Direct Bank Transfer</text>
+    </svg>
+  `),
+  instructionEn: 'Choose NPSB in your bank app, transfer to City Bank, and submit your transfer reference.',
+  instructionBn: NPSB_CITY_BANK_INSTRUCTIONS_BN,
+  bankTransferInstructionBn: NPSB_CITY_BANK_INSTRUCTIONS_BN,
+  bankTransferInstructionEn: 'Transfer via NPSB to City Bank and submit the bank transfer reference below.',
+  searchAliases: ['npsb', 'city bank transfer', 'bank transfer', 'direct bank', 'সিটি ব্যাংক এনপিএসবি', 'এনপিএসবি'],
+};
+
+/** Enable ONLY verified Bangla QR wallets & banks plus the dedicated NPSB — City Bank Transfer tile */
 export const DSLINK_PAY_PROVIDERS: readonly DSLinkPayProvider[] = [
   ...VERIFIED_MFS_PROVIDERS.map(enrichInstitution),
   EXTRA_VERIFIED_PROVIDERS[0], // Upay
+  NPSB_CITY_BANK_PROVIDER,
   ...VERIFIED_BANK_PROVIDERS.map(enrichInstitution),
   EXTRA_VERIFIED_PROVIDERS[1], // IFIC Bank
-].filter((p) => p.banglaQrSupported);
+].filter((p) => p.banglaQrSupported || p.isNpsbDirectTransfer);
 
 export const DSLINK_PAY_WALLETS: readonly DSLinkPayProvider[] = DSLINK_PAY_PROVIDERS.filter(
   (p) => p.group === 'wallet'

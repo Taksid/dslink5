@@ -24,6 +24,7 @@ import {
   getLocalizedMediaText,
 } from '../lib/marketingMedia';
 import { ResponsiveMarketingImage } from './ResponsiveMarketingImage';
+import { ProductImageFrame } from './ProductImageFrame';
 import { AboutCompanySection } from './AboutCompanySection';
 import { buildLocalePath } from '../lib/localeRouting';
 
@@ -115,16 +116,15 @@ export const GlobalHomeHighlights: React.FC = () => {
                 >
                   <a
                     href={hrefFor(detailHref)}
-                    className="block relative aspect-square w-full bg-white border-b border-slate-800 overflow-hidden"
+                    className="block p-3 pb-0"
                   >
-                    <img
-                      src={item.image}
+                    <ProductImageFrame
+                      variantImage={item.image}
+                      parentImage={item.parentImage}
+                      fallbackImage={item.fallbackImage}
                       alt={item.imageAlt || item.name}
-                      width={1024}
-                      height={1024}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-full object-contain p-2 transition-transform duration-300 hover:scale-[1.02]"
+                      aspectClass="aspect-[4/3]"
+                      paddingClass="p-3"
                     />
                   </a>
 

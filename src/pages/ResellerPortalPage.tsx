@@ -29,7 +29,6 @@ import {
 } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
-import { GlobalFooterPreferences } from '../components/GlobalFooterPreferences';
 import { BanglaQrPaymentSection } from '../components/BanglaQrPaymentSection';
 import { CURRENCY_LIST, useGlobalCurrency } from '../lib/currencyConfig';
 
@@ -2555,7 +2554,6 @@ export const ResellerPortalPage: React.FC<{ onNavigate?: (path: string) => void 
         </div>
       )}
 
-      <GlobalFooterPreferences />
       <Footer />
     </div>
   );

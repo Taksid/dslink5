@@ -6,17 +6,21 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   ExternalLink,
+  FileText,
   Link2,
   Mail,
   MessageCircle,
   PackageCheck,
   RefreshCw,
   RotateCcw,
+  Send,
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
 import {
+  DSLinkInvoiceRecord,
   DSLinkPayConfigDiagnostics,
   DSLinkPayCurrency,
   DSLinkPayEmailJob,
@@ -30,6 +34,8 @@ import { RENTAL_SUBSCRIPTION_PLANS, RentalSubscriptionPlanConfig } from '../lib/
 interface AdminOrderWithPay {
   orderId: string;
   draftId?: string;
+  invoiceNumber?: string;
+  latestInvoiceRevision?: number;
   customerName: string;
   phone: string;
   email: string;
@@ -70,6 +76,7 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
   const [orders, setOrders] = useState<AdminOrderWithPay[]>([]);
   const [requests, setRequests] = useState<DSLinkPayRequestAdmin[]>([]);
   const [pendingPayments, setPendingPayments] = useState<DSLinkPayRequestAdmin[]>([]);
+  const [invoices, setInvoices] = useState<DSLinkInvoiceRecord[]>([]);
   const [emailJobs, setEmailJobs] = useState<DSLinkPayEmailJob[]>([]);
   const [diagnostics, setDiagnostics] = useState<DSLinkPayConfigDiagnostics | null>(null);
   const [rentalPlans, setRentalPlans] = useState<readonly RentalSubscriptionPlanConfig[]>(
@@ -94,11 +101,14 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
   // Action states
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reasonMap, setReasonMap] = useState<Record<string, string>>({});
+  const [fundsConfirmedMap, setFundsConfirmedMap] = useState<Record<string, boolean>>({});
+  const [verifiedAmountMap, setVerifiedAmountMap] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [quoteTotalInput, setQuoteTotalInput] = useState('');
   const [quoteReasonInput, setQuoteReasonInput] = useState('');
   const [updatingQuote, setUpdatingQuote] = useState(false);
+  const [selectedRevisionMap, setSelectedRevisionMap] = useState<Record<string, number>>({});
 
   const fetchDSLinkPayData = useCallback(async () => {
     const email = adminEmail.trim();
@@ -119,6 +129,7 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
       setOrders(nextOrders);
       setRequests(data.paymentRequests || []);
       setPendingPayments(data.pendingPayments || []);
+      setInvoices(data.invoices || []);
       setEmailJobs(data.emailJobs || []);
       if (data.diagnostics) setDiagnostics(data.diagnostics);
       if (Array.isArray(data.rentalPlans) && data.rentalPlans.length > 0) {
@@ -240,15 +251,33 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
   ) => {
     setError(null);
     setNotice(null);
+
+    const reasonInput = (reasonMap[reqItem.id] || '').trim();
+    if (action === 'verify' && !fundsConfirmedMap[reqItem.id]) {
+      setError('Please confirm funds have been received before approving this manual payment.');
+      return;
+    }
+    if (action === 'reject' && !reasonInput) {
+      setError('Please enter a rejection reason so the customer knows why to resubmit.');
+      return;
+    }
+
     setBusyId(reqItem.id);
     try {
-      const reasonInput = reasonMap[reqItem.id]?.trim();
-      const payload =
-        action === 'reject'
-          ? { reason: reasonInput || 'Transaction ID could not be matched.' }
-          : action === 'cancel'
-          ? { reason: reasonInput || 'পেমেন্ট রিকোয়েস্ট DSLink টিম দ্বারা বাতিল করা হয়েছে।' }
-          : {};
+      let payload: Record<string, unknown> = {};
+      if (action === 'verify') {
+        const rawAmt = verifiedAmountMap[reqItem.id];
+        const parsedAmt =
+          rawAmt !== undefined && rawAmt.trim() !== '' ? Number(rawAmt) : reqItem.requestedAmount;
+        payload = {
+          confirmFundsReceived: true,
+          verifiedAmount: Number.isFinite(parsedAmt) && parsedAmt > 0 ? parsedAmt : reqItem.requestedAmount,
+        };
+      } else if (action === 'reject') {
+        payload = { reason: reasonInput };
+      } else if (action === 'cancel') {
+        payload = { reason: reasonInput || 'পেমেন্ট রিকোয়েস্ট DSLink টিম দ্বারা বাতিল করা হয়েছে।' };
+      }
       const res = await fetch(
         `/api/admin/dslink-pay/requests/${encodeURIComponent(reqItem.id)}/${action}`,
         {
@@ -349,6 +378,78 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
     }
   };
 
+  const handleIssueOrResendInvoice = async (
+    orderId: string,
+    opts?: { resendOnly?: boolean; revision?: number }
+  ) => {
+    setError(null);
+    setNotice(null);
+    const key = `invoice-${orderId}-${opts?.resendOnly ? 'resend' : 'issue'}`;
+    setBusyId(key);
+    try {
+      const res = await fetch(
+        `/api/admin/dslink-pay/orders/${encodeURIComponent(orderId)}/issue-invoice`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-admin-email': adminEmail.trim(),
+          },
+          body: JSON.stringify({
+            resendOnly: Boolean(opts?.resendOnly),
+            ...(opts?.revision ? { revision: opts.revision } : {}),
+          }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setError(data?.error || 'Could not issue or resend invoice PDF.');
+        return;
+      }
+      setNotice(
+        data.reusedExistingRevision
+          ? `Resent existing invoice ${data.invoiceNumber} (Rev #${data.revision}) to customer & admin without creating a new revision.`
+          : `Issued invoice ${data.invoiceNumber} (Rev #${data.revision}) and emailed PDF to customer & admin.`
+      );
+      await fetchDSLinkPayData();
+    } catch {
+      setError('Network error issuing/resending invoice.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmOrder = async (orderId: string) => {
+    setError(null);
+    setNotice(null);
+    setBusyId(`confirm-order-${orderId}`);
+    try {
+      const res = await fetch(
+        `/api/admin/dslink-pay/orders/${encodeURIComponent(orderId)}/confirm`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-admin-email': adminEmail.trim(),
+          },
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        setError(data?.error || 'Could not confirm order.');
+        return;
+      }
+      setNotice(
+        `Order #${orderId} confirmed and invoice ${data.invoiceNumber} (Rev #${data.revision}) emailed to customer & admin.`
+      );
+      await fetchDSLinkPayData();
+    } catch {
+      setError('Network error confirming order.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleUpdateOrderQuote = async () => {
     if (!selectedOrder || updatingQuote) return;
     const parsedTotal = Number(quoteTotalInput);
@@ -397,6 +498,7 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
 
   const filteredRequests = useMemo(() => {
     if (statusFilter === 'ALL') return requests;
+    if (statusFilter === 'reconciliation') return requests.filter((r) => Boolean(r.reconciliationRequired));
     return requests.filter((r) => r.status === statusFilter);
   }, [requests, statusFilter]);
 
@@ -531,6 +633,20 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
           <div className="space-y-3">
             {underReviewList.map((pr) => {
               const isBusy = busyId === pr.id;
+              const verifiedInputVal =
+                verifiedAmountMap[pr.id] !== undefined
+                  ? verifiedAmountMap[pr.id]
+                  : String(pr.requestedAmount);
+              const parsedVerified = Number(verifiedInputVal);
+              const hasMismatch =
+                Number.isFinite(parsedVerified) &&
+                parsedVerified > 0 &&
+                Math.abs(parsedVerified - pr.requestedAmount) > 0.005;
+              const linkedOrder = orders.find((o) => o.orderId === pr.orderId);
+              const customerName = pr.draft?.customerName || linkedOrder?.customerName;
+              const customerPhone = pr.draft?.phone || linkedOrder?.phone;
+              const customerEmail = pr.draft?.email || linkedOrder?.email;
+
               return (
                 <article
                   key={`pending-${pr.id}`}
@@ -540,39 +656,57 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono font-bold text-sm text-white">
-                          #{pr.requestRef}
+                          #{pr.orderId || pr.requestRef}
                         </span>
                         <span className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-400/50 text-amber-200 font-bold">
                           পেমেন্ট যাচাই চলছে
                         </span>
-                        {pr.isDraftOnly && (
+                        {pr.paymentPlanMode === 'advance_30' && (
                           <span className="px-2 py-0.5 rounded bg-cyan-950/50 border border-cyan-400/40 text-cyan-200 font-mono">
-                            DRAFT → ATOMIC ORDER ON CONFIRM
+                            30% ADVANCE
                           </span>
+                        )}
+                        {pr.invoiceNumber && (
+                          <a
+                            href={`/api/invoices/${encodeURIComponent(pr.invoiceNumber)}/pdf?adminEmail=${encodeURIComponent(adminEmail.trim())}${pr.invoiceRevision ? `&revision=${pr.invoiceRevision}` : ''}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 border border-cyan-400/40 text-cyan-200 font-mono hover:border-cyan-300"
+                          >
+                            <Download className="w-3 h-3" aria-hidden="true" />
+                            <span>
+                              {pr.invoiceNumber}
+                              {pr.invoiceRevision ? ` (Rev #${pr.invoiceRevision})` : ''}
+                            </span>
+                          </a>
                         )}
                       </div>
                       <p className="text-slate-300">{pr.productSummary}</p>
                     </div>
                     <div className="text-right font-mono tabular-nums">
                       <div className="text-base font-extrabold text-amber-200">
-                        {formatPayAmount(pr.requestedAmount, pr.currency)} {pr.currency}
+                        Expected: {formatPayAmount(pr.requestedAmount, pr.currency)} {pr.currency}
                       </div>
                       {pr.submittedAt && (
                         <div className="text-[11px] text-slate-400">
-                          {new Date(pr.submittedAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })}
+                          Submitted: {new Date(pr.submittedAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-lg border border-slate-800 bg-[#0b0f17] p-3 font-mono">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 rounded-lg border border-slate-800 bg-[#0b0f17] p-3 font-mono">
                     <div>
-                      <span className="text-slate-400 block">Submitted TrxID</span>
+                      <span className="text-slate-400 block">TrxID / Bank Ref</span>
                       <span className="text-cyan-200 font-bold break-all">{pr.submittedTrxId || '—'}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block">Provider</span>
+                      <span className="text-slate-400 block">Method / Provider</span>
                       <span className="text-white">{pr.selectedInstitutionName || pr.submittedMethod || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block">Sender Bank</span>
+                      <span className="text-white">{pr.senderBankName || '—'}</span>
                     </div>
                     <div>
                       <span className="text-slate-400 block">Destination / Currency</span>
@@ -582,30 +716,72 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
                     </div>
                   </div>
 
-                  {pr.draft && (
+                  {(customerName || pr.draft) && (
                     <div className="rounded-lg border border-slate-800 bg-[#0b0f17] p-3 text-xs text-slate-300 space-y-1">
-                      <div className="font-bold text-slate-100">Checkout Draft Details:</div>
+                      <div className="font-bold text-slate-100">Customer Details:</div>
                       <div>
-                        {pr.draft.customerName} · {pr.draft.phone}
-                        {pr.draft.email ? ` · ${pr.draft.email}` : ''}
+                        {customerName || '—'}
+                        {customerPhone ? ` · ${customerPhone}` : ''}
+                        {customerEmail ? ` · ${customerEmail}` : ''}
                       </div>
-                      <div className="text-slate-400">{pr.draft.address}</div>
+                      {pr.draft?.address && <div className="text-slate-400">{pr.draft.address}</div>}
                     </div>
                   )}
+
+                  {/* Funds Confirmation + Verified Amount Reconciliation Controls */}
+                  <div className="rounded-lg border border-slate-800 bg-[#0b0f17] p-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(fundsConfirmedMap[pr.id])}
+                          onChange={(e) =>
+                            setFundsConfirmedMap((prev) => ({ ...prev, [pr.id]: e.target.checked }))
+                          }
+                          className="w-4 h-4 accent-emerald-400 rounded cursor-pointer"
+                        />
+                        <span>Funds received confirmed in merchant account / bank statement</span>
+                      </label>
+
+                      <div className="flex items-center gap-2">
+                        <label
+                          htmlFor={`verified-amt-${pr.id}`}
+                          className="text-slate-300 font-semibold whitespace-nowrap"
+                        >
+                          Received ({pr.currency}):
+                        </label>
+                        <input
+                          id={`verified-amt-${pr.id}`}
+                          type="number"
+                          step={pr.currency === 'USD' ? '0.01' : '1'}
+                          value={verifiedInputVal}
+                          onChange={(e) =>
+                            setVerifiedAmountMap((prev) => ({ ...prev, [pr.id]: e.target.value }))
+                          }
+                          className="w-32 min-h-[36px] px-2.5 py-1 rounded-lg bg-[#04070c] border border-slate-600 font-mono text-white text-xs outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    {hasMismatch && (
+                      <div className="rounded-md border border-amber-400/50 bg-amber-950/40 px-3 py-2 text-[11px] text-amber-200 flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 shrink-0 text-amber-300" aria-hidden="true" />
+                        <span>
+                          Amount mismatch detected (Expected {formatPayAmount(pr.requestedAmount, pr.currency)}, Received {formatPayAmount(parsedVerified, pr.currency)}) — approving will post the verified amount and flag this order for reconciliation.
+                        </span>
+                      </div>
+                    )}
+                  </div>
 
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <button
                       type="button"
-                      disabled={isBusy}
+                      disabled={isBusy || !fundsConfirmedMap[pr.id]}
                       onClick={() => handleRequestAction(pr, 'verify')}
-                      className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#04131a] font-extrabold cursor-pointer disabled:opacity-50"
+                      className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#04131a] font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                      <span>
-                        {pr.isDraftOnly
-                          ? 'Confirm & Create Final Order'
-                          : 'Confirm Payment'}
-                      </span>
+                      <span>Approve &amp; Confirm Payment</span>
                     </button>
 
                     <input
@@ -614,29 +790,42 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
                       onChange={(e) =>
                         setReasonMap((prev) => ({ ...prev, [pr.id]: e.target.value }))
                       }
-                      placeholder="বাতিল বা রিজেক্টের কারণ লিখুন..."
+                      placeholder="Rejection reason (required to reject)..."
                       className="min-h-[42px] px-3 py-1.5 rounded-lg bg-[#0b0f17] border border-slate-700 text-white placeholder:text-slate-400 outline-none flex-1 min-w-[200px]"
                     />
 
                     <button
                       type="button"
-                      disabled={isBusy}
-                      onClick={() => handleRequestAction(pr, 'cancel')}
-                      className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-500/20 border border-rose-400/50 hover:bg-rose-500/30 text-rose-200 font-bold cursor-pointer disabled:opacity-50"
+                      disabled={isBusy || !(reasonMap[pr.id] || '').trim()}
+                      onClick={() => handleRequestAction(pr, 'reject')}
+                      className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-400/60 bg-amber-950/30 hover:bg-amber-950/50 text-amber-200 font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      <XCircle className="w-4 h-4" aria-hidden="true" />
-                      <span>Cancel Request</span>
+                      <span>Reject &amp; Allow Resubmit</span>
                     </button>
 
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => handleRequestAction(pr, 'reject')}
-                      className="min-h-[42px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-600 hover:border-amber-400 text-slate-200 cursor-pointer disabled:opacity-50"
+                      onClick={() => handleRequestAction(pr, 'cancel')}
+                      className="min-h-[42px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-500/20 border border-rose-400/50 hover:bg-rose-500/30 text-rose-200 font-bold cursor-pointer disabled:opacity-50"
                     >
-                      <span>Retry TrxID</span>
+                      <XCircle className="w-4 h-4" aria-hidden="true" />
+                      <span>Cancel</span>
                     </button>
                   </div>
+
+                  {Array.isArray(pr.reviewHistory) && pr.reviewHistory.length > 0 && (
+                    <div className="pt-2 border-t border-slate-800 text-[11px] text-slate-400 space-y-1">
+                      <div className="font-bold text-slate-300">Review History:</div>
+                      {pr.reviewHistory.map((h, i) => (
+                        <div key={i} className="font-mono">
+                          {new Date(h.at).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })} · {h.action} ({h.actor})
+                          {h.reference ? ` · Ref: ${h.reference}` : ''}
+                          {h.reason ? ` · Reason: ${h.reason}` : ''}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </article>
               );
             })}
@@ -970,11 +1159,13 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
           </h2>
           <div className="flex flex-wrap gap-1.5 text-xs">
             {[
-              { id: 'ALL', label: 'সব' },
-              { id: 'under_review', label: 'যাচাই চলছে' },
-              { id: 'pending', label: 'অপেক্ষমাণ' },
-              { id: 'paid', label: 'নিশ্চিত' },
-              { id: 'cancelled', label: 'বাতিল' },
+              { id: 'ALL', label: 'All' },
+              { id: 'under_review', label: 'Pending Review' },
+              { id: 'paid', label: 'Approved / Paid' },
+              { id: 'rejected', label: 'Rejected' },
+              { id: 'reconciliation', label: 'Reconciliation' },
+              { id: 'pending', label: 'Awaiting' },
+              { id: 'cancelled', label: 'Cancelled' },
             ].map((f) => (
               <button
                 key={f.id}
@@ -1004,15 +1195,40 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-bold text-sm text-white">#{pr.requestRef}</span>
+                      <span className="font-mono font-bold text-sm text-white">
+                        #{pr.orderId || pr.requestRef}
+                      </span>
+                      {pr.invoiceNumber && (
+                        <span className="px-2 py-0.5 rounded border border-cyan-500/40 bg-cyan-950/30 font-mono text-[11px] text-cyan-200">
+                          {pr.invoiceNumber}
+                        </span>
+                      )}
                       <span className="px-2 py-0.5 rounded border border-slate-600 bg-slate-900 text-slate-200 font-bold">
                         {meta.labelBn}
                       </span>
+                      {pr.reconciliationRequired && (
+                        <span className="px-2 py-0.5 rounded border border-amber-400/60 bg-amber-950/40 text-amber-200 font-bold">
+                          RECONCILIATION FLAGGED
+                        </span>
+                      )}
                       <span className="font-mono text-slate-400 uppercase">
                         {pr.paymentType} · {pr.countryCode} · {pr.currency}
                       </span>
                     </div>
                     <p className="text-slate-300">{pr.productSummary}</p>
+                    {pr.submittedTrxId && (
+                      <p className="font-mono text-[11px] text-slate-400">
+                        Ref: <span className="text-cyan-200">{pr.submittedTrxId}</span>
+                        {pr.selectedInstitutionName ? ` · ${pr.selectedInstitutionName}` : ''}
+                        {pr.senderBankName ? ` · Sender Bank: ${pr.senderBankName}` : ''}
+                      </p>
+                    )}
+                    {pr.rejectionReason && (
+                      <p className="text-[11px] text-rose-300">Rejection Reason: {pr.rejectionReason}</p>
+                    )}
+                    {pr.reconciliationNote && (
+                      <p className="text-[11px] text-amber-300">{pr.reconciliationNote}</p>
+                    )}
                   </div>
                   <div className="font-mono font-extrabold text-sm text-white tabular-nums">
                     {formatPayAmount(pr.requestedAmount, pr.currency)} {pr.currency}
@@ -1065,14 +1281,146 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
         </div>
       </section>
 
+      {/* AUTOMATIC A4 PDF INVOICES & ORDER CONFIRMATION SECTION */}
+      <section className="rounded-2xl border border-cyan-400/35 bg-[#0b0f17] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div>
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <FileText className="w-5 h-5 text-cyan-300" aria-hidden="true" />
+              <span>A4 PDF Invoices &amp; Order Confirmations ({orders.length} Orders · {invoices.length} Invoices)</span>
+            </h2>
+            <p className="text-xs text-slate-300 mt-0.5">
+              প্রতিটি ড্রাফট বা অর্ডারের জন্য একটি ইউনিক ইনভয়েস নম্বর ব্যবহৃত হয়। Resend করলে বিদ্যমান PDF রিভিশন পুনরায় পাঠানো হয়।
+            </p>
+          </div>
+        </div>
+
+        {orders.length === 0 ? (
+          <p className="text-xs text-slate-400">No finalized orders yet.</p>
+        ) : (
+          <div className="space-y-2.5">
+            {orders.map((ord) => {
+              const invRecord = invoices.find(
+                (inv) => inv.orderId === ord.orderId || inv.invoiceNumber === ord.invoiceNumber
+              );
+              const invNo = invRecord?.invoiceNumber || ord.invoiceNumber;
+              const revisions = invRecord?.revisions || [];
+              const selectedRev =
+                selectedRevisionMap[ord.orderId] ||
+                invRecord?.latestRevision ||
+                ord.latestInvoiceRevision ||
+                1;
+
+              return (
+                <div
+                  key={`inv-order-${ord.orderId}`}
+                  className="rounded-xl border border-slate-700 bg-[#04070c] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold text-white">#{ord.orderId}</span>
+                      <span className="text-slate-200 font-semibold">{ord.customerName}</span>
+                      <span className="px-2 py-0.5 rounded border border-slate-700 bg-slate-900 font-mono text-[11px] text-cyan-200">
+                        {ord.paymentStatus} · {formatPayAmount(ord.paidAmount, ord.currency)} / {formatPayAmount(ord.totalAmount, ord.currency)} {ord.currency}
+                      </span>
+                      {invNo && (
+                        <span className="px-2 py-0.5 rounded border border-emerald-400/40 bg-emerald-950/30 font-mono text-[11px] text-emerald-200">
+                          {invNo} (Rev #{selectedRev})
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-slate-400">
+                      {ord.email || 'No customer email (Admin copy only)'} · {ord.phone}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {revisions.length > 1 && (
+                      <select
+                        aria-label={`Select invoice revision for order ${ord.orderId}`}
+                        value={selectedRev}
+                        onChange={(e) =>
+                          setSelectedRevisionMap((prev) => ({
+                            ...prev,
+                            [ord.orderId]: Number(e.target.value),
+                          }))
+                        }
+                        className="min-h-[36px] rounded-lg bg-[#0b0f17] border border-slate-600 px-2.5 text-xs font-mono text-white outline-none"
+                      >
+                        {revisions.map((r) => (
+                          <option key={r.revision} value={r.revision}>
+                            Rev #{r.revision} — {r.paymentStatusBadge}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    {invNo && (
+                      <a
+                        href={`/api/invoices/${encodeURIComponent(invNo)}/pdf?adminEmail=${encodeURIComponent(adminEmail.trim())}&revision=${selectedRev}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-400/50 bg-cyan-950/30 hover:bg-cyan-950/50 text-cyan-200 font-semibold"
+                      >
+                        <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Download PDF</span>
+                      </a>
+                    )}
+
+                    {invNo && (
+                      <button
+                        type="button"
+                        disabled={busyId === `invoice-${ord.orderId}-resend`}
+                        onClick={() =>
+                          handleIssueOrResendInvoice(ord.orderId, {
+                            resendOnly: true,
+                            revision: selectedRev,
+                          })
+                        }
+                        className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-400/50 bg-emerald-950/30 hover:bg-emerald-950/50 text-emerald-200 font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Resend Rev #{selectedRev}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={busyId === `invoice-${ord.orderId}-issue`}
+                      onClick={() =>
+                        handleIssueOrResendInvoice(ord.orderId, { resendOnly: false })
+                      }
+                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{invNo ? 'Issue New Revision' : 'Issue Invoice PDF'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busyId === `confirm-order-${ord.orderId}`}
+                      onClick={() => handleConfirmOrder(ord.orderId)}
+                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-600 bg-[#0b0f17] hover:border-cyan-400 text-slate-200 font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                      <span>Send Order Confirmation</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       {/* EMAIL DELIVERY OUTBOX & SAFE RETRY */}
       <section className="rounded-2xl border border-slate-700 bg-[#0b0f17] p-5 sm:p-6 space-y-4">
         <h2 className="text-base font-bold text-white flex items-center gap-2">
           <Mail className="w-5 h-5 text-cyan-300" aria-hidden="true" />
-          <span>Confirmation &amp; Cancellation Email Jobs ({emailJobs.length})</span>
+          <span>Transactional Email Outbox — Resend REST API ({emailJobs.length})</span>
         </h2>
         {emailJobs.length === 0 ? (
-          <p className="text-xs text-slate-400">No confirmation or cancellation emails queued yet.</p>
+          <p className="text-xs text-slate-400">No transactional emails queued yet.</p>
         ) : (
           <div className="space-y-2">
             {emailJobs.map((job) => (
@@ -1080,19 +1428,49 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
                 key={job.id}
                 className="rounded-xl border border-slate-700 bg-[#04070c] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
               >
-                <div className="space-y-0.5 min-w-0">
+                <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-bold text-white">#{job.orderId || job.requestRef}</span>
+                    <span className="font-mono font-bold text-white">
+                      #{job.orderId || job.ticketId || job.requestRef}
+                    </span>
+                    {job.recipientRole && (
+                      <span
+                        className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase ${
+                          job.recipientRole === 'admin'
+                            ? 'bg-purple-950/60 border border-purple-400/40 text-purple-200'
+                            : 'bg-cyan-950/60 border border-cyan-400/40 text-cyan-200'
+                        }`}
+                      >
+                        {job.recipientRole}
+                      </span>
+                    )}
                     <span className="px-2 py-0.5 rounded border border-slate-600 bg-slate-900 font-mono text-[11px] text-slate-200">
                       {job.type} · {job.status} (attempts: {job.attempts})
                     </span>
+                    {job.invoiceNumber && (
+                      <span className="px-2 py-0.5 rounded border border-emerald-400/40 bg-emerald-950/25 font-mono text-[11px] text-emerald-200">
+                        {job.invoiceNumber}
+                        {job.invoiceRevision ? ` · Rev #${job.invoiceRevision}` : ''}
+                      </span>
+                    )}
+                    {job.attachmentFileName && (
+                      <span className="font-mono text-[11px] text-slate-400">
+                        📎 {job.attachmentFileName}
+                      </span>
+                    )}
                   </div>
                   <div className="text-slate-300 truncate">
-                    To: {job.recipientEmail} — {job.subject}
+                    From: <span className="font-mono text-slate-400">{job.senderEmail || 'DevSpark Link <sales@devsparksoft.com.bd>'}</span> → To:{' '}
+                    <span className="font-mono text-white">{job.recipientEmail || '(missing customer email)'}</span> — {job.subject}
                   </div>
+                  {job.providerMessageId && (
+                    <div className="font-mono text-[11px] text-emerald-300">
+                      Provider Message ID: {job.providerMessageId}
+                    </div>
+                  )}
                   {job.lastError && <div className="text-amber-300 text-[11px]">{job.lastError}</div>}
                 </div>
-                {job.status !== 'sent' && (
+                {job.status !== 'sent' && job.status !== 'skipped_missing_email' && (
                   <button
                     type="button"
                     disabled={busyId === `email-${job.id}`}

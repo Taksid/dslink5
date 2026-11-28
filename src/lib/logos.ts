@@ -148,15 +148,15 @@ export function preloadLogo(url: string): Promise<boolean> {
 export const STARLINK_LOGO_URL = getLogoDevUrl('starlink.com', { size: 300, format: 'png', theme: 'dark' });
 export const SPACEX_LOGO_URL = getLogoDevUrl('spacex.com', { size: 300, format: 'png', theme: 'dark' });
 
-// Official Brand Header/Footer Wordmark Logo (Transparent Background — matches any dark/light header color seamlessly)
-export const OFFICIAL_HEADER_LOGO_URL = '/devspark-header-logo.svg';
-export const OFFICIAL_HEADER_LOGO_LIGHT_URL = '/devspark-header-logo-light.svg';
+// Official Approved DevSpark Link Brand Logo (black background, cyan dish + DEVSPARKLINK wordmark)
+export const OFFICIAL_HEADER_LOGO_URL = '/assets/brand/devspark-logo.jpg';
+export const OFFICIAL_HEADER_LOGO_LIGHT_URL = '/assets/brand/devspark-logo.jpg';
 export const OFFICIAL_BRAND_LOGO_URL = OFFICIAL_HEADER_LOGO_URL;
 export const APP_LOGO_URL = OFFICIAL_HEADER_LOGO_URL;
 export const DSLINK_LOGO_TRANSPARENT = OFFICIAL_HEADER_LOGO_URL;
 export const DSLINK_LOGO_LIGHT = OFFICIAL_HEADER_LOGO_LIGHT_URL;
-export const DSLINK_LOGO_PNG = OFFICIAL_HEADER_LOGO_URL;
-export const DSLINK_LOGO_LIGHT_PNG = OFFICIAL_HEADER_LOGO_LIGHT_URL;
+export const DSLINK_LOGO_PNG = '/assets/brand/devspark-logo.png';
+export const DSLINK_LOGO_LIGHT_PNG = '/assets/brand/devspark-logo.png';
 export const DSLINK_LOGO_BLACK_BG = OFFICIAL_HEADER_LOGO_URL;
 
 // Mobile Financial Services (MFS) Logos in Bangladesh (Logo.dev)

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   CreditCard,
   Database,
@@ -19,14 +18,17 @@ import { Footer } from '../components/Footer';
 import {
   LegalPolicySearchBar,
   highlightPolicyText,
-  matchesLegalPolicyQuery,
 } from '../components/LegalPolicySearchBar';
+import { LegalIconKey } from '../data/legalPolicies';
 import {
-  LEGAL_POLICIES,
-  LegalIconKey,
-  LegalPolicyDocument,
-} from '../data/legalPolicies';
+  LEGAL_DIRECTORY_CATEGORIES,
+  LegalDirectoryCategory,
+  LegalDirectoryItem,
+  TOTAL_LEGAL_DIRECTORY_ITEMS,
+  matchesLegalDirectoryItem,
+} from '../data/legalDirectory';
 import { useGeoLanguage } from '../lib/geoLanguage';
+import { buildLocalePath } from '../lib/localeRouting';
 
 interface LegalCenterPageProps {
   onNavigate?: (path: string) => void;
@@ -73,8 +75,15 @@ export const LegalCenterPage: React.FC<LegalCenterPageProps> = ({
     window.scrollTo(0, 0);
   }, []);
 
+  const hrefForItem = (item: LegalDirectoryItem) =>
+    item.localizeHref ? buildLocalePath(item.href, language) : item.href;
+
   const navigateTo = (e: React.MouseEvent, path: string) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    if (path.includes('#')) {
+      // Allow browser hash navigation cleanly when targeting in-page sections like /retailer#policy
+      return;
+    }
     e.preventDefault();
     if (onNavigate) {
       onNavigate(path);
@@ -86,64 +95,100 @@ export const LegalCenterPage: React.FC<LegalCenterPageProps> = ({
     }
   };
 
-  const getTitle = (p: LegalPolicyDocument) =>
-    language === 'my' ? p.titleMy : language === 'bn' ? p.titleBn : p.titleEn;
+  const getCategoryTitle = (cat: LegalDirectoryCategory) =>
+    language === 'my' ? cat.titleMy : language === 'bn' ? cat.titleBn : cat.titleEn;
 
-  const getShortDesc = (p: LegalPolicyDocument) =>
-    language === 'my' ? p.shortDescMy : language === 'bn' ? p.shortDescBn : p.shortDescEn;
+  const getCategoryDesc = (cat: LegalDirectoryCategory) =>
+    language === 'my'
+      ? cat.descriptionMy
+      : language === 'bn'
+      ? cat.descriptionBn
+      : cat.descriptionEn;
 
-  const filteredPolicies = useMemo(() => {
-    return LEGAL_POLICIES.filter((policy) => matchesLegalPolicyQuery(policy, searchQuery));
+  const getItemTitle = (item: LegalDirectoryItem) =>
+    language === 'my' ? item.titleMy : language === 'bn' ? item.titleBn : item.titleEn;
+
+  const getItemSummary = (item: LegalDirectoryItem) =>
+    language === 'my' ? item.summaryMy : language === 'bn' ? item.summaryBn : item.summaryEn;
+
+  const filteredCategories = useMemo(() => {
+    return LEGAL_DIRECTORY_CATEGORIES.map((category) => ({
+      category,
+      items: category.items.filter((item) =>
+        matchesLegalDirectoryItem(item, category, searchQuery)
+      ),
+    })).filter((entry) => entry.items.length > 0);
   }, [searchQuery]);
+
+  const totalMatches = useMemo(
+    () => filteredCategories.reduce((sum, entry) => sum + entry.items.length, 0),
+    [filteredCategories]
+  );
 
   return (
     <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
       <SiteHeader
-        sectionLabel={t3('লিগ্যাল ও নীতিমালা কেন্দ্র', 'ဥပဒေနှင့် မူဝါဒ စင်တာ', 'Legal & Policy Center')}
+        sectionLabel={t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
         onNavigate={onNavigate}
         onBackToMainSite={onBackToMainSite}
       />
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8"
+        className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8"
       >
-        {/* Hero / Masthead */}
+        {/* Breadcrumb */}
+        <nav aria-label="Breadcrumb" className="text-xs sm:text-sm text-slate-400">
+          <ol className="flex flex-wrap items-center gap-2">
+            <li>
+              <a
+                href={buildLocalePath('/', language)}
+                onClick={(e) => navigateTo(e, buildLocalePath('/', language))}
+                className="hover:text-cyan-300 transition-colors focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2 rounded"
+              >
+                {t3('হোম', 'ပင်မ', 'Home')}
+              </a>
+            </li>
+            <li aria-hidden="true" className="text-slate-600">
+              /
+            </li>
+            <li aria-current="page" className="text-white font-medium">
+              {t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
+            </li>
+          </ol>
+        </nav>
+
+        {/* Masthead & Search */}
         <section className="space-y-4 border-b border-slate-800 pb-8">
-          <p className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300">
-            DEV SPARK SOFT LIMITED · DEVSPARK LINK · DNCC/037306
+          <p className="text-xs font-mono uppercase tracking-[0.14em] text-cyan-300">
+            DEV SPARK SOFT LIMITED · DEVSPARK LINK
           </p>
           <h1 className="text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight">
-            {t3(
-              'DevSparkSoft — লিগ্যাল ও নীতিমালা কেন্দ্র',
-              'DevSparkSoft — ဥပဒေနှင့် မူဝါဒ စင်တာ',
-              'DevSparkSoft — Legal & Policies'
-            )}
+            {t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
           </h1>
-          <p className="text-sm sm:text-base text-neutral-300 max-w-2xl leading-relaxed">
+          <p className="text-sm sm:text-base text-slate-300 max-w-2xl leading-relaxed">
             {t3(
-              'স্টারলিংক রেন্টাল কিট, শিপিং, Bangla QR পেমেন্ট, মাসিক সাবস্ক্রিপশন, নিবন্ধিত লোকেশন, ৫ টিবি ফেয়ার ইউসেজ, সার্ভিস বিধিনিষেধ, রিটার্ন ও প্রাইভেসি সংক্রান্ত সকল বিস্তারিত নীতিমালা এক জায়গায়।',
-              'Starlink ငှားရမ်းစက်၊ ပို့ဆောင်ရေး၊ Bangla QR ငွေပေးချေမှု၊ လစဉ်ကြေး၊ မှတ်ပုံတင်လိပ်စာ၊ 5 TB Fair Usage၊ ကန့်သတ်ချက်များနှင့် ကိုယ်ရေးလုံခြုံမှု မူဝါဒအားလုံးကို တစ်နေရာတည်းတွင် ဖတ်ရှုနိုင်ပါသည်။',
-              'Browse all DevSparkSoft store policies covering Starlink Rental Kits, shipping, Bangla QR payment, monthly billing, registered locations, 5 TB fair usage, service restrictions, returns, cancellation, privacy, and terms.'
+              'অর্ডার, পেমেন্ট, শিপিং, রেন্টাল, রোমিং, ওয়ারেন্টি, প্রাইভেসি, রিটেইলার শর্তাবলি এবং গ্রাহক সতর্কবার্তা সংক্রান্ত সকল অফিসিয়াল নীতিমালা এখানে বিষয়ভিত্তিকভাবে সাজানো আছে।',
+              'အမှာစာ၊ ငွေပေးချေမှု၊ ပို့ဆောင်ရေး၊ ငှားရမ်းခြင်း၊ Roaming၊ အာမခံ၊ ကိုယ်ရေးလုံခြုံမှုနှင့် သတိပေးချက် မူဝါဒအားလုံးကို အမျိုးအစားအလိုက် စုစည်းထားပါသည်။',
+              'All DEVSPARK LINK store policies, warranty terms, billing schedules, reseller terms, and consumer notices organized by topic.'
             )}
           </p>
 
-          {/* Live Policy Filter Search Bar */}
           <LegalPolicySearchBar
             value={searchQuery}
             onChange={setSearchQuery}
-            totalCount={LEGAL_POLICIES.length}
-            resultCount={filteredPolicies.length}
-            controlsId="legal-policy-grid"
+            totalCount={TOTAL_LEGAL_DIRECTORY_ITEMS}
+            resultCount={totalMatches}
+            controlsId="legal-policy-directory"
             inputRef={searchInputRef}
           />
         </section>
 
-        {/* Policy Cards Grid — non-matching cards are hidden live */}
-        <section id="legal-policy-grid" aria-label="Legal policy directory">
-          {filteredPolicies.length === 0 ? (
-            <div className="rounded-[4px] border border-white/15 bg-[#0d0d10] p-8 text-center space-y-3">
-              <p className="text-sm text-neutral-300">
+        {/* Categorized Legal Directory */}
+        <section id="legal-policy-directory" aria-label="Legal & Policies directory">
+          {filteredCategories.length === 0 ? (
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-8 text-center space-y-3">
+              <p className="text-sm text-slate-300">
                 {t3(
                   `“${searchQuery.trim()}” অনুসন্ধানের সাথে মিলে যাওয়া কোনো নীতিমালা পাওয়া যায়নি।`,
                   `“${searchQuery.trim()}” နှင့် ကိုက်ညီသော မူဝါဒ မတွေ့ပါ။`,
@@ -156,53 +201,77 @@ export const LegalCenterPage: React.FC<LegalCenterPageProps> = ({
                   setSearchQuery('');
                   searchInputRef.current?.focus();
                 }}
-                className="inline-flex items-center px-4 py-2 rounded-[4px] bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center px-4 py-2 rounded-lg bg-cyan-400 text-[#04131a] text-xs sm:text-sm font-semibold hover:bg-cyan-300 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-300 focus-visible:outline-offset-2"
               >
                 {t3('সব নীতিমালা দেখুন', 'မူဝါဒအားလုံး ကြည့်ရန်', 'Show All Policies')}
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-              {filteredPolicies.map((policy) => (
-                <a
-                  key={policy.slug}
-                  href={policy.path}
-                  onClick={(e) => navigateTo(e, policy.path)}
-                  className="group min-w-0 flex flex-col justify-between rounded-xl border border-slate-700/70 bg-[#0b0f17] hover:bg-slate-900 hover:border-cyan-400/60 p-5 transition-colors"
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {filteredCategories.map(({ category, items }) => (
+                <section
+                  key={category.id}
+                  id={category.id}
+                  aria-labelledby={`legal-cat-${category.id}`}
+                  className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 sm:p-6 flex flex-col justify-between space-y-4 min-w-0"
                 >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="w-10 h-10 rounded-lg border border-slate-700 bg-slate-900 flex items-center justify-center text-cyan-300 shrink-0">
-                        {renderLegalPolicyIcon(policy.icon, 'w-5 h-5')}
-                      </div>
-                      <span className="text-xs font-mono text-slate-300 truncate">
-                        {policy.path}
-                      </span>
+                  <div className="space-y-4">
+                    <header className="space-y-1 pb-3 border-b border-slate-800">
+                      <h2
+                        id={`legal-cat-${category.id}`}
+                        className="text-base sm:text-lg font-semibold text-white tracking-tight"
+                      >
+                        {highlightPolicyText(getCategoryTitle(category), searchQuery)}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                        {getCategoryDesc(category)}
+                      </p>
+                    </header>
+
+                    <ul className="divide-y divide-slate-800/80">
+                      {items.map((item) => {
+                        const targetHref = hrefForItem(item);
+                        return (
+                          <li key={item.id}>
+                            <a
+                              href={targetHref}
+                              onClick={(e) => navigateTo(e, targetHref)}
+                              className="group flex items-start justify-between gap-3 py-3 min-h-[44px] text-left transition-colors rounded focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="text-sm font-medium text-slate-100 group-hover:text-cyan-300 transition-colors break-words">
+                                  {highlightPolicyText(getItemTitle(item), searchQuery)}
+                                </div>
+                                <p className="text-xs text-slate-400 leading-relaxed break-words">
+                                  {highlightPolicyText(getItemSummary(item), searchQuery)}
+                                </p>
+                              </div>
+                              <ArrowRight
+                                className="w-4 h-4 text-slate-500 group-hover:text-cyan-300 group-hover:translate-x-0.5 transition-all shrink-0 mt-0.5"
+                                aria-hidden="true"
+                              />
+                            </a>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+
+                  {category.id === 'privacy-company' && (
+                    <div className="pt-3 border-t border-slate-800 text-xs text-slate-400 font-mono leading-relaxed break-words">
+                      <span className="text-slate-200 font-semibold">DEV SPARK SOFT LIMITED</span> ·
+                      Trade License: <span className="text-slate-200">DNCC/037306</span> · USA
+                      Registration: <span className="text-slate-200">Alaska Entity #10237739</span>
                     </div>
-
-                    <h2 className="text-base font-semibold text-white leading-snug group-hover:text-cyan-200 break-words">
-                      {highlightPolicyText(getTitle(policy), searchQuery)}
-                    </h2>
-
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                      {highlightPolicyText(getShortDesc(policy), searchQuery)}
-                    </p>
-                  </div>
-
-                  <div className="pt-4 mt-4 border-t border-slate-800 flex items-center justify-between text-xs sm:text-sm font-medium text-cyan-300">
-                    <span>
-                      {t3('বিস্তারিত পড়ুন', 'အသေးစိတ်ဖတ်ရန်', 'Read Details')}
-                    </span>
-                    <ArrowRight className="w-4 h-4 text-cyan-300 group-hover:translate-x-0.5 transition-all shrink-0" aria-hidden="true" />
-                  </div>
-                </a>
+                  )}
+                </section>
               ))}
             </div>
           )}
         </section>
 
-        {/* Independent Policy Notice */}
-        <section className="rounded-xl border border-slate-700/70 bg-[#0b0f17] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {/* Independent Store Policy Disclosure */}
+        <section className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <h2 className="text-sm sm:text-base font-semibold text-white">
               {t3(
@@ -213,18 +282,18 @@ export const LegalCenterPage: React.FC<LegalCenterPageProps> = ({
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
               {t3(
-                'এই পেজের সকল নীতিমালা DEV SPARK SOFT LIMITED (DEVSPARK LINK / DSLINK · devsparksoft.com.bd)-এর নিজস্ব বাণিজ্যিক ও সার্ভিস শর্তাবলি। এগুলো স্পেসএক্স বা স্টারলিংকের অফিসিয়াল কর্পোরেট রুলবুক হিসেবে উপস্থাপিত নয়।',
-                'ဤမူဝါဒများသည် DEV SPARK SOFT LIMITED (DEVSPARK LINK / DSLINK) ၏ ကိုယ်ပိုင်စီးပွားရေးနှင့် ဝန်ဆောင်မှု စည်းကမ်းများသာ ဖြစ်ပြီး SpaceX သို့မဟုတ် Starlink ၏ တရားဝင်မူဝါဒအဖြစ် ဖော်ပြခြင်းမဟုတ်ပါ။',
-                'All policies published in this Legal Center govern orders and services provided by DEV SPARK SOFT LIMITED (DEVSPARK LINK / DSLINK). They are DevSparkSoft store policies and are not presented as official SpaceX or Starlink corporate rules.'
+                'এই পেজের সকল নীতিমালা DEV SPARK SOFT LIMITED (DEVSPARK LINK)-এর নিজস্ব বাণিজ্যিক ও সার্ভিস শর্তাবলি। এগুলো স্পেসএক্স বা স্টারলিংকের অফিসিয়াল কর্পোরেট রুলবুক হিসেবে উপস্থাপিত নয়।',
+                'ဤမူဝါဒများသည် DEV SPARK SOFT LIMITED (DEVSPARK LINK) ၏ ကိုယ်ပိုင်စီးပွားရေးနှင့် ဝန်ဆောင်မှု စည်းကမ်းများသာ ဖြစ်ပြီး SpaceX သို့မဟုတ် Starlink ၏ တရားဝင်မူဝါဒအဖြစ် ဖော်ပြခြင်းမဟုတ်ပါ။',
+                'All policies published here govern orders and services provided by DEV SPARK SOFT LIMITED (DEVSPARK LINK). They are DSLink store policies and are not presented as official SpaceX or Starlink corporate rules.'
               )}
             </p>
           </div>
           <a
-            href="/rental"
-            onClick={(e) => navigateTo(e, '/rental')}
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-cyan-400 text-[#04131a] hover:bg-cyan-300 text-xs sm:text-sm font-bold transition-colors shrink-0 whitespace-nowrap"
+            href={buildLocalePath('/kits', language)}
+            onClick={(e) => navigateTo(e, buildLocalePath('/kits', language))}
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-cyan-400 text-[#04131a] hover:bg-cyan-300 text-xs sm:text-sm font-bold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-300 focus-visible:outline-offset-2"
           >
-            <span>{t3('রেন্টাল চেকআউটে ফিরুন', 'ငှားရမ်းခြင်းသို့ ပြန်သွားရန်', 'Back to Rental Checkout')}</span>
+            <span>{t3('স্টারলিংক কিট দেখুন', 'Starlink စက်များကြည့်ရန်', 'View Starlink Kits')}</span>
             <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
           </a>
         </section>

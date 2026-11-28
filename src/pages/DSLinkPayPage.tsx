@@ -21,12 +21,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
-  DSLINK_PAY_BANKS,
-  DSLINK_PAY_WALLETS,
+  DSLINK_PAY_MESSAGES_BN,
   DSLinkPayProvider,
   DSLinkPayRequestPublic,
   MANUAL_BANGLA_QR_INSTRUCTIONS_BN,
   MANUAL_BANGLA_QR_PROVIDER_LABEL_BN,
+  NPSB_CITY_BANK_INSTRUCTIONS_BN,
   formatPayAmount,
   getDSLinkPayStatusMeta,
   getLogoDevUrl,
@@ -34,6 +34,7 @@ import {
   searchPaymentProviders,
 } from '../lib/dslinkPayConfig';
 import { RENTAL_SHIPPING_EXCLUSION_NOTICE_BN } from '../lib/dslinkPayRules';
+import { StripeInlineCardForm } from '../components/StripeInlineCardForm';
 
 interface DSLinkPayPageProps {
   token: string;
@@ -42,7 +43,7 @@ interface DSLinkPayPageProps {
 
 type PaymentTabId = 'mfs' | 'bank' | 'card' | 'cod';
 
-const LIGHT_HEADER_LOGO_URL = '/devspark-header-logo-light.svg';
+const LIGHT_HEADER_LOGO_URL = '/assets/brand/devspark-logo.jpg';
 
 const ProviderLogoFrame: React.FC<{ provider: DSLinkPayProvider; compact?: boolean }> = ({
   provider,
@@ -75,22 +76,33 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
 
   const [activeTab, setActiveTab] = useState<PaymentTabId>('mfs');
   const [providerQuery, setProviderQuery] = useState('');
-  // ONE shared manual Bangla QR overlay for ALL enabled wallets and banks (no URL change!)
+  // Shared Bangla QR overlay for enabled MFS wallets & Bangla QR banks (no URL change)
   const [selectedQrProvider, setSelectedQrProvider] = useState<DSLinkPayProvider | null>(null);
+  // Dedicated NPSB — City Bank Transfer modal (City Bank account details displayed ONLY here)
+  const [selectedNpsbProvider, setSelectedNpsbProvider] = useState<DSLinkPayProvider | null>(null);
   const lastFocusedProviderIdRef = useRef<string | null>(null);
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
   const [retryDismissedBanner, setRetryDismissedBanner] = useState(false);
 
   const [trxId, setTrxId] = useState('');
+  const [bankTransferRef, setBankTransferRef] = useState('');
+  const [senderBankName, setSenderBankName] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [planUpdating, setPlanUpdating] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [stripePolling, setStripePolling] = useState(false);
 
-  const handleCloseManualQrOverlay = useCallback(() => {
+  // Post-completion 5-second countdown redirect back to DSLink storefront
+  const [completionOutcome, setCompletionOutcome] = useState<'manual' | 'card' | 'cod' | null>(null);
+  const [countdownSeconds, setCountdownSeconds] = useState<number>(5);
+  const redirectTriggeredRef = useRef(false);
+
+  const handleCloseActiveOverlay = useCallback(() => {
     if (submitting) return;
     const providerIdToFocus = lastFocusedProviderIdRef.current;
     setSelectedQrProvider(null);
+    setSelectedNpsbProvider(null);
     setSubmitError(null);
     if (providerIdToFocus && typeof document !== 'undefined') {
       window.requestAnimationFrame(() => {
@@ -141,16 +153,16 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
     };
   }, []);
 
-  // Lock background scroll while overlay is open & close overlay on Escape key returning focus to tile
+  // Lock background scroll while either overlay is open & close on Escape key returning focus to tile
   useEffect(() => {
-    if (!selectedQrProvider) return;
+    if (!selectedQrProvider && !selectedNpsbProvider) return;
     const prevBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !submitting) {
         e.preventDefault();
-        handleCloseManualQrOverlay();
+        handleCloseActiveOverlay();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -158,7 +170,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
       document.body.style.overflow = prevBodyOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [selectedQrProvider, submitting, handleCloseManualQrOverlay]);
+  }, [selectedQrProvider, selectedNpsbProvider, submitting, handleCloseActiveOverlay]);
 
   const stripeReturnState = useMemo<'success' | 'cancel' | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -175,7 +187,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
     const tabs: PaymentTabId[] = [];
     if (paymentRequest.eligibleMethods.includes('bangla_qr')) tabs.push('mfs');
     if (paymentRequest.eligibleMethods.includes('bank_transfer')) tabs.push('bank');
-    if (paymentRequest.stripeCardEnabled && paymentRequest.eligibleMethods.includes('card')) {
+    if (paymentRequest.eligibleMethods.includes('card')) {
       tabs.push('card');
     }
     if (paymentRequest.eligibleMethods.includes('cod')) tabs.push('cod');
@@ -231,10 +243,15 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
   // Poll live server status after Stripe redirect (?stripe=success) — NEVER mark paid client-side
   useEffect(() => {
     if (stripeReturnState !== 'success') return;
-    if (!paymentRequest || paymentRequest.status === 'paid') {
+    if (paymentRequest?.status === 'paid') {
       setStripePolling(false);
+      if (!completionOutcome) {
+        setCountdownSeconds(5);
+        setCompletionOutcome('card');
+      }
       return;
     }
+    if (!paymentRequest) return;
     let cancelled = false;
     let attempts = 0;
     setStripePolling(true);
@@ -243,17 +260,60 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
       attempts += 1;
       const latest = await fetchPaymentRequest(true);
       if (cancelled) return;
-      if (latest?.status === 'paid' || attempts >= 6) {
+      if (latest?.status === 'paid') {
+        window.clearInterval(timer);
+        setStripePolling(false);
+        setCountdownSeconds(5);
+        setCompletionOutcome('card');
+      } else if (attempts >= 8) {
         window.clearInterval(timer);
         setStripePolling(false);
       }
-    }, 2500);
+    }, 2000);
 
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [stripeReturnState, paymentRequest?.status, fetchPaymentRequest]);
+  }, [stripeReturnState, paymentRequest?.status, completionOutcome, fetchPaymentRequest]);
+
+  const storefrontReturnPath = useMemo(() => {
+    const ref = paymentRequest?.confirmationRef;
+    if (ref) return `/?checkout_confirmed=${encodeURIComponent(ref)}`;
+    return '/';
+  }, [paymentRequest?.confirmationRef]);
+
+  const navigateBackToDSLink = useCallback(() => {
+    if (redirectTriggeredRef.current) return;
+    redirectTriggeredRef.current = true;
+    if (onNavigate) {
+      onNavigate(storefrontReturnPath);
+    } else {
+      window.location.assign(storefrontReturnPath);
+    }
+  }, [onNavigate, storefrontReturnPath]);
+
+  // 5-second countdown auto-redirect back to DSLink storefront after completion
+  useEffect(() => {
+    if (!completionOutcome) return;
+    redirectTriggeredRef.current = false;
+    setCountdownSeconds(5);
+
+    const interval = window.setInterval(() => {
+      setCountdownSeconds((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(interval);
+          navigateBackToDSLink();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [completionOutcome, navigateBackToDSLink]);
 
   const searchResults = useMemo(() => searchPaymentProviders(providerQuery), [providerQuery]);
 
@@ -280,11 +340,44 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
     }
   };
 
-  const handleOpenManualQrOverlay = (provider: DSLinkPayProvider) => {
+  const handleOpenProviderOverlay = (provider: DSLinkPayProvider) => {
     if (submitting) return;
     lastFocusedProviderIdRef.current = provider.id;
-    setSelectedQrProvider(provider);
     setSubmitError(null);
+    if (provider.isNpsbDirectTransfer) {
+      setSelectedQrProvider(null);
+      setSelectedNpsbProvider(provider);
+    } else {
+      setSelectedNpsbProvider(null);
+      setSelectedQrProvider(provider);
+    }
+  };
+
+  const handleSelectPaymentPlan = async (mode: 'full' | 'advance_30') => {
+    if (!paymentRequest || planUpdating || submitting) return;
+    if ((paymentRequest.paymentPlanMode || 'full') === mode) return;
+    setPlanUpdating(true);
+    setSubmitError(null);
+    try {
+      const res = await fetch(
+        `/api/pay/${encodeURIComponent(paymentRequest.token)}/select-payment-plan`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paymentPlanMode: mode }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success && data?.paymentRequest) {
+        setPaymentRequest(data.paymentRequest);
+      } else {
+        setSubmitError(data?.error || DSLINK_PAY_MESSAGES_BN.submitFailed);
+      }
+    } catch {
+      setSubmitError(DSLINK_PAY_MESSAGES_BN.submitFailed);
+    } finally {
+      setPlanUpdating(false);
+    }
   };
 
   const handleSubmitManualTrxId = async (e: React.FormEvent) => {
@@ -294,7 +387,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
 
     const cleanedTrx = trxId.trim();
     if (cleanedTrx.length < 4) {
-      setSubmitError('সঠিক ট্রানজেকশন আইডি (TrxID) লিখুন (কমপক্ষে ৪ অক্ষর)।');
+      setSubmitError(DSLINK_PAY_MESSAGES_BN.trxIdRequired);
       return;
     }
 
@@ -316,12 +409,58 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
         setPaymentRequest(data.paymentRequest);
       }
       if (!res.ok || !data?.success) {
-        setSubmitError(data?.error || 'ট্রানজেকশন আইডি জমা দেওয়া যায়নি। আবার চেষ্টা করুন।');
+        setSubmitError(data?.error || DSLINK_PAY_MESSAGES_BN.submitFailed);
         return;
       }
       setTrxId('');
+      setSelectedQrProvider(null);
+      setCompletionOutcome('manual');
     } catch {
-      setSubmitError('নেটওয়ার্ক ত্রুটি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+      setSubmitError(DSLINK_PAY_MESSAGES_BN.submitFailed);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSubmitNpsbTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!paymentRequest || !selectedNpsbProvider || submitting) return;
+    setSubmitError(null);
+
+    const cleanedRef = bankTransferRef.trim();
+    if (cleanedRef.length < 4) {
+      setSubmitError(DSLINK_PAY_MESSAGES_BN.bankRefRequired);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/pay/${encodeURIComponent(paymentRequest.token)}/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          method: 'bank_transfer',
+          trxId: cleanedRef,
+          bankTransferReference: cleanedRef,
+          senderBankName: senderBankName.trim() || undefined,
+          institutionId: selectedNpsbProvider.id,
+          institutionName: selectedNpsbProvider.name,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data?.paymentRequest) {
+        setPaymentRequest(data.paymentRequest);
+      }
+      if (!res.ok || !data?.success) {
+        setSubmitError(data?.error || DSLINK_PAY_MESSAGES_BN.submitFailed);
+        return;
+      }
+      setBankTransferRef('');
+      setSenderBankName('');
+      setSelectedNpsbProvider(null);
+      setCompletionOutcome('manual');
+    } catch {
+      setSubmitError(DSLINK_PAY_MESSAGES_BN.submitFailed);
     } finally {
       setSubmitting(false);
     }
@@ -344,14 +483,12 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
         setPaymentRequest(data.paymentRequest);
       }
       if (!res.ok || !data?.success || !data?.url) {
-        setSubmitError(
-          data?.error || 'কার্ড পেমেন্ট সেশন তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
-        );
+        setSubmitError(data?.error || DSLINK_PAY_MESSAGES_BN.cardPaymentFailed);
         return;
       }
       window.location.assign(data.url);
     } catch {
-      setSubmitError('নেটওয়ার্ক ত্রুটি। Stripe পেমেন্ট পেজে যাওয়া যায়নি।');
+      setSubmitError(DSLINK_PAY_MESSAGES_BN.cardPaymentFailed);
     } finally {
       setSubmitting(false);
     }
@@ -371,11 +508,12 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
         setPaymentRequest(data.paymentRequest);
       }
       if (!res.ok || !data?.success) {
-        setSubmitError(data?.error || 'ক্যাশ অন ডেলিভারি নির্বাচন করা যায়নি।');
+        setSubmitError(data?.error || DSLINK_PAY_MESSAGES_BN.submitFailed);
         return;
       }
+      setCompletionOutcome('cod');
     } catch {
-      setSubmitError('নেটওয়ার্ক ত্রুটি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+      setSubmitError(DSLINK_PAY_MESSAGES_BN.submitFailed);
     } finally {
       setSubmitting(false);
     }
@@ -413,9 +551,16 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
   const statusMeta = paymentRequest ? getDSLinkPayStatusMeta(paymentRequest.status) : null;
   const isProcessingNow =
     submitting ||
-    (stripeReturnState === 'success' && stripePolling && paymentRequest?.status !== 'paid');
+    (stripeReturnState === 'success' && paymentRequest?.status !== 'paid');
 
   const activeStatusDisplay = useMemo(() => {
+    if (stripeReturnState === 'success' && paymentRequest?.status !== 'paid') {
+      return {
+        labelBn: 'পেমেন্ট নিশ্চিত করা হচ্ছে',
+        labelEn: 'Confirming payment',
+        tone: 'cyan' as const,
+      };
+    }
     if (isProcessingNow) {
       return {
         labelBn: 'প্রসেস হচ্ছে',
@@ -488,9 +633,18 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
 
   const canShowManualOverlay = Boolean(
     selectedQrProvider &&
+      !selectedQrProvider.isNpsbDirectTransfer &&
       paymentRequest &&
       (paymentRequest.eligibleMethods.includes('bangla_qr') ||
         paymentRequest.eligibleMethods.includes('bank_transfer')) &&
+      paymentRequest.currency === 'BDT'
+  );
+
+  const canShowNpsbOverlay = Boolean(
+    selectedNpsbProvider &&
+      selectedNpsbProvider.isNpsbDirectTransfer &&
+      paymentRequest &&
+      paymentRequest.eligibleMethods.includes('bank_transfer') &&
       paymentRequest.currency === 'BDT'
   );
 
@@ -824,6 +978,43 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                         </dd>
                       </div>
                     )}
+                    {paymentRequest.tenPercentBreakdown && (
+                      <div className="py-2.5 space-y-1 rounded-lg border border-sky-200 bg-sky-50/70 p-2.5 text-xs">
+                        <div className="font-bold text-sky-900">
+                          DSLink Pay 10% Payment Option Breakdown
+                        </div>
+                        <div className="flex justify-between text-slate-600">
+                          <span>Original Balance:</span>
+                          <span className="font-mono">
+                            {fmt(paymentRequest.tenPercentBreakdown.originalBalanceAmount)}{' '}
+                            {paymentRequest.currency}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-sky-900">
+                          <span>{paymentRequest.tenPercentBreakdown.adjustmentLabel}:</span>
+                          <span className="font-mono font-semibold">
+                            {fmt(paymentRequest.tenPercentBreakdown.adjustmentAmount)}{' '}
+                            {paymentRequest.currency}
+                          </span>
+                        </div>
+                        <div className="flex justify-between font-bold text-slate-900 border-t border-sky-200 pt-1">
+                          <span>Amount Payable Now:</span>
+                          <span className="font-mono">
+                            {fmt(paymentRequest.tenPercentBreakdown.payableNowAmount)}{' '}
+                            {paymentRequest.currency}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-slate-600">
+                          <span>Remaining Balance After Payment:</span>
+                          <span className="font-mono">
+                            {fmt(
+                              paymentRequest.tenPercentBreakdown.remainingAfterPayableNowAmount
+                            )}{' '}
+                            {paymentRequest.currency}
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </dl>
 
                   {/* Items Summary (Zero Customer PII) */}
@@ -850,21 +1041,39 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                   </ul>
                 </div>
 
-                <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-2 text-xs text-slate-500">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <ShieldCheck className="w-4 h-4 text-sky-700 shrink-0" aria-hidden="true" />
-                    <span className="truncate font-medium text-slate-700">
-                      {paymentRequest.merchant.name}
-                    </span>
+                <div className="pt-3 border-t border-slate-200 space-y-2 text-xs text-slate-500">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <ShieldCheck className="w-4 h-4 text-sky-700 shrink-0" aria-hidden="true" />
+                      <span className="truncate font-medium text-slate-700">
+                        {paymentRequest.merchant.name}
+                      </span>
+                    </div>
+                    <a
+                      href="https://wa.me/8801326370218"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sky-700 hover:text-sky-900 font-semibold shrink-0"
+                    >
+                      WhatsApp সহায়তা
+                    </a>
                   </div>
-                  <a
-                    href="https://wa.me/8801326370218"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sky-700 hover:text-sky-900 font-semibold shrink-0"
-                  >
-                    WhatsApp সহায়তা
-                  </a>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-1.5 text-[11px]">
+                    <a
+                      href={paymentRequest.billingPolicyUrl || '/billing-policy'}
+                      className="font-semibold text-slate-700 underline hover:text-slate-900"
+                    >
+                      Public Billing Policy
+                    </a>
+                    {paymentRequest.subscriberInvoiceUrl && (
+                      <a
+                        href={paymentRequest.subscriberInvoiceUrl}
+                        className="font-semibold text-sky-700 underline hover:text-sky-900"
+                      >
+                        View Full Invoice & Submit Proof
+                      </a>
+                    )}
+                  </div>
                 </div>
               </aside>
 
@@ -918,7 +1127,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                     </div>
                   )}
 
-                {/* PROCESSING STATE */}
+                {/* PROCESSING / CONFIRMING PAYMENT STATE */}
                 {isProcessingNow && (
                   <div
                     role="status"
@@ -930,10 +1139,14 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                       aria-hidden="true"
                     />
                     <div>
-                      <p className="font-bold text-slate-900">প্রসেস হচ্ছে...</p>
+                      <p className="font-bold text-slate-900">
+                        {stripeReturnState === 'success'
+                          ? 'Confirming payment · পেমেন্ট নিশ্চিত করা হচ্ছে...'
+                          : 'প্রসেস হচ্ছে...'}
+                      </p>
                       <p className="text-slate-700 mt-0.5">
                         {stripeReturnState === 'success'
-                          ? 'Stripe থেকে সার্ভার নিশ্চিতকরণ যাচাই হচ্ছে। অনুগ্রহ করে অপেক্ষা করুন।'
+                          ? 'Confirming payment from server webhook verification. আপনার পেমেন্ট সার্ভার থেকে যাচাই হওয়া পর্যন্ত অপেক্ষা করুন।'
                           : 'আপনার অনুরোধ সার্ভারে প্রক্রিয়া করা হচ্ছে।'}
                       </p>
                     </div>
@@ -967,19 +1180,28 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                     </div>
                   )}
 
-                {/* STATE: পেমেন্ট সফল (VERIFIED PAID) */}
+                {/* STATE: পেমেন্ট সফল হয়েছে (VERIFIED PAID) */}
                 {paymentRequest.status === 'paid' && (
-                  <section className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-5 space-y-4">
+                  <section
+                    data-testid="payment-paid-panel"
+                    className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-5 space-y-4"
+                  >
                     <div className="flex items-start gap-3">
                       <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
                       <div className="space-y-1">
-                        <h2 className="text-lg font-extrabold text-slate-900">পেমেন্ট সফল</h2>
+                        <h2 className="text-lg font-extrabold text-slate-900">
+                          {DSLINK_PAY_MESSAGES_BN.headingCardSuccess}
+                        </h2>
                         <p className="text-sm text-slate-700 leading-relaxed">
-                          অর্ডার <strong className="font-mono">#{paymentRequest.orderId || paymentRequest.requestRef}</strong>-এর{' '}
+                          {DSLINK_PAY_MESSAGES_BN.cardPaymentSuccess} অর্ডার{' '}
+                          <strong className="font-mono">
+                            #{paymentRequest.orderId || paymentRequest.requestRef}
+                          </strong>
+                          -এর{' '}
                           <strong className="font-mono text-emerald-800">
                             {fmt(paymentRequest.requestedAmount)} {paymentRequest.currency}
                           </strong>{' '}
-                          পেমেন্ট সফলভাবে নিশ্চিত হয়েছে।
+                          নিশ্চিত হয়েছে।
                         </p>
                       </div>
                     </div>
@@ -987,28 +1209,61 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                       <div>
                         <dt className="text-slate-500">অর্ডার নম্বর</dt>
                         <dd className="font-bold text-slate-900">
-                          #{paymentRequest.orderId || paymentRequest.requestRef}
+                          {paymentRequest.orderId || paymentRequest.requestRef}
                         </dd>
                       </div>
-                      <div>
-                        <dt className="text-slate-500">পরিশোধিত পরিমাণ</dt>
-                        <dd className="font-bold text-emerald-700">
-                          {fmt(paymentRequest.requestedAmount)} {paymentRequest.currency}
-                        </dd>
-                      </div>
-                      {paymentRequest.submittedTrxId && (
-                        <div className="sm:col-span-2">
-                          <dt className="text-slate-500">ট্রানজেকশন রেফারেন্স</dt>
-                          <dd className="font-bold text-slate-900 break-all">
-                            {paymentRequest.submittedTrxId}
+                      {paymentRequest.invoiceNumber && (
+                        <div>
+                          <dt className="text-slate-500">ইনভয়েস নম্বর</dt>
+                          <dd className="font-bold text-sky-800">
+                            {paymentRequest.invoiceNumber}
                           </dd>
                         </div>
                       )}
+                      <div>
+                        <dt className="text-slate-500">পরিশোধিত পরিমাণ</dt>
+                        <dd className="font-bold text-emerald-700">
+                          {fmt(paymentRequest.paidAmount || paymentRequest.requestedAmount)}{' '}
+                          {paymentRequest.currency}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-500">পেমেন্ট স্ট্যাটাস</dt>
+                        <dd className="font-bold text-emerald-700">
+                          {paymentRequest.remainingBalanceAmount > 0
+                            ? DSLINK_PAY_MESSAGES_BN.statusAdvancePaid
+                            : DSLINK_PAY_MESSAGES_BN.statusFullyPaid}
+                        </dd>
+                      </div>
                     </dl>
+                    {completionOutcome === 'card' && (
+                      <div className="rounded-lg border border-emerald-200 bg-white p-3 space-y-2.5">
+                        <p className="text-xs sm:text-sm font-semibold text-slate-800" data-testid="checkout-countdown-text">
+                          আপনাকে {countdownSeconds} সেকেন্ডের মধ্যে DSLink ওয়েবসাইটে ফিরিয়ে নেওয়া হবে।
+                        </p>
+                        <button
+                          type="button"
+                          onClick={navigateBackToDSLink}
+                          data-testid="back-to-dslink-button"
+                          className="min-h-[42px] inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white font-bold text-xs sm:text-sm cursor-pointer"
+                        >
+                          Back to DSLink
+                        </button>
+                      </div>
+                    )}
+                    {completionOutcome !== 'card' && (
+                      <button
+                        type="button"
+                        onClick={navigateBackToDSLink}
+                        className="min-h-[42px] inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white font-bold text-xs sm:text-sm cursor-pointer"
+                      >
+                        Back to DSLink
+                      </button>
+                    )}
                   </section>
                 )}
 
-                {/* STATE: পেমেন্ট যাচাই চলছে (UNDER REVIEW — PERSISTS ACROSS REFRESHES/DEVICES) */}
+                {/* STATE: পেমেন্টের তথ্য জমা হয়েছে (UNDER REVIEW — PERSISTS ACROSS REFRESHES/DEVICES) */}
                 {paymentRequest.status === 'under_review' && (
                   <section
                     data-testid="payment-under-review-panel"
@@ -1018,59 +1273,98 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                       <Clock className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
                       <div className="space-y-1">
                         <h2 className="text-lg font-extrabold text-slate-900">
-                          পেমেন্ট যাচাই চলছে
+                          {DSLINK_PAY_MESSAGES_BN.headingManualSubmitted}
                         </h2>
                         <p className="text-sm text-slate-700 leading-relaxed">
-                          আপনার ট্রানজেকশন আইডি সফলভাবে জমা হয়েছে। DSLink টিম পেমেন্ট যাচাই সম্পন্ন করলে আপনার অর্ডার চূড়ান্তভাবে নিশ্চিত করা হবে।
+                          {DSLINK_PAY_MESSAGES_BN.manualSubmitSuccess}
                         </p>
                       </div>
                     </div>
                     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl border border-amber-200 bg-white p-3.5 text-xs font-mono tabular-nums">
                       <div>
-                        <dt className="text-slate-500">রেফারেন্স</dt>
-                        <dd className="font-bold text-slate-900">#{paymentRequest.requestRef}</dd>
+                        <dt className="text-slate-500">অর্ডার নম্বর</dt>
+                        <dd className="font-bold text-slate-900">
+                          {paymentRequest.orderId || paymentRequest.requestRef}
+                        </dd>
                       </div>
+                      {paymentRequest.invoiceNumber && (
+                        <div>
+                          <dt className="text-slate-500">ইনভয়েস নম্বর</dt>
+                          <dd className="font-bold text-sky-800">
+                            {paymentRequest.invoiceNumber}
+                          </dd>
+                        </div>
+                      )}
                       <div>
-                        <dt className="text-slate-500">জমাকৃত TrxID</dt>
+                        <dt className="text-slate-500">জমাকৃত TrxID / রেফারেন্স</dt>
                         <dd className="font-bold text-slate-900 break-all">
                           {paymentRequest.submittedTrxId || '—'}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-slate-500">ব্যাংক / ওয়ালেট</dt>
-                        <dd className="font-semibold text-slate-800">
-                          {paymentRequest.selectedInstitutionName || 'Bangla QR'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-500">নির্ধারিত পরিমাণ</dt>
-                        <dd className="font-bold text-slate-900">
-                          {fmt(paymentRequest.requestedAmount)} {paymentRequest.currency}
+                        <dt className="text-slate-500">পেমেন্ট স্ট্যাটাস</dt>
+                        <dd className="font-bold text-amber-800">
+                          {DSLINK_PAY_MESSAGES_BN.statusUnderReview}
                         </dd>
                       </div>
                     </dl>
-                    <button
-                      type="button"
-                      onClick={() => fetchPaymentRequest(false)}
-                      className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-900 cursor-pointer"
-                    >
-                      <RefreshCw className="w-4 h-4 text-sky-700" aria-hidden="true" />
-                      <span>স্ট্যাটাস চেক করুন</span>
-                    </button>
+
+                    {completionOutcome === 'manual' && (
+                      <div className="rounded-lg border border-amber-200 bg-white p-3 space-y-2.5">
+                        <p className="text-xs sm:text-sm font-semibold text-slate-800" data-testid="checkout-countdown-text">
+                          আপনাকে {countdownSeconds} সেকেন্ডের মধ্যে DSLink ওয়েবসাইটে ফিরিয়ে নেওয়া হবে।
+                        </p>
+                        <button
+                          type="button"
+                          onClick={navigateBackToDSLink}
+                          data-testid="back-to-dslink-button"
+                          className="min-h-[42px] inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white font-bold text-xs sm:text-sm cursor-pointer"
+                        >
+                          Back to DSLink
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => fetchPaymentRequest(false)}
+                        className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-900 cursor-pointer"
+                      >
+                        <RefreshCw className="w-4 h-4 text-sky-700" aria-hidden="true" />
+                        <span>স্ট্যাটাস চেক করুন</span>
+                      </button>
+                      {completionOutcome !== 'manual' && (
+                        <button
+                          type="button"
+                          onClick={navigateBackToDSLink}
+                          className="min-h-[42px] inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white font-bold text-xs sm:text-sm cursor-pointer"
+                        >
+                          Back to DSLink
+                        </button>
+                      )}
+                    </div>
                   </section>
                 )}
 
-                {/* STATE: ক্যাশ অন ডেলিভারি নির্বাচিত */}
+                {/* STATE: অর্ডার গ্রহণ করা হয়েছে (COD ACCEPTED) */}
                 {paymentRequest.status === 'cod_selected' && (
-                  <section className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-5 space-y-3">
+                  <section
+                    data-testid="payment-cod-panel"
+                    className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-5 space-y-4"
+                  >
                     <div className="flex items-start gap-3">
                       <Banknote className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
                       <div className="space-y-1">
                         <h2 className="text-lg font-extrabold text-slate-900">
-                          ক্যাশ অন ডেলিভারি নির্বাচিত হয়েছে
+                          {DSLINK_PAY_MESSAGES_BN.headingCodAccepted}
                         </h2>
                         <p className="text-sm text-slate-700 leading-relaxed">
-                          অর্ডার <strong className="font-mono">#{paymentRequest.orderId || paymentRequest.requestRef}</strong> ক্যাশ অন ডেলিভারি হিসেবে সংরক্ষিত হয়েছে। ডেলিভারির সময়{' '}
+                          {DSLINK_PAY_MESSAGES_BN.codAccepted} অর্ডার{' '}
+                          <strong className="font-mono">
+                            #{paymentRequest.orderId || paymentRequest.requestRef}
+                          </strong>{' '}
+                          ক্যাশ অন ডেলিভারি হিসেবে সংরক্ষিত হয়েছে। ডেলিভারির সময়{' '}
                           <strong className="font-mono text-slate-900">
                             {fmt(paymentRequest.requestedAmount)} {paymentRequest.currency}
                           </strong>{' '}
@@ -1078,6 +1372,52 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                         </p>
                       </div>
                     </div>
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl border border-emerald-200 bg-white p-3.5 text-xs font-mono tabular-nums">
+                      <div>
+                        <dt className="text-slate-500">অর্ডার নম্বর</dt>
+                        <dd className="font-bold text-slate-900">
+                          {paymentRequest.orderId || paymentRequest.requestRef}
+                        </dd>
+                      </div>
+                      {paymentRequest.invoiceNumber && (
+                        <div>
+                          <dt className="text-slate-500">ইনভয়েস নম্বর</dt>
+                          <dd className="font-bold text-sky-800">
+                            {paymentRequest.invoiceNumber}
+                          </dd>
+                        </div>
+                      )}
+                      <div className="sm:col-span-2">
+                        <dt className="text-slate-500">পেমেন্ট স্ট্যাটাস</dt>
+                        <dd className="font-bold text-emerald-700">
+                          {DSLINK_PAY_MESSAGES_BN.statusCodDue}
+                        </dd>
+                      </div>
+                    </dl>
+                    {completionOutcome === 'cod' && (
+                      <div className="rounded-lg border border-emerald-200 bg-white p-3 space-y-2.5">
+                        <p className="text-xs sm:text-sm font-semibold text-slate-800" data-testid="checkout-countdown-text">
+                          আপনাকে {countdownSeconds} সেকেন্ডের মধ্যে DSLink ওয়েবসাইটে ফিরিয়ে নেওয়া হবে।
+                        </p>
+                        <button
+                          type="button"
+                          onClick={navigateBackToDSLink}
+                          data-testid="back-to-dslink-button"
+                          className="min-h-[42px] inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white font-bold text-xs sm:text-sm cursor-pointer"
+                        >
+                          Back to DSLink
+                        </button>
+                      </div>
+                    )}
+                    {completionOutcome !== 'cod' && (
+                      <button
+                        type="button"
+                        onClick={navigateBackToDSLink}
+                        className="min-h-[42px] inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white font-bold text-xs sm:text-sm cursor-pointer"
+                      >
+                        Back to DSLink
+                      </button>
+                    )}
                   </section>
                 )}
 
@@ -1182,6 +1522,78 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                       </section>
                     ) : (
                       <>
+                        {/* CONFIGURABLE FULL PAYMENT VS. 30% ADVANCE SELECTOR */}
+                        {paymentRequest.advanceEligible &&
+                          typeof paymentRequest.advanceAmount === 'number' &&
+                          paymentRequest.advanceAmount > 0 && (
+                            <div
+                              data-testid="payment-plan-selector"
+                              className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-slate-900">
+                                  পেমেন্ট অপশন বেছে নিন (Full / {paymentRequest.advancePercent || 30}% Advance)
+                                </span>
+                                {planUpdating && (
+                                  <span className="text-[11px] font-semibold text-sky-700">
+                                    আপডেট হচ্ছে…
+                                  </span>
+                                )}
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <button
+                                  type="button"
+                                  disabled={planUpdating || submitting}
+                                  data-testid="plan-full-button"
+                                  onClick={() => handleSelectPaymentPlan('full')}
+                                  className={`rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer disabled:opacity-50 ${
+                                    (paymentRequest.paymentPlanMode || 'full') === 'full'
+                                      ? 'border-[#0284c7] bg-sky-50 text-slate-900 ring-1 ring-[#0284c7]'
+                                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+                                  }`}
+                                >
+                                  <div className="text-xs font-extrabold">সম্পূর্ণ পেমেন্ট (100%)</div>
+                                  <div className="text-sm font-mono font-extrabold text-slate-900 tabular-nums mt-0.5">
+                                    {fmt(paymentRequest.remainingBalanceAmount)}{' '}
+                                    <span className="text-[11px] font-semibold text-slate-500">
+                                      {paymentRequest.currency}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 mt-0.5">
+                                    বাকি ব্যালেন্স: {fmt(0)}
+                                  </div>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={planUpdating || submitting}
+                                  data-testid="plan-advance-30-button"
+                                  onClick={() => handleSelectPaymentPlan('advance_30')}
+                                  className={`rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer disabled:opacity-50 ${
+                                    paymentRequest.paymentPlanMode === 'advance_30'
+                                      ? 'border-[#0284c7] bg-sky-50 text-slate-900 ring-1 ring-[#0284c7]'
+                                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+                                  }`}
+                                >
+                                  <div className="text-xs font-extrabold">
+                                    {paymentRequest.advancePercent || 30}% অগ্রিম পেমেন্ট
+                                  </div>
+                                  <div className="text-sm font-mono font-extrabold text-sky-800 tabular-nums mt-0.5">
+                                    {fmt(paymentRequest.advanceAmount)}{' '}
+                                    <span className="text-[11px] font-semibold text-slate-500">
+                                      এখন প্রদেয়
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 mt-0.5">
+                                    বাকি:{' '}
+                                    {fmt(paymentRequest.remainingAfterAdvanceAmount || 0)}{' '}
+                                    {paymentRequest.currency}
+                                  </div>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
                         {/* SERVER-APPROVED PAYMENT METHOD TABS */}
                         <div className="space-y-2">
                           <h2 className="text-sm font-bold text-slate-900">
@@ -1253,7 +1665,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                               >
                                 <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
                                 <span className="text-[11px] sm:text-xs font-bold leading-tight">
-                                  কার্ড (Card)
+                                  কার্ড
                                 </span>
                               </button>
                             )}
@@ -1316,7 +1728,9 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                             </div>
 
                             <p className="text-xs text-slate-600">
-                              যেকোনো {activeTab === 'mfs' ? 'মোবাইল ওয়ালেট' : 'ব্যাংক'} নির্বাচন করলে সাথে সাথে DEVSPARK LINK Bangla QR পেমেন্ট উইন্ডো খুলবে।
+                              {activeTab === 'mfs'
+                                ? 'যেকোনো মোবাইল ওয়ালেট নির্বাচন করলে DEVSPARK LINK Bangla QR পেমেন্ট উইন্ডো খুলবে।'
+                                : 'NPSB ব্যাংক ট্রান্সফারের জন্য “NPSB — City Bank Transfer” অথবা Bangla QR পেমেন্টের জন্য আপনার ব্যাংক নির্বাচন করুন।'}
                             </p>
 
                             {activeProviders.length > 0 ? (
@@ -1327,8 +1741,12 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                                     id={`dslink-provider-tile-${provider.id}`}
                                     type="button"
                                     data-testid={`provider-tile-${provider.id}`}
-                                    onClick={() => handleOpenManualQrOverlay(provider)}
-                                    className="rounded-xl border border-slate-200 bg-white hover:border-[#0284c7] hover:bg-sky-50/40 focus:outline-none focus:ring-2 focus:ring-[#0284c7] p-2.5 flex flex-col items-center gap-1.5 text-center transition-colors cursor-pointer min-w-0"
+                                    onClick={() => handleOpenProviderOverlay(provider)}
+                                    className={`rounded-xl border bg-white hover:border-[#0284c7] hover:bg-sky-50/40 focus:outline-none focus:ring-2 focus:ring-[#0284c7] p-2.5 flex flex-col items-center gap-1.5 text-center transition-colors cursor-pointer min-w-0 ${
+                                      provider.isNpsbDirectTransfer
+                                        ? 'border-rose-200 bg-rose-50/30'
+                                        : 'border-slate-200'
+                                    }`}
                                   >
                                     <ProviderLogoFrame provider={provider} />
                                     <span className="text-xs font-bold text-slate-900 leading-snug line-clamp-2 break-words">
@@ -1347,7 +1765,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                                         key={p.id}
                                         id={`dslink-provider-tile-${p.id}`}
                                         type="button"
-                                        onClick={() => handleOpenManualQrOverlay(p)}
+                                        onClick={() => handleOpenProviderOverlay(p)}
                                         className="px-3 py-1.5 rounded-lg border border-sky-200 bg-white text-sky-800 font-semibold cursor-pointer"
                                       >
                                         {p.nameBn}
@@ -1360,21 +1778,27 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                           </div>
                         )}
 
-                        {/* TAB CONTENT: CARD VIA STRIPE HOSTED CHECKOUT */}
+                        {/* TAB CONTENT: INLINE STRIPE ELEMENTS CARD FORM */}
                         {activeTab === 'card' && enabledTabs.includes('card') && (
-                          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5 space-y-4">
-                            <div className="flex items-start gap-3">
-                              <CreditCard className="w-5 h-5 text-sky-700 shrink-0 mt-0.5" aria-hidden="true" />
-                              <div className="space-y-1">
-                                <h3 className="text-sm font-bold text-slate-900">
-                                  কার্ড পেমেন্ট (Visa / Mastercard — Stripe)
-                                </h3>
-                                <p className="text-xs text-slate-600 leading-relaxed">
-                                  আপনাকে Stripe-এর নিরাপদ হোস্টেড পেমেন্ট পেজে নেওয়া হবে। DSLink কখনোই আপনার কার্ড নম্বর, CVV বা OTP সংগ্রহ করে না।
-                                </p>
-                              </div>
-                            </div>
-
+                          <div className="space-y-3" data-testid="card-tab-inline-panel">
+                            <StripeInlineCardForm
+                              token={paymentRequest.token}
+                              requestedAmount={paymentRequest.requestedAmount}
+                              requestedAmountMinor={paymentRequest.requestedAmountMinor}
+                              currency={paymentRequest.currency}
+                              publishableKey={paymentRequest.stripePublishableKey}
+                              onPaymentConfirmed={(updatedPr) => {
+                                if (updatedPr) {
+                                  setPaymentRequest(updatedPr);
+                                  if (updatedPr.status === 'paid') {
+                                    setCompletionOutcome('card');
+                                  }
+                                } else {
+                                  fetchPaymentRequest(false);
+                                }
+                              }}
+                              onFallbackHostedCheckout={handlePayWithCard}
+                            />
                             {submitError && (
                               <div
                                 role="alert"
@@ -1384,17 +1808,6 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                                 <span>{submitError}</span>
                               </div>
                             )}
-
-                            <button
-                              type="button"
-                              disabled={submitting}
-                              onClick={handlePayWithCard}
-                              className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 text-white font-bold text-sm cursor-pointer transition-colors"
-                            >
-                              {submitting
-                                ? 'প্রসেস হচ্ছে...'
-                                : `কার্ডে পরিশোধ করুন — ${fmt(paymentRequest.requestedAmount)} ${paymentRequest.currency}`}
-                            </button>
                           </div>
                         )}
 
@@ -1499,7 +1912,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
             className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/55 sm:p-4 overflow-x-clip"
             onClick={(e) => {
               if (e.target === e.currentTarget && !submitting) {
-                handleCloseManualQrOverlay();
+                handleCloseActiveOverlay();
               }
             }}
           >
@@ -1529,7 +1942,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={handleCloseManualQrOverlay}
+                    onClick={handleCloseActiveOverlay}
                     aria-label="বন্ধ করুন"
                     className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer shrink-0 disabled:opacity-50"
                   >
@@ -1576,7 +1989,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                     </p>
                     <button
                       type="button"
-                      onClick={handleCloseManualQrOverlay}
+                      onClick={handleCloseActiveOverlay}
                       className={`w-full min-h-[42px] px-4 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer transition-colors ${providerAccent.primaryButtonClass}`}
                     >
                       পেমেন্ট স্ট্যাটাস দেখুন
@@ -1697,7 +2110,290 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                         disabled={submitting}
                         className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl disabled:opacity-50 font-extrabold text-sm cursor-pointer transition-colors ${providerAccent.primaryButtonClass}`}
                       >
-                        {submitting ? 'জমা হচ্ছে...' : 'যাচাইয়ের জন্য জমা দিন'}
+                        {submitting
+                          ? DSLINK_PAY_MESSAGES_BN.submittingPayment
+                          : 'যাচাইয়ের জন্য জমা দিন'}
+                      </button>
+                    </form>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* =====================================================================
+          DEDICATED NPSB — CITY BANK TRANSFER MODAL
+          City Bank account details are displayed EXCLUSIVELY inside this modal,
+          never on the main /pay page and never inside Citytouch or other Bangla QR modals.
+          ===================================================================== */}
+      {canShowNpsbOverlay && selectedNpsbProvider && paymentRequest && (() => {
+        const npsbCfg = paymentRequest.merchant.npsbCityBank;
+        const providerAccent = getProviderAccentTheme(selectedNpsbProvider.id);
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dslink-npsb-overlay-title"
+            data-testid="npsb-city-bank-modal"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/55 sm:p-4 overflow-x-clip"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !submitting) {
+                handleCloseActiveOverlay();
+              }
+            }}
+          >
+            <div className="w-full sm:max-w-[430px] bg-white text-slate-900 rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden">
+              <div
+                aria-hidden="true"
+                className={`h-1.5 w-full shrink-0 ${providerAccent.headerBarClass}`}
+              />
+
+              {/* Header */}
+              <div className="shrink-0 bg-white border-b border-slate-200 px-3.5 py-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <img
+                      src={LIGHT_HEADER_LOGO_URL}
+                      alt="DEVSPARK LINK"
+                      width={112}
+                      height={24}
+                      className="h-5 w-auto object-contain shrink-0"
+                    />
+                    <span className="h-3.5 w-px bg-slate-300 shrink-0" aria-hidden="true" />
+                    <span className="text-xs font-extrabold tracking-tight text-slate-900 truncate">
+                      DSLink Pay
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handleCloseActiveOverlay}
+                    aria-label="বন্ধ করুন"
+                    className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer shrink-0 disabled:opacity-50"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2.5 pt-1.5 border-t border-slate-100 min-w-0">
+                  <ProviderLogoFrame provider={selectedNpsbProvider} compact />
+                  <div className="min-w-0 flex-1">
+                    <h2
+                      id="dslink-npsb-overlay-title"
+                      className="text-xs sm:text-sm font-extrabold text-slate-900 truncate"
+                    >
+                      NPSB — City Bank Transfer
+                    </h2>
+                    <p className={`text-[11px] font-semibold truncate ${providerAccent.amountBadgeClass}`}>
+                      সরাসরি ব্যাংক ট্রান্সফার (NPSB)
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto overscroll-contain px-3.5 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3">
+                {!npsbCfg || !npsbCfg.available ? (
+                  <div
+                    role="alert"
+                    data-testid="npsb-unavailable-notice"
+                    className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs sm:text-sm text-amber-950 font-semibold text-center space-y-3"
+                  >
+                    <p>{DSLINK_PAY_MESSAGES_BN.npsbUnavailable}</p>
+                    <button
+                      type="button"
+                      onClick={handleCloseActiveOverlay}
+                      className="min-h-[38px] px-4 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-bold cursor-pointer"
+                    >
+                      বন্ধ করুন
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {/* Exact Payable Amount */}
+                    <div
+                      className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${providerAccent.amountBoxClass}`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-medium text-slate-600">
+                          নির্ধারিত পরিমাণ (Exact Amount)
+                        </div>
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-xl sm:text-2xl font-mono font-extrabold text-slate-900 tabular-nums">
+                            {fmt(paymentRequest.requestedAmount)}
+                          </span>
+                          <span className={`text-xs font-bold ${providerAccent.amountBadgeClass}`}>
+                            {paymentRequest.currency}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopy('npsb-amt', String(paymentRequest.requestedAmount))
+                        }
+                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer"
+                      >
+                        {copiedKey === 'npsb-amt' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                            <span>{DSLINK_PAY_MESSAGES_BN.copied}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5 text-rose-700" aria-hidden="true" />
+                            <span>পরিমাণ কপি</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* City Bank Account Details Card */}
+                    <dl
+                      data-testid="npsb-city-bank-details"
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 divide-y divide-slate-200 text-xs"
+                    >
+                      <div className="px-3 py-2 flex items-center justify-between gap-2">
+                        <dt className="text-slate-500">ব্যাংকের নাম</dt>
+                        <dd className="font-bold text-slate-900 text-right">{npsbCfg.bankName}</dd>
+                      </div>
+                      <div className="px-3 py-2 flex items-center justify-between gap-2">
+                        <dt className="text-slate-500">অ্যাকাউন্টের নাম</dt>
+                        <dd className="font-bold text-slate-900 text-right">{npsbCfg.accountName}</dd>
+                      </div>
+                      <div className="px-3 py-2 flex items-center justify-between gap-2">
+                        <div>
+                          <dt className="text-slate-500">অ্যাকাউন্ট নম্বর</dt>
+                          <dd className="font-mono font-extrabold text-slate-900 text-sm">
+                            {npsbCfg.accountNumber}
+                          </dd>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy('npsb-acct', npsbCfg.accountNumber)}
+                          className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-800 cursor-pointer shrink-0"
+                        >
+                          {copiedKey === 'npsb-acct' ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" aria-hidden="true" />
+                              <span>{DSLINK_PAY_MESSAGES_BN.copied}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3 text-rose-700" aria-hidden="true" />
+                              <span>কপি</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      {npsbCfg.branchName && (
+                        <div className="px-3 py-2 flex items-center justify-between gap-2">
+                          <dt className="text-slate-500">শাখা (Branch)</dt>
+                          <dd className="font-semibold text-slate-900 text-right">{npsbCfg.branchName}</dd>
+                        </div>
+                      )}
+                      {npsbCfg.routingNumber && (
+                        <div className="px-3 py-2 flex items-center justify-between gap-2">
+                          <dt className="text-slate-500">রাউটিং নম্বর</dt>
+                          <dd className="font-mono font-semibold text-slate-900 text-right">
+                            {npsbCfg.routingNumber}
+                          </dd>
+                        </div>
+                      )}
+                      <div className="px-3 py-2 flex items-center justify-between gap-2">
+                        <div>
+                          <dt className="text-slate-500">DSLink Pay রেফারেন্স</dt>
+                          <dd className="font-mono font-bold text-slate-900">
+                            {paymentRequest.requestRef}
+                          </dd>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy('npsb-ref', paymentRequest.requestRef)}
+                          className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-800 cursor-pointer shrink-0"
+                        >
+                          {copiedKey === 'npsb-ref' ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" aria-hidden="true" />
+                              <span>{DSLINK_PAY_MESSAGES_BN.copied}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3 text-rose-700" aria-hidden="true" />
+                              <span>কপি</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </dl>
+
+                    {/* Exact NPSB Instruction */}
+                    <p
+                      data-testid="npsb-instructions"
+                      className="text-xs text-slate-700 leading-snug bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                    >
+                      {NPSB_CITY_BANK_INSTRUCTIONS_BN}
+                    </p>
+
+                    {/* Bank Transfer Reference Form */}
+                    <form onSubmit={handleSubmitNpsbTransfer} className="space-y-2.5">
+                      <div>
+                        <label
+                          htmlFor="dslink-npsb-ref-input"
+                          className="block text-xs font-bold text-slate-900 mb-1"
+                        >
+                          ব্যাংক ট্রান্সফার রেফারেন্স *
+                        </label>
+                        <input
+                          id="dslink-npsb-ref-input"
+                          type="text"
+                          required
+                          autoComplete="off"
+                          value={bankTransferRef}
+                          onChange={(e) => setBankTransferRef(e.target.value)}
+                          placeholder="যেমন: NPSB2026112800491"
+                          className={`w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono text-slate-900 placeholder:text-slate-400 outline-none ${providerAccent.inputFocusClass}`}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="dslink-npsb-sender-bank-input"
+                          className="block text-xs font-semibold text-slate-700 mb-1"
+                        >
+                          প্রেরক ব্যাংকের নাম (ঐচ্ছিক)
+                        </label>
+                        <input
+                          id="dslink-npsb-sender-bank-input"
+                          type="text"
+                          autoComplete="off"
+                          value={senderBankName}
+                          onChange={(e) => setSenderBankName(e.target.value)}
+                          placeholder="যেমন: BRAC Bank / Dutch-Bangla Bank"
+                          className={`w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none ${providerAccent.inputFocusClass}`}
+                        />
+                      </div>
+
+                      {submitError && (
+                        <div
+                          role="alert"
+                          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 flex items-start gap-2"
+                        >
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>{submitError}</span>
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl disabled:opacity-50 font-extrabold text-sm cursor-pointer transition-colors ${providerAccent.primaryButtonClass}`}
+                      >
+                        {submitting
+                          ? DSLINK_PAY_MESSAGES_BN.submittingPayment
+                          : 'যাচাইয়ের জন্য জমা দিন'}
                       </button>
                     </form>
                   </>

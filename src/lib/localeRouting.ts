@@ -1,6 +1,7 @@
 import type { AppLanguage } from './i18n';
 import { DEFAULT_CENTRAL_PRODUCTS } from './pricingConfig';
 import { resolveLegalPolicyBySlug } from '../data/legalPolicies';
+import { parsePublicRetailerRoute } from '../data/isoCountries';
 
 export type PublishedSeoLanguage = 'en' | 'bn' | 'my' | 'zh-CN';
 
@@ -238,6 +239,11 @@ export function isPrivateOrNonIndexablePath(pathnameInput?: string | null): bool
     '/reseller/reset-password',
     '/reseller/confirmation',
     '/resell/confirmation',
+    '/retailer/portal',
+    '/retailer/dashboard',
+    '/retailer/login',
+    '/retailer/set-password',
+    '/retailer/reset-password',
     '/order-success',
     '/invoice',
     '/invoices',
@@ -259,6 +265,9 @@ export function isPrivateOrNonIndexablePath(pathnameInput?: string | null): bool
     '/api/',
     '/reseller/',
     '/resell/confirmation/',
+    '/retailer/portal/',
+    '/retailer/login/',
+    '/retailer/set-password/',
   ];
 
   return prefixNonIndexable.some((p) => lower.startsWith(p));
@@ -292,6 +301,7 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/price-syndicate-alert',
   '/syndicate-alert',
   '/rental-kit-alert',
+  '/retailer',
   '/resell',
   '/resell/authorized-retailer',
   '/resell/business-partnership',
@@ -308,6 +318,9 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/support',
   '/faq',
   '/privacy',
+  '/billing-policy',
+  '/terms/billing-policy',
+  '/legal/billing-policy',
 ]);
 
 const KNOWN_CATALOG_PRODUCT_IDS = new Set(
@@ -341,6 +354,10 @@ export function isKnownSiteRoute(pathnameInput?: string | null): boolean {
     const slug = lower.slice('/blog/'.length);
     return Boolean(slug && !slug.includes('/'));
   }
+
+  // All 249 ISO country and published language retailer routes (/BD/, /USA/, /BD/en/, /USA/es/, etc.)
+  const retailerMatch = parsePublicRetailerRoute(pathnameInput);
+  if (retailerMatch) return true;
 
   return false;
 }

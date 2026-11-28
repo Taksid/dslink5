@@ -1,0 +1,321 @@
+export type ProductAltLocale = 'en' | 'bn' | 'my' | 'zh-CN';
+
+export interface ProductGalleryPhoto {
+  id: string;
+  /** Descriptive local path on devsparksoft.com.bd (JPEG fallback) */
+  fallbackSrc: string;
+  /** Responsive WebP srcSet (480w, 800w, 1200w) */
+  webpSrcSet: string;
+  /** Primary WebP URL */
+  webpSrc: string;
+  width: number;
+  height: number;
+  displayOrder: number;
+  alt: Record<ProductAltLocale, string>;
+}
+
+export interface ProductMediaRecord {
+  productId: string;
+  sku: string;
+  /** True only when matched to one of the 5 verified approved DSLink photos */
+  hasApprovedPhoto: boolean;
+  /** True when the SKU is flagged for a real photo and renders text-only specs */
+  awaitingApprovedPhoto: boolean;
+  primaryPhoto: ProductGalleryPhoto | null;
+  gallery: ProductGalleryPhoto[];
+  /** Hardware specification summary shown on text-only fallback cards/panels */
+  specsSummary: string[];
+}
+
+export const OFFICIAL_BRAND_LOGO_JPG = '/assets/brand/devspark-logo.jpg';
+export const OFFICIAL_BRAND_LOGO_WEBP = '/assets/brand/devspark-logo.webp';
+export const OFFICIAL_BRAND_LOGO_PNG = '/assets/brand/devspark-logo.png';
+export const OFFICIAL_FAVICON_VERSION = '20261128';
+export const OFFICIAL_FAVICON_ICO = `/favicon.ico?v=${OFFICIAL_FAVICON_VERSION}`;
+export const OFFICIAL_FAVICON_32 = `/favicon-32x32.png?v=${OFFICIAL_FAVICON_VERSION}`;
+export const OFFICIAL_FAVICON_192 = `/favicon-192x192.png?v=${OFFICIAL_FAVICON_VERSION}`;
+export const OFFICIAL_FAVICON_512 = `/favicon-512x512.png?v=${OFFICIAL_FAVICON_VERSION}`;
+export const OFFICIAL_APPLE_TOUCH_ICON = `/apple-touch-icon.png?v=${OFFICIAL_FAVICON_VERSION}`;
+
+export const CANONICAL_DOMAIN_ORIGIN = 'https://devsparksoft.com.bd';
+
+export function toAbsoluteMediaUrl(pathOrUrl: string, origin = CANONICAL_DOMAIN_ORIGIN): string {
+  if (!pathOrUrl) return '';
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  return `${cleanOrigin}${pathOrUrl.startsWith('/') ? '' : '/'}${pathOrUrl}`;
+}
+
+function makeApprovedPhoto(
+  id: string,
+  slug: string,
+  displayOrder: number,
+  alt: Record<ProductAltLocale, string>
+): ProductGalleryPhoto {
+  return {
+    id,
+    fallbackSrc: `/assets/catalog/${slug}.jpg`,
+    webpSrc: `/assets/catalog/${slug}-1200.webp`,
+    webpSrcSet: `/assets/catalog/${slug}-480.webp 480w, /assets/catalog/${slug}-800.webp 800w, /assets/catalog/${slug}-1200.webp 1200w`,
+    width: 1254,
+    height: 1254,
+    displayOrder,
+    alt,
+  };
+}
+
+const PHOTO_STD4X_BD_RESIDENTIAL = makeApprovedPhoto(
+  'std4x-bd-res-front',
+  'starlink-standard-4x-bd-residential',
+  1,
+  {
+    en: 'Starlink Standard 4X Bangladesh Residential hardware kit with Gen 3 dish, kickstand, and Gen 3 Wi-Fi 6 router',
+    bn: 'Starlink Standard 4X বাংলাদেশ রেসিডেন্সিয়াল কিট — Gen 3 ডিশ, কিকস্ট্যান্ড ও Wi-Fi 6 রাউটার',
+    my: 'Starlink Standard 4X Bangladesh Residential Kit — Gen 3 dish နှင့် Wi-Fi 6 router',
+    'zh-CN': 'Starlink Standard 4X 孟加拉国住宅版套件（含 Gen 3 接收器、支架及 Wi-Fi 6 路由器）',
+  }
+);
+
+const PHOTO_STD4X_GLOBAL = makeApprovedPhoto(
+  'std4x-global-front',
+  'starlink-standard-4x-global',
+  1,
+  {
+    en: 'Starlink Standard 4X Global / USA Roam Unlimited hardware kit with Gen 3 dish, kickstand, and Gen 3 Wi-Fi 6 router',
+    bn: 'Starlink Standard 4X গ্লোবাল ও USA Roam Unlimited কিট — Gen 3 ডিশ, কিকস্ট্যান্ড ও Wi-Fi 6 রাউটার',
+    my: 'Starlink Standard 4X Global / USA Roam Unlimited Kit — Gen 3 dish နှင့် Wi-Fi 6 router',
+    'zh-CN': 'Starlink Standard 4X 全球 / 美国漫游版套件（含 Gen 3 接收器、支架及 Wi-Fi 6 路由器）',
+  }
+);
+
+const PHOTO_MINI_BD_RESIDENTIAL = makeApprovedPhoto(
+  'mini-bd-res-box',
+  'starlink-mini-bd-residential',
+  1,
+  {
+    en: 'Starlink Mini Bangladesh Residential compact portable dish in factory retail box with power supply and kickstand mount',
+    bn: 'Starlink Mini বাংলাদেশ রেসিডেন্সিয়াল কম্প্যাক্ট ডিশ — অফিসিয়াল বক্স, পাওয়ার সাপ্লাই ও মাউন্ট অ্যাডাপ্টারসহ',
+    my: 'Starlink Mini Bangladesh Residential Kit — ပေါ့ပါးသော စလောင်း၊ ပါဝါအဒက်တာနှင့် မူရင်းဘူး',
+    'zh-CN': 'Starlink Mini 孟加拉国住宅版便携套件（原厂开箱含一体式路由器、电源与支架配件）',
+  }
+);
+
+const PHOTO_MINI_GLOBAL_ROAM = makeApprovedPhoto(
+  'mini-global-roam-box',
+  'starlink-mini-global-roam',
+  1,
+  {
+    en: 'Starlink Mini Global Roam portable satellite dish kit in factory box with integrated Wi-Fi router, power adapter, and mount',
+    bn: 'Starlink Mini গ্লোবাল রোম পোর্টেবল স্যাটেলাইট কিট — বিল্ট-ইন Wi-Fi রাউটার, পাওয়ার অ্যাডাপ্টার ও মাউন্টসহ',
+    my: 'Starlink Mini Global Roam Kit — ပေါ့ပါးသော စလောင်းနှင့် Wi-Fi router တစ်ပါတည်း',
+    'zh-CN': 'Starlink Mini 全球漫游便携套件（原厂盒装含内置 Wi-Fi 路由器、电源和安装座）',
+  }
+);
+
+const PHOTO_STD4X_RENTAL = makeApprovedPhoto(
+  'std4x-rental-front',
+  'starlink-standard-4x-rental-kit',
+  1,
+  {
+    en: 'Starlink Standard 4X Bangladesh Rental kit showing Gen 3 dish with kickstand and Gen 3 Wi-Fi 6 router',
+    bn: 'Starlink Standard 4X বাংলাদেশ রেন্টাল কিট — Gen 3 ডিশ, কিকস্ট্যান্ড ও Gen 3 Wi-Fi 6 রাউটার',
+    my: 'Starlink Standard 4X Bangladesh Rental Kit — Gen 3 dish နှင့် Wi-Fi 6 router',
+    'zh-CN': 'Starlink Standard 4X 孟加拉国租赁套件（Gen 3 接收器、支架与 Wi-Fi 6 路由器）',
+  }
+);
+
+export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
+  'starlink-standard-4x-bd-residential': {
+    productId: 'starlink-standard-4x-bd-residential',
+    sku: 'DSL-SL-STD4X-BD',
+    hasApprovedPhoto: true,
+    awaitingApprovedPhoto: false,
+    primaryPhoto: PHOTO_STD4X_BD_RESIDENTIAL,
+    gallery: [
+      PHOTO_STD4X_BD_RESIDENTIAL,
+      { ...PHOTO_STD4X_GLOBAL, id: 'std4x-bd-res-alt', displayOrder: 2 },
+    ],
+    specsSummary: [
+      'Electronic Phased Array Standard 4X (Gen 3) Dish with Kickstand',
+      'Gen 3 Tri-Band Wi-Fi 6 Router (2× Gigabit Ethernet Ports)',
+      '15m Weatherproof Cable & AC Power Supply · IP67 Rated',
+    ],
+  },
+  'starlink-mini-bd-residential': {
+    productId: 'starlink-mini-bd-residential',
+    sku: 'DSL-SL-MINI-BD',
+    hasApprovedPhoto: true,
+    awaitingApprovedPhoto: false,
+    primaryPhoto: PHOTO_MINI_BD_RESIDENTIAL,
+    gallery: [
+      PHOTO_MINI_BD_RESIDENTIAL,
+      { ...PHOTO_MINI_GLOBAL_ROAM, id: 'mini-bd-res-alt', displayOrder: 2 },
+    ],
+    specsSummary: [
+      'Compact Backpack-Sized Starlink Mini Dish with Integrated Dual-Band Wi-Fi',
+      'Low DC Power Draw · Integrated Kickstand & Pipe Adapter',
+      '15m DC Power Cable & Power Supply · IP67 Rated',
+    ],
+  },
+  'starlink-standard-4x': {
+    productId: 'starlink-standard-4x',
+    sku: 'DSL-SL-STD4X-GLB',
+    hasApprovedPhoto: true,
+    awaitingApprovedPhoto: false,
+    primaryPhoto: PHOTO_STD4X_GLOBAL,
+    gallery: [
+      PHOTO_STD4X_GLOBAL,
+      { ...PHOTO_STD4X_BD_RESIDENTIAL, id: 'std4x-global-alt', displayOrder: 2 },
+    ],
+    specsSummary: [
+      'Starlink Standard 4X (Gen 3) Global / USA Roam Hardware Kit',
+      'Gen 3 Tri-Band Wi-Fi 6 Router (2× Gigabit Ethernet Ports)',
+      '15m Weatherproof Cable & Power Supply · Roam Unlimited Compatible',
+    ],
+  },
+  'starlink-mini-kit': {
+    productId: 'starlink-mini-kit',
+    sku: 'DSL-SL-MINI-GLB',
+    hasApprovedPhoto: true,
+    awaitingApprovedPhoto: false,
+    primaryPhoto: PHOTO_MINI_GLOBAL_ROAM,
+    gallery: [
+      PHOTO_MINI_GLOBAL_ROAM,
+      { ...PHOTO_MINI_BD_RESIDENTIAL, id: 'mini-global-alt', displayOrder: 2 },
+    ],
+    specsSummary: [
+      'Ultra-Portable Starlink Mini Global Roam Kit with Built-In Wi-Fi Router',
+      'Travel-Ready Form Factor · Integrated Kickstand & Pipe Mount',
+      '15m DC Power Cable & Power Supply · IP67 Weatherproof',
+    ],
+  },
+  'starlink-rental-kit': {
+    productId: 'starlink-rental-kit',
+    sku: 'DSL-SL-STD4X-RENT',
+    hasApprovedPhoto: true,
+    awaitingApprovedPhoto: false,
+    primaryPhoto: PHOTO_STD4X_RENTAL,
+    gallery: [
+      PHOTO_STD4X_RENTAL,
+      { ...PHOTO_STD4X_BD_RESIDENTIAL, id: 'std4x-rental-alt', displayOrder: 2 },
+    ],
+    specsSummary: [
+      'Starlink Standard 4X (Gen 3) Fixed-Location Bangladesh Rental Hardware',
+      'Includes Gen 3 Dish, Kickstand, Wi-Fi 6 Router, 15m Cable & Power Supply',
+      'Bangladesh Residential Plan Only · Hardware Ownership Retained by DSLink',
+    ],
+  },
+  // SKUs below have NO matching photo among the 5 approved photos — flagged for real photo & rendered text-only
+  'starlink-high-performance': {
+    productId: 'starlink-high-performance',
+    sku: 'DSL-SL-FHP',
+    hasApprovedPhoto: false,
+    awaitingApprovedPhoto: true,
+    primaryPhoto: null,
+    gallery: [],
+    specsSummary: [
+      'Wide-field-of-view Flat High Performance Phased Array Terminal',
+      'In-motion, maritime, and enterprise backhaul rated (IP56)',
+      'Includes Wedge Mount Kit, Dedicated Power Supply & 25m Cable',
+    ],
+  },
+  'router-mini': {
+    productId: 'router-mini',
+    sku: 'DSL-ACC-RTR-MINI',
+    hasApprovedPhoto: false,
+    awaitingApprovedPhoto: true,
+    primaryPhoto: null,
+    gallery: [],
+    specsSummary: [
+      'Compact Starlink Router Mini Wi-Fi Mesh Node',
+      'Dual-Band Wi-Fi 5 Coverage Extension for Starlink Networks',
+      '1× LAN / WAN Ethernet Port · Compact Wall/Desk Footprint',
+    ],
+  },
+  'router-3': {
+    productId: 'router-3',
+    sku: 'DSL-ACC-RTR-GEN3',
+    hasApprovedPhoto: false,
+    awaitingApprovedPhoto: true,
+    primaryPhoto: null,
+    gallery: [],
+    specsSummary: [
+      'Official Starlink Gen 3 Tri-Band Wi-Fi 6 (802.11ax) Router',
+      '2× Latching Gigabit RJ45 Ethernet LAN Ports',
+      'Mesh-Compatible · Up to 297 m² Indoor Coverage',
+    ],
+  },
+  'ethernet-adapter': {
+    productId: 'ethernet-adapter',
+    sku: 'DSL-ACC-ETH-ADP',
+    hasApprovedPhoto: false,
+    awaitingApprovedPhoto: true,
+    primaryPhoto: null,
+    gallery: [],
+    specsSummary: [
+      'Official Starlink Wired Gigabit RJ45 Ethernet Adapter',
+      'Direct Wired Link for Third-Party Routers, Firewalls & Switches',
+      'Plug-and-Play Inline Connection · Up to 1 Gbps Throughput',
+    ],
+  },
+  'cable-15m': {
+    productId: 'cable-15m',
+    sku: 'DSL-ACC-CBL-15M',
+    hasApprovedPhoto: false,
+    awaitingApprovedPhoto: true,
+    primaryPhoto: null,
+    gallery: [],
+    specsSummary: [
+      '15-Meter (49.2 ft) Shielded Outdoor Starlink Replacement Cable',
+      'Weatherproof IP67 Connectors · UV & Moisture Resistant Jacket',
+      'Compatible with Starlink Standard Gen 3 / 4X Installations',
+    ],
+  },
+  'cable-30m': {
+    productId: 'cable-30m',
+    sku: 'DSL-ACC-CBL-30M',
+    hasApprovedPhoto: false,
+    awaitingApprovedPhoto: true,
+    primaryPhoto: null,
+    gallery: [],
+    specsSummary: [
+      '30-Meter (98.4 ft) Extended Shielded Outdoor Starlink Cable',
+      'Weatherproof IP67 Connectors for Long Rooftop-to-Router Runs',
+      'Compatible with Starlink Standard Gen 3 / 4X Installations',
+    ],
+  },
+};
+
+export function getProductMedia(productId: string): ProductMediaRecord | null {
+  const key = (productId || '').trim().toLowerCase();
+  if (PRODUCT_MEDIA_REGISTRY[key]) return PRODUCT_MEDIA_REGISTRY[key];
+  if (key.includes('rental')) return PRODUCT_MEDIA_REGISTRY['starlink-rental-kit'];
+  if ((key.includes('standard') || key.includes('4x')) && (key.includes('bd') || key.includes('residential'))) {
+    return PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'];
+  }
+  if (key.includes('mini') && !key.includes('router') && (key.includes('bd') || key.includes('residential'))) {
+    return PRODUCT_MEDIA_REGISTRY['starlink-mini-bd-residential'];
+  }
+  if (key.includes('standard') || key.includes('4x')) {
+    return PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'];
+  }
+  if (key.includes('mini') && !key.includes('router')) {
+    return PRODUCT_MEDIA_REGISTRY['starlink-mini-kit'];
+  }
+  return null;
+}
+
+export function getLocalizedProductAlt(
+  photo: ProductGalleryPhoto | null | undefined,
+  lang: string = 'en',
+  fallback = ''
+): string {
+  if (!photo) return fallback;
+  const key: ProductAltLocale =
+    lang === 'bn' || lang === 'my' || lang === 'zh-CN' || lang === 'en' ? lang : 'en';
+  return photo.alt[key] || photo.alt.en || fallback;
+}
+
+export function getSkusAwaitingApprovedPhotos(): ProductMediaRecord[] {
+  return Object.values(PRODUCT_MEDIA_REGISTRY).filter((rec) => rec.awaitingApprovedPhoto);
+}

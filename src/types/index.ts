@@ -211,7 +211,7 @@ export interface InvoiceBusinessInfo {
 export const DEFAULT_BUSINESS_INFO: InvoiceBusinessInfo = {
   name: "DEVSPARK LINK (DSLINK)",
   legalName: "DEV SPARK SOFT LIMITED",
-  logoUrl: "/favicon-devspark.jpg",
+  logoUrl: "/assets/brand/devspark-logo.jpg",
   address: "House 42, Road 11, Block D, Banani, Dhaka-1213, Bangladesh",
   city: "Dhaka",
   country: "Bangladesh",

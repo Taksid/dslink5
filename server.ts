@@ -53,15 +53,25 @@ import {
   isPrivateOrNonIndexablePath,
   parseLocalePath,
 } from "./src/lib/localeRouting";
+import { parsePublicRetailerRoute } from "./src/data/isoCountries";
+import {
+  createInitialRetailerSystemState,
+  registerRetailerSystemRoutes,
+  type RetailerSystemState,
+} from "./src/lib/retailerSystemServer";
 import {
   createStripeCheckoutSessionForOrder,
   createStripeCheckoutSessionForPaymentRequest,
+  createStripePaymentIntentForPaymentRequest,
   generateOrderAccessToken,
+  getStripePublishableKey,
   handleVerifiedStripeWebhook,
   isStripeConfiguredAndEnabled,
   isStripeEnabled,
+  resolvePublicAppOrigin,
 } from "./src/lib/stripeServer";
 import {
+  DSLINK_PAY_MESSAGES_BN,
   EXACT_BANGLA_QR_IMAGE_URL,
   VERIFIED_BANGLA_QR_MERCHANT_ID,
   VERIFIED_BANGLA_QR_MERCHANT_NAME,
@@ -69,18 +79,36 @@ import {
   buildPaymentRequestShareMessage,
   buildWhatsAppShareUrl,
   formatPayAmount,
+  type DSLinkEmailJobType,
+  type DSLinkInvoiceRecord,
+  type DSLinkInvoiceRevision,
+  type DSLinkInvoiceStatusBadge,
   type DSLinkPayBankTransferConfig,
   type DSLinkPayConfigDiagnostics,
   type DSLinkPayCurrency,
   type DSLinkPayDraftSummaryAdmin,
   type DSLinkPayEmailJob,
   type DSLinkPayMethod,
+  type DSLinkPayNpsbCityBankConfig,
   type DSLinkPayRentalBreakdown,
   type DSLinkPayRequestAdmin,
   type DSLinkPayRequestPublic,
+  type DSLinkPayReviewEntry,
   type DSLinkPayStatus,
   type DSLinkPayType,
 } from "./src/lib/dslinkPayConfig";
+import {
+  SEQUENTIAL_NUMBER_BASELINE,
+  TRANSACTIONAL_ADMIN_EMAIL,
+  TRANSACTIONAL_FROM_EMAIL,
+  formatInvoiceMoney,
+  generateUniqueInvoiceNumber,
+  issueOrUpdateInvoiceRevision,
+  loadInvoicePdfFromPrivateStorage,
+  parseSequentialNumber,
+  renderInvoiceRevisionPdfBuffer,
+  saveInvoicePdfToPrivateStorage,
+} from "./src/lib/invoicePdfServer";
 import {
   DEFAULT_BDT_TO_USD_RATE,
   DEFAULT_RENTAL_SHIPPING_FEE_BDT,
@@ -93,6 +121,42 @@ import {
   type EvaluatedCartLine,
   type RentalActivationCollectionRule,
 } from "./src/lib/dslinkPayRules";
+import {
+  PUBLIC_BILLING_POLICY_PARAGRAPHS_BN,
+  PUBLIC_BILLING_POLICY_PARAGRAPHS_EN,
+  computeDSLinkPayTenPercentRule,
+  formatSubscriberMoney,
+  getDhakaDateParts,
+  getMonthlyCycleDueDateDhaka,
+  type BillingKitCategory,
+  type BillingKitModel,
+  type BillingPackageCatalogItem,
+  type DSLinkPayTenPercentConfig,
+  type SubscriberBillingInvoice,
+  type SubscriberRecord,
+} from "./src/lib/subscriberBillingTypes";
+import {
+  SUBSCRIBER_BILLING_REPLY_TO,
+  activateSubscription,
+  applyCreditToSubscriberInvoice,
+  applyPaymentToSubscriberInvoice,
+  computePriorUnpaidInvoicesForSubscription,
+  computeSubscriberBillingDashboardMetrics,
+  confirmSubscriptionSuspension,
+  createInitialSubscriberBillingStore,
+  dispatchSubscriberBillingEmailPair,
+  issueMonthlyInvoiceForCycle,
+  recalculateSubscriberInvoiceAmounts,
+  retrySubscriberBillingEmailJob,
+  reviewSubscriberPaymentConfirmation,
+  runSubscriberBillingScheduler,
+  submitSubscriberPaymentConfirmation,
+  upsertSubscriberRecord,
+  type SubscriberBillingExternalCallbacks,
+  type SubscriberBillingStoreState,
+} from "./src/lib/subscriberBillingEngine";
+import { renderSubscriberBillingInvoicePdfBuffer } from "./src/lib/subscriberPdfServer";
+import { buildWhiteEmailTemplate } from "./src/lib/whiteEmailTemplates";
 
 // Suppress internal @firebase/firestore gRPC retry chatter in Node.js
 setLogLevel("silent");
@@ -247,6 +311,7 @@ interface ServerCheckoutDraft {
   estimatedConvertedTotal: number;
   status: "draft" | "converted_to_order" | "cancelled";
   finalOrderId?: string;
+  invoiceNumber?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -257,6 +322,7 @@ interface ServerPaymentRequestRecord {
   requestRef: string;
   orderId: string;
   draftId?: string;
+  invoiceNumber?: string;
   paymentType: DSLinkPayType;
   requestedAmountBdt: number;
   requestedAmount: number;
@@ -276,6 +342,7 @@ interface ServerPaymentRequestRecord {
   submittedMethod?: DSLinkPayMethod;
   submittedTrxId?: string;
   normalizedTrxId?: string;
+  senderBankName?: string;
   selectedInstitutionId?: string;
   selectedInstitutionName?: string;
   senderHint?: string;
@@ -284,6 +351,12 @@ interface ServerPaymentRequestRecord {
   verifiedBy?: string;
   verifiedAmountBdt?: number;
   verifiedAmount?: number;
+  paymentPlanMode?: "full" | "advance_30";
+  advancePercent?: number;
+  reconciliationRequired?: boolean;
+  reconciliationNote?: string;
+  confirmationRef?: string;
+  reviewHistory?: DSLinkPayReviewEntry[];
   rejectionReason?: string;
   cancellationReason?: string;
   revokedReason?: string;
@@ -295,15 +368,113 @@ interface ServerPaymentRequestRecord {
   stripeSessionAttempt?: number;
   stripeExpectedAmountMinor?: number;
   stripeExpectedCurrency?: string;
+  stripeExpectedLivemode?: boolean;
   stripePaymentIntentId?: string;
+  stripePaymentIntentClientSecret?: string;
+  stripePaymentIntentCreatedAt?: string;
   stripePaymentStatus?: string;
+  lastStripeEventId?: string;
+  subscriberInvoiceId?: string;
   createdAt: string;
   updatedAt: string;
 }
+
+interface CheckoutConfirmationRecord {
+  ref: string;
+  paymentRequestId: string;
+  orderId: string;
+  invoiceNumber?: string;
+  completionType: "manual" | "card" | "cod";
+  createdAt: string;
+  expiresAt: string;
+}
+
+let orderSequenceCounter = SEQUENTIAL_NUMBER_BASELINE;
+let invoiceSequenceCounter = SEQUENTIAL_NUMBER_BASELINE;
+const inMemoryConfirmations = new Map<string, CheckoutConfirmationRecord>();
+const paymentMutationLocks = new Map<string, Promise<any>>();
+
+const withPaymentLock = async <T>(lockKey: string, task: () => Promise<T>): Promise<T> => {
+  const prev = paymentMutationLocks.get(lockKey) || Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chained = prev.catch(() => undefined).then(() => gate);
+  paymentMutationLocks.set(lockKey, chained);
+  await prev.catch(() => undefined);
+  try {
+    return await task();
+  } finally {
+    release();
+    if (paymentMutationLocks.get(lockKey) === chained) {
+      paymentMutationLocks.delete(lockKey);
+    }
+  }
+};
+
+const allocateNextOrderNumber = (): string => {
+  const used = new Set(inMemoryOrders.map((o) => String(o.orderId || "").toUpperCase()));
+  let highest = Math.max(SEQUENTIAL_NUMBER_BASELINE, orderSequenceCounter);
+  for (const ord of inMemoryOrders) {
+    const parsed = parseSequentialNumber(ord.orderId, "DSL");
+    if (parsed !== null && parsed > highest) {
+      highest = parsed;
+    }
+  }
+  let next = highest + 1;
+  while (used.has(`DSL-${next}`)) {
+    next += 1;
+  }
+  orderSequenceCounter = next;
+  return `DSL-${next}`;
+};
+
+const allocateNextInvoiceNumber = (): string => {
+  const nextInv = generateUniqueInvoiceNumber(inMemoryInvoices, invoiceSequenceCounter);
+  const parsed = parseSequentialNumber(nextInv, "INV");
+  if (parsed !== null && parsed > invoiceSequenceCounter) {
+    invoiceSequenceCounter = parsed;
+  }
+  return nextInv;
+};
+
+const issueCheckoutConfirmationRef = (
+  reqRec: ServerPaymentRequestRecord,
+  order: any,
+  completionType: "manual" | "card" | "cod"
+): string => {
+  const existingRef = reqRec.confirmationRef;
+  if (existingRef && inMemoryConfirmations.has(existingRef)) {
+    const existing = inMemoryConfirmations.get(existingRef)!;
+    existing.orderId = order?.orderId || reqRec.orderId || existing.orderId;
+    existing.invoiceNumber = order?.invoiceNumber || reqRec.invoiceNumber || existing.invoiceNumber;
+    existing.completionType = completionType;
+    existing.expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    return existingRef;
+  }
+  const ref = crypto.randomBytes(16).toString("hex");
+  const nowIso = new Date().toISOString();
+  reqRec.confirmationRef = ref;
+  inMemoryConfirmations.set(ref, {
+    ref,
+    paymentRequestId: reqRec.id,
+    orderId: order?.orderId || reqRec.orderId || reqRec.requestRef,
+    invoiceNumber: order?.invoiceNumber || reqRec.invoiceNumber,
+    completionType,
+    createdAt: nowIso,
+    expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+  });
+  return ref;
+};
+
 const inMemoryCheckoutDrafts: ServerCheckoutDraft[] = [];
 const inMemoryPaymentRequests: ServerPaymentRequestRecord[] = [];
+const inMemoryInvoices: DSLinkInvoiceRecord[] = [];
 const inMemoryEmailJobs: DSLinkPayEmailJob[] = [];
 const processedStripeEventIds = new Set<string>();
+const subscriberBillingStore: SubscriberBillingStoreState =
+  createInitialSubscriberBillingStore();
 const serverAuditLogs: Array<{
   id: string;
   action: string;
@@ -616,6 +787,7 @@ const AUTHORIZED_ADMIN_EMAILS = new Set([
 
 // Centralized authoritative server-side pricing store (hydrated from local store & Firestore when available)
 const serverPricingCatalog: CentralPricingSnapshot = createDefaultPricingSnapshot();
+const retailerSystemState: RetailerSystemState = createInitialRetailerSystemState();
 let hasHydratedPricingFromDb = false;
 
 const loadLocalStore = () => {
@@ -648,6 +820,9 @@ const loadLocalStore = () => {
               : toMinorUnits(reqAmt, curr),
         });
       }
+    }
+    if (Array.isArray(parsed?.invoices)) {
+      inMemoryInvoices.push(...parsed.invoices);
     }
     if (Array.isArray(parsed?.emailJobs)) {
       inMemoryEmailJobs.push(...parsed.emailJobs);
@@ -693,12 +868,30 @@ const loadLocalStore = () => {
                     descriptionBn: canonical.descriptionBn,
                   }
                 : {}),
-              // Keep verified local product artwork and variant metadata intact
-              image: canonical.image.startsWith("/assets/products/")
-                ? canonical.image
-                : String(prod.image || canonical.image),
+              // Enforce approved DSLink product media only — scrub all legacy/mock/unapproved URLs
+              image: (() => {
+                const rawImg = typeof prod.image === "string" ? prod.image.trim() : "";
+                if (canonical.awaitingApprovedPhoto) {
+                  return "";
+                }
+                if (
+                  !rawImg ||
+                  !rawImg.startsWith("/assets/catalog/") ||
+                  rawImg.includes("/assets/products/") ||
+                  rawImg.includes("starlink_rental_kit_showcase") ||
+                  rawImg.includes("starlink_mini_rental_kit") ||
+                  rawImg.includes("starlink.com/public-files")
+                ) {
+                  return canonical.image;
+                }
+                return rawImg;
+              })(),
+              awaitingApprovedPhoto: Boolean(canonical.awaitingApprovedPhoto),
+              sku: canonical.sku || prod.sku,
+              parentImage: canonical.parentImage,
+              fallbackImage: canonical.fallbackImage,
               imageAlt: canonical.imageAlt || prod.imageAlt,
-              referencePrice: canonical.referencePrice ?? prod.referencePrice,
+              referencePrice: prod.referencePrice ?? canonical.referencePrice,
               variantLabel: canonical.variantLabel || prod.variantLabel,
               variantType: canonical.variantType || prod.variantType,
             };
@@ -707,6 +900,68 @@ const loadLocalStore = () => {
           }
         }
       });
+    }
+    if (parsed?.subscriberBilling && typeof parsed.subscriberBilling === "object") {
+      const sb = parsed.subscriberBilling;
+      if (Array.isArray(sb.kitModels) && sb.kitModels.length > 0) {
+        subscriberBillingStore.kitModels = sb.kitModels;
+      }
+      if (Array.isArray(sb.kitCategories) && sb.kitCategories.length > 0) {
+        subscriberBillingStore.kitCategories = sb.kitCategories;
+      }
+      if (Array.isArray(sb.packages) && sb.packages.length > 0) {
+        subscriberBillingStore.packages = sb.packages;
+      }
+      if (Array.isArray(sb.subscribers)) {
+        subscriberBillingStore.subscribers = sb.subscribers;
+      }
+      if (Array.isArray(sb.invoices)) {
+        subscriberBillingStore.invoices = sb.invoices;
+      }
+      if (Array.isArray(sb.emailJobs)) {
+        subscriberBillingStore.emailJobs = sb.emailJobs;
+      }
+      if (sb.tenPercentConfig && typeof sb.tenPercentConfig === "object") {
+        subscriberBillingStore.tenPercentConfig = {
+          ...subscriberBillingStore.tenPercentConfig,
+          ...sb.tenPercentConfig,
+        };
+      }
+      if (Array.isArray(sb.schedulerLogs)) {
+        subscriberBillingStore.schedulerLogs = sb.schedulerLogs;
+      }
+    }
+    if (typeof parsed?.orderSequenceCounter === "number" && parsed.orderSequenceCounter > orderSequenceCounter) {
+      orderSequenceCounter = parsed.orderSequenceCounter;
+    }
+    if (typeof parsed?.invoiceSequenceCounter === "number" && parsed.invoiceSequenceCounter > invoiceSequenceCounter) {
+      invoiceSequenceCounter = parsed.invoiceSequenceCounter;
+    }
+    if (Array.isArray(parsed?.confirmations)) {
+      parsed.confirmations.forEach((c: CheckoutConfirmationRecord) => {
+        if (c && c.ref) inMemoryConfirmations.set(c.ref, c);
+      });
+    }
+    if (parsed?.retailerSystem && typeof parsed.retailerSystem === "object") {
+      const rs = parsed.retailerSystem;
+      if (typeof rs.nextSeq === "number" && rs.nextSeq > retailerSystemState.nextSeq) {
+        retailerSystemState.nextSeq = rs.nextSeq;
+      }
+      if (Array.isArray(rs.applications)) {
+        retailerSystemState.applications.push(...rs.applications);
+      }
+      if (Array.isArray(rs.orders)) {
+        retailerSystemState.orders.push(...rs.orders);
+      }
+      if (Array.isArray(rs.ledger)) {
+        retailerSystemState.ledger.push(...rs.ledger);
+      }
+      if (Array.isArray(rs.payouts)) {
+        retailerSystemState.payouts.push(...rs.payouts);
+      }
+      if (Array.isArray(rs.emailJobs)) {
+        retailerSystemState.emailJobs.push(...rs.emailJobs);
+      }
     }
   } catch {
     // Ignore corrupt or unreadable temp store and keep canonical defaults
@@ -717,9 +972,13 @@ const persistLocalStore = () => {
   try {
     const payload = {
       updatedAt: new Date().toISOString(),
+      orderSequenceCounter,
+      invoiceSequenceCounter,
+      confirmations: Array.from(inMemoryConfirmations.values()).slice(-200),
       orders: inMemoryOrders.slice(0, 500),
       checkoutDrafts: inMemoryCheckoutDrafts.slice(0, 500),
       paymentRequests: inMemoryPaymentRequests.slice(0, 1000),
+      invoices: inMemoryInvoices.slice(0, 1000),
       emailJobs: inMemoryEmailJobs.slice(0, 500),
       inquiries: inMemoryInquiries.slice(0, 500),
       warrantyRegistrations: warrantyRegistrations.slice(0, 500),
@@ -727,6 +986,24 @@ const persistLocalStore = () => {
       refundClaims: refundClaims.slice(0, 500),
       processedStripeEventIds: Array.from(processedStripeEventIds).slice(-1000),
       pricingProducts: serverPricingCatalog.products,
+      subscriberBilling: {
+        kitModels: subscriberBillingStore.kitModels,
+        kitCategories: subscriberBillingStore.kitCategories,
+        packages: subscriberBillingStore.packages,
+        subscribers: subscriberBillingStore.subscribers.slice(0, 1000),
+        invoices: subscriberBillingStore.invoices.slice(0, 2000),
+        emailJobs: subscriberBillingStore.emailJobs.slice(0, 1500),
+        tenPercentConfig: subscriberBillingStore.tenPercentConfig,
+        schedulerLogs: subscriberBillingStore.schedulerLogs.slice(0, 50),
+      },
+      retailerSystem: {
+        nextSeq: retailerSystemState.nextSeq,
+        applications: retailerSystemState.applications.slice(0, 500),
+        orders: retailerSystemState.orders.slice(0, 1000),
+        ledger: retailerSystemState.ledger.slice(0, 2000),
+        payouts: retailerSystemState.payouts.slice(0, 1000),
+        emailJobs: retailerSystemState.emailJobs.slice(0, 500),
+      },
     };
     fs.writeFileSync(LOCAL_STORE_PATH, JSON.stringify(payload), "utf-8");
   } catch {
@@ -876,10 +1153,13 @@ const getDhakaTimestamp = (): string =>
   });
 
 const sendResendEmailSafe = async (params: {
+  from?: string;
   to: string | string[];
   subject: string;
   html: string;
+  text?: string;
   replyTo?: string;
+  attachments?: Array<{ filename: string; content: Buffer | string }>;
 }) => {
   const resendApiKey = process.env.RESEND_API_KEY;
   if (!resendApiKey) {
@@ -888,33 +1168,50 @@ const sendResendEmailSafe = async (params: {
   }
   const resend = new Resend(resendApiKey);
   const recipients = Array.isArray(params.to) ? params.to : [params.to];
-  const primaryFrom = process.env.SENDER_EMAIL
-    ? `DSLINK Starlink <${process.env.SENDER_EMAIL}>`
-    : "DSLINK Starlink <onboarding@resend.dev>";
+  const primaryFrom = params.from
+    ? params.from
+    : process.env.SENDER_EMAIL
+    ? `DevSpark Link <${process.env.SENDER_EMAIL}>`
+    : TRANSACTIONAL_FROM_EMAIL;
+  const effectiveReplyTo =
+    params.replyTo && params.replyTo.includes("@")
+      ? params.replyTo
+      : SUBSCRIBER_BILLING_REPLY_TO;
+  const plainTextFallback =
+    params.text ||
+    params.html
+      .replace(/<style[\s\S]*?<\/style>/gi, "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
 
   const firstAttempt = await resend.emails.send({
     from: primaryFrom,
     to: recipients,
     subject: params.subject,
     html: params.html,
-    ...(params.replyTo && params.replyTo.includes("@")
-      ? { replyTo: params.replyTo }
+    text: plainTextFallback,
+    ...(params.attachments && params.attachments.length > 0
+      ? { attachments: params.attachments }
       : {}),
+    replyTo: effectiveReplyTo,
   });
 
-  if (firstAttempt?.error && primaryFrom !== "DSLINK Starlink <onboarding@resend.dev>") {
+  if (firstAttempt?.error && primaryFrom !== "DevSpark Link <onboarding@resend.dev>") {
     console.warn(
       "[Resend] Primary sender failed, retrying with onboarding@resend.dev:",
       firstAttempt.error
     );
     return resend.emails.send({
-      from: "DSLINK Starlink <onboarding@resend.dev>",
+      from: "DevSpark Link <onboarding@resend.dev>",
       to: recipients,
       subject: params.subject,
       html: params.html,
-      ...(params.replyTo && params.replyTo.includes("@")
-        ? { replyTo: params.replyTo }
+      text: plainTextFallback,
+      ...(params.attachments && params.attachments.length > 0
+        ? { attachments: params.attachments }
         : {}),
+      replyTo: effectiveReplyTo,
     });
   }
 
@@ -926,37 +1223,26 @@ const buildAdminNotificationHtml = (opts: {
   heading: string;
   summary?: string;
   rows: Array<{ label: string; value: string; highlight?: boolean }>;
+  dslinkPayUrl?: string;
 }): string => {
-  const rowsHtml = opts.rows
-    .filter((r) => r.value !== "")
-    .map(
-      (r) => `
-        <tr style="border-bottom: 1px solid #1e293b;">
-          <td style="padding: 10px 14px; color: #94a3b8; width: 38%; vertical-align: top;">${escapeEmailHtml(r.label)}</td>
-          <td style="padding: 10px 14px; color: ${r.highlight ? "#38bdf8" : "#f8fafc"}; font-weight: ${r.highlight ? "700" : "500"}; word-break: break-word;">${escapeEmailHtml(r.value)}</td>
-        </tr>`
-    )
-    .join("");
-
-  return `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #070b14; color: #f8fafc; padding: 24px; border-radius: 10px; border: 1px solid #1e293b; max-width: 620px; margin: 0 auto;">
-      <div style="font-size: 11px; font-family: monospace; letter-spacing: 1.5px; text-transform: uppercase; color: #38bdf8; margin-bottom: 6px;">
-        ${escapeEmailHtml(opts.badge)} · DSLINK / DEV SPARK SOFT LIMITED
-      </div>
-      <h2 style="margin: 0 0 10px 0; font-size: 20px; color: #ffffff;">${escapeEmailHtml(opts.heading)}</h2>
-      ${opts.summary ? `<p style="margin: 0 0 18px 0; font-size: 14px; color: #cbd5e1; line-height: 1.5;">${escapeEmailHtml(opts.summary)}</p>` : ""}
-      <table style="width: 100%; border-collapse: collapse; background: #0f172a; border-radius: 8px; overflow: hidden; font-size: 13px;">
-        ${rowsHtml}
-        <tr>
-          <td style="padding: 10px 14px; color: #94a3b8;">Time (BD)</td>
-          <td style="padding: 10px 14px; color: #cbd5e1;">${escapeEmailHtml(getDhakaTimestamp())}</td>
-        </tr>
-      </table>
-      <p style="margin: 16px 0 0 0; font-size: 11px; color: #64748b;">
-        Automated alert from DSLink (dslink.cyou / devsparksoft.com.bd) via Resend API
-      </p>
-    </div>
-  `;
+  const rendered = buildWhiteEmailTemplate({
+    templateKey: "order_confirmation_pending_invoice",
+    subject: opts.heading,
+    heading: opts.heading,
+    leadText:
+      opts.summary ||
+      "Official transactional notification from DevSpark Link (DEV SPARK SOFT LIMITED).",
+    statusBadgeLabel: opts.badge,
+    statusBadgeTone: "info",
+    summaryRows: [
+      ...opts.rows.filter((r) => r.value !== ""),
+      { label: "Time (Asia/Dhaka)", value: getDhakaTimestamp() },
+    ],
+    dslinkPayUrl: opts.dslinkPayUrl,
+    billingPolicyUrl: "https://devsparksoft.com.bd/billing-policy",
+    appOrigin: "https://devsparksoft.com.bd",
+  });
+  return rendered.html;
 };
 
 // Deduplication trackers to prevent duplicate Resend emails from rapid retries/double-fires
@@ -965,7 +1251,11 @@ const recentActivityEmailCache = new Map<string, number>();
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
+
+  app.get("/api/health", (_req, res) => {
+    res.status(200).json({ ok: true });
+  });
 
   let onDSLinkPayRequestPaidViaStripe:
     | ((
@@ -973,6 +1263,12 @@ async function startServer() {
         order: any,
         paymentRef: string
       ) => Promise<any> | any)
+    | null = null;
+  let onDirectOrderPaidViaStripe:
+    | ((
+        order: any,
+        session: any
+      ) => Promise<void> | void)
     | null = null;
 
   // Stripe Webhook MUST receive the untouched raw Buffer body BEFORE express.json() parses requests
@@ -992,17 +1288,19 @@ async function startServer() {
         rawBody,
         signatureHeader,
         processedEventIds: processedStripeEventIds,
-        findPaymentRequest: (paymentRequestId, sessionId) =>
+        findPaymentRequest: (paymentRequestId, sessionOrPiId) =>
           inMemoryPaymentRequests.find(
             (r) =>
               (paymentRequestId && r.id === paymentRequestId) ||
-              (sessionId && r.stripeSessionId === sessionId)
+              (sessionOrPiId &&
+                (r.stripeSessionId === sessionOrPiId || r.stripePaymentIntentId === sessionOrPiId))
           ),
-        findOrder: (orderId, sessionId) =>
+        findOrder: (orderId, sessionOrPiId) =>
           inMemoryOrders.find(
             (o) =>
               (orderId && o.orderId === orderId) ||
-              (sessionId && o.stripeSessionId === sessionId)
+              (sessionOrPiId &&
+                (o.stripeSessionId === sessionOrPiId || o.stripePaymentIntentId === sessionOrPiId))
           ),
         onPaymentRequestPaid: async (paymentReq, order, session) => {
           const matchedReq = inMemoryPaymentRequests.find((r) => r.id === paymentReq.id);
@@ -1015,6 +1313,11 @@ async function startServer() {
             return await onDSLinkPayRequestPaidViaStripe(matchedReq, order, paymentRef);
           }
           return order;
+        },
+        onOrderPaid: async (order, session) => {
+          if (onDirectOrderPaidViaStripe) {
+            await onDirectOrderPaidViaStripe(order, session);
+          }
         },
         onPersist: async (order, eventId, action) => {
           persistLocalStore();
@@ -1132,12 +1435,14 @@ async function startServer() {
     return resolveDomainFromRequest(rawHost, req.path, queryDomain);
   };
 
-  // Set X-Robots-Tag header for public vs private/checkout/admin routes
+  // Set X-Robots-Tag header for public vs private/checkout/admin/retailer-portal routes
   app.use((req, res, next) => {
     if (req.path.startsWith("/api")) {
       return next();
     }
-    if (isPrivateOrNonIndexablePath(req.path)) {
+    const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").toLowerCase();
+    const isRetailerSubdomain = rawHost.startsWith("retailer.");
+    if (isRetailerSubdomain || isPrivateOrNonIndexablePath(req.path)) {
       res.setHeader("X-Robots-Tag", "noindex, nofollow");
     } else {
       res.setHeader(
@@ -1148,14 +1453,60 @@ async function startServer() {
     next();
   });
 
-  // Canonical 301 redirects for non-canonical locale aliases (/en -> /, /zh-cn -> /zh-hans)
+  // Permanent 301 redirects:
+  // 1) reseller.devsparksoft.com.bd -> https://retailer.devsparksoft.com.bd...
+  // 2) /resell, /resell/*, /reseller -> /retailer (and /reseller/portal|login|set-password -> /retailer/...)
+  // 3) Country/language slug canonicalization (/us/ -> /USA/, /bd -> /BD/, /BD/bn/ -> /BD/)
+  // 4) Non-canonical locale aliases (/en -> /, /zh-cn -> /zh-hans)
   app.use((req, res, next) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
     if (req.path.startsWith("/api/") || req.path.startsWith("/assets/")) return next();
+
+    const queryIndex = req.originalUrl.indexOf("?");
+    const qs = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : "";
+    const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "")
+      .split(":")[0]
+      .trim()
+      .toLowerCase();
+
+    if (rawHost === "reseller.devsparksoft.com.bd" || rawHost.startsWith("reseller.")) {
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      return res.redirect(301, `https://retailer.devsparksoft.com.bd${req.originalUrl}`);
+    }
+
+    const lowerNoTrail = req.path.toLowerCase().replace(/\/+$/, "") || "/";
+    if (lowerNoTrail === "/resell" || lowerNoTrail.startsWith("/resell/")) {
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      return res.redirect(301, `/retailer${qs}`);
+    }
+    if (lowerNoTrail === "/reseller") {
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      return res.redirect(301, `/retailer${qs}`);
+    }
+    if (lowerNoTrail.startsWith("/reseller/")) {
+      const sub = lowerNoTrail.slice("/reseller/".length);
+      const mapped =
+        sub === "login"
+          ? "/retailer/login"
+          : sub === "set-password" || sub === "reset-password"
+          ? "/retailer/set-password"
+          : "/retailer/portal";
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      return res.redirect(301, `${mapped}${qs}`);
+    }
+
+    const parsedRetailer = parsePublicRetailerRoute(req.path);
+    if (
+      parsedRetailer?.kind === "redirect_to_canonical" &&
+      parsedRetailer.redirectTarget &&
+      parsedRetailer.redirectTarget !== req.path
+    ) {
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      return res.redirect(301, `${parsedRetailer.redirectTarget}${qs}`);
+    }
+
     const parsed = parseLocalePath(req.path);
     if (parsed.canonicalRedirectPath && parsed.canonicalRedirectPath !== req.path) {
-      const queryIndex = req.originalUrl.indexOf("?");
-      const qs = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : "";
       res.setHeader("Cache-Control", "public, max-age=3600");
       return res.redirect(301, `${parsed.canonicalRedirectPath}${qs}`);
     }
@@ -2219,28 +2570,80 @@ async function startServer() {
     return res.json({ success: true, disabledByNotificationPolicy: true });
   });
 
-  // Support Ticket Submission Endpoint — Saves to store without automatic email
+  // Support Ticket Submission Endpoint — Saves to store and sends separate Customer & Admin notifications
   app.post("/api/support/submit-ticket", async (req, res) => {
     try {
       const body = req.body || {};
       const ticketId = `TKT-${Math.floor(100000 + Math.random() * 900000)}`;
+      const customerName = String(body.name || body.customerName || "Website Visitor").trim();
+      const customerPhone = String(body.phone || body.mobile || body.customerPhone || "").trim();
+      const customerEmail = String(body.email || body.customerEmail || "").trim();
+      const subject = String(body.subject || body.issueType || body.issueCategory || "Support Request").trim();
+      const message = String(body.message || body.description || "").trim();
+      const orderId = String(body.orderId || "").trim();
+      const status = "Open";
+
       const record = {
         inquiryId: ticketId,
+        ticketId,
         type: "support_ticket",
-        name: body.name || body.customerName || "Website Visitor",
-        phone: body.phone || body.mobile || "",
-        email: body.email || "",
-        subject: body.subject || body.issueType || "Support Request",
-        message: body.message || body.description || "",
-        orderId: body.orderId || "",
+        status,
+        name: customerName,
+        phone: customerPhone,
+        email: customerEmail,
+        subject,
+        message,
+        orderId,
         createdAt: new Date().toISOString(),
       };
 
       inMemoryInquiries.unshift(record);
+      persistLocalStore();
+
+      const customerMail = buildSupportTicketTransactionalEmailContent({
+        recipientRole: "customer",
+        ticketId,
+        customerName,
+        customerEmail,
+        customerPhone,
+        subject,
+        message,
+        status,
+        orderId: orderId || undefined,
+      });
+      const adminMail = buildSupportTicketTransactionalEmailContent({
+        recipientRole: "admin",
+        ticketId,
+        customerName,
+        customerEmail,
+        customerPhone,
+        subject,
+        message,
+        status,
+        orderId: orderId || undefined,
+      });
+
+      const { customerJob, adminJob } = await enqueueTransactionalEmailPair({
+        eventType: "support_ticket_opened",
+        recordId: ticketId,
+        requestRef: ticketId,
+        ticketId,
+        ...(orderId ? { orderId } : {}),
+        customerEmail,
+        customerSubject: customerMail.subject,
+        customerHtml: customerMail.html,
+        adminSubject: adminMail.subject,
+        adminHtml: adminMail.html,
+      });
 
       return res.json({
         success: true,
         ticketId,
+        status,
+        emailJobs: {
+          customer: customerJob,
+          admin: adminJob,
+        },
         message: "Support ticket submitted successfully",
       });
     } catch (err: any) {
@@ -2278,7 +2681,7 @@ async function startServer() {
     try {
       await hydratePricingFromFirestore();
       const order = req.body?.order || req.body || {};
-      const orderId = order.orderId || order.id || `DS-${Math.floor(100000 + Math.random() * 900000)}`;
+      const orderId = order.orderId || order.id || allocateNextOrderNumber();
       const resolvedCountry = order.countryCode
         ? normalizeCountryCode(order.countryCode)
         : normalizeCountryCode(
@@ -2623,6 +3026,87 @@ async function startServer() {
     };
   };
 
+  /**
+   * NPSB — City Bank Direct Transfer configuration.
+   * Returned EXCLUSIVELY inside merchant.npsbCityBank for the dedicated NPSB modal
+   * (never rendered on the main page or inside Citytouch / Bangla QR modals).
+   */
+  const getNpsbCityBankConfig = (): DSLinkPayNpsbCityBankConfig => {
+    const enabledFlag = String(process.env.DSLINK_NPSB_ENABLED ?? "true").trim().toLowerCase();
+    if (enabledFlag === "false" || enabledFlag === "0") {
+      return {
+        available: false,
+        bankName: "City Bank",
+        accountName: "",
+        accountNumber: "",
+      };
+    }
+    const accountName = String(
+      process.env.DSLINK_NPSB_CITY_BANK_ACCOUNT_NAME ||
+        process.env.DSLINK_BANK_ACCOUNT_NAME ||
+        "WALID HASAN TAKSID"
+    ).trim();
+    const accountNumber = String(
+      process.env.DSLINK_NPSB_CITY_BANK_ACCOUNT_NUMBER ||
+        process.env.DSLINK_BANK_ACCOUNT_NUMBER ||
+        "2104227151001"
+    ).trim();
+    const branchName = String(
+      process.env.DSLINK_NPSB_CITY_BANK_BRANCH ||
+        process.env.DSLINK_BANK_BRANCH_NAME ||
+        "BAGERHAT SUB BRANCH (BAGERHAT)"
+    ).trim();
+    const routingNumber = String(
+      process.env.DSLINK_NPSB_CITY_BANK_ROUTING ||
+        process.env.DSLINK_BANK_ROUTING_NUMBER ||
+        "225471548"
+    ).trim();
+    const available = Boolean(accountName && accountNumber);
+    return {
+      available,
+      bankName: "City Bank",
+      accountName,
+      accountNumber,
+      ...(branchName ? { branchName } : {}),
+      ...(routingNumber ? { routingNumber } : {}),
+    };
+  };
+
+  const getAdvancePercentConfig = (): number => {
+    const raw = Number(process.env.DSLINK_ADVANCE_PERCENT ?? 30);
+    if (!Number.isFinite(raw) || raw <= 0 || raw >= 100) return 30;
+    return Math.round(raw);
+  };
+
+  const computeAdvanceAmountsInMinorUnits = (
+    orderTotalAmount: number,
+    currency: DSLinkPayCurrency,
+    percent: number = getAdvancePercentConfig()
+  ): {
+    advanceAmount: number;
+    advanceAmountMinor: number;
+    remainingAfterAdvanceAmount: number;
+  } => {
+    const totalMinor = toMinorUnits(orderTotalAmount, currency);
+    if (currency === "BDT") {
+      // Exact integer BDT rounding in minor units (e.g. 41,500 * 30% = 12,450 BDT = 1,245,000 poisha; remaining = 29,050 BDT)
+      const advanceBdt = Math.round((Math.round(orderTotalAmount) * percent) / 100);
+      const remainingBdt = Math.max(0, Math.round(orderTotalAmount) - advanceBdt);
+      return {
+        advanceAmount: advanceBdt,
+        advanceAmountMinor: advanceBdt * 100,
+        remainingAfterAdvanceAmount: remainingBdt,
+      };
+    }
+    const advanceMinor = Math.round((totalMinor * percent) / 100);
+    const remainingMinor = Math.max(0, totalMinor - advanceMinor);
+    return {
+      advanceAmount: roundCurrencyAmount(advanceMinor / 100, currency),
+      advanceAmountMinor: advanceMinor,
+      remainingAfterAdvanceAmount: roundCurrencyAmount(remainingMinor / 100, currency),
+    };
+  };
+
   const isOrderRental = (entity: any): boolean => {
     if (!entity) return false;
     if (entity.isRentalOrder === true || entity.source === "rental_checkout") return true;
@@ -2641,11 +3125,225 @@ async function startServer() {
     return String(entity.productId || "").toLowerCase().includes("rental");
   };
 
+  const getSubscriberBillingCallbacks = (reqOriginOverride?: string): SubscriberBillingExternalCallbacks => ({
+    persistStore: () => {
+      persistLocalStore();
+    },
+    getAppOrigin: () => {
+      const envOrigin = String(
+        process.env.PUBLIC_APP_URL || process.env.APP_URL || CANONICAL_PAY_ORIGIN
+      ).trim();
+      return (reqOriginOverride || envOrigin || CANONICAL_PAY_ORIGIN).replace(/\/+$/, "");
+    },
+    ensureDSLinkPayCheckoutRequest: (
+      invoice: SubscriberBillingInvoice,
+      tenPercentConfig: DSLinkPayTenPercentConfig
+    ) => {
+      const tenRule = computeDSLinkPayTenPercentRule(
+        invoice.remainingBalanceAmount,
+        invoice.invoiceKind,
+        tenPercentConfig
+      );
+      const payableNow = roundCurrencyAmount(
+        Math.max(
+          0,
+          tenRule.ruleApplied
+            ? tenRule.payableNowAmount
+            : invoice.remainingBalanceAmount
+        ),
+        invoice.currency
+      );
+      const payableMinor = toMinorUnits(payableNow, invoice.currency);
+      const payableBdt =
+        invoice.currency === "BDT"
+          ? Math.round(payableNow)
+          : Math.round(payableNow / getDSLinkRulesConfig().bdtToUsdRate);
+
+      const eligibleMethods = computeEligibleMethodsForPaymentRequest({
+        countryCode: invoice.currency === "USD" ? "US" : "BD",
+        currency: invoice.currency,
+        isRentalOrder: true,
+        paymentType: "subscription",
+        codAvailable: false,
+        requestedAmount: payableNow,
+        remainingBalanceAmount: invoice.remainingBalanceAmount,
+        stripeCardEnabled: isStripeConfiguredAndEnabled(),
+      });
+
+      let existing = inMemoryPaymentRequests.find(
+        (r) =>
+          (r.subscriberInvoiceId && r.subscriberInvoiceId === invoice.id) ||
+          (invoice.dslinkPayRequestId && r.id === invoice.dslinkPayRequestId) ||
+          (invoice.dslinkPayToken && r.token === invoice.dslinkPayToken)
+      );
+
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+
+      if (existing) {
+        existing.subscriberInvoiceId = invoice.id;
+        existing.invoiceNumber = invoice.invoiceNumber;
+        existing.requestRef = invoice.invoiceNumber;
+        existing.currency = invoice.currency;
+        existing.requestedAmount = payableNow;
+        existing.requestedAmountMinor = payableMinor;
+        existing.requestedAmountBdt = payableBdt;
+        existing.eligibleMethods = eligibleMethods;
+        existing.expiresAt = new Date(nowMs + 30 * 24 * 3600 * 1000).toISOString();
+        if (invoice.remainingBalanceAmount <= 0 || invoice.status === "paid") {
+          existing.status = "paid";
+        } else if (invoice.status === "under_review") {
+          existing.status = "under_review";
+        } else if (existing.status === "expired" || existing.status === "paid") {
+          existing.status = "pending";
+        }
+        // Clear stale or mismatched Stripe session so opening the link or clicking card creates a fresh session
+        const stripeAgeMs = existing.stripeSessionCreatedAt
+          ? nowMs - Date.parse(existing.stripeSessionCreatedAt)
+          : 0;
+        if (
+          existing.stripeExpectedAmountMinor !== payableMinor ||
+          existing.stripeExpectedCurrency !== invoice.currency.toLowerCase() ||
+          stripeAgeMs > 23 * 3600 * 1000
+        ) {
+          existing.stripeSessionId = undefined;
+          existing.stripeSessionUrl = undefined;
+          existing.stripeSessionCreatedAt = undefined;
+        }
+        existing.updatedAt = nowIso;
+        persistLocalStore();
+        return { token: existing.token, requestId: existing.id };
+      }
+
+      const id = `PR-SUB-${nowMs}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+      const token = generateSecurePayToken();
+      const created: ServerPaymentRequestRecord = {
+        id,
+        token,
+        requestRef: invoice.invoiceNumber,
+        orderId: "",
+        invoiceNumber: invoice.invoiceNumber,
+        subscriberInvoiceId: invoice.id,
+        paymentType: "subscription",
+        requestedAmount: payableNow,
+        requestedAmountMinor: payableMinor,
+        requestedAmountBdt: payableBdt,
+        currency: invoice.currency,
+        eligibleMethods,
+        status:
+          invoice.remainingBalanceAmount <= 0 || invoice.status === "paid"
+            ? "paid"
+            : invoice.status === "under_review"
+            ? "under_review"
+            : "pending",
+        subscriptionPlanId: invoice.subscriptionId,
+        subscriptionPlanName: `${invoice.packageName}${
+          invoice.packageVariantLabel ? ` (${invoice.packageVariantLabel})` : ""
+        } — ${invoice.documentTitle}`,
+        subscriptionBillingPeriod: invoice.billingCycle,
+        createdBy: "subscriber_billing_engine",
+        expiresAt: new Date(nowMs + 30 * 24 * 3600 * 1000).toISOString(),
+        note: `${invoice.documentTitle} · Kit ${invoice.starlinkKitNumber}`,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      inMemoryPaymentRequests.unshift(created);
+      persistLocalStore();
+      return { token: created.token, requestId: created.id };
+    },
+    sendEmailMessage: async ({ to, subject, html, text, replyTo, attachments }) => {
+      try {
+        const res: any = await sendResendEmailSafe({
+          from: TRANSACTIONAL_FROM_EMAIL,
+          to,
+          subject,
+          html,
+          text,
+          replyTo,
+          attachments: attachments?.map((a) => ({
+            filename: a.filename,
+            content: Buffer.from(a.contentBase64, "base64"),
+          })),
+        });
+        if (res?.skipped) {
+          return {
+            sent: false,
+            errorMessage: "RESEND_API_KEY is not configured in server environment.",
+          };
+        }
+        if (res?.error) {
+          return {
+            sent: false,
+            errorMessage: String(res.error?.message || res.error || "Resend API error"),
+          };
+        }
+        return {
+          sent: true,
+          providerMessageId: String(res?.data?.id || `resend_${Date.now()}`),
+        };
+      } catch (err: any) {
+        return {
+          sent: false,
+          errorMessage: String(err?.message || err || "Email exception"),
+        };
+      }
+    },
+  });
+
   const resolveRequestContext = (reqRec: ServerPaymentRequestRecord): {
     order?: any;
     draft?: ServerCheckoutDraft;
+    subscriberInvoice?: SubscriberBillingInvoice;
     entity?: any;
   } => {
+    const subscriberInvoice = reqRec.subscriberInvoiceId
+      ? subscriberBillingStore.invoices.find((i) => i.id === reqRec.subscriberInvoiceId)
+      : undefined;
+    if (subscriberInvoice) {
+      // Sync live balance and 10% DSLink Pay rule whenever the checkout link is resolved
+      recalculateSubscriberInvoiceAmounts(subscriberInvoice);
+      getSubscriberBillingCallbacks().ensureDSLinkPayCheckoutRequest(
+        subscriberInvoice,
+        subscriberBillingStore.tenPercentConfig
+      );
+      const syntheticEntity = {
+        orderId: subscriberInvoice.invoiceNumber,
+        invoiceNumber: subscriberInvoice.invoiceNumber,
+        customerName: subscriberInvoice.customerName,
+        fullName: subscriberInvoice.customerName,
+        customerEmail: subscriberInvoice.customerEmail,
+        email: subscriberInvoice.customerEmail,
+        customerPhone: subscriberInvoice.customerWhatsapp,
+        phone: subscriberInvoice.customerWhatsapp,
+        countryCode: subscriberInvoice.currency === "USD" ? "US" : "BD",
+        countryName: subscriberInvoice.currency === "USD" ? "International" : "Bangladesh",
+        currency: subscriberInvoice.currency,
+        isRentalOrder: true,
+        codAvailable: false,
+        productName: `${subscriberInvoice.documentTitle} · ${subscriberInvoice.packageName} (${subscriberInvoice.starlinkKitNumber})`,
+        subtotalAmount: subscriberInvoice.subtotalAmount,
+        shippingFeeAmount: 0,
+        orderTotalAmount: subscriberInvoice.totalAmount,
+        totalAmount: subscriberInvoice.totalAmount,
+        paidAmount: subscriberInvoice.paidAmount,
+        remainingBalanceAmount: subscriberInvoice.remainingBalanceAmount,
+        items: subscriberInvoice.lineItems.map((li) => ({
+          productId: li.id,
+          name: li.label,
+          variantLabel: li.description,
+          productClass: "rental",
+          quantity: li.quantity,
+          unitPrice: li.unitAmount,
+          lineTotal: li.lineTotal,
+          currency: subscriberInvoice.currency,
+        })),
+      };
+      return {
+        subscriberInvoice,
+        entity: syntheticEntity,
+      };
+    }
+
     const order = reqRec.orderId
       ? inMemoryOrders.find((o) => o.orderId === reqRec.orderId)
       : undefined;
@@ -2765,10 +3463,239 @@ async function startServer() {
   };
 
   // ============================================================================
-  // EMAIL OUTBOX (POST-COMMIT CONFIRMATION & CANCELLATION EMAILS + SAFE RETRY)
+  // AUTOMATIC A4 PDF INVOICES & TRANSACTIONAL EMAIL OUTBOX (CUSTOMER + ADMIN)
   // ============================================================================
+  const findInvoiceRecordForEntity = (opts: {
+    invoiceNumber?: string;
+    orderId?: string;
+    draftId?: string;
+  }): DSLinkInvoiceRecord | undefined => {
+    const invNo = String(opts.invoiceNumber || "").trim();
+    const ordId = String(opts.orderId || "").trim();
+    const drfId = String(opts.draftId || "").trim();
+    return inMemoryInvoices.find(
+      (inv) =>
+        (invNo && inv.invoiceNumber === invNo) ||
+        (ordId && inv.orderId === ordId) ||
+        (drfId && inv.draftId === drfId)
+    );
+  };
+
+  const getOrLoadInvoiceRevisionPdfBuffer = async (
+    rev: DSLinkInvoiceRevision
+  ): Promise<Buffer> => {
+    const cached = loadInvoicePdfFromPrivateStorage(rev.pdfStorageFileName);
+    if (cached && cached.length > 0) {
+      return cached;
+    }
+    const rendered = await renderInvoiceRevisionPdfBuffer(rev);
+    saveInvoicePdfToPrivateStorage(rev.pdfStorageFileName, rendered);
+    return rendered;
+  };
+
+  const buildInvoiceTransactionalEmailContent = (params: {
+    eventType: "trxid_submitted" | "payment_verified" | "order_confirmed" | "admin_invoice_issued";
+    recipientRole: "customer" | "admin";
+    revision: DSLinkInvoiceRevision;
+    order?: any;
+    paymentRequest?: ServerPaymentRequestRecord;
+  }): { subject: string; html: string } => {
+    const { eventType, recipientRole, revision } = params;
+    const curr = revision.currency;
+    const invNo = revision.invoiceNumber;
+    const refNo = revision.orderId || revision.referenceNumber;
+    const badge = revision.paymentStatusBadge;
+    const grandTotalStr = formatInvoiceMoney(revision.grandTotalAmount, curr);
+    const verifiedStr = formatInvoiceMoney(revision.verifiedAmountReceived, curr);
+    const dueNowStr = formatInvoiceMoney(revision.currentAmountDue, curr);
+    const remainingStr = formatInvoiceMoney(revision.remainingBalanceAmount, curr);
+
+    const itemsSummaryText = revision.items
+      .map(
+        (it) =>
+          `${it.name}${it.variantLabel ? ` (${it.variantLabel})` : ""} × ${it.quantity} = ${formatInvoiceMoney(it.lineTotal, curr)}`
+      )
+      .join(" | ");
+
+    let subject = "";
+    let heading = "";
+    let badgeHeader = "";
+    let summary = "";
+
+    if (eventType === "trxid_submitted") {
+      subject =
+        recipientRole === "admin"
+          ? `[ADMIN] নতুন ম্যানুয়াল পেমেন্ট যাচাইয়ের অপেক্ষায় — ${refNo} (${invNo})`
+          : `পেমেন্টের তথ্য জমা হয়েছে — ${refNo}`;
+      badgeHeader = "DSLINK PAY · পেমেন্ট যাচাই চলছে";
+      heading = `পেমেন্টের তথ্য জমা হয়েছে — ${refNo}`;
+      summary =
+        recipientRole === "admin"
+          ? `Customer ${revision.customer.name} submitted reference ${revision.submittedTrxId || "N/A"} (${revision.submittedProviderName || "Bangla QR / NPSB"}) for ${refNo}. Review & verify in DSLink Admin.`
+          : `প্রিয় ${revision.customer.name}, আপনার পেমেন্টের তথ্য (${revision.submittedTrxId || "N/A"}) জমা হয়েছে। যাচাই শেষে নিশ্চিত করা হবে। আপনার A4 PDF ইনভয়েস (${invNo}) সংযুক্ত করা হয়েছে।`;
+    } else if (eventType === "payment_verified") {
+      const isFullPaid = revision.remainingBalanceAmount === 0;
+      subject =
+        recipientRole === "admin"
+          ? `[ADMIN] ${isFullPaid ? "সম্পূর্ণ পেমেন্ট নিশ্চিত" : "অগ্রিম পেমেন্ট নিশ্চিত"} — ${refNo} · ${invNo}`
+          : isFullPaid
+          ? `সম্পূর্ণ পেমেন্ট নিশ্চিত — ${refNo}`
+          : `অগ্রিম পেমেন্ট নিশ্চিত — ${refNo}`;
+      badgeHeader = isFullPaid
+        ? `DSLINK PAY · সম্পূর্ণ পরিশোধিত (${invNo})`
+        : `DSLINK PAY · অগ্রিম পরিশোধিত (${invNo})`;
+      heading = isFullPaid
+        ? `সম্পূর্ণ পেমেন্ট নিশ্চিত — ${refNo}`
+        : `অগ্রিম পেমেন্ট নিশ্চিত — ${refNo}`;
+      summary =
+        recipientRole === "admin"
+          ? `Payment verified for ${refNo} (${invNo}, Rev #${revision.revision}). Verified received: ${verifiedStr}. Remaining balance: ${remainingStr}.`
+          : isFullPaid
+          ? `প্রিয় ${revision.customer.name}, আপনার অর্ডার ${refNo}-এর সম্পূর্ণ পেমেন্ট (${verifiedStr}) নিশ্চিত হয়েছে। আপডেট করা A4 PDF ইনভয়েস (${invNo}) সংযুক্ত করা হয়েছে।`
+          : `প্রিয় ${revision.customer.name}, আপনার অর্ডার ${refNo}-এর অগ্রিম পেমেন্ট (${verifiedStr}) নিশ্চিত হয়েছে। বাকি ব্যালেন্স: ${remainingStr}। আপডেট করা A4 PDF ইনভয়েস (${invNo}) সংযুক্ত করা হয়েছে।`;
+    } else if (eventType === "order_confirmed") {
+      const isCod = String(badge).toUpperCase().includes("DUE ON DELIVERY");
+      subject =
+        recipientRole === "admin"
+          ? `[ADMIN] অর্ডার গ্রহণ করা হয়েছে — ${refNo} (${invNo})`
+          : `অর্ডার গ্রহণ করা হয়েছে — ${refNo}`;
+      badgeHeader = `DSLINK ORDER CONFIRMED · ${badge}`;
+      heading = `অর্ডার গ্রহণ করা হয়েছে — ${refNo}`;
+      summary =
+        recipientRole === "admin"
+          ? `Order ${refNo} has been confirmed for ${revision.customer.name}. Payment status: ${badge}. Amount due: ${dueNowStr}.`
+          : isCod
+          ? `প্রিয় ${revision.customer.name}, আপনার ক্যাশ অন ডেলিভারি অর্ডার ${refNo} গ্রহণ করা হয়েছে। ডেলিভারির সময় পরিশোধযোগ্য: ${dueNowStr}। আপনার A4 PDF ইনভয়েস (${invNo}) সংযুক্ত করা হয়েছে।`
+          : `প্রিয় ${revision.customer.name}, আপনার অর্ডার ${refNo} গ্রহণ করা হয়েছে। আপনার A4 PDF ইনভয়েস (${invNo}) সংযুক্ত করা হয়েছে।`;
+    } else {
+      subject =
+        recipientRole === "admin"
+          ? `[ADMIN] Invoice ${invNo} (Rev #${revision.revision}) Issued — ${refNo}`
+          : `অর্ডার গ্রহণ করা হয়েছে — ${refNo}`;
+      badgeHeader = `DSLINK OFFICIAL INVOICE · ${badge}`;
+      heading = `Official Invoice ${invNo} (Rev #${revision.revision})`;
+      summary =
+        recipientRole === "admin"
+          ? `Invoice ${invNo} (Rev #${revision.revision}) was issued/sent for ${refNo}. Status: ${badge}.`
+          : `প্রিয় ${revision.customer.name}, আপনার অর্ডার ${refNo}-এর অফিসিয়াল DevSpark Link A4 PDF ইনভয়েস (${invNo}) সংযুক্ত করা হয়েছে।`;
+    }
+
+    const rows: Array<{ label: string; value: string; highlight?: boolean }> = [
+      { label: "Invoice Number", value: `${invNo} (Revision #${revision.revision})`, highlight: true },
+      { label: revision.orderId ? "Final Order Number" : "Payment Reference", value: `#${refNo}`, highlight: true },
+      { label: "Payment Status", value: String(badge), highlight: true },
+      { label: "Customer", value: revision.customer.name },
+      ...(revision.customer.phone ? [{ label: "Phone", value: revision.customer.phone }] : []),
+      ...(revision.customer.email ? [{ label: "Email", value: revision.customer.email }] : []),
+      ...(revision.customer.address ? [{ label: "Delivery Address", value: revision.customer.address }] : []),
+      { label: "Ordered Items", value: itemsSummaryText },
+      { label: "Shipping Fee", value: formatInvoiceMoney(revision.shippingFeeAmount, curr) },
+      { label: "Grand Total", value: grandTotalStr, highlight: true },
+      { label: "Verified Amount Received", value: verifiedStr, highlight: revision.verifiedAmountReceived > 0 },
+      { label: "Current Amount Due", value: dueNowStr, highlight: revision.currentAmountDue > 0 },
+      { label: "Remaining Balance", value: remainingStr, highlight: true },
+      ...(revision.paymentReference || revision.submittedTrxId
+        ? [
+            {
+              label: "Payment Reference",
+              value: `${revision.paymentReference || revision.submittedTrxId}${
+                revision.submittedProviderName ? ` (${revision.submittedProviderName})` : ""
+              }`,
+            },
+          ]
+        : []),
+      ...(revision.paidAt
+        ? [
+            {
+              label: "Paid Date",
+              value: revision.paidAt,
+            },
+          ]
+        : []),
+      { label: "Attached PDF Invoice", value: revision.fileName },
+      { label: "Issued At (Dhaka)", value: getDhakaTimestamp() },
+      ...(recipientRole === "admin"
+        ? [
+            {
+              label: "Admin Portal Link",
+              value: `https://devsparksoft.com.bd/admin?tab=dslink-pay&ref=${encodeURIComponent(refNo)}`,
+            },
+          ]
+        : [
+            {
+              label: "Support & Help",
+              value: `WhatsApp ${VERIFIED_BANGLA_QR_PHONE} · sales@devsparksoft.com.bd`,
+            },
+          ]),
+    ];
+
+    return {
+      subject,
+      html: buildAdminNotificationHtml({
+        badge: badgeHeader,
+        heading,
+        summary,
+        rows,
+      }),
+    };
+  };
+
+  function buildSupportTicketTransactionalEmailContent(params: {
+    recipientRole: "customer" | "admin";
+    ticketId: string;
+    customerName: string;
+    customerEmail?: string;
+    customerPhone?: string;
+    subject: string;
+    message: string;
+    status: string;
+    orderId?: string;
+  }): { subject: string; html: string } {
+    const adminLink = `https://devsparksoft.com.bd/admin?tab=support&ticket=${encodeURIComponent(params.ticketId)}`;
+    if (params.recipientRole === "customer") {
+      return {
+        subject: `DSLink Support Ticket Opened — #${params.ticketId}: ${params.subject}`,
+        html: buildAdminNotificationHtml({
+          badge: "DEVSPARK LINK SUPPORT · TICKET CONFIRMATION",
+          heading: `Support Ticket #${params.ticketId} Received`,
+          summary: `Dear ${params.customerName}, your support request has been opened with DevSpark Link. Our engineering and billing team will respond shortly.`,
+          rows: [
+            { label: "Ticket Number", value: `#${params.ticketId}`, highlight: true },
+            { label: "Subject", value: params.subject, highlight: true },
+            { label: "Ticket Status", value: params.status, highlight: true },
+            ...(params.orderId ? [{ label: "Related Order", value: `#${params.orderId}` }] : []),
+            { label: "Submitted Message", value: params.message || "N/A" },
+            { label: "Opened At (Dhaka)", value: getDhakaTimestamp() },
+            { label: "Urgent Support", value: `WhatsApp ${VERIFIED_BANGLA_QR_PHONE} · sales@devsparksoft.com.bd` },
+          ],
+        }),
+      };
+    }
+
+    return {
+      subject: `[ADMIN] New Support Ticket #${params.ticketId} — ${params.subject}`,
+      html: buildAdminNotificationHtml({
+        badge: "DEVSPARK LINK ADMIN · NEW SUPPORT TICKET",
+        heading: `Support Ticket #${params.ticketId} Opened`,
+        summary: `A new customer support ticket has been submitted on devsparksoft.com.bd.`,
+        rows: [
+          { label: "Ticket Reference", value: `#${params.ticketId}`, highlight: true },
+          { label: "Status", value: params.status, highlight: true },
+          { label: "Subject", value: params.subject, highlight: true },
+          { label: "Customer Name", value: params.customerName },
+          ...(params.customerPhone ? [{ label: "Customer Phone", value: params.customerPhone }] : []),
+          ...(params.customerEmail ? [{ label: "Customer Email", value: params.customerEmail }] : []),
+          ...(params.orderId ? [{ label: "Order Reference", value: `#${params.orderId}` }] : []),
+          { label: "Message / Description", value: params.message || "N/A" },
+          { label: "Authenticated Admin Link", value: adminLink, highlight: true },
+          { label: "Opened At (Dhaka)", value: getDhakaTimestamp() },
+        ],
+      }),
+    };
+  }
+
   const buildDSLinkPayEmailContent = (params: {
-    type: "payment_confirmed" | "payment_cancelled";
+    type: DSLinkEmailJobType;
     requestRef: string;
     orderId?: string;
     amount: number;
@@ -2779,7 +3706,7 @@ async function startServer() {
   }): { subject: string; html: string } => {
     const formattedAmt = `${formatPayAmount(params.amount, params.currency)} ${params.currency}`;
     const greeting = params.customerName ? `Dear ${params.customerName},` : "Dear Customer,";
-    if (params.type === "payment_confirmed") {
+    if (params.type !== "payment_cancelled") {
       const finalOrder = params.orderId || params.requestRef;
       return {
         subject: `DSLink Order Confirmed — #${finalOrder} (${formattedAmt})`,
@@ -2819,17 +3746,51 @@ async function startServer() {
     };
   };
 
-  const deliverEmailJobViaRestApi = async (
+  async function deliverEmailJobViaRestApi(
     job: DSLinkPayEmailJob,
-    html: string
-  ): Promise<DSLinkPayEmailJob> => {
+    htmlOverride?: string,
+    pdfBufferOverride?: Buffer
+  ): Promise<DSLinkPayEmailJob> {
+    const cleanRecipient = String(job.recipientEmail || "").trim();
+    if (!cleanRecipient || !cleanRecipient.includes("@")) {
+      job.status = "skipped_missing_email";
+      job.lastError = "Customer email is missing on record; customer copy skipped.";
+      job.updatedAt = new Date().toISOString();
+      persistLocalStore();
+      return job;
+    }
+
     job.attempts += 1;
     job.updatedAt = new Date().toISOString();
+    const htmlToSend = htmlOverride || job.htmlBody || "";
+    if (htmlToSend && !job.htmlBody) {
+      job.htmlBody = htmlToSend;
+    }
+
+    let attachments: Array<{ filename: string; content: Buffer }> | undefined;
+    if (job.invoiceNumber && job.invoiceRevision) {
+      let pdfBuf = pdfBufferOverride;
+      if (!pdfBuf) {
+        const invRec = inMemoryInvoices.find((i) => i.invoiceNumber === job.invoiceNumber);
+        const revRec = invRec?.revisions.find((r) => r.revision === job.invoiceRevision);
+        if (revRec) {
+          pdfBuf = await getOrLoadInvoiceRevisionPdfBuffer(revRec);
+        }
+      }
+      if (pdfBuf && pdfBuf.length > 0) {
+        const filename = job.attachmentFileName || `DSLink-Invoice-${job.invoiceNumber}.pdf`;
+        job.attachmentFileName = filename;
+        attachments = [{ filename, content: pdfBuf }];
+      }
+    }
+
     try {
       const result: any = await sendResendEmailSafe({
-        to: job.recipientEmail,
+        from: job.senderEmail || TRANSACTIONAL_FROM_EMAIL,
+        to: cleanRecipient,
         subject: job.subject,
-        html,
+        html: htmlToSend,
+        ...(attachments ? { attachments } : {}),
       });
       if (result?.skipped) {
         job.status = "skipped_unconfigured";
@@ -2850,6 +3811,107 @@ async function startServer() {
     job.updatedAt = new Date().toISOString();
     persistLocalStore();
     return job;
+  }
+
+  /**
+   * Enqueues and sends separate Customer and Admin email jobs after DB commit.
+   * Deduplicates by (eventType, recordId, recipientRole, invoiceRevision).
+   * If customer email is missing, records the skipped customer send and still sends the admin copy.
+   */
+  async function enqueueTransactionalEmailPair(params: {
+    eventType: DSLinkEmailJobType;
+    recordId: string;
+    requestRef: string;
+    paymentRequestId?: string;
+    orderId?: string;
+    draftId?: string;
+    ticketId?: string;
+    customerEmail?: string;
+    customerSubject: string;
+    customerHtml: string;
+    adminSubject: string;
+    adminHtml: string;
+    invoiceRevision?: DSLinkInvoiceRevision;
+    pdfBuffer?: Buffer;
+    forceRedeliver?: boolean;
+  }): Promise<{ customerJob: DSLinkPayEmailJob; adminJob: DSLinkPayEmailJob }> {
+    const revNum = params.invoiceRevision?.revision ?? 0;
+    const invNo = params.invoiceRevision?.invoiceNumber;
+    const attachmentName = invNo ? `DSLink-Invoice-${invNo}.pdf` : undefined;
+    const nowIso = new Date().toISOString();
+
+    const processSingleRecipient = async (
+      role: "customer" | "admin",
+      rawEmail: string,
+      subject: string,
+      html: string
+    ): Promise<DSLinkPayEmailJob> => {
+      const cleanEmail = String(rawEmail || "").trim();
+      const dedupeKey = `${params.eventType}:${params.recordId}:${role}:${revNum}`;
+
+      let job = inMemoryEmailJobs.find((j) => j.dedupeKey === dedupeKey);
+      if (job) {
+        // Update email/content if previously missing or retrying
+        if (cleanEmail && !job.recipientEmail) {
+          job.recipientEmail = cleanEmail;
+        }
+        job.subject = subject;
+        job.htmlBody = html;
+        if (!params.forceRedeliver && (job.status === "sent" || job.status === "skipped_missing_email")) {
+          return job;
+        }
+        return deliverEmailJobViaRestApi(job, html, params.pdfBuffer);
+      }
+
+      job = {
+        id: `EML-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`,
+        type: params.eventType,
+        dedupeKey,
+        recipientRole: role,
+        senderEmail: TRANSACTIONAL_FROM_EMAIL,
+        paymentRequestId: params.paymentRequestId || params.recordId,
+        requestRef: params.requestRef,
+        ...(params.orderId ? { orderId: params.orderId } : {}),
+        ...(params.draftId ? { draftId: params.draftId } : {}),
+        ...(params.ticketId ? { ticketId: params.ticketId } : {}),
+        ...(invNo ? { invoiceNumber: invNo } : {}),
+        ...(revNum > 0 ? { invoiceRevision: revNum } : {}),
+        ...(attachmentName ? { attachmentFileName: attachmentName } : {}),
+        recipientEmail: cleanEmail,
+        subject,
+        htmlBody: html,
+        status: !cleanEmail || !cleanEmail.includes("@") ? "skipped_missing_email" : "queued",
+        attempts: 0,
+        ...(!cleanEmail || !cleanEmail.includes("@")
+          ? { lastError: "Customer email is missing on record; customer copy skipped." }
+          : {}),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      inMemoryEmailJobs.unshift(job);
+      persistLocalStore();
+
+      if (job.status === "skipped_missing_email") {
+        return job;
+      }
+      return deliverEmailJobViaRestApi(job, html, params.pdfBuffer);
+    };
+
+    const customerJob = await processSingleRecipient(
+      "customer",
+      params.customerEmail || "",
+      params.customerSubject,
+      params.customerHtml
+    );
+    const adminJob = await processSingleRecipient(
+      "admin",
+      TRANSACTIONAL_ADMIN_EMAIL,
+      params.adminSubject,
+      params.adminHtml
+    );
+
+    return { customerJob, adminJob };
   };
 
   const enqueueAndSendDSLinkEmailJob = async (params: {
@@ -2865,17 +3927,17 @@ async function startServer() {
     customerName?: string;
   }): Promise<DSLinkPayEmailJob | null> => {
     const cleanEmail = String(params.recipientEmail || "").trim();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      return null;
-    }
-
-    // Deduplicate confirmation/cancellation job per paymentRequestId + type so retries never duplicate
+    const dedupeKey = `${params.type}:${params.paymentRequestId}:customer:0`;
     const existing = inMemoryEmailJobs.find(
-      (j) => j.paymentRequestId === params.paymentRequestId && j.type === params.type
+      (j) =>
+        j.dedupeKey === dedupeKey ||
+        (j.paymentRequestId === params.paymentRequestId &&
+          j.type === params.type &&
+          (!j.recipientRole || j.recipientRole === "customer"))
     );
     const { subject, html } = buildDSLinkPayEmailContent(params);
     if (existing) {
-      if (existing.status === "sent") {
+      if (existing.status === "sent" || existing.status === "skipped_missing_email") {
         return existing;
       }
       return deliverEmailJobViaRestApi(existing, html);
@@ -2885,18 +3947,28 @@ async function startServer() {
     const job: DSLinkPayEmailJob = {
       id: `EML-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`,
       type: params.type,
+      dedupeKey,
+      recipientRole: "customer",
+      senderEmail: TRANSACTIONAL_FROM_EMAIL,
       paymentRequestId: params.paymentRequestId,
       requestRef: params.requestRef,
       ...(params.orderId ? { orderId: params.orderId } : {}),
       recipientEmail: cleanEmail,
       subject,
-      status: "queued",
+      htmlBody: html,
+      status: !cleanEmail || !cleanEmail.includes("@") ? "skipped_missing_email" : "queued",
       attempts: 0,
+      ...(!cleanEmail || !cleanEmail.includes("@")
+        ? { lastError: "Customer email is missing on record; customer copy skipped." }
+        : {}),
       createdAt: nowIso,
       updatedAt: nowIso,
     };
     inMemoryEmailJobs.unshift(job);
     persistLocalStore();
+    if (job.status === "skipped_missing_email") {
+      return job;
+    }
     return deliverEmailJobViaRestApi(job, html);
   };
 
@@ -2917,11 +3989,18 @@ async function startServer() {
       if (existing) return existing;
     }
 
-    const orderId = `DS-${Math.floor(100000 + Math.random() * 900000)}`;
+    const orderId = allocateNextOrderNumber();
     const nowIso = new Date().toISOString();
+    const carriedInvoiceNumber =
+      draft.invoiceNumber ||
+      findInvoiceRecordForEntity({ draftId: draft.draftId })?.invoiceNumber ||
+      allocateNextInvoiceNumber();
+    draft.invoiceNumber = carriedInvoiceNumber;
+
     const orderDoc: any = {
       orderId,
       draftId: draft.draftId,
+      invoiceNumber: carriedInvoiceNumber,
       orderAccessToken: generateOrderAccessToken(),
       checkoutIdempotencyKey: draft.checkoutIdempotencyKey,
       customerName: draft.customerName,
@@ -2977,6 +4056,16 @@ async function startServer() {
       updatedAt: nowIso,
     };
 
+    // Carry invoiceNumber forward onto any existing DSLinkInvoiceRecord for this draft
+    const existingInv = findInvoiceRecordForEntity({
+      invoiceNumber: carriedInvoiceNumber,
+      draftId: draft.draftId,
+    });
+    if (existingInv) {
+      existingInv.orderId = orderId;
+      existingInv.updatedAt = nowIso;
+    }
+
     inMemoryOrders.unshift(orderDoc);
     draft.status = "converted_to_order";
     draft.finalOrderId = orderId;
@@ -2995,6 +4084,7 @@ async function startServer() {
     verifiedAmount?: number;
     note?: string;
     isStripeVerified?: boolean;
+    fundsReceivedConfirmed?: boolean;
     ip?: string;
   }): Promise<{
     ok: boolean;
@@ -3002,8 +4092,10 @@ async function startServer() {
     error?: string;
     order?: any;
     emailJob?: DSLinkPayEmailJob | null;
+    adminEmailJob?: DSLinkPayEmailJob | null;
+    invoiceRevision?: DSLinkInvoiceRevision;
     verifiedAmount?: number;
-  }> => {
+  }> => withPaymentLock(`pay:${params.reqRec.id}`, async () => {
     const { reqRec } = params;
     if (reqRec.status === "paid") {
       return {
@@ -3021,11 +4113,11 @@ async function startServer() {
     }
 
     const ctx = resolveRequestContext(reqRec);
-    if (!ctx.order && !ctx.draft) {
+    if (!ctx.order && !ctx.draft && !ctx.subscriberInvoice) {
       return {
         ok: false,
         httpStatus: 404,
-        error: "Associated checkout draft or order not found.",
+        error: "Associated checkout draft, order, or subscriber invoice not found.",
       };
     }
 
@@ -3046,6 +4138,69 @@ async function startServer() {
       }
       reqRec.submittedTrxId = finalTrxRaw.slice(0, 64);
       reqRec.normalizedTrxId = normTrx;
+    }
+
+    // If this payment request belongs to a Subscriber Billing Invoice, reconcile it once to that subscriber invoice!
+    if (ctx.subscriberInvoice) {
+      const nowIso = new Date().toISOString();
+      const verifiedAmt =
+        typeof params.verifiedAmount === "number" &&
+        Number.isFinite(params.verifiedAmount) &&
+        params.verifiedAmount > 0
+          ? roundCurrencyAmount(params.verifiedAmount, reqRec.currency)
+          : reqRec.requestedAmount;
+
+      reqRec.status = "paid";
+      if (params.methodOverride) reqRec.submittedMethod = params.methodOverride;
+      if (params.isStripeVerified) {
+        reqRec.submittedMethod = "card";
+        reqRec.selectedInstitutionId = "stripe-card";
+        reqRec.selectedInstitutionName = "Card (Stripe)";
+        reqRec.stripePaymentStatus = "paid";
+      }
+      reqRec.submittedAt = reqRec.submittedAt || nowIso;
+      reqRec.verifiedAt = nowIso;
+      reqRec.verifiedBy = params.verifiedBy;
+      reqRec.verifiedAmount = verifiedAmt;
+      reqRec.verifiedAmountBdt =
+        reqRec.currency === "BDT"
+          ? Math.round(verifiedAmt)
+          : reqRec.requestedAmountBdt;
+      reqRec.rejectionReason = undefined;
+      if (params.note) reqRec.note = String(params.note).trim().slice(0, 200);
+      reqRec.updatedAt = nowIso;
+
+      const payRef = String(
+        reqRec.stripePaymentIntentId ||
+          reqRec.submittedTrxId ||
+          reqRec.stripeSessionId ||
+          reqRec.id
+      ).trim();
+
+      await applyPaymentToSubscriberInvoice({
+        state: subscriberBillingStore,
+        callbacks: getSubscriberBillingCallbacks(),
+        invoiceId: ctx.subscriberInvoice.id,
+        amount: verifiedAmt,
+        method: params.isStripeVerified
+          ? "DSLink Pay · Card (Stripe)"
+          : reqRec.submittedMethod === "bank_transfer"
+          ? `DSLink Pay · Bank (${reqRec.selectedInstitutionName || "Bangla QR"})`
+          : `DSLink Pay · MFS (${reqRec.selectedInstitutionName || "Bangla QR"})`,
+        transactionReference: payRef,
+        recordedBy: params.verifiedBy,
+        notes: params.note,
+        eventUniquenessKey: `DSLINK_PAY:${reqRec.id}:${payRef}`,
+        applyTenPercentRule: true,
+      });
+
+      persistLocalStore();
+      return {
+        ok: true,
+        httpStatus: 200,
+        order: ctx.entity,
+        verifiedAmount: verifiedAmt,
+      };
     }
 
     // Atomically create EXACTLY ONE final order if this payment request is linked to a draft
@@ -3069,10 +4224,21 @@ async function startServer() {
       return { ok: false, httpStatus: 500, error: "Could not materialize order for payment." };
     }
 
+    // Ensure order carries a unique sequential invoiceNumber (reusing existing invoice number for balance payments)
+    if (!order.invoiceNumber) {
+      order.invoiceNumber =
+        ctx.draft?.invoiceNumber ||
+        reqRec.invoiceNumber ||
+        findInvoiceRecordForEntity({ orderId: order.orderId, draftId: ctx.draft?.draftId })?.invoiceNumber ||
+        allocateNextInvoiceNumber();
+    }
+    reqRec.invoiceNumber = order.invoiceNumber;
+
     const currency = reqRec.currency;
     const nowIso = new Date().toISOString();
 
     let verifiedAmt = reqRec.requestedAmount;
+    const expectedAmt = reqRec.requestedAmount;
     if (reqRec.paymentType !== "subscription") {
       const preSummary = recomputeOrderPaymentSummary(order);
       if (typeof params.verifiedAmount === "number" && Number.isFinite(params.verifiedAmount) && params.verifiedAmount > 0) {
@@ -3090,6 +4256,12 @@ async function startServer() {
       verifiedAmt = roundCurrencyAmount(params.verifiedAmount, currency);
     }
 
+    const amountMismatch = Math.abs(verifiedAmt - expectedAmt) > (currency === "USD" ? 0.01 : 0.5);
+    reqRec.reconciliationRequired = amountMismatch;
+    reqRec.reconciliationNote = amountMismatch
+      ? `Expected ${formatPayAmount(expectedAmt, currency)}, verified ${formatPayAmount(verifiedAmt, currency)}. Flagged for reconciliation.`
+      : undefined;
+
     reqRec.status = "paid";
     if (params.methodOverride) reqRec.submittedMethod = params.methodOverride;
     if (params.isStripeVerified) {
@@ -3106,6 +4278,18 @@ async function startServer() {
     reqRec.rejectionReason = undefined;
     if (params.note) reqRec.note = String(params.note).trim().slice(0, 200);
     reqRec.updatedAt = nowIso;
+    if (!Array.isArray(reqRec.reviewHistory)) reqRec.reviewHistory = [];
+    reqRec.reviewHistory.push({
+      at: nowIso,
+      action: amountMismatch ? "reconciled" : params.isStripeVerified ? "stripe_paid" : "approved",
+      actor: params.verifiedBy,
+      expectedAmount: expectedAmt,
+      verifiedAmount: verifiedAmt,
+      amountMismatch,
+      reference: reqRec.stripePaymentIntentId || reqRec.submittedTrxId || reqRec.stripeSessionId,
+      note: params.note || reqRec.reconciliationNote,
+    });
+    issueCheckoutConfirmationRef(reqRec, order, params.isStripeVerified ? "card" : "manual");
 
     if (reqRec.submittedTrxId) {
       order.trxId = reqRec.submittedTrxId;
@@ -3115,6 +4299,11 @@ async function startServer() {
     } else if (reqRec.submittedMethod) {
       order.paymentMethod = reqRec.submittedMethod;
     }
+
+    let badge: DSLinkInvoiceStatusBadge = "PAID";
+    let verifiedReceivedTotal = verifiedAmt;
+    let remainingBalanceTotal = 0;
+    let currentDueNow = 0;
 
     if (reqRec.paymentType === "subscription") {
       // Apply verified rental subscription directly to the SAME rental order (never create a second order)
@@ -3130,15 +4319,23 @@ async function startServer() {
         order.paidSubscriptionPeriods.push(order.subscriptionBillingPeriod);
       }
       order.updatedAt = nowIso;
+      badge = "PAID";
+      verifiedReceivedTotal = verifiedAmt;
+      remainingBalanceTotal = 0;
+      currentDueNow = 0;
     } else {
       const updatedSummary = recomputeOrderPaymentSummary(order);
       if (params.isStripeVerified && updatedSummary.remainingBalanceAmount === 0) {
         order.paymentStatus = "Paid (Stripe Verified)";
         order.status = "Confirmed";
       }
+      verifiedReceivedTotal = updatedSummary.paidAmount;
+      remainingBalanceTotal = updatedSummary.remainingBalanceAmount;
+      currentDueNow = updatedSummary.remainingBalanceAmount;
+      badge = updatedSummary.remainingBalanceAmount > 0 ? "PARTIALLY PAID" : "PAID";
     }
 
-    // Commit state BEFORE queuing/sending outbound email
+    // Commit verified payment & order state FIRST so a PDF or email error can never undo a verified payment
     persistLocalStore();
 
     const activeDb = await getActiveFirestoreDb();
@@ -3153,43 +4350,116 @@ async function startServer() {
       }
     }
 
-    recordAuditLog(
-      params.isStripeVerified ? "stripe_dslink_pay_verified" : "admin_dslink_pay_verified",
-      params.verifiedBy,
-      order.orderId,
-      {
-        paymentRequestId: reqRec.id,
-        draftId: reqRec.draftId || null,
-        paymentType: reqRec.paymentType,
-        verifiedAmount: verifiedAmt,
-        currency,
-        trxId: reqRec.submittedTrxId || null,
-      },
-      params.ip || "server"
-    );
+    const paymentReference = String(
+      reqRec.stripePaymentIntentId || reqRec.submittedTrxId || reqRec.stripeSessionId || ""
+    ).trim();
 
-    // Trigger post-commit confirmation email via server-side Resend REST API
-    const recipientEmail = String(order.email || order.customerEmail || ctx.draft?.email || "").trim();
-    const emailJob = await enqueueAndSendDSLinkEmailJob({
-      type: "payment_confirmed",
-      paymentRequestId: reqRec.id,
-      requestRef: order.orderId,
-      orderId: order.orderId,
-      recipientEmail,
-      amount: verifiedAmt,
-      currency,
-      trxId: reqRec.submittedTrxId,
-      customerName: order.fullName || order.customerName || ctx.draft?.fullName,
-    });
+    let revisionRecord: DSLinkInvoiceRevision | undefined;
+    let customerJob: DSLinkPayEmailJob | undefined;
+    let adminJob: DSLinkPayEmailJob | undefined;
+
+    try {
+      // Generate & save the updated A4 PDF Invoice Revision carrying the same invoiceNumber forward
+      const issued = await issueOrUpdateInvoiceRevision({
+        invoicesStore: inMemoryInvoices,
+        entity: order,
+        order,
+        draft: ctx.draft,
+        paymentRequest: reqRec,
+        triggerEvent: reqRec.paymentType === "subscription" ? "subscription_billed" : "payment_verified",
+        paymentStatusBadge: badge,
+        verifiedAmountReceived: verifiedReceivedTotal,
+        currentAmountDue: currentDueNow,
+        remainingBalanceAmount: remainingBalanceTotal,
+        submittedTrxId: reqRec.submittedTrxId,
+        submittedProviderName: reqRec.selectedInstitutionName,
+        paymentMethodLabel: params.isStripeVerified
+          ? "Card (Stripe)"
+          : reqRec.submittedMethod === "bank_transfer"
+          ? "Bank Transfer / Bangla QR"
+          : "MFS / Bangla QR",
+        paidAt: nowIso,
+        paymentReference: paymentReference || undefined,
+      });
+      revisionRecord = issued.revisionRecord;
+      persistLocalStore();
+
+      recordAuditLog(
+        params.isStripeVerified ? "stripe_dslink_pay_verified" : "admin_dslink_pay_verified",
+        params.verifiedBy,
+        order.orderId,
+        {
+          paymentRequestId: reqRec.id,
+          draftId: reqRec.draftId || null,
+          invoiceNumber: issued.invoiceRecord.invoiceNumber,
+          invoiceRevision: issued.revisionRecord.revision,
+          paymentStatusBadge: badge,
+          paymentType: reqRec.paymentType,
+          verifiedAmount: verifiedAmt,
+          currency,
+          trxId: reqRec.submittedTrxId || null,
+          paymentReference: paymentReference || null,
+        },
+        params.ip || "server"
+      );
+
+      // Combined Payment Verified + Order Confirmed email per recipient (1 customer + 1 admin)
+      const recipientEmail = String(order.email || order.customerEmail || ctx.draft?.email || "").trim();
+      const customerMail = buildInvoiceTransactionalEmailContent({
+        eventType: "payment_verified",
+        recipientRole: "customer",
+        revision: issued.revisionRecord,
+        order,
+        paymentRequest: reqRec,
+      });
+      const adminMail = buildInvoiceTransactionalEmailContent({
+        eventType: "payment_verified",
+        recipientRole: "admin",
+        revision: issued.revisionRecord,
+        order,
+        paymentRequest: reqRec,
+      });
+
+      const emailRes = await enqueueTransactionalEmailPair({
+        eventType: "payment_verified",
+        recordId: reqRec.id,
+        requestRef: order.orderId,
+        paymentRequestId: reqRec.id,
+        orderId: order.orderId,
+        draftId: reqRec.draftId,
+        customerEmail: recipientEmail,
+        customerSubject: customerMail.subject,
+        customerHtml: customerMail.html,
+        adminSubject: adminMail.subject,
+        adminHtml: adminMail.html,
+        invoiceRevision: issued.revisionRecord,
+        pdfBuffer: issued.pdfBuffer,
+      });
+      customerJob = emailRes.customerJob;
+      adminJob = emailRes.adminJob;
+    } catch (invoiceOrEmailErr: any) {
+      recordAuditLog(
+        "payment_verified_invoice_or_email_error",
+        params.verifiedBy,
+        order.orderId,
+        {
+          paymentRequestId: reqRec.id,
+          error: invoiceOrEmailErr?.message || "Invoice or email dispatch error after verified payment",
+        },
+        params.ip || "server"
+      );
+    }
 
     return {
       ok: true,
       httpStatus: 200,
       order,
-      emailJob,
+      emailJob: customerJob,
+      adminEmailJob: adminJob,
+      invoiceRevision: revisionRecord,
       verifiedAmount: verifiedAmt,
     };
-  };
+  });
 
   onDSLinkPayRequestPaidViaStripe = async (reqRec, _order, paymentRef) => {
     const res = await finalizeVerifiedPaymentRequest({
@@ -3202,6 +4472,75 @@ async function startServer() {
       ip: "stripe",
     });
     return res.order;
+  };
+
+  onDirectOrderPaidViaStripe = async (order, session) => {
+    if (!order) return;
+    try {
+      const nowIso = order.stripeVerifiedAt || new Date().toISOString();
+      const currency = getOrderCurrency(order);
+      const totalAmt = roundCurrencyAmount(
+        Number(order.orderTotalAmount ?? order.totalAmount ?? order.price ?? 0) || 0,
+        currency
+      );
+      const paymentReference =
+        typeof session?.payment_intent === "string" && session.payment_intent.trim()
+          ? session.payment_intent.trim()
+          : String(order.stripePaymentIntentId || session?.id || order.stripeSessionId || "").trim();
+
+      const { revisionRecord, pdfBuffer } = await issueOrUpdateInvoiceRevision({
+        invoicesStore: inMemoryInvoices,
+        entity: order,
+        order,
+        triggerEvent: "payment_verified",
+        paymentStatusBadge: "PAID",
+        verifiedAmountReceived: totalAmt,
+        currentAmountDue: 0,
+        remainingBalanceAmount: 0,
+        submittedTrxId: paymentReference || undefined,
+        submittedProviderName: "Card (Stripe)",
+        paymentMethodLabel: "Card (Stripe)",
+        paidAt: nowIso,
+        paymentReference: paymentReference || undefined,
+      });
+      persistLocalStore();
+
+      const recipientEmail = String(order.email || order.customerEmail || "").trim();
+      const customerMail = buildInvoiceTransactionalEmailContent({
+        eventType: "payment_verified",
+        recipientRole: "customer",
+        revision: revisionRecord,
+        order,
+      });
+      const adminMail = buildInvoiceTransactionalEmailContent({
+        eventType: "payment_verified",
+        recipientRole: "admin",
+        revision: revisionRecord,
+        order,
+      });
+
+      await enqueueTransactionalEmailPair({
+        eventType: "payment_verified",
+        recordId: order.orderId,
+        requestRef: order.orderId,
+        orderId: order.orderId,
+        customerEmail: recipientEmail,
+        customerSubject: customerMail.subject,
+        customerHtml: customerMail.html,
+        adminSubject: adminMail.subject,
+        adminHtml: adminMail.html,
+        invoiceRevision: revisionRecord,
+        pdfBuffer,
+      });
+    } catch (err: any) {
+      recordAuditLog(
+        "stripe_direct_order_invoice_or_email_error",
+        "stripe_webhook",
+        order.orderId,
+        { error: err?.message || "Direct order invoice/email failed after payment verification" },
+        "stripe"
+      );
+    }
   };
 
   const evaluateRequestExpiry = (reqRec: ServerPaymentRequestRecord): boolean => {
@@ -3313,6 +4652,9 @@ async function startServer() {
   ): { eligibleMethods: DSLinkPayMethod[]; stripeCardEnabled: boolean; cardUnavailableForDestination: boolean } => {
     const countryCode = normalizeCountryCode(entity?.countryCode || "BD");
     const isBangladesh = countryCode === "BD";
+    const stripeFlagDisabled =
+      String(process.env.STRIPE_ENABLED || "").trim().toLowerCase() === "false" ||
+      String(process.env.STRIPE_ENABLED || "").trim() === "0";
     const stripeActive = isStripeConfiguredAndEnabled();
     const acceptsNow = reqRec.status === "pending" || reqRec.status === "rejected";
     const stripeCardEnabled = stripeActive && acceptsNow;
@@ -3334,7 +4676,7 @@ async function startServer() {
       codAvailable: Boolean(entity?.codAvailable) && !isOrderRental(entity),
       requestedAmount: reqRec.requestedAmount,
       remainingBalanceAmount: remaining,
-      stripeCardEnabled: stripeActive,
+      stripeCardEnabled: !stripeFlagDisabled,
     });
 
     return {
@@ -3438,6 +4780,40 @@ async function startServer() {
 
     const isDraftOnly = !order && Boolean(draft);
     const rentalBreakdown = reqRec.rentalBreakdown || entity?.rentalBreakdown;
+    const subscriberInv = reqRec.subscriberInvoiceId
+      ? subscriberBillingStore.invoices.find((i) => i.id === reqRec.subscriberInvoiceId)
+      : undefined;
+
+    if (subscriberInv) {
+      paidAmount = subscriberInv.paidAmount;
+      remainingBalanceAmount = subscriberInv.remainingBalanceAmount;
+      orderTotalAmount = subscriberInv.totalAmount;
+      subtotalAmount = subscriberInv.subtotalAmount;
+    }
+
+    const tenRule = subscriberInv
+      ? computeDSLinkPayTenPercentRule(
+          subscriberInv.remainingBalanceAmount,
+          subscriberInv.invoiceKind,
+          subscriberBillingStore.tenPercentConfig
+        )
+      : undefined;
+
+    const advancePercent = reqRec.advancePercent || getAdvancePercentConfig();
+    const isRental = isOrderRental(entity);
+    const advanceEligible =
+      !isRental &&
+      !subscriberInv &&
+      reqRec.paymentType !== "subscription" &&
+      reqRec.paymentType !== "remaining" &&
+      paidAmount === 0 &&
+      orderTotalAmount > 0;
+    const advanceCalc = computeAdvanceAmountsInMinorUnits(orderTotalAmount, currency, advancePercent);
+    const resolvedInvoiceNumber =
+      reqRec.invoiceNumber ||
+      order?.invoiceNumber ||
+      draft?.invoiceNumber ||
+      findInvoiceRecordForEntity({ orderId: order?.orderId, draftId: draft?.draftId })?.invoiceNumber;
 
     // STRICT ZERO-PII PUBLIC PAYLOAD: No customer name, phone, email, address, or senderHint.
     return {
@@ -3445,19 +4821,34 @@ async function startServer() {
       token: reqRec.token,
       requestRef: reqRec.orderId || reqRec.requestRef || reqRec.draftId || reqRec.id,
       orderId: reqRec.orderId || "",
+      ...(resolvedInvoiceNumber ? { invoiceNumber: resolvedInvoiceNumber } : {}),
       ...(reqRec.draftId ? { draftId: reqRec.draftId } : {}),
       isDraftOnly,
       items,
       productSummary,
       currency,
-      subtotalAmount: reqRec.paymentType === "subscription" ? reqRec.requestedAmount : subtotalAmount,
+      subtotalAmount:
+        subscriberInv
+          ? subscriberInv.subtotalAmount
+          : reqRec.paymentType === "subscription"
+          ? reqRec.requestedAmount
+          : subtotalAmount,
       shippingFeeAmount: reqRec.paymentType === "subscription" ? 0 : shippingFeeAmount,
       orderTotalAmount,
       paidAmount,
       remainingBalanceAmount,
       requestedAmount: reqRec.requestedAmount,
       requestedAmountMinor: reqRec.requestedAmountMinor,
-      remainingAfterThisPaymentAmount,
+      remainingAfterThisPaymentAmount:
+        subscriberInv && tenRule?.ruleApplied
+          ? tenRule.remainingAfterPayableNowAmount
+          : remainingAfterThisPaymentAmount,
+      paymentPlanMode:
+        reqRec.paymentPlanMode || (reqRec.paymentType === "advance" ? "advance_30" : "full"),
+      advanceEligible,
+      advancePercent,
+      advanceAmount: advanceCalc.advanceAmount,
+      remainingAfterAdvanceAmount: advanceCalc.remainingAfterAdvanceAmount,
       subtotalBdt: reqRec.paymentType === "subscription" ? reqRec.requestedAmountBdt : subtotalBdt,
       shippingFeeBdt: reqRec.paymentType === "subscription" ? 0 : shippingFeeBdt,
       orderTotalBdt: reqRec.paymentType === "subscription" ? reqRec.requestedAmountBdt : orderTotalBdt,
@@ -3469,9 +4860,10 @@ async function startServer() {
       status: reqRec.status,
       eligibleMethods,
       stripeCardEnabled,
+      ...(stripeCardEnabled ? { stripePublishableKey: getStripePublishableKey() } : {}),
       cardUnavailableForDestination,
       ...(reqRec.stripePaymentStatus ? { stripePaymentStatus: reqRec.stripePaymentStatus } : {}),
-      isRentalOrder: isOrderRental(entity),
+      isRentalOrder: isRental,
       ...(rentalBreakdown ? { rentalBreakdown } : {}),
       ...(reqRec.subscriptionPlanId ? { subscriptionPlanId: reqRec.subscriptionPlanId } : {}),
       ...(reqRec.subscriptionPlanName ? { subscriptionPlanName: reqRec.subscriptionPlanName } : {}),
@@ -3488,10 +4880,18 @@ async function startServer() {
       countryName,
       ...(reqRec.submittedMethod ? { submittedMethod: reqRec.submittedMethod } : {}),
       ...(reqRec.submittedTrxId ? { submittedTrxId: reqRec.submittedTrxId } : {}),
+      ...(reqRec.senderBankName ? { senderBankName: reqRec.senderBankName } : {}),
       ...(reqRec.selectedInstitutionId ? { selectedInstitutionId: reqRec.selectedInstitutionId } : {}),
       ...(reqRec.selectedInstitutionName ? { selectedInstitutionName: reqRec.selectedInstitutionName } : {}),
       ...(reqRec.rejectionReason ? { rejectionReason: reqRec.rejectionReason } : {}),
       ...(reqRec.cancellationReason ? { cancellationReason: reqRec.cancellationReason } : {}),
+      ...(reqRec.reconciliationRequired ? { reconciliationRequired: true } : {}),
+      ...(reqRec.reconciliationNote ? { reconciliationNote: reqRec.reconciliationNote } : {}),
+      ...(reqRec.confirmationRef ? { confirmationRef: reqRec.confirmationRef } : {}),
+      storefrontReturnUrl: resolvePublicAppOrigin(CANONICAL_PAY_ORIGIN),
+      ...(Array.isArray(reqRec.reviewHistory) && reqRec.reviewHistory.length > 0
+        ? { reviewHistory: reqRec.reviewHistory }
+        : {}),
       merchant: {
         name: VERIFIED_BANGLA_QR_MERCHANT_NAME,
         banglaQrMerchantId:
@@ -3506,7 +4906,10 @@ async function startServer() {
             : "",
         supportPhone: VERIFIED_BANGLA_QR_PHONE,
         ...(currency === "BDT" && eligibleMethods.includes("bank_transfer")
-          ? { bankTransfer: getBankTransferConfig() }
+          ? {
+              bankTransfer: getBankTransferConfig(),
+              npsbCityBank: getNpsbCityBankConfig(),
+            }
           : {}),
       },
       expiresAt: reqRec.expiresAt,
@@ -3515,23 +4918,58 @@ async function startServer() {
       ...(reqRec.submittedAt ? { submittedAt: reqRec.submittedAt } : {}),
       ...(reqRec.verifiedAt ? { verifiedAt: reqRec.verifiedAt } : {}),
       ...(reqRec.revokedReason ? { revokedReason: reqRec.revokedReason } : {}),
+      billingPolicyUrl: "/billing-policy",
+      ...(subscriberInv
+        ? {
+            subscriberInvoiceId: subscriberInv.id,
+            subscriberInvoiceUrl: `/invoice/${encodeURIComponent(subscriberInv.id)}${
+              subscriberInv.publicAccessToken
+                ? `?token=${encodeURIComponent(subscriberInv.publicAccessToken)}`
+                : ""
+            }`,
+            ...(tenRule && tenRule.ruleApplied
+              ? {
+                  tenPercentBreakdown: {
+                    mode: tenRule.mode,
+                    originalBalanceAmount: tenRule.originalAmount,
+                    adjustmentLabel: tenRule.adjustmentLabel,
+                    adjustmentAmount: tenRule.adjustmentAmount,
+                    payableNowAmount: tenRule.payableNowAmount,
+                    remainingAfterPayableNowAmount:
+                      tenRule.remainingAfterPayableNowAmount,
+                  },
+                }
+              : {}),
+          }
+        : {}),
     };
   };
 
-  const toDraftAdminSummary = (draft: ServerCheckoutDraft): DSLinkPayDraftSummaryAdmin => ({
-    draftId: draft.draftId,
-    customerName: draft.fullName || draft.customerName || "Customer",
-    phone: draft.phone || draft.customerPhone || "",
-    email: draft.email || draft.customerEmail || "",
-    countryCode: draft.countryCode,
-    countryName: draft.countryName,
-    address: draft.address || "",
-    currency: draft.currency,
-    totalAmount: draft.orderTotalAmount,
-    isRentalOrder: draft.isRentalOrder,
-    ...(draft.finalOrderId ? { finalOrderId: draft.finalOrderId } : {}),
-    createdAt: draft.createdAt,
-  });
+  const toDraftAdminSummary = (draft: ServerCheckoutDraft): DSLinkPayDraftSummaryAdmin => {
+    const invRec = findInvoiceRecordForEntity({
+      invoiceNumber: draft.invoiceNumber,
+      draftId: draft.draftId,
+      orderId: draft.finalOrderId,
+    });
+    return {
+      draftId: draft.draftId,
+      ...(invRec?.invoiceNumber || draft.invoiceNumber
+        ? { invoiceNumber: invRec?.invoiceNumber || draft.invoiceNumber }
+        : {}),
+      ...(invRec?.latestRevision ? { latestInvoiceRevision: invRec.latestRevision } : {}),
+      customerName: draft.fullName || draft.customerName || "Customer",
+      phone: draft.phone || draft.customerPhone || "",
+      email: draft.email || draft.customerEmail || "",
+      countryCode: draft.countryCode,
+      countryName: draft.countryName,
+      address: draft.address || "",
+      currency: draft.currency,
+      totalAmount: draft.orderTotalAmount,
+      isRentalOrder: draft.isRentalOrder,
+      ...(draft.finalOrderId ? { finalOrderId: draft.finalOrderId } : {}),
+      createdAt: draft.createdAt,
+    };
+  };
 
   const toAdminPaymentRequest = (
     reqRec: ServerPaymentRequestRecord,
@@ -3554,6 +4992,11 @@ async function startServer() {
     });
     const phone = order?.phone || order?.customerPhone || draft?.phone || draft?.customerPhone;
     const whatsappShareUrl = buildWhatsAppShareUrl(whatsappShareMessage, phone);
+    const invRec = findInvoiceRecordForEntity({
+      invoiceNumber: reqRec.invoiceNumber || order?.invoiceNumber || draft?.invoiceNumber,
+      orderId: order?.orderId || reqRec.orderId,
+      draftId: draft?.draftId || reqRec.draftId,
+    });
     return {
       ...pub,
       payPath,
@@ -3565,6 +5008,13 @@ async function startServer() {
       ...(typeof reqRec.verifiedAmountBdt === "number" ? { verifiedAmountBdt: reqRec.verifiedAmountBdt } : {}),
       ...(reqRec.note ? { note: reqRec.note } : {}),
       ...(reqRec.replacedById ? { replacedById: reqRec.replacedById } : {}),
+      ...(invRec?.invoiceNumber || reqRec.invoiceNumber || order?.invoiceNumber || draft?.invoiceNumber
+        ? {
+            invoiceNumber:
+              invRec?.invoiceNumber || reqRec.invoiceNumber || order?.invoiceNumber || draft?.invoiceNumber,
+          }
+        : {}),
+      ...(invRec?.latestRevision ? { latestInvoiceRevision: invRec.latestRevision } : {}),
       ...(draft ? { draft: toDraftAdminSummary(draft) } : {}),
       whatsappShareMessage,
       whatsappShareUrl,
@@ -3593,6 +5043,9 @@ async function startServer() {
     note?: string;
   }): Promise<ServerPaymentRequestRecord> => {
     const { draft } = opts;
+    if (!draft.invoiceNumber) {
+      draft.invoiceNumber = generateUniqueInvoiceNumber(inMemoryInvoices);
+    }
     const currency = draft.currency;
     const requestedAmount = roundCurrencyAmount(draft.payableNowAmount, currency);
     const requestedAmountBdt =
@@ -3619,6 +5072,7 @@ async function startServer() {
       requestRef: draft.draftId,
       orderId: "",
       draftId: draft.draftId,
+      invoiceNumber: draft.invoiceNumber,
       paymentType: "full",
       requestedAmount,
       requestedAmountMinor: toMinorUnits(requestedAmount, currency),
@@ -3660,6 +5114,11 @@ async function startServer() {
     subscriptionPlanName?: string;
     subscriptionBillingPeriod?: string;
   }): Promise<ServerPaymentRequestRecord> => {
+    if (!opts.order.invoiceNumber) {
+      opts.order.invoiceNumber =
+        findInvoiceRecordForEntity({ orderId: opts.order.orderId, draftId: opts.order.draftId })?.invoiceNumber ||
+        generateUniqueInvoiceNumber(inMemoryInvoices);
+    }
     const summary = recomputeOrderPaymentSummary(opts.order);
     const currency: DSLinkPayCurrency = opts.currency || summary.currency;
     const amount = roundCurrencyAmount(Math.max(0.5, Number(opts.requestedAmount) || 0), currency);
@@ -3688,6 +5147,8 @@ async function startServer() {
       token: generateSecurePayToken(),
       requestRef: opts.order.orderId,
       orderId: opts.order.orderId,
+      ...(opts.order.draftId ? { draftId: opts.order.draftId } : {}),
+      invoiceNumber: opts.order.invoiceNumber,
       paymentType: opts.paymentType,
       requestedAmount: amount,
       requestedAmountMinor: toMinorUnits(amount, currency),
@@ -3874,6 +5335,7 @@ async function startServer() {
               reused: true,
               isDraftOnly: adminPay.isDraftOnly,
               draftId: ctx.draft?.draftId,
+              invoiceNumber: adminPay.invoiceNumber,
               requestRef: adminPay.requestRef,
               orderId: adminPay.orderId,
               status: ctx.order?.status || "Draft Awaiting Payment",
@@ -3941,9 +5403,29 @@ async function startServer() {
       // Do NOT create a final order prematurely — final order is created atomically upon verified payment or eligible COD selection!
       if (paymentMethod === "dslink_pay" || paymentMethod === "bangla_qr" || paymentMethod === "international_prepaid") {
         const draftId = `DRF-${Math.floor(100000 + Math.random() * 900000)}`;
+        const uniqueInvoiceNumber = allocateNextInvoiceNumber();
         const nowIso = new Date().toISOString();
+        const requestedPlanMode =
+          String(req.body?.paymentPlanMode || "").trim() === "advance_30" && !evaluation.hasRental
+            ? "advance_30"
+            : "full";
+        const advPercent = getAdvancePercentConfig();
+        const advCalc = computeAdvanceAmountsInMinorUnits(
+          evaluation.orderTotalAmount,
+          evaluation.currency,
+          advPercent
+        );
+        const effectivePayableNow =
+          requestedPlanMode === "advance_30"
+            ? advCalc.advanceAmount
+            : evaluation.payableNowAmount;
+        const effectiveRemainingLater =
+          requestedPlanMode === "advance_30"
+            ? advCalc.remainingAfterAdvanceAmount
+            : evaluation.remainingDueLaterAmount;
         const draft: ServerCheckoutDraft = {
           draftId,
+          invoiceNumber: uniqueInvoiceNumber,
           ...(cleanIdempotencyKey ? { checkoutIdempotencyKey: cleanIdempotencyKey } : {}),
           customerName: fullName,
           fullName,
@@ -3975,8 +5457,8 @@ async function startServer() {
           subtotalAmount: evaluation.subtotalAmount,
           shippingFeeAmount: evaluation.shippingFeeAmount,
           orderTotalAmount: evaluation.orderTotalAmount,
-          payableNowAmount: evaluation.payableNowAmount,
-          remainingDueLaterAmount: evaluation.remainingDueLaterAmount,
+          payableNowAmount: effectivePayableNow,
+          remainingDueLaterAmount: effectiveRemainingLater,
           displayCurrency: targetCurrency,
           estimatedConvertedTotal: converted.amount,
           status: "draft",
@@ -3991,13 +5473,85 @@ async function startServer() {
           createdBy: "customer_checkout",
           checkoutIdempotencyKey: cleanIdempotencyKey || undefined,
         });
+        if (requestedPlanMode === "advance_30") {
+          payRequest.paymentType = "advance";
+          payRequest.paymentPlanMode = "advance_30";
+          payRequest.advancePercent = advPercent;
+          payRequest.requestedAmount = advCalc.advanceAmount;
+          payRequest.requestedAmountMinor = advCalc.advanceAmountMinor;
+          payRequest.requestedAmountBdt =
+            evaluation.currency === "BDT"
+              ? Math.round(advCalc.advanceAmount)
+              : Math.round((evaluation.orderTotalBdt * advPercent) / 100);
+          await persistPaymentRequestRecord(payRequest);
+        } else {
+          payRequest.paymentPlanMode = "full";
+          payRequest.advancePercent = advPercent;
+        }
         const payAdminMeta = toAdminPaymentRequest(payRequest, undefined, draft);
+
+        // At order/checkout draft creation, issue Revision #1 Pending Payment PDF invoice & send customer + admin emails
+        try {
+          const { revisionRecord, pdfBuffer } = await issueOrUpdateInvoiceRevision({
+            invoicesStore: inMemoryInvoices,
+            entity: draft,
+            draft,
+            paymentRequest: payRequest,
+            triggerEvent: "order_created",
+            paymentStatusBadge: "PENDING PAYMENT",
+            verifiedAmountReceived: 0,
+            currentAmountDue: payRequest.requestedAmount,
+            remainingBalanceAmount: draft.orderTotalAmount,
+            paymentMethodLabel:
+              payRequest.currency === "USD"
+                ? "Card (Stripe)"
+                : "DSLink Pay (Bangla QR / Bank / Card)",
+          });
+          persistLocalStore();
+
+          const customerMail = buildInvoiceTransactionalEmailContent({
+            eventType: "admin_invoice_issued",
+            recipientRole: "customer",
+            revision: revisionRecord,
+            paymentRequest: payRequest,
+          });
+          const adminMail = buildInvoiceTransactionalEmailContent({
+            eventType: "admin_invoice_issued",
+            recipientRole: "admin",
+            revision: revisionRecord,
+            paymentRequest: payRequest,
+          });
+
+          await enqueueTransactionalEmailPair({
+            eventType: "admin_invoice_issued",
+            recordId: payRequest.id,
+            requestRef: draft.draftId,
+            paymentRequestId: payRequest.id,
+            draftId: draft.draftId,
+            customerEmail: email,
+            customerSubject: `DSLink Invoice ${uniqueInvoiceNumber} (Pending Payment) — Reference #${draftId}`,
+            customerHtml: customerMail.html,
+            adminSubject: `[ADMIN] Pending Payment Invoice ${uniqueInvoiceNumber} Issued — #${draftId}`,
+            adminHtml: adminMail.html,
+            invoiceRevision: revisionRecord,
+            pdfBuffer,
+          });
+        } catch (pendingInvErr: any) {
+          recordAuditLog(
+            "checkout_draft_pending_invoice_error",
+            email || phone || "customer",
+            draftId,
+            { error: pendingInvErr?.message || "Pending payment invoice generation error" },
+            extractClientIp(req)
+          );
+        }
 
         recordAuditLog(
           "checkout_draft_created",
           email || phone || "customer",
           draftId,
           {
+            invoiceNumber: uniqueInvoiceNumber,
             countryCode: evaluation.countryCode,
             currency: evaluation.currency,
             payableNowAmount: evaluation.payableNowAmount,
@@ -4013,6 +5567,7 @@ async function startServer() {
           reused: false,
           isDraftOnly: true,
           draftId,
+          invoiceNumber: uniqueInvoiceNumber,
           requestRef: draftId,
           orderId: "",
           status: "Draft Awaiting Payment",
@@ -4063,10 +5618,12 @@ async function startServer() {
         });
       }
 
-      const orderId = String(requestedOrderId || `DS-${Math.floor(100000 + Math.random() * 900000)}`).trim();
+      const orderId = String(requestedOrderId || allocateNextOrderNumber()).trim();
+      const uniqueInvoiceNumber = allocateNextInvoiceNumber();
       const orderAccessToken = generateOrderAccessToken();
       const orderDoc: any = {
         orderId,
+        invoiceNumber: uniqueInvoiceNumber,
         orderAccessToken,
         checkoutIdempotencyKey: cleanIdempotencyKey || undefined,
         customerName: fullName,
@@ -4112,7 +5669,7 @@ async function startServer() {
         price: evaluation.orderTotalAmount,
         displayCurrency: targetCurrency,
         estimatedConvertedTotal: converted.amount,
-        status: "Pending Confirmation",
+        status: "Confirmed",
         source: evaluation.items.length > 1 ? "cart_checkout" : "promos_or_dslink",
         createdAt: new Date().toISOString(),
       };
@@ -4129,6 +5686,52 @@ async function startServer() {
         createdBy: "customer_checkout",
         checkoutIdempotencyKey: cleanIdempotencyKey || undefined,
       });
+
+      // Generate A4 PDF Invoice & Send COD Order Confirmation Emails
+      const { revisionRecord, pdfBuffer } = await issueOrUpdateInvoiceRevision({
+        invoicesStore: inMemoryInvoices,
+        entity: orderDoc,
+        order: orderDoc,
+        paymentRequest: payRequest,
+        triggerEvent: "cod_confirmed",
+        paymentStatusBadge: "PAYMENT DUE ON DELIVERY",
+        verifiedAmountReceived: 0,
+        currentAmountDue: evaluation.orderTotalAmount,
+        remainingBalanceAmount: evaluation.orderTotalAmount,
+        paymentMethodLabel: "Cash on Delivery (COD)",
+      });
+      persistLocalStore();
+
+      const customerMail = buildInvoiceTransactionalEmailContent({
+        eventType: "order_confirmed",
+        recipientRole: "customer",
+        revision: revisionRecord,
+        order: orderDoc,
+        paymentRequest: payRequest,
+      });
+      const adminMail = buildInvoiceTransactionalEmailContent({
+        eventType: "order_confirmed",
+        recipientRole: "admin",
+        revision: revisionRecord,
+        order: orderDoc,
+        paymentRequest: payRequest,
+      });
+
+      await enqueueTransactionalEmailPair({
+        eventType: "order_confirmed",
+        recordId: orderDoc.orderId,
+        requestRef: orderDoc.orderId,
+        paymentRequestId: payRequest.id,
+        orderId: orderDoc.orderId,
+        customerEmail: email,
+        customerSubject: customerMail.subject,
+        customerHtml: customerMail.html,
+        adminSubject: adminMail.subject,
+        adminHtml: adminMail.html,
+        invoiceRevision: revisionRecord,
+        pdfBuffer,
+      });
+
       const payAdminMeta = toAdminPaymentRequest(payRequest, orderDoc);
 
       return res.json({
@@ -4136,6 +5739,8 @@ async function startServer() {
         reused: false,
         isDraftOnly: false,
         orderId,
+        invoiceNumber: orderDoc.invoiceNumber,
+        invoiceRevision: revisionRecord.revision,
         requestRef: orderId,
         orderAccessToken,
         status: orderDoc.status,
@@ -4183,20 +5788,254 @@ async function startServer() {
   // ============================================================================
   // DSLINK PAY — PUBLIC SCOPED PAYMENT LINK ENDPOINTS (ZERO PII, NO LOGIN NEEDED)
   // ============================================================================
+  // Storefront product/variant availability & authoritative server price check
+  app.post("/api/storefront/validate-selection", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const productId = String(req.body?.variantId || req.body?.productId || "").trim();
+    const quantity = Math.max(1, Math.min(20, Math.floor(Number(req.body?.quantity) || 1)));
+    const prod = serverPricingCatalog.products[productId];
+    if (!prod) {
+      return res.status(404).json({
+        success: false,
+        error: DSLINK_PAY_MESSAGES_BN.optionUnavailable,
+      });
+    }
+    if (prod.active === false || prod.stock < quantity) {
+      return res.status(409).json({
+        success: false,
+        error: DSLINK_PAY_MESSAGES_BN.optionUnavailable,
+      });
+    }
+    return res.json({
+      success: true,
+      product: {
+        id: prod.id,
+        name: prod.name,
+        variantLabel: prod.variantLabel,
+        price: prod.price,
+        referencePrice: prod.referencePrice,
+        category: prod.category,
+        stock: prod.stock,
+        active: prod.active,
+        image: prod.image,
+      },
+      quantity,
+      lineTotal: Math.round(prod.price * quantity),
+    });
+  });
+
+  // Resolve short-lived checkout confirmation reference for the storefront Order Confirmed popup
+  app.get("/api/pay/confirmation/:ref", (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    const ref = String(req.params.ref || "").trim();
+    if (!/^[a-f0-9]{16,64}$/i.test(ref)) {
+      return res.status(404).json({ success: false, error: "Confirmation not found." });
+    }
+    const rec = inMemoryConfirmations.get(ref);
+    if (!rec) {
+      return res.status(404).json({ success: false, error: "Confirmation expired or not found." });
+    }
+    const reqRec = inMemoryPaymentRequests.find((r) => r.id === rec.paymentRequestId);
+    const order = inMemoryOrders.find((o) => o.orderId === (reqRec?.orderId || rec.orderId));
+    const draft = reqRec?.draftId
+      ? inMemoryCheckoutDrafts.find((d) => d.draftId === reqRec.draftId)
+      : undefined;
+    const summary = order ? recomputeOrderPaymentSummary(order) : null;
+    const currency: DSLinkPayCurrency = (reqRec?.currency || order?.currency || "BDT") === "USD" ? "USD" : "BDT";
+    const orderTotalAmount = summary?.orderTotalAmount ?? order?.orderTotalAmount ?? draft?.orderTotalAmount ?? reqRec?.requestedAmount ?? 0;
+    const paidAmount = summary?.paidAmount ?? 0;
+    const remainingBalanceAmount = summary?.remainingBalanceAmount ?? Math.max(0, orderTotalAmount - paidAmount);
+
+    let paymentStatusCode: "under_review" | "advance_paid" | "fully_paid" | "cod_due" = "under_review";
+    let paymentStatusLabelBn: string = DSLINK_PAY_MESSAGES_BN.statusUnderReview;
+
+    if (reqRec?.status === "cod_selected" || rec.completionType === "cod") {
+      paymentStatusCode = "cod_due";
+      paymentStatusLabelBn = DSLINK_PAY_MESSAGES_BN.statusCodDue;
+    } else if (reqRec?.status === "paid") {
+      if (remainingBalanceAmount > 0) {
+        paymentStatusCode = "advance_paid";
+        paymentStatusLabelBn = DSLINK_PAY_MESSAGES_BN.statusAdvancePaid;
+      } else {
+        paymentStatusCode = "fully_paid";
+        paymentStatusLabelBn = DSLINK_PAY_MESSAGES_BN.statusFullyPaid;
+      }
+    }
+
+    return res.json({
+      success: true,
+      confirmation: {
+        ref: rec.ref,
+        orderNumber: order?.orderId || reqRec?.orderId || rec.orderId,
+        invoiceNumber: order?.invoiceNumber || reqRec?.invoiceNumber || rec.invoiceNumber || "",
+        paymentStatusCode,
+        paymentStatusLabelBn,
+        paidAmount,
+        remainingBalanceAmount,
+        orderTotalAmount,
+        currency,
+        completionType: rec.completionType,
+        createdAt: rec.createdAt,
+      },
+    });
+  });
+
+  // Switch eligible payment request between Full Payment (100%) and 30% Advance on /pay/:token
+  app.post("/api/pay/:token/select-payment-plan", rateLimitMutation(30), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    const token = String(req.params.token || "").trim();
+    if (!PAY_TOKEN_REGEX.test(token)) {
+      return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
+    }
+    const reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
+    if (!reqRec) {
+      return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
+    }
+    const ctx = resolveRequestContext(reqRec);
+    if (!ctx.entity) {
+      return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
+    }
+    evaluateRequestExpiry(reqRec);
+    if (reqRec.status !== "pending" && reqRec.status !== "rejected") {
+      return res.status(409).json({
+        success: false,
+        error: "এই পেমেন্ট রিকোয়েস্টের ধরন এখন পরিবর্তন করা যাবে না।",
+        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+      });
+    }
+    if (isOrderRental(ctx.entity) || reqRec.paymentType === "subscription" || reqRec.paymentType === "remaining") {
+      return res.status(400).json({
+        success: false,
+        error: "এই অর্ডারের জন্য ৩০% অগ্রিম পেমেন্ট প্রযোজ্য নয়।",
+      });
+    }
+    const mode = String(req.body?.paymentPlanMode || "full").trim() === "advance_30" ? "advance_30" : "full";
+    const orderTotal = roundCurrencyAmount(
+      Number(ctx.entity.orderTotalAmount ?? ctx.entity.totalAmount ?? reqRec.requestedAmount) || 0,
+      reqRec.currency
+    );
+    const advPercent = getAdvancePercentConfig();
+    const advCalc = computeAdvanceAmountsInMinorUnits(orderTotal, reqRec.currency, advPercent);
+    const nextAmount = mode === "advance_30" ? advCalc.advanceAmount : orderTotal;
+    const nextMinor = mode === "advance_30" ? advCalc.advanceAmountMinor : toMinorUnits(orderTotal, reqRec.currency);
+    const amountChanged = nextMinor !== reqRec.requestedAmountMinor;
+
+    reqRec.paymentPlanMode = mode;
+    reqRec.advancePercent = advPercent;
+    reqRec.paymentType = mode === "advance_30" ? "advance" : "full";
+    reqRec.requestedAmount = nextAmount;
+    reqRec.requestedAmountMinor = nextMinor;
+    reqRec.requestedAmountBdt =
+      reqRec.currency === "BDT"
+        ? Math.round(nextAmount)
+        : Math.round(nextAmount / getDSLinkRulesConfig().bdtToUsdRate);
+    if (amountChanged) {
+      // Force fresh Stripe PaymentIntent / Checkout Session for the updated amount
+      reqRec.stripePaymentIntentId = undefined;
+      reqRec.stripePaymentIntentClientSecret = undefined;
+      reqRec.stripeSessionId = undefined;
+      reqRec.stripeSessionUrl = undefined;
+      reqRec.stripeExpectedAmountMinor = undefined;
+      reqRec.stripePaymentStatus = undefined;
+    }
+    reqRec.updatedAt = new Date().toISOString();
+    await persistPaymentRequestRecord(reqRec);
+
+    return res.json({
+      success: true,
+      paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+    });
+  });
+
+  // Embedded Stripe Elements PaymentIntent creation for /pay/:token Card tab
+  app.post("/api/pay/:token/create-payment-intent", rateLimitMutation(30), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    if (!isStripeEnabled()) {
+      return res.status(403).json({
+        success: false,
+        error: "Card payments via Stripe are currently disabled.",
+      });
+    }
+    const token = String(req.params.token || "").trim();
+    if (!PAY_TOKEN_REGEX.test(token)) {
+      return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
+    }
+    const reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
+    if (!reqRec) {
+      return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
+    }
+    const ctx = resolveRequestContext(reqRec);
+    if (!ctx.entity) {
+      return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
+    }
+    evaluateRequestExpiry(reqRec);
+    const { eligibleMethods } = computeLiveEligibleMethodsForRequest(reqRec, ctx.entity);
+    if (!eligibleMethods.includes("card")) {
+      return res.status(403).json({
+        success: false,
+        error: "Card payment is not eligible or not configured for this payment request.",
+      });
+    }
+
+    try {
+      const result = await createStripePaymentIntentForPaymentRequest({
+        paymentRequest: reqRec,
+        order: ctx.order,
+        draft: ctx.draft,
+        onMutated: async () => {
+          await persistPaymentRequestRecord(reqRec);
+          recordAuditLog(
+            "dslink_pay_stripe_pi_created",
+            "customer",
+            reqRec.requestRef,
+            {
+              paymentRequestId: reqRec.id,
+              stripePaymentIntentId: reqRec.stripePaymentIntentId,
+              requestedAmount: reqRec.requestedAmount,
+              currency: reqRec.currency,
+            },
+            extractClientIp(req)
+          );
+        },
+      });
+
+      return res.status(result.httpStatus).json({
+        success: result.success,
+        ...(result.paymentIntentId ? { paymentIntentId: result.paymentIntentId } : {}),
+        ...(result.clientSecret ? { clientSecret: result.clientSecret } : {}),
+        ...(result.publishableKey ? { publishableKey: result.publishableKey } : {}),
+        ...(typeof result.amountMinor === "number" ? { amountMinor: result.amountMinor } : {}),
+        ...(result.currency ? { currency: result.currency } : {}),
+        ...(typeof result.reused === "boolean" ? { reused: result.reused } : {}),
+        ...(result.error ? { error: result.error } : {}),
+        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+      });
+    } catch (err: any) {
+      console.error("[DSLink Pay] Unexpected PaymentIntent route error:", err?.message || err);
+      return res.status(502).json({
+        success: false,
+        error: "Could not initialize card payment right now. Please try again.",
+      });
+    }
+  });
+
   app.get("/api/pay/:token", (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     const token = String(req.params.token || "").trim();
     if (!PAY_TOKEN_REGEX.test(token)) {
-      return res.status(404).json({ success: false, error: "Payment link not found." });
+      return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
     }
     const reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
     if (!reqRec) {
-      return res.status(404).json({ success: false, error: "Payment link not found or unavailable." });
+      return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
     }
     const ctx = resolveRequestContext(reqRec);
     if (!ctx.entity) {
-      return res.status(404).json({ success: false, error: "Associated order or checkout draft was not found." });
+      return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
     }
     return res.json({
       success: true,
@@ -4261,33 +6100,51 @@ async function startServer() {
     const {
       method = "bangla_qr",
       trxId = "",
+      bankTransferReference = "",
+      senderBankName = "",
       institutionId = "",
       institutionName = "",
       senderHint = "",
     } = req.body || {};
 
-    if (method !== "bangla_qr" && method !== "bank_transfer") {
+    const isNpsbSubmission = String(institutionId || "").trim().toLowerCase() === "npsb-city-bank";
+    const resolvedMethod: DSLinkPayMethod = isNpsbSubmission
+      ? "bank_transfer"
+      : method === "bank_transfer"
+      ? "bank_transfer"
+      : "bangla_qr";
+
+    if (resolvedMethod !== "bangla_qr" && resolvedMethod !== "bank_transfer") {
       return res.status(400).json({
         success: false,
-        error: "Select an eligible MFS or Bank Bangla QR option to submit a transaction ID.",
+        error: "Select an eligible MFS, Bangla QR, or NPSB bank option.",
+      });
+    }
+
+    if (isNpsbSubmission && !getNpsbCityBankConfig().available) {
+      return res.status(503).json({
+        success: false,
+        error: DSLINK_PAY_MESSAGES_BN.npsbUnavailable,
       });
     }
 
     // Strictly enforce server-side method eligibility (blocks MFS/Bank/QR/TrxID for international USD requests!)
     const { eligibleMethods } = computeLiveEligibleMethodsForRequest(reqRec, ctx.entity);
-    if (!eligibleMethods.includes(method) || reqRec.currency !== "BDT") {
+    if (!eligibleMethods.includes(resolvedMethod) || reqRec.currency !== "BDT") {
       return res.status(400).json({
         success: false,
         error: "MFS, Bank, and Bangla QR payments are not eligible for this destination or currency.",
       });
     }
 
-    const rawTrx = String(trxId || "").trim();
+    const rawTrx = String(trxId || bankTransferReference || "").trim();
     const normTrx = normalizeTrxId(rawTrx);
     if (!normTrx || !TRX_ID_REGEX.test(normTrx)) {
       return res.status(400).json({
         success: false,
-        error: "সঠিক ট্রানজেকশন আইডি (TrxID) দিন (৪ থেকে ৬৪ অক্ষর, শুধু ইংরেজি অক্ষর ও সংখ্যা)।",
+        error: isNpsbSubmission
+          ? DSLINK_PAY_MESSAGES_BN.bankRefRequired
+          : DSLINK_PAY_MESSAGES_BN.trxIdRequired,
       });
     }
 
@@ -4298,29 +6155,125 @@ async function startServer() {
     if (duplicate) {
       return res.status(409).json({
         success: false,
-        error: "এই ট্রানজেকশন আইডি ইতিমধ্যে অন্য একটি রিকোয়েস্টে ব্যবহৃত হয়েছে। সঠিক TrxID দিন অথবা সাপোর্টে যোগাযোগ করুন।",
+        error: "এই ট্রানজেকশন আইডি ইতিমধ্যে অন্য একটি রিকোয়েস্টে ব্যবহৃত হয়েছে। সঠিক রেফারেন্স দিন অথবা সাপোর্টে যোগাযোগ করুন।",
       });
     }
 
+    const cleanSenderBank = String(senderBankName || "").trim().slice(0, 120);
     const nowIso = new Date().toISOString();
     reqRec.status = "under_review";
-    reqRec.submittedMethod = method;
+    reqRec.submittedMethod = resolvedMethod;
     reqRec.submittedTrxId = rawTrx.slice(0, 64);
     reqRec.normalizedTrxId = normTrx;
-    reqRec.selectedInstitutionId = String(institutionId || "").trim().slice(0, 64) || undefined;
-    reqRec.selectedInstitutionName = String(institutionName || "").trim().slice(0, 120) || undefined;
-    reqRec.senderHint = String(senderHint || "").trim().slice(0, 80) || undefined;
+    reqRec.senderBankName = cleanSenderBank || undefined;
+    reqRec.selectedInstitutionId =
+      String(institutionId || "").trim().slice(0, 64) ||
+      (isNpsbSubmission ? "npsb-city-bank" : undefined);
+    reqRec.selectedInstitutionName =
+      String(institutionName || "").trim().slice(0, 120) ||
+      (isNpsbSubmission ? "NPSB — City Bank Transfer" : undefined);
+    reqRec.senderHint = String(senderHint || cleanSenderBank || "").trim().slice(0, 80) || undefined;
     reqRec.rejectionReason = undefined;
     reqRec.submittedAt = nowIso;
     reqRec.updatedAt = nowIso;
+    if (!Array.isArray(reqRec.reviewHistory)) reqRec.reviewHistory = [];
+    reqRec.reviewHistory.push({
+      at: nowIso,
+      action: "submitted",
+      actor: "customer",
+      expectedAmount: reqRec.requestedAmount,
+      reference: reqRec.submittedTrxId,
+      note: isNpsbSubmission
+        ? `NPSB — City Bank Transfer${cleanSenderBank ? ` (Sender Bank: ${cleanSenderBank})` : ""}`
+        : reqRec.selectedInstitutionName || "Bangla QR",
+    });
 
-    if (ctx.order) {
-      ctx.order.paymentMethod = method;
-      ctx.order.trxId = reqRec.submittedTrxId;
-      if (reqRec.selectedInstitutionName) ctx.order.senderBankName = reqRec.selectedInstitutionName;
-      if (reqRec.senderHint) ctx.order.senderNumber = reqRec.senderHint;
-      recomputeOrderPaymentSummary(ctx.order);
+    let verifiedPaidSoFar = 0;
+    let remainingBalanceSoFar = reqRec.requestedAmount;
+
+    if (ctx.subscriberInvoice) {
+      await submitSubscriberPaymentConfirmation({
+        state: subscriberBillingStore,
+        callbacks: getSubscriberBillingCallbacks(),
+        invoiceId: ctx.subscriberInvoice.id,
+        paymentMethod: resolvedMethod === "bank_transfer" ? "bank_transfer" : "dslink_pay_manual",
+        transactionReference: reqRec.submittedTrxId,
+        amountReported: reqRec.requestedAmount,
+        notes: reqRec.selectedInstitutionName
+          ? `${reqRec.selectedInstitutionName}${reqRec.senderHint ? ` (${reqRec.senderHint})` : ""}`
+          : reqRec.senderHint,
+        submittedByEmail: ctx.subscriberInvoice.customerEmail,
+      });
+      issueCheckoutConfirmationRef(reqRec, ctx.entity, "manual");
+      await persistPaymentRequestRecord(reqRec);
+      return res.json({
+        success: true,
+        invoiceNumber: ctx.subscriberInvoice.invoiceNumber,
+        invoiceRevision: 1,
+        confirmationRef: reqRec.confirmationRef,
+        message: DSLINK_PAY_MESSAGES_BN.manualSubmitSuccess,
+        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+      });
     }
+
+    // Materialize sequential DSL-XXXXX order record in Under Review status (paidAmount remains 0 until finance verifies)
+    let order = ctx.order;
+    if (!order && ctx.draft) {
+      order = createFinalOrderFromDraft(ctx.draft, {
+        paymentMethod: isNpsbSubmission ? "npsb_city_bank" : resolvedMethod,
+        paymentStatus: "Under Review",
+        orderStatus: "Pending Verification",
+        trxId: reqRec.submittedTrxId,
+        senderBankName: cleanSenderBank || reqRec.selectedInstitutionName,
+        senderNumber: reqRec.senderHint,
+      });
+      reqRec.orderId = order.orderId;
+      reqRec.requestRef = order.orderId;
+      reqRec.invoiceNumber = order.invoiceNumber;
+      ctx.order = order;
+    }
+
+    if (order) {
+      order.paymentMethod = isNpsbSubmission ? "npsb_city_bank" : resolvedMethod;
+      order.trxId = reqRec.submittedTrxId;
+      if (cleanSenderBank || reqRec.selectedInstitutionName) {
+        order.senderBankName = cleanSenderBank || reqRec.selectedInstitutionName;
+      }
+      if (reqRec.senderHint) order.senderNumber = reqRec.senderHint;
+      const summary = recomputeOrderPaymentSummary(order);
+      verifiedPaidSoFar = reqRec.paymentType === "subscription" ? 0 : summary.paidAmount;
+      remainingBalanceSoFar =
+        reqRec.paymentType === "subscription" ? reqRec.requestedAmount : summary.remainingBalanceAmount;
+      issueCheckoutConfirmationRef(reqRec, order, "manual");
+    } else if (ctx.draft) {
+      verifiedPaidSoFar = 0;
+      remainingBalanceSoFar = ctx.draft.orderTotalAmount;
+      issueCheckoutConfirmationRef(reqRec, ctx.draft, "manual");
+    }
+
+    // Generate A4 PDF Invoice Revision marked "PAYMENT UNDER REVIEW / পেমেন্ট যাচাই চলছে"
+    // Counting ONLY verified payments as received (0 for new/unverified TrxID)
+    const { invoiceRecord, revisionRecord, pdfBuffer } = await issueOrUpdateInvoiceRevision({
+      invoicesStore: inMemoryInvoices,
+      entity: order || ctx.draft,
+      order,
+      draft: ctx.draft,
+      paymentRequest: reqRec,
+      triggerEvent: "trxid_submitted",
+      paymentStatusBadge: "PAYMENT UNDER REVIEW / পেমেন্ট যাচাই চলছে",
+      verifiedAmountReceived: verifiedPaidSoFar,
+      currentAmountDue: reqRec.requestedAmount,
+      remainingBalanceAmount: remainingBalanceSoFar,
+      submittedTrxId: reqRec.submittedTrxId,
+      submittedProviderName: isNpsbSubmission
+        ? `NPSB — City Bank Transfer${cleanSenderBank ? ` · ${cleanSenderBank}` : ""}`
+        : reqRec.selectedInstitutionName,
+      paymentMethodLabel: isNpsbSubmission
+        ? "NPSB — City Bank Transfer"
+        : resolvedMethod === "bank_transfer"
+        ? "Bank Transfer / Bangla QR"
+        : "MFS / Bangla QR",
+    });
 
     await persistPaymentRequestRecord(reqRec);
 
@@ -4332,6 +6285,8 @@ async function startServer() {
         paymentRequestId: reqRec.id,
         draftId: reqRec.draftId || null,
         orderId: reqRec.orderId || null,
+        invoiceNumber: invoiceRecord.invoiceNumber,
+        invoiceRevision: revisionRecord.revision,
         method,
         trxId: reqRec.submittedTrxId,
         institution: reqRec.selectedInstitutionName || null,
@@ -4341,9 +6296,47 @@ async function startServer() {
       extractClientIp(req)
     );
 
+    const customerEmail = String(
+      ctx.order?.email || ctx.order?.customerEmail || ctx.draft?.email || ctx.draft?.customerEmail || ""
+    ).trim();
+    const customerMail = buildInvoiceTransactionalEmailContent({
+      eventType: "trxid_submitted",
+      recipientRole: "customer",
+      revision: revisionRecord,
+      order: ctx.order,
+      paymentRequest: reqRec,
+    });
+    const adminMail = buildInvoiceTransactionalEmailContent({
+      eventType: "trxid_submitted",
+      recipientRole: "admin",
+      revision: revisionRecord,
+      order: ctx.order,
+      paymentRequest: reqRec,
+    });
+
+    await enqueueTransactionalEmailPair({
+      eventType: "trxid_submitted",
+      recordId: reqRec.id,
+      requestRef: reqRec.orderId || reqRec.requestRef,
+      paymentRequestId: reqRec.id,
+      orderId: reqRec.orderId || undefined,
+      draftId: reqRec.draftId,
+      customerEmail,
+      customerSubject: customerMail.subject,
+      customerHtml: customerMail.html,
+      adminSubject: adminMail.subject,
+      adminHtml: adminMail.html,
+      invoiceRevision: revisionRecord,
+      pdfBuffer,
+    });
+
     return res.json({
       success: true,
-      message: "পেমেন্ট যাচাই চলছে। আপনার ট্রানজেকশন আইডি সফলভাবে জমা হয়েছে।",
+      orderId: reqRec.orderId || undefined,
+      invoiceNumber: invoiceRecord.invoiceNumber,
+      invoiceRevision: revisionRecord.revision,
+      confirmationRef: reqRec.confirmationRef,
+      message: DSLINK_PAY_MESSAGES_BN.manualSubmitSuccess,
       paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
     });
   });
@@ -4392,7 +6385,7 @@ async function startServer() {
       order = createFinalOrderFromDraft(ctx.draft, {
         paymentMethod: "cod",
         paymentStatus: "Pending COD Collection",
-        orderStatus: "Pending Confirmation",
+        orderStatus: "Confirmed",
       });
       reqRec.orderId = order.orderId;
       reqRec.requestRef = order.orderId;
@@ -4403,11 +6396,43 @@ async function startServer() {
     reqRec.submittedMethod = "cod";
     reqRec.submittedAt = nowIso;
     reqRec.updatedAt = nowIso;
+    if (!Array.isArray(reqRec.reviewHistory)) reqRec.reviewHistory = [];
+    reqRec.reviewHistory.push({
+      at: nowIso,
+      action: "cod_confirmed",
+      actor: "customer",
+      expectedAmount: reqRec.requestedAmount,
+      note: "Cash on Delivery selected",
+    });
+
+    let codPaidSoFar = 0;
+    let codDueOnDelivery = reqRec.requestedAmount;
 
     if (order) {
       order.paymentMethod = "cod";
-      recomputeOrderPaymentSummary(order);
+      order.status = "Confirmed";
+      const summary = recomputeOrderPaymentSummary(order);
+      codPaidSoFar = summary.paidAmount;
+      codDueOnDelivery = summary.remainingBalanceAmount;
+      reqRec.invoiceNumber = order.invoiceNumber;
+      issueCheckoutConfirmationRef(reqRec, order, "cod");
     }
+
+    // Generate A4 PDF Invoice Revision marked "PAYMENT DUE ON DELIVERY" carrying invoiceNumber forward
+    const { invoiceRecord, revisionRecord, pdfBuffer } = await issueOrUpdateInvoiceRevision({
+      invoicesStore: inMemoryInvoices,
+      entity: order || ctx.draft,
+      order,
+      draft: ctx.draft,
+      paymentRequest: reqRec,
+      triggerEvent: "cod_confirmed",
+      paymentStatusBadge: "PAYMENT DUE ON DELIVERY",
+      verifiedAmountReceived: codPaidSoFar,
+      currentAmountDue: codDueOnDelivery,
+      remainingBalanceAmount: codDueOnDelivery,
+      paymentMethodLabel: "Cash on Delivery (COD)",
+    });
+
     await persistPaymentRequestRecord(reqRec);
 
     recordAuditLog(
@@ -4416,14 +6441,54 @@ async function startServer() {
       reqRec.orderId || reqRec.requestRef,
       {
         paymentRequestId: reqRec.id,
+        invoiceNumber: invoiceRecord.invoiceNumber,
+        invoiceRevision: revisionRecord.revision,
         codAmountBdt: order?.codAmountToCollectBdt ?? reqRec.requestedAmountBdt,
       },
       extractClientIp(req)
     );
 
+    const customerEmail = String(
+      order?.email || order?.customerEmail || ctx.draft?.email || ctx.draft?.customerEmail || ""
+    ).trim();
+    const customerMail = buildInvoiceTransactionalEmailContent({
+      eventType: "order_confirmed",
+      recipientRole: "customer",
+      revision: revisionRecord,
+      order,
+      paymentRequest: reqRec,
+    });
+    const adminMail = buildInvoiceTransactionalEmailContent({
+      eventType: "order_confirmed",
+      recipientRole: "admin",
+      revision: revisionRecord,
+      order,
+      paymentRequest: reqRec,
+    });
+
+    await enqueueTransactionalEmailPair({
+      eventType: "order_confirmed",
+      recordId: order?.orderId || reqRec.id,
+      requestRef: order?.orderId || reqRec.requestRef,
+      paymentRequestId: reqRec.id,
+      orderId: order?.orderId,
+      draftId: reqRec.draftId,
+      customerEmail,
+      customerSubject: customerMail.subject,
+      customerHtml: customerMail.html,
+      adminSubject: adminMail.subject,
+      adminHtml: adminMail.html,
+      invoiceRevision: revisionRecord,
+      pdfBuffer,
+    });
+
     return res.json({
       success: true,
-      message: "ক্যাশ অন ডেলিভারি নির্বাচিত হয়েছে। ডেলিভারির সময় নির্ধারিত টাকা পরিশোধ করুন।",
+      orderId: order?.orderId || reqRec.orderId,
+      invoiceNumber: invoiceRecord.invoiceNumber,
+      invoiceRevision: revisionRecord.revision,
+      confirmationRef: reqRec.confirmationRef,
+      message: DSLINK_PAY_MESSAGES_BN.codAccepted,
       paymentRequest: toPublicPaymentRequest(reqRec, order, ctx.draft),
     });
   });
@@ -4564,6 +6629,7 @@ async function startServer() {
     const result = await createStripeCheckoutSessionForPaymentRequest({
       paymentRequest: reqRec,
       order: ctx.order,
+      draft: ctx.draft,
       origin,
       onMutated: async () => {
         await persistPaymentRequestRecord(reqRec);
@@ -4652,6 +6718,78 @@ async function startServer() {
   // ============================================================================
   // DSLINK PAY — AUTHORIZED STAFF / ADMIN MANAGEMENT ENDPOINTS
   // ============================================================================
+  // Private Server-Side PDF Invoice Streaming (Authorized Admin or Scoped Token)
+  app.get("/api/invoices/:invoiceNumber/pdf", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+
+    const invoiceNumber = String(req.params.invoiceNumber || "").trim();
+    const invRec = inMemoryInvoices.find((i) => i.invoiceNumber === invoiceNumber);
+    if (!invRec || invRec.revisions.length === 0) {
+      return res.status(404).json({ success: false, error: "Invoice record not found." });
+    }
+
+    const queryAdminEmail = String(req.query.adminEmail || "").trim().toLowerCase();
+    const isAdmin =
+      isAuthorizedAdminRequest(req) ||
+      (queryAdminEmail !== "" && AUTHORIZED_ADMIN_EMAILS.has(queryAdminEmail));
+
+    const queryToken = String(req.query.token || "").trim();
+    const queryOrderToken = String(req.query.orderAccessToken || "").trim();
+
+    let isScopedCustomer = false;
+    if (!isAdmin) {
+      if (queryToken && PAY_TOKEN_REGEX.test(queryToken)) {
+        const matchedReq = inMemoryPaymentRequests.find(
+          (r) =>
+            r.token === queryToken &&
+            (r.invoiceNumber === invoiceNumber ||
+              (invRec.orderId && r.orderId === invRec.orderId) ||
+              (invRec.draftId && r.draftId === invRec.draftId))
+        );
+        if (matchedReq) isScopedCustomer = true;
+      }
+      if (!isScopedCustomer && queryOrderToken && invRec.orderId) {
+        const matchedOrd = inMemoryOrders.find(
+          (o) => o.orderId === invRec.orderId && o.orderAccessToken === queryOrderToken
+        );
+        if (matchedOrd) isScopedCustomer = true;
+      }
+    }
+
+    if (!isAdmin && !isScopedCustomer) {
+      return res.status(403).json({
+        success: false,
+        error: "Authorized DSLink admin or valid payment/order token required to access private invoice PDF.",
+      });
+    }
+
+    const requestedRevNum = Number(req.query.revision);
+    const revRec =
+      Number.isFinite(requestedRevNum) && requestedRevNum > 0
+        ? invRec.revisions.find((r) => r.revision === requestedRevNum)
+        : invRec.revisions[invRec.revisions.length - 1];
+
+    if (!revRec) {
+      return res.status(404).json({ success: false, error: "Requested invoice revision not found." });
+    }
+
+    try {
+      const pdfBuf = await getOrLoadInvoiceRevisionPdfBuffer(revRec);
+      const downloadName = `DSLink-Invoice-${invRec.invoiceNumber}.pdf`;
+      const dispositionType = req.query.download === "1" ? "attachment" : "inline";
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Length", String(pdfBuf.length));
+      res.setHeader("Content-Disposition", `${dispositionType}; filename="${downloadName}"`);
+      return res.status(200).send(pdfBuf);
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Failed to load invoice PDF revision.",
+      });
+    }
+  });
+
   app.get("/api/admin/dslink-pay/orders", (req, res) => {
     if (!isAuthorizedAdminRequest(req)) {
       return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
@@ -4668,9 +6806,26 @@ async function startServer() {
             : undefined;
           return toAdminPaymentRequest(r, order, draft);
         });
+      const invRec = findInvoiceRecordForEntity({
+        invoiceNumber: order.invoiceNumber,
+        orderId: order.orderId,
+        draftId: order.draftId,
+      });
       return {
         orderId: order.orderId,
         draftId: order.draftId,
+        invoiceNumber: invRec?.invoiceNumber || order.invoiceNumber,
+        latestInvoiceRevision: invRec?.latestRevision || 0,
+        invoiceRevisions: invRec
+          ? invRec.revisions.map((r) => ({
+              revision: r.revision,
+              issuedAt: r.issuedAt,
+              triggerEvent: r.triggerEvent,
+              paymentStatusBadge: r.paymentStatusBadge,
+              fileName: r.fileName,
+              pdfSizeBytes: r.pdfSizeBytes,
+            }))
+          : [],
         customerName: order.fullName || order.customerName || "Customer",
         phone: order.phone || order.customerPhone || "",
         email: order.email || order.customerEmail || "",
@@ -4721,9 +6876,285 @@ async function startServer() {
       drafts,
       paymentRequests: allRequests,
       pendingPayments,
-      emailJobs: inMemoryEmailJobs.slice(0, 100),
+      invoices: inMemoryInvoices.slice(0, 200),
+      emailJobs: inMemoryEmailJobs.slice(0, 150),
       diagnostics: getDSLinkConfigDiagnostics(),
       rentalPlans: RENTAL_SUBSCRIPTION_PLANS,
+    });
+  });
+
+  // Admin Issue or Resend A4 PDF Invoice (reuses selected saved PDF revision when resending!)
+  app.post("/api/admin/dslink-pay/orders/:orderId/issue-invoice", rateLimitMutation(40), async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    const adminEmail = String(req.headers["x-admin-email"] || "admin").trim();
+    const targetRef = String(req.params.orderId || "").trim();
+
+    const order = inMemoryOrders.find((o) => o.orderId === targetRef);
+    const draft = !order
+      ? inMemoryCheckoutDrafts.find((d) => d.draftId === targetRef || d.finalOrderId === targetRef)
+      : order.draftId
+      ? inMemoryCheckoutDrafts.find((d) => d.draftId === order.draftId)
+      : undefined;
+    const entity = order || draft;
+
+    if (!entity) {
+      return res.status(404).json({ success: false, error: "Order or checkout draft not found." });
+    }
+
+    const requestedRevisionNum = Number(req.body?.revision);
+    const forceNewRevision = req.body?.regenerate === true;
+
+    let invRec = findInvoiceRecordForEntity({
+      invoiceNumber: order?.invoiceNumber || draft?.invoiceNumber,
+      orderId: order?.orderId,
+      draftId: draft?.draftId,
+    });
+
+    let revRec: DSLinkInvoiceRevision | undefined;
+    let pdfBuffer: Buffer | undefined;
+    let reusedExistingRevision = false;
+
+    if (invRec && !forceNewRevision) {
+      if (Number.isFinite(requestedRevisionNum) && requestedRevisionNum > 0) {
+        revRec = invRec.revisions.find((r) => r.revision === requestedRevisionNum);
+      } else if (invRec.revisions.length > 0) {
+        revRec = invRec.revisions[invRec.revisions.length - 1];
+      }
+      if (revRec) {
+        pdfBuffer = await getOrLoadInvoiceRevisionPdfBuffer(revRec);
+        reusedExistingRevision = true;
+      }
+    }
+
+    if (!revRec || !pdfBuffer) {
+      // Determine current payment status badge & verified amounts from actual saved order/draft state
+      let badge: DSLinkInvoiceStatusBadge = "PAYMENT UNDER REVIEW / পেমেন্ট যাচাই চলছে";
+      let verifiedPaid = 0;
+      let currentDue = 0;
+      let remainingBal = 0;
+      let submittedTrxId: string | undefined;
+      let submittedProvider: string | undefined;
+      let methodLabel = "DSLink Pay";
+
+      const relatedReq = inMemoryPaymentRequests.find(
+        (r) =>
+          (order && r.orderId === order.orderId) ||
+          (draft && r.draftId === draft.draftId)
+      );
+
+      if (order) {
+        const summary = recomputeOrderPaymentSummary(order);
+        verifiedPaid = summary.paidAmount;
+        remainingBal = summary.remainingBalanceAmount;
+        currentDue = summary.remainingBalanceAmount;
+        submittedTrxId = order.trxId || relatedReq?.submittedTrxId;
+        submittedProvider = order.senderBankName || relatedReq?.selectedInstitutionName;
+        if (summary.remainingBalanceAmount === 0 && summary.orderTotalAmount > 0) {
+          badge = "PAID";
+        } else if (summary.paidAmount > 0) {
+          badge = "PARTIALLY PAID";
+        } else if (order.paymentMethod === "cod") {
+          badge = "PAYMENT DUE ON DELIVERY";
+          methodLabel = "Cash on Delivery (COD)";
+        } else {
+          badge = "PAYMENT UNDER REVIEW / পেমেন্ট যাচাই চলছে";
+        }
+      } else if (draft) {
+        verifiedPaid = 0;
+        remainingBal = draft.orderTotalAmount;
+        currentDue = draft.payableNowAmount;
+        submittedTrxId = relatedReq?.submittedTrxId;
+        submittedProvider = relatedReq?.selectedInstitutionName;
+        badge = "PAYMENT UNDER REVIEW / পেমেন্ট যাচাই চলছে";
+      }
+
+      const issued = await issueOrUpdateInvoiceRevision({
+        invoicesStore: inMemoryInvoices,
+        entity,
+        order,
+        draft,
+        paymentRequest: relatedReq,
+        triggerEvent: "admin_issued",
+        paymentStatusBadge: badge,
+        verifiedAmountReceived: verifiedPaid,
+        currentAmountDue: currentDue,
+        remainingBalanceAmount: remainingBal,
+        submittedTrxId,
+        submittedProviderName: submittedProvider,
+        paymentMethodLabel: methodLabel,
+      });
+      invRec = issued.invoiceRecord;
+      revRec = issued.revisionRecord;
+      pdfBuffer = issued.pdfBuffer;
+      persistLocalStore();
+    }
+
+    const customerEmail = String(
+      order?.email || order?.customerEmail || draft?.email || draft?.customerEmail || ""
+    ).trim();
+
+    const customerMail = buildInvoiceTransactionalEmailContent({
+      eventType: "admin_invoice_issued",
+      recipientRole: "customer",
+      revision: revRec,
+      order,
+    });
+    const adminMail = buildInvoiceTransactionalEmailContent({
+      eventType: "admin_invoice_issued",
+      recipientRole: "admin",
+      revision: revRec,
+      order,
+    });
+
+    const { customerJob, adminJob } = await enqueueTransactionalEmailPair({
+      eventType: "admin_invoice_issued",
+      recordId: order?.orderId || draft?.draftId || invRec!.invoiceNumber,
+      requestRef: order?.orderId || draft?.draftId || invRec!.invoiceNumber,
+      orderId: order?.orderId,
+      draftId: draft?.draftId,
+      customerEmail,
+      customerSubject: customerMail.subject,
+      customerHtml: customerMail.html,
+      adminSubject: adminMail.subject,
+      adminHtml: adminMail.html,
+      invoiceRevision: revRec,
+      pdfBuffer,
+      forceRedeliver: true,
+    });
+
+    recordAuditLog(
+      reusedExistingRevision ? "admin_invoice_resent" : "admin_invoice_issued",
+      adminEmail,
+      order?.orderId || draft?.draftId || invRec!.invoiceNumber,
+      {
+        invoiceNumber: invRec!.invoiceNumber,
+        revision: revRec.revision,
+        reusedExistingRevision,
+        paymentStatusBadge: revRec.paymentStatusBadge,
+      },
+      extractClientIp(req)
+    );
+
+    return res.json({
+      success: true,
+      reusedExistingRevision,
+      invoiceNumber: invRec!.invoiceNumber,
+      revision: revRec.revision,
+      invoiceRevision: revRec,
+      pdfUrl: `/api/invoices/${encodeURIComponent(invRec!.invoiceNumber)}/pdf?revision=${revRec.revision}`,
+      emailJobs: {
+        customer: customerJob,
+        admin: adminJob,
+      },
+      message: reusedExistingRevision
+        ? `Resent saved PDF invoice ${invRec!.invoiceNumber} (Rev #${revRec.revision}) to customer and admin.`
+        : `Issued and emailed new PDF invoice ${invRec!.invoiceNumber} (Rev #${revRec.revision}).`,
+    });
+  });
+
+  // Admin Confirm Order -> Emails Order Confirmation & PDF Invoice to Customer & Admin
+  app.post("/api/admin/dslink-pay/orders/:orderId/confirm", rateLimitMutation(40), async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    const adminEmail = String(req.headers["x-admin-email"] || "admin").trim();
+    const order = inMemoryOrders.find((o) => o.orderId === req.params.orderId);
+    if (!order) {
+      return res.status(404).json({ success: false, error: "Order not found." });
+    }
+
+    order.status = "Confirmed";
+    order.updatedAt = new Date().toISOString();
+    const summary = recomputeOrderPaymentSummary(order);
+    const draft = order.draftId
+      ? inMemoryCheckoutDrafts.find((d) => d.draftId === order.draftId)
+      : undefined;
+    const relatedReq = inMemoryPaymentRequests.find((r) => r.orderId === order.orderId);
+
+    const badge: DSLinkInvoiceStatusBadge =
+      summary.remainingBalanceAmount === 0 && summary.orderTotalAmount > 0
+        ? "PAID"
+        : summary.paidAmount > 0
+        ? "PARTIALLY PAID"
+        : order.paymentMethod === "cod"
+        ? "PAYMENT DUE ON DELIVERY"
+        : "PAYMENT UNDER REVIEW / পেমেন্ট যাচাই চলছে";
+
+    const { invoiceRecord, revisionRecord, pdfBuffer } = await issueOrUpdateInvoiceRevision({
+      invoicesStore: inMemoryInvoices,
+      entity: order,
+      order,
+      draft,
+      paymentRequest: relatedReq,
+      triggerEvent: order.paymentMethod === "cod" ? "cod_confirmed" : "order_confirmed",
+      paymentStatusBadge: badge,
+      verifiedAmountReceived: summary.paidAmount,
+      currentAmountDue: summary.remainingBalanceAmount,
+      remainingBalanceAmount: summary.remainingBalanceAmount,
+      submittedTrxId: order.trxId || relatedReq?.submittedTrxId,
+      submittedProviderName: order.senderBankName || relatedReq?.selectedInstitutionName,
+      paymentMethodLabel:
+        order.paymentMethod === "cod" ? "Cash on Delivery (COD)" : "DSLink Pay",
+    });
+
+    persistLocalStore();
+
+    const customerEmail = String(order.email || order.customerEmail || "").trim();
+    const customerMail = buildInvoiceTransactionalEmailContent({
+      eventType: "order_confirmed",
+      recipientRole: "customer",
+      revision: revisionRecord,
+      order,
+      paymentRequest: relatedReq,
+    });
+    const adminMail = buildInvoiceTransactionalEmailContent({
+      eventType: "order_confirmed",
+      recipientRole: "admin",
+      revision: revisionRecord,
+      order,
+      paymentRequest: relatedReq,
+    });
+
+    const { customerJob, adminJob } = await enqueueTransactionalEmailPair({
+      eventType: "order_confirmed",
+      recordId: order.orderId,
+      requestRef: order.orderId,
+      paymentRequestId: relatedReq?.id,
+      orderId: order.orderId,
+      draftId: order.draftId,
+      customerEmail,
+      customerSubject: customerMail.subject,
+      customerHtml: customerMail.html,
+      adminSubject: adminMail.subject,
+      adminHtml: adminMail.html,
+      invoiceRevision: revisionRecord,
+      pdfBuffer,
+    });
+
+    recordAuditLog(
+      "admin_order_confirmed",
+      adminEmail,
+      order.orderId,
+      {
+        invoiceNumber: invoiceRecord.invoiceNumber,
+        revision: revisionRecord.revision,
+        paymentStatusBadge: badge,
+      },
+      extractClientIp(req)
+    );
+
+    return res.json({
+      success: true,
+      orderId: order.orderId,
+      status: order.status,
+      invoiceNumber: invoiceRecord.invoiceNumber,
+      invoiceRevision: revisionRecord,
+      emailJobs: {
+        customer: customerJob,
+        admin: adminJob,
+      },
     });
   });
 
@@ -4905,7 +7336,15 @@ async function startServer() {
       return res.status(404).json({ success: false, error: "Payment request not found." });
     }
 
-    const { trxId, verifiedAmount, verifiedAmountBdt, note } = req.body || {};
+    const { trxId, verifiedAmount, verifiedAmountBdt, note, fundsReceivedConfirmed, confirmFundsReceived } =
+      req.body || {};
+    const isFundsConfirmed = fundsReceivedConfirmed === true || confirmFundsReceived === true;
+    if (!isFundsConfirmed) {
+      return res.status(400).json({
+        success: false,
+        error: "Confirm that funds have been received before approving this manual payment.",
+      });
+    }
     const parsedVerified =
       verifiedAmount !== undefined
         ? Number(verifiedAmount)
@@ -4919,6 +7358,7 @@ async function startServer() {
       trxId,
       verifiedAmount: Number.isFinite(parsedVerified) ? parsedVerified : undefined,
       note,
+      fundsReceivedConfirmed: true,
       ip: extractClientIp(req),
     });
 
@@ -4937,10 +7377,15 @@ async function startServer() {
       success: true,
       message: `Payment confirmed (${formatPayAmount(outcome.verifiedAmount || reqRec.requestedAmount, reqRec.currency)} ${reqRec.currency}). Final order #${order.orderId}.`,
       orderId: order.orderId,
+      invoiceNumber: order.invoiceNumber,
+      invoiceRevision: outcome.invoiceRevision || null,
+      reconciliationRequired: Boolean(reqRec.reconciliationRequired),
       paymentRequest: toAdminPaymentRequest(reqRec, order, ctx.draft),
       emailJob: outcome.emailJob || null,
+      adminEmailJob: outcome.adminEmailJob || null,
       orderSummary: {
         orderId: order.orderId,
+        invoiceNumber: order.invoiceNumber,
         currency: summary.currency,
         totalAmount: summary.orderTotalAmount,
         paidAmount: summary.paidAmount,
@@ -4969,16 +7414,59 @@ async function startServer() {
       return res.status(409).json({ success: false, error: "Cannot reject an already verified paid request." });
     }
 
-    const reason =
-      String(req.body?.reason || "").trim().slice(0, 200) ||
-      "Transaction reference could not be verified. Please check your TrxID and resubmit.";
+    const reason = String(req.body?.reason || "").trim().slice(0, 240);
+    if (!reason) {
+      return res.status(400).json({
+        success: false,
+        error: "A customer-visible rejection reason is required.",
+      });
+    }
+    const nowIso = new Date().toISOString();
     reqRec.status = "rejected";
     reqRec.rejectionReason = reason;
     reqRec.normalizedTrxId = undefined;
-    reqRec.updatedAt = new Date().toISOString();
+    reqRec.updatedAt = nowIso;
+    if (!Array.isArray(reqRec.reviewHistory)) reqRec.reviewHistory = [];
+    reqRec.reviewHistory.push({
+      at: nowIso,
+      action: "rejected",
+      actor: adminEmail,
+      expectedAmount: reqRec.requestedAmount,
+      reference: reqRec.submittedTrxId,
+      reason,
+    });
 
     if (ctx.order) recomputeOrderPaymentSummary(ctx.order);
     await persistPaymentRequestRecord(reqRec);
+
+    const refNo = reqRec.orderId || reqRec.requestRef;
+    const customerEmail = String(
+      ctx.order?.email || ctx.order?.customerEmail || ctx.draft?.email || ctx.draft?.customerEmail || ""
+    ).trim();
+    const payUrl = `${resolvePublicAppOrigin(CANONICAL_PAY_ORIGIN)}/pay/${reqRec.token}`;
+    const rejectHtml = buildAdminNotificationHtml({
+      badge: "DSLINK PAY · পেমেন্ট যাচাইয়ের আপডেট",
+      heading: `পেমেন্ট যাচাইয়ের আপডেট — ${refNo}`,
+      summary: `আপনার জমা দেওয়া পেমেন্ট রেফারেন্স যাচাই করা যায়নি। অনুগ্রহ করে নিচের কারণ দেখে সঠিক রেফারেন্স পুনরায় জমা দিন।`,
+      rows: [
+        { label: "অর্ডার / রেফারেন্স", value: refNo, highlight: true },
+        { label: "কারণ (Rejection Reason)", value: reason, highlight: true },
+        { label: "পুনরায় জমা দেওয়ার লিংক", value: payUrl },
+      ],
+    });
+    await enqueueTransactionalEmailPair({
+      eventType: "payment_cancelled",
+      recordId: `${reqRec.id}_reject_${reqRec.reviewHistory.length}`,
+      requestRef: refNo,
+      paymentRequestId: reqRec.id,
+      orderId: reqRec.orderId || undefined,
+      draftId: reqRec.draftId,
+      customerEmail,
+      customerSubject: `পেমেন্ট যাচাইয়ের আপডেট — ${refNo}`,
+      customerHtml: rejectHtml,
+      adminSubject: `[ADMIN] পেমেন্ট প্রত্যাখ্যান করা হয়েছে — ${refNo}`,
+      adminHtml: rejectHtml,
+    });
 
     recordAuditLog(
       "admin_dslink_pay_rejected",
@@ -5063,7 +7551,7 @@ async function startServer() {
     });
   });
 
-  // Safe Email Delivery Retry (never duplicates orders or payments)
+  // Safe Email Delivery Retry (never duplicates invoices, payments, orders, or support tickets)
   app.post("/api/admin/dslink-pay/email-jobs/:jobId/retry", rateLimitMutation(30), async (req, res) => {
     if (!isAuthorizedAdminRequest(req)) {
       return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
@@ -5072,18 +7560,23 @@ async function startServer() {
     if (!job) {
       return res.status(404).json({ success: false, error: "Email job not found." });
     }
-    const reqRec = inMemoryPaymentRequests.find((r) => r.id === job.paymentRequestId);
-    const ctx = reqRec ? resolveRequestContext(reqRec) : {};
-    const { html } = buildDSLinkPayEmailContent({
-      type: job.type,
-      requestRef: job.requestRef,
-      orderId: job.orderId,
-      amount: reqRec?.verifiedAmount ?? reqRec?.requestedAmount ?? 0,
-      currency: reqRec?.currency || "BDT",
-      trxId: reqRec?.submittedTrxId,
-      cancellationReason: reqRec?.cancellationReason,
-      customerName: ctx.order?.fullName || ctx.draft?.fullName,
-    });
+
+    let html = job.htmlBody;
+    if (!html) {
+      const reqRec = inMemoryPaymentRequests.find((r) => r.id === job.paymentRequestId);
+      const ctx = reqRec ? resolveRequestContext(reqRec) : {};
+      const built = buildDSLinkPayEmailContent({
+        type: job.type,
+        requestRef: job.requestRef,
+        orderId: job.orderId,
+        amount: reqRec?.verifiedAmount ?? reqRec?.requestedAmount ?? 0,
+        currency: reqRec?.currency || "BDT",
+        trxId: reqRec?.submittedTrxId,
+        cancellationReason: reqRec?.cancellationReason,
+        customerName: ctx.order?.fullName || ctx.draft?.fullName,
+      });
+      html = built.html;
+    }
 
     const updated = await deliverEmailJobViaRestApi(job, html);
     return res.json({
@@ -6487,6 +8980,1006 @@ async function startServer() {
     }
   });
 
+  // ============================================================================
+  // SUBSCRIBER BILLING SYSTEM — PUBLIC & ADMIN ENDPOINTS + ASIA/DHAKA SCHEDULER
+  // ============================================================================
+  const getRequestOrigin = (req: express.Request): string => {
+    const envUrl = String(process.env.PUBLIC_APP_URL || process.env.APP_URL || "").trim();
+    if (envUrl) return envUrl.replace(/\/+$/, "");
+    const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "https")
+      .split(",")[0]
+      .trim();
+    const host = String(
+      req.headers["x-forwarded-host"] || req.headers.host || "devsparksoft.com.bd"
+    )
+      .split(",")[0]
+      .trim();
+    return `${proto}://${host}`;
+  };
+
+  const getAdminEmailFromReq = (req: express.Request): string =>
+    String(
+      req.headers["x-admin-email"] ||
+        req.body?.adminEmail ||
+        req.query?.adminEmail ||
+        "sales@devsparksoft.com.bd"
+    )
+      .trim()
+      .toLowerCase();
+
+  // Public Billing Policy endpoint
+  app.get("/api/billing/public-policy", (_req, res) => {
+    return res.json({
+      success: true,
+      brand: "DevSpark Link",
+      legalBusinessName: "DEV SPARK SOFT LIMITED",
+      defaultCurrency: "BDT",
+      billingTimezone: "Asia/Dhaka",
+      supportEmail: SUBSCRIBER_BILLING_REPLY_TO,
+      paragraphsEn: PUBLIC_BILLING_POLICY_PARAGRAPHS_EN,
+      paragraphsBn: PUBLIC_BILLING_POLICY_PARAGRAPHS_BN,
+      tenPercentConfig: subscriberBillingStore.tenPercentConfig,
+    });
+  });
+
+  // Public / Customer Scoped Subscriber Invoice View (Strictly excludes privateStaffNotes)
+  app.get("/api/billing/invoices/:id/public", (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const idOrNum = String(req.params.id || "").trim();
+    const invoice = subscriberBillingStore.invoices.find(
+      (i) => i.id === idOrNum || i.invoiceNumber === idOrNum
+    );
+    if (!invoice) {
+      return res.status(404).json({
+        success: false,
+        error: "Subscriber invoice not found.",
+      });
+    }
+
+    recalculateSubscriberInvoiceAmounts(invoice);
+    const sub = subscriberBillingStore.subscribers.find(
+      (s) => s.id === invoice.subscriptionId
+    );
+    if (sub) {
+      invoice.priorUnpaidInvoices = computePriorUnpaidInvoicesForSubscription(
+        subscriberBillingStore,
+        sub,
+        invoice.id
+      );
+    }
+
+    const origin = getRequestOrigin(req);
+    if (invoice.remainingBalanceAmount > 0 && invoice.status !== "waived" && invoice.status !== "cancelled") {
+      const link = getSubscriberBillingCallbacks(origin).ensureDSLinkPayCheckoutRequest(
+        invoice,
+        subscriberBillingStore.tenPercentConfig
+      );
+      invoice.dslinkPayToken = link.token;
+      invoice.dslinkPayRequestId = link.requestId;
+    }
+
+    const tenRule = computeDSLinkPayTenPercentRule(
+      invoice.remainingBalanceAmount,
+      invoice.invoiceKind,
+      subscriberBillingStore.tenPercentConfig
+    );
+
+    const dslinkPayUrl =
+      invoice.dslinkPayToken &&
+      invoice.remainingBalanceAmount > 0 &&
+      invoice.status !== "paid" &&
+      invoice.status !== "waived"
+        ? `/pay/${encodeURIComponent(invoice.dslinkPayToken)}`
+        : null;
+
+    const showStarlinkButton =
+      invoice.invoiceKind === "monthly" &&
+      Boolean(invoice.eligibleForStarlinkDirectPay) &&
+      invoice.remainingBalanceAmount > 0 &&
+      invoice.status !== "paid" &&
+      invoice.status !== "waived";
+
+    return res.json({
+      success: true,
+      invoice: {
+        ...invoice,
+        dslinkPayUrl,
+        starlinkBillingUrl: showStarlinkButton
+          ? "https://www.starlink.com/billing"
+          : null,
+        showStarlinkButton,
+        starlinkHelperText:
+          "Pay directly in your Starlink account. If you already paid, submit your payment confirmation to DevSpark Link for review.",
+        billingPolicyUrl: "/billing-policy",
+        pdfDownloadUrl: `/api/billing/invoices/${encodeURIComponent(invoice.id)}/pdf${
+          invoice.publicAccessToken
+            ? `?token=${encodeURIComponent(invoice.publicAccessToken)}`
+            : ""
+        }`,
+        tenPercentBreakdown: tenRule,
+      },
+      tenPercentConfig: subscriberBillingStore.tenPercentConfig,
+    });
+  });
+
+  // Public / Customer Submit Payment Confirmation ("Submit Payment Confirmation" on Invoice Page)
+  app.post(
+    "/api/billing/invoices/:id/submit-confirmation",
+    rateLimitMutation(20),
+    async (req, res) => {
+      try {
+        const idOrNum = String(req.params.id || "").trim();
+        const invoice = subscriberBillingStore.invoices.find(
+          (i) => i.id === idOrNum || i.invoiceNumber === idOrNum
+        );
+        if (!invoice) {
+          return res.status(404).json({
+            success: false,
+            error: "Subscriber invoice not found.",
+          });
+        }
+
+        const {
+          paymentMethod = "starlink_direct",
+          transactionReference = "",
+          amountReported,
+          notes = "",
+          evidenceUrl = "",
+          submittedByEmail = "",
+        } = req.body || {};
+
+        const origin = getRequestOrigin(req);
+        const result = await submitSubscriberPaymentConfirmation({
+          state: subscriberBillingStore,
+          callbacks: getSubscriberBillingCallbacks(origin),
+          invoiceId: invoice.id,
+          paymentMethod,
+          transactionReference,
+          amountReported:
+            Number(amountReported) > 0
+              ? Number(amountReported)
+              : invoice.remainingBalanceAmount,
+          notes,
+          evidenceUrl,
+          submittedByEmail,
+        });
+
+        return res.json({
+          success: true,
+          message:
+            "Payment confirmation submitted. Your invoice is now marked Payment Under Review.",
+          invoice: result.invoice,
+          confirmation: result.confirmation,
+        });
+      } catch (err: any) {
+        return res.status(400).json({
+          success: false,
+          error: err?.message || "Failed to submit payment confirmation.",
+        });
+      }
+    }
+  );
+
+  // Subscriber Billing A4 PDF Invoice / Receipt Download
+  app.get("/api/billing/invoices/:id/pdf", async (req, res) => {
+    try {
+      res.setHeader("Cache-Control", "no-store, private");
+      const idOrNum = String(req.params.id || "").trim();
+      const invoice = subscriberBillingStore.invoices.find(
+        (i) => i.id === idOrNum || i.invoiceNumber === idOrNum
+      );
+      if (!invoice) {
+        return res.status(404).json({
+          success: false,
+          error: "Subscriber invoice not found.",
+        });
+      }
+
+      const isAdmin = isAuthorizedAdminRequest(req);
+      const token = String(req.query.token || "").trim();
+      if (
+        !isAdmin &&
+        invoice.publicAccessToken &&
+        token &&
+        token !== invoice.publicAccessToken
+      ) {
+        return res.status(403).json({
+          success: false,
+          error: "Invalid invoice access token.",
+        });
+      }
+
+      const origin = getRequestOrigin(req);
+      const pdfBuffer = await renderSubscriberBillingInvoicePdfBuffer(
+        invoice,
+        subscriberBillingStore.tenPercentConfig,
+        origin
+      );
+
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader(
+        "Content-Disposition",
+        `inline; filename="${invoice.invoiceNumber}.pdf"`
+      );
+      return res.send(pdfBuffer);
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Failed to render subscriber PDF invoice.",
+      });
+    }
+  });
+
+  // Admin Overview: Catalogs, Subscribers, Combined Customer Balances, Invoices, Dashboard Metrics, 10% Config, Email Outbox
+  app.get("/api/admin/billing/overview", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        error: "Authorized admin access required.",
+      });
+    }
+
+    const refDate =
+      typeof req.query.referenceDate === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(req.query.referenceDate)
+        ? req.query.referenceDate
+        : getDhakaDateParts().dateStr;
+
+    const metrics = computeSubscriberBillingDashboardMetrics(
+      subscriberBillingStore,
+      refDate
+    );
+
+    // Combined customer balance by currency across multiple kits/subscriptions
+    const customerBalances: Record<
+      string,
+      {
+        customerId: string;
+        customerName: string;
+        customerEmail: string;
+        customerWhatsapp: string;
+        kitsCount: number;
+        balancesByCurrency: {
+          BDT: {
+            activationUnpaid: number;
+            monthlyUnpaid: number;
+            totalCombinedUnpaid: number;
+          };
+          USD: {
+            activationUnpaid: number;
+            monthlyUnpaid: number;
+            totalCombinedUnpaid: number;
+          };
+        };
+      }
+    > = {};
+
+    for (const sub of subscriberBillingStore.subscribers) {
+      if (!customerBalances[sub.customerId]) {
+        customerBalances[sub.customerId] = {
+          customerId: sub.customerId,
+          customerName: sub.customerName,
+          customerEmail: sub.customerEmail,
+          customerWhatsapp: sub.customerWhatsapp,
+          kitsCount: 0,
+          balancesByCurrency: {
+            BDT: {
+              activationUnpaid: 0,
+              monthlyUnpaid: 0,
+              totalCombinedUnpaid: 0,
+            },
+            USD: {
+              activationUnpaid: 0,
+              monthlyUnpaid: 0,
+              totalCombinedUnpaid: 0,
+            },
+          },
+        };
+      }
+      customerBalances[sub.customerId].kitsCount += 1;
+    }
+
+    for (const inv of subscriberBillingStore.invoices) {
+      if (
+        inv.status === "cancelled" ||
+        inv.status === "paid" ||
+        inv.status === "waived" ||
+        inv.remainingBalanceAmount <= 0
+      ) {
+        continue;
+      }
+      const entry = customerBalances[inv.customerId];
+      if (!entry) continue;
+      const bucket = entry.balancesByCurrency[inv.currency] || entry.balancesByCurrency.BDT;
+      if (inv.invoiceKind === "activation") {
+        bucket.activationUnpaid += inv.remainingBalanceAmount;
+      } else {
+        bucket.monthlyUnpaid += inv.remainingBalanceAmount;
+      }
+      bucket.totalCombinedUnpaid += inv.remainingBalanceAmount;
+    }
+
+    return res.json({
+      success: true,
+      metrics,
+      kitModels: subscriberBillingStore.kitModels,
+      kitCategories: subscriberBillingStore.kitCategories,
+      packages: subscriberBillingStore.packages,
+      subscribers: subscriberBillingStore.subscribers,
+      customerBalances: Object.values(customerBalances),
+      invoices: subscriberBillingStore.invoices,
+      emailJobs: subscriberBillingStore.emailJobs,
+      tenPercentConfig: subscriberBillingStore.tenPercentConfig,
+      schedulerLogs: subscriberBillingStore.schedulerLogs,
+    });
+  });
+
+  // Admin: Create or Update Package Catalog Item
+  app.post("/api/admin/billing/catalog/packages", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Unauthorized." });
+    }
+    const body = req.body || {};
+    const name = String(body.name || "").trim();
+    if (!name) {
+      return res.status(400).json({ success: false, error: "Package name is required." });
+    }
+    const id =
+      String(body.id || "").trim() ||
+      `pkg_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_${Date.now().toString(36)}`;
+    const nowIso = new Date().toISOString();
+
+    const existingIdx = subscriberBillingStore.packages.findIndex((p) => p.id === id);
+    const pkgItem: BillingPackageCatalogItem = {
+      id,
+      name,
+      code:
+        String(body.code || "").trim() ||
+        name.toUpperCase().replace(/[^A-Z0-9]+/g, "_"),
+      currency: body.currency === "USD" ? "USD" : "BDT",
+      monthlyFee: Math.max(0, Number(body.monthlyFee) || 0),
+      defaultActivationFee: Math.max(0, Number(body.defaultActivationFee) || 0),
+      dataAllowanceLabel: String(body.dataAllowanceLabel || "Standard Data").trim(),
+      isTierConfigurable: Boolean(body.isTierConfigurable),
+      variants: Array.isArray(body.variants) ? body.variants : [],
+      eligibleCategoryIds: Array.isArray(body.eligibleCategoryIds)
+        ? body.eligibleCategoryIds
+        : subscriberBillingStore.kitCategories.map((c) => c.id),
+      active: body.active !== false,
+      description: String(body.description || "").trim(),
+      updatedAt: nowIso,
+    };
+
+    if (existingIdx >= 0) {
+      subscriberBillingStore.packages[existingIdx] = pkgItem;
+    } else {
+      subscriberBillingStore.packages.push(pkgItem);
+    }
+
+    // Sync category eligiblePackageIds
+    for (const cat of subscriberBillingStore.kitCategories) {
+      if (pkgItem.eligibleCategoryIds.includes(cat.id)) {
+        if (!cat.eligiblePackageIds.includes(pkgItem.id)) {
+          cat.eligiblePackageIds.push(pkgItem.id);
+        }
+      } else {
+        cat.eligiblePackageIds = cat.eligiblePackageIds.filter((pid) => pid !== pkgItem.id);
+      }
+    }
+
+    persistLocalStore();
+    return res.json({
+      success: true,
+      package: pkgItem,
+      packages: subscriberBillingStore.packages,
+    });
+  });
+
+  // Admin: Create or Update Kit Model
+  app.post("/api/admin/billing/catalog/kit-models", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Unauthorized." });
+    }
+    const body = req.body || {};
+    const name = String(body.name || "").trim();
+    if (!name) {
+      return res.status(400).json({ success: false, error: "Kit model name is required." });
+    }
+    const id =
+      String(body.id || "").trim() ||
+      `model_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+    const modelItem: BillingKitModel = {
+      id,
+      name,
+      code:
+        String(body.code || "").trim() ||
+        name.toUpperCase().replace(/[^A-Z0-9]+/g, "_"),
+      active: body.active !== false,
+      description: String(body.description || "").trim(),
+      createdAt: new Date().toISOString(),
+    };
+    const idx = subscriberBillingStore.kitModels.findIndex((m) => m.id === id);
+    if (idx >= 0) {
+      subscriberBillingStore.kitModels[idx] = modelItem;
+    } else {
+      subscriberBillingStore.kitModels.push(modelItem);
+    }
+    persistLocalStore();
+    return res.json({
+      success: true,
+      kitModel: modelItem,
+      kitModels: subscriberBillingStore.kitModels,
+    });
+  });
+
+  // Admin: Create or Update Kit Category & Package Eligibility
+  app.post("/api/admin/billing/catalog/kit-categories", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Unauthorized." });
+    }
+    const body = req.body || {};
+    const name = String(body.name || "").trim();
+    if (!name) {
+      return res.status(400).json({ success: false, error: "Kit category name is required." });
+    }
+    const id =
+      String(body.id || "").trim() ||
+      `cat_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+    const eligiblePackageIds: string[] = Array.isArray(body.eligiblePackageIds)
+      ? body.eligiblePackageIds
+      : subscriberBillingStore.packages.map((p) => p.id);
+
+    const catItem: BillingKitCategory = {
+      id,
+      name,
+      code:
+        String(body.code || "").trim() ||
+        name.toUpperCase().replace(/[^A-Z0-9]+/g, "_"),
+      active: body.active !== false,
+      eligiblePackageIds,
+      defaultStarlinkDirectPayEligible:
+        body.defaultStarlinkDirectPayEligible !== false,
+      createdAt: new Date().toISOString(),
+    };
+    const idx = subscriberBillingStore.kitCategories.findIndex((c) => c.id === id);
+    if (idx >= 0) {
+      subscriberBillingStore.kitCategories[idx] = catItem;
+    } else {
+      subscriberBillingStore.kitCategories.push(catItem);
+    }
+
+    // Sync package eligibleCategoryIds
+    for (const pkg of subscriberBillingStore.packages) {
+      if (eligiblePackageIds.includes(pkg.id)) {
+        if (!pkg.eligibleCategoryIds.includes(catItem.id)) {
+          pkg.eligibleCategoryIds.push(catItem.id);
+        }
+      } else {
+        pkg.eligibleCategoryIds = pkg.eligibleCategoryIds.filter((cid) => cid !== catItem.id);
+      }
+    }
+
+    persistLocalStore();
+    return res.json({
+      success: true,
+      kitCategory: catItem,
+      kitCategories: subscriberBillingStore.kitCategories,
+    });
+  });
+
+  // Admin: Create or Update Subscriber Record
+  app.post("/api/admin/billing/subscribers", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Unauthorized." });
+    }
+    try {
+      const body = req.body || {};
+      if (!body.customerName || !body.customerEmail || !body.starlinkKitNumber) {
+        return res.status(400).json({
+          success: false,
+          error:
+            "Customer name, email, and Starlink kit number are required.",
+        });
+      }
+      const origin = getRequestOrigin(req);
+      const sub = upsertSubscriberRecord({
+        state: subscriberBillingStore,
+        callbacks: getSubscriberBillingCallbacks(origin),
+        payload: body,
+        adminEmail: getAdminEmailFromReq(req),
+      });
+      return res.json({
+        success: true,
+        subscriber: sub,
+      });
+    } catch (err: any) {
+      return res.status(400).json({
+        success: false,
+        error: err?.message || "Failed to save subscriber.",
+      });
+    }
+  });
+
+  // Admin: Activate Subscriber Subscription (Triggers One-Time Activation Charge once per activation)
+  app.post("/api/admin/billing/subscribers/:id/activate", async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Unauthorized." });
+    }
+    try {
+      const subscriptionId = String(req.params.id || "").trim();
+      const {
+        activationFeeHandling,
+        collectedPaymentMethod,
+        collectedTransactionRef,
+        allowExplicitReactivationCharge = false,
+      } = req.body || {};
+
+      const origin = getRequestOrigin(req);
+      const result = await activateSubscription({
+        state: subscriberBillingStore,
+        callbacks: getSubscriberBillingCallbacks(origin),
+        subscriptionId,
+        activationFeeHandling,
+        collectedPaymentMethod,
+        collectedTransactionRef,
+        allowExplicitReactivationCharge: Boolean(allowExplicitReactivationCharge),
+        adminEmail: getAdminEmailFromReq(req),
+      });
+
+      return res.json({
+        success: true,
+        ...result,
+      });
+    } catch (err: any) {
+      return res.status(400).json({
+        success: false,
+        error: err?.message || "Failed to activate subscription.",
+      });
+    }
+  });
+
+  // Admin: Update Subscription Status or Confirm Service Suspension
+  app.post("/api/admin/billing/subscribers/:id/status", async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Unauthorized." });
+    }
+    try {
+      const subscriptionId = String(req.params.id || "").trim();
+      const { status, reason = "" } = req.body || {};
+      const origin = getRequestOrigin(req);
+      const adminEmail = getAdminEmailFromReq(req);
+
+      if (status === "Suspended") {
+        const suspended = await confirmSubscriptionSuspension({
+          state: subscriberBillingStore,
+          callbacks: getSubscriberBillingCallbacks(origin),
+          subscriptionId,
+          reason,
+          adminEmail,
+        });
+        return res.json({
+          success: true,
+          subscriber: suspended,
+        });
+      }
+
+      const sub = subscriberBillingStore.subscribers.find(
+        (s) => s.id === subscriptionId
+      );
+      if (!sub) {
+        return res.status(404).json({
+          success: false,
+          error: "Subscription not found.",
+        });
+      }
+
+      if (status === "Active" && sub.status === "Draft") {
+        const actRes = await activateSubscription({
+          state: subscriberBillingStore,
+          callbacks: getSubscriberBillingCallbacks(origin),
+          subscriptionId,
+          adminEmail,
+        });
+        return res.json({
+          success: true,
+          subscriber: actRes.subscriber,
+          activationInvoice: actRes.activationInvoice,
+        });
+      }
+
+      sub.status = status;
+      if (status === "Active") {
+        sub.flaggedForSuspensionReview = false;
+      }
+      sub.updatedAt = new Date().toISOString();
+      persistLocalStore();
+      return res.json({
+        success: true,
+        subscriber: sub,
+      });
+    } catch (err: any) {
+      return res.status(400).json({
+        success: false,
+        error: err?.message || "Failed to update subscription status.",
+      });
+    }
+  });
+
+  // Admin: Issue Monthly Invoice (or Manual Invoice) for a Subscriber
+  app.post(
+    "/api/admin/billing/subscribers/:id/issue-monthly-invoice",
+    async (req, res) => {
+      if (!isAuthorizedAdminRequest(req)) {
+        return res.status(403).json({ success: false, error: "Unauthorized." });
+      }
+      try {
+        const subscriptionId = String(req.params.id || "").trim();
+        const sub = subscriberBillingStore.subscribers.find(
+          (s) => s.id === subscriptionId
+        );
+        if (!sub) {
+          return res.status(404).json({
+            success: false,
+            error: "Subscriber not found.",
+          });
+        }
+
+        const billingCycle =
+          String(req.body?.billingCycle || "").trim() ||
+          getDhakaDateParts().dateStr.slice(0, 7);
+        const sendEmailNow = req.body?.sendEmailNow !== false;
+        const origin = getRequestOrigin(req);
+        const callbacks = getSubscriberBillingCallbacks(origin);
+
+        const { invoice, newlyCreated } = issueMonthlyInvoiceForCycle({
+          state: subscriberBillingStore,
+          callbacks,
+          subscriber: sub,
+          billingCycle,
+        });
+
+        if (sendEmailNow) {
+          await dispatchSubscriberBillingEmailPair({
+            state: subscriberBillingStore,
+            callbacks,
+            templateKey: "monthly_invoice_day1",
+            uniquenessPrefix: `MANUAL_SEND:${invoice.id}:${Date.now()}`,
+            subscriber: sub,
+            invoice,
+            stage: "day1_issued",
+            attachInvoicePdf: true,
+          });
+          invoice.remindersSent.day1_issued =
+            invoice.remindersSent.day1_issued || new Date().toISOString();
+          invoice.lastReminderStage = "day1_issued";
+          persistLocalStore();
+        }
+
+        return res.json({
+          success: true,
+          invoice,
+          newlyCreated,
+        });
+      } catch (err: any) {
+        return res.status(400).json({
+          success: false,
+          error: err?.message || "Failed to issue monthly invoice.",
+        });
+      }
+    }
+  );
+
+  // Admin: Record Partial or Full Verified Payment on Subscriber Invoice
+  app.post("/api/admin/billing/invoices/:id/record-payment", async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Unauthorized." });
+    }
+    try {
+      const invoiceId = String(req.params.id || "").trim();
+      const {
+        amount,
+        method = "Manual Verified Payment",
+        transactionReference = "",
+        notes = "",
+        eventUniquenessKey,
+        applyTenPercentRule = false,
+      } = req.body || {};
+
+      const origin = getRequestOrigin(req);
+      const result = await applyPaymentToSubscriberInvoice({
+        state: subscriberBillingStore,
+        callbacks: getSubscriberBillingCallbacks(origin),
+        invoiceId,
+        amount: Number(amount),
+        method,
+        transactionReference,
+        recordedBy: getAdminEmailFromReq(req),
+        notes,
+        eventUniquenessKey,
+        applyTenPercentRule: Boolean(applyTenPercentRule),
+      });
+
+      return res.json({
+        success: true,
+        ...result,
+      });
+    } catch (err: any) {
+      return res.status(400).json({
+        success: false,
+        error: err?.message || "Failed to record payment.",
+      });
+    }
+  });
+
+  // Admin: Apply Credit or Adjustment to Subscriber Invoice
+  app.post("/api/admin/billing/invoices/:id/apply-credit", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Unauthorized." });
+    }
+    try {
+      const invoiceId = String(req.params.id || "").trim();
+      const { amount, reason } = req.body || {};
+      const origin = getRequestOrigin(req);
+      const updated = applyCreditToSubscriberInvoice({
+        state: subscriberBillingStore,
+        callbacks: getSubscriberBillingCallbacks(origin),
+        invoiceId,
+        amount: Number(amount),
+        reason: String(reason || ""),
+        issuedBy: getAdminEmailFromReq(req),
+      });
+      return res.json({
+        success: true,
+        invoice: updated,
+      });
+    } catch (err: any) {
+      return res.status(400).json({
+        success: false,
+        error: err?.message || "Failed to apply credit.",
+      });
+    }
+  });
+
+  // Admin: Approve or Reject Customer Payment Confirmation
+  app.post(
+    "/api/admin/billing/invoices/:id/review-confirmation",
+    async (req, res) => {
+      if (!isAuthorizedAdminRequest(req)) {
+        return res.status(403).json({ success: false, error: "Unauthorized." });
+      }
+      try {
+        const invoiceId = String(req.params.id || "").trim();
+        const {
+          confirmationId,
+          decision,
+          approvedAmount,
+          rejectionReason,
+        } = req.body || {};
+
+        const origin = getRequestOrigin(req);
+        const updated = await reviewSubscriberPaymentConfirmation({
+          state: subscriberBillingStore,
+          callbacks: getSubscriberBillingCallbacks(origin),
+          invoiceId,
+          confirmationId: String(confirmationId || ""),
+          decision: decision === "approved" ? "approved" : "rejected",
+          approvedAmount:
+            approvedAmount !== undefined ? Number(approvedAmount) : undefined,
+          rejectionReason,
+          adminEmail: getAdminEmailFromReq(req),
+        });
+
+        return res.json({
+          success: true,
+          invoice: updated,
+        });
+      } catch (err: any) {
+        return res.status(400).json({
+          success: false,
+          error: err?.message || "Failed to review payment confirmation.",
+        });
+      }
+    }
+  );
+
+  // Admin: Send Manual Reminder or Invoice Email
+  app.post("/api/admin/billing/invoices/:id/send-reminder", async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Unauthorized." });
+    }
+    try {
+      const invoiceId = String(req.params.id || "").trim();
+      const inv = subscriberBillingStore.invoices.find((i) => i.id === invoiceId);
+      if (!inv) {
+        return res.status(404).json({
+          success: false,
+          error: "Invoice not found.",
+        });
+      }
+      const sub = subscriberBillingStore.subscribers.find(
+        (s) => s.id === inv.subscriptionId
+      );
+      const stage = req.body?.stage || "day1_issued";
+      const templateMap: Record<string, any> = {
+        day1_issued: "monthly_invoice_day1",
+        day2_overdue: "overdue_reminder_day2",
+        day3_suspension_alert: "suspension_alert_day3",
+        day4_final_warning: "final_suspension_warning_day4",
+        activation_invoice: "activation_invoice",
+      };
+      const templateKey =
+        templateMap[stage] ||
+        (inv.invoiceKind === "activation"
+          ? "activation_invoice"
+          : "monthly_invoice_day1");
+
+      const origin = getRequestOrigin(req);
+      const jobs = await dispatchSubscriberBillingEmailPair({
+        state: subscriberBillingStore,
+        callbacks: getSubscriberBillingCallbacks(origin),
+        templateKey,
+        uniquenessPrefix: `MANUAL_REMINDER:${inv.id}:${stage}:${Date.now()}`,
+        subscriber: sub,
+        invoice: inv,
+        stage,
+        attachInvoicePdf: true,
+      });
+
+      return res.json({
+        success: true,
+        ...jobs,
+      });
+    } catch (err: any) {
+      return res.status(400).json({
+        success: false,
+        error: err?.message || "Failed to send manual reminder.",
+      });
+    }
+  });
+
+  // Admin: Configure DSLink Pay 10% Setting
+  app.post("/api/admin/billing/ten-percent-config", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Unauthorized." });
+    }
+    const {
+      mode = "inactive",
+      applyToMonthlyInvoices = true,
+      applyToActivationInvoices = false,
+    } = req.body || {};
+
+    const validModes = ["inactive", "surcharge", "discount", "partial_10_percent_now"];
+    const nextMode = validModes.includes(mode) ? mode : "inactive";
+
+    subscriberBillingStore.tenPercentConfig = {
+      mode: nextMode as DSLinkPayTenPercentConfig["mode"],
+      applyToMonthlyInvoices: Boolean(applyToMonthlyInvoices),
+      applyToActivationInvoices: Boolean(applyToActivationInvoices),
+      updatedAt: new Date().toISOString(),
+      updatedBy: getAdminEmailFromReq(req),
+    };
+
+    // Sync all open subscriber invoice DSLink Pay links so live checkout reflects the new 10% setting
+    const origin = getRequestOrigin(req);
+    const callbacks = getSubscriberBillingCallbacks(origin);
+    for (const inv of subscriberBillingStore.invoices) {
+      if (
+        inv.remainingBalanceAmount > 0 &&
+        inv.status !== "paid" &&
+        inv.status !== "waived" &&
+        inv.status !== "cancelled"
+      ) {
+        const link = callbacks.ensureDSLinkPayCheckoutRequest(
+          inv,
+          subscriberBillingStore.tenPercentConfig
+        );
+        inv.dslinkPayToken = link.token;
+        inv.dslinkPayRequestId = link.requestId;
+      }
+    }
+
+    persistLocalStore();
+    return res.json({
+      success: true,
+      tenPercentConfig: subscriberBillingStore.tenPercentConfig,
+    });
+  });
+
+  // Admin: Run / Simulate Monthly Billing & 4-Day Notification Scheduler (Asia/Dhaka)
+  app.post("/api/admin/billing/scheduler/run", async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Unauthorized." });
+    }
+    try {
+      const targetDateDhaka =
+        typeof req.body?.targetDateDhaka === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(req.body.targetDateDhaka.trim())
+          ? req.body.targetDateDhaka.trim()
+          : getDhakaDateParts().dateStr;
+
+      const origin = getRequestOrigin(req);
+      const runLog = await runSubscriberBillingScheduler({
+        state: subscriberBillingStore,
+        callbacks: getSubscriberBillingCallbacks(origin),
+        targetDateDhaka,
+      });
+
+      return res.json({
+        success: true,
+        runLog,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Scheduler execution failed.",
+      });
+    }
+  });
+
+  // Admin: Retry a Single Failed Recipient Email Job (Isolated Per Recipient)
+  app.post("/api/admin/billing/email-jobs/:id/retry", async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Unauthorized." });
+    }
+    try {
+      const jobId = String(req.params.id || "").trim();
+      const origin = getRequestOrigin(req);
+      const job = await retrySubscriberBillingEmailJob({
+        state: subscriberBillingStore,
+        callbacks: getSubscriberBillingCallbacks(origin),
+        jobId,
+      });
+      return res.json({
+        success: true,
+        job,
+      });
+    } catch (err: any) {
+      return res.status(400).json({
+        success: false,
+        error: err?.message || "Failed to retry email job.",
+      });
+    }
+  });
+
+  // Periodic background scheduler check in Asia/Dhaka timezone (runs every 15 minutes; idempotent per day/stage)
+  let lastAutoSchedulerDateDhaka = "";
+  setInterval(() => {
+    const todayDhaka = getDhakaDateParts().dateStr;
+    if (
+      subscriberBillingStore.subscribers.some((s) => s.status === "Active") &&
+      lastAutoSchedulerDateDhaka !== todayDhaka
+    ) {
+      lastAutoSchedulerDateDhaka = todayDhaka;
+      runSubscriberBillingScheduler({
+        state: subscriberBillingStore,
+        callbacks: getSubscriberBillingCallbacks(),
+        targetDateDhaka: todayDhaka,
+      }).catch((err) =>
+        console.error("[SubscriberBilling] Auto scheduler error:", err)
+      );
+    }
+  }, 15 * 60 * 1000);
+
+  // Register complete Retailer Onboarding, Portal, Dropshipping, Activation Queue, Commissions & Payout APIs
+  registerRetailerSystemRoutes({
+    app,
+    state: retailerSystemState,
+    persistState: persistLocalStore,
+    isAdminRequest: isAuthorizedAdminRequest,
+    sendTransactionalEmail: async ({ to, subject, html, text }) => {
+      try {
+        const result: any = await sendResendEmailSafe({ to, subject, html, text });
+        if (result?.error) {
+          return { ok: false, error: String(result.error?.message || result.error) };
+        }
+        return { ok: true };
+      } catch (err: any) {
+        return { ok: false, error: err?.message || "Email send failed" };
+      }
+    },
+    getLiveCatalogProducts: () => serverPricingCatalog.products,
+  });
+
   const distPath = path.join(process.cwd(), "dist");
   const isProduction = process.env.NODE_ENV === "production";
 
@@ -6531,9 +10024,13 @@ async function startServer() {
       }
     });
   } else {
-    const vite = await createViteServer({
+    // Start Vite middleware initialization immediately without blocking port 3000 binding.
+    const vitePromise = createViteServer({
       server: { middlewareMode: true, allowedHosts: true, hmr: false, ws: false },
       appType: "custom",
+    });
+    vitePromise.catch((err) => {
+      console.error("[DSLink Server] Vite initialization error:", err?.message || err);
     });
 
     // HMR and WebSockets are disabled in this runtime environment.
@@ -6590,7 +10087,11 @@ export class ErrorOverlay extends HTMLElement {}
 `);
     });
 
-    app.use(vite.middlewares);
+    app.use((req, res, next) => {
+      vitePromise
+        .then((vite) => vite.middlewares(req, res, next))
+        .catch(next);
+    });
 
     app.get("*", async (req, res, next) => {
       if (
@@ -6602,6 +10103,7 @@ export class ErrorOverlay extends HTMLElement {}
         return next();
       }
       try {
+        const vite = await vitePromise;
         const domain = getRequestDomain(req);
         const knownRoute = isKnownSiteRoute(req.path);
         const isNoindex = !knownRoute || isPrivateOrNonIndexablePath(req.path);
@@ -6627,9 +10129,26 @@ export class ErrorOverlay extends HTMLElement {}
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error("[DSLink Server] Unhandled route error:", err?.message || err);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: "Internal server error." });
+    }
+  });
+
+  const httpServer = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
+  });
+  httpServer.on("error", (err: any) => {
+    console.error("[DSLink Server] HTTP listener error:", err?.message || err);
   });
 }
 
-startServer();
+process.on("unhandledRejection", (reason) => {
+  console.error("[DSLink Server] Unhandled promise rejection:", reason);
+});
+
+startServer().catch((err) => {
+  console.error("[DSLink Server] Fatal startup error:", err);
+  process.exit(1);
+});

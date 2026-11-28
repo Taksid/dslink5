@@ -11,6 +11,7 @@ import {
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { CompactShippingNotice } from '../components/CompactShippingNotice';
+import { ProductImageFrame } from '../components/ProductImageFrame';
 import { useCart } from '../lib/cartStore';
 import { SHIPPING_COUNTRIES, useSelectedShippingCountry } from '../lib/shippingConfig';
 import { useGlobalCurrency } from '../lib/currencyConfig';
@@ -95,6 +96,14 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inquirySubmittedId, setInquirySubmittedId] = useState<string | null>(null);
+  const [paymentPlanMode, setPaymentPlanMode] = useState<'full' | 'advance_30'>('full');
+
+  // Order Mode: Option A (Kit + Package & Activation) vs Option B (Kit Only — Without Package) vs BD Rental
+  const [purchaseOrderMode, setPurchaseOrderMode] = useState<'kit_only' | 'kit_with_activation'>('kit_only');
+  const [selectedPlanId, setSelectedPlanId] = useState<string>('residential_lite');
+  const [starlinkSetupEmail, setStarlinkSetupEmail] = useState('');
+  const [differentServiceAddress, setDifferentServiceAddress] = useState(false);
+  const [serviceAddressText, setServiceAddressText] = useState('');
 
   // Return banner state after Stripe redirect (?stripe=success|cancel&orderId=...)
   const [stripeReturnState, setStripeReturnState] = useState<{
@@ -173,6 +182,73 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
     () => new Set(checkoutEval.ineligibleItems.map((i) => i.productId)),
     [checkoutEval.ineligibleItems]
   );
+
+  // Eligible Starlink activation packages based on cart contents
+  const hasGlobalKitInCart = useMemo(
+    () =>
+      items.some(
+        (i) =>
+          i.productId === 'starlink-standard-4x' ||
+          i.productId === 'starlink-mini-kit' ||
+          i.productId === 'starlink-high-performance'
+      ),
+    [items]
+  );
+
+  const eligibleActivationPlans = useMemo(() => {
+    if (hasRental) {
+      return [
+        { id: 'residential_lite', name: 'Residential Lite (BD Fixed)', monthlyFeeBdt: 4200 },
+        { id: 'residential', name: 'Residential Unlimited (BD Fixed)', monthlyFeeBdt: 6000 },
+      ];
+    }
+    if (hasGlobalKitInCart) {
+      return [
+        { id: 'roam_50gb', name: 'Roam 50GB (Portable / Travel)', monthlyFeeBdt: 6000 },
+        { id: 'roam_unlimited', name: 'Roam Unlimited (Global Roam)', monthlyFeeBdt: 12000 },
+        { id: 'residential_lite', name: 'Residential Lite (BD Fixed)', monthlyFeeBdt: 4200 },
+        { id: 'residential', name: 'Residential Unlimited (BD Fixed)', monthlyFeeBdt: 6000 },
+      ];
+    }
+    return [
+      { id: 'residential_lite', name: 'Residential Lite (BD Fixed)', monthlyFeeBdt: 4200 },
+      { id: 'residential', name: 'Residential Unlimited (BD Fixed)', monthlyFeeBdt: 6000 },
+    ];
+  }, [hasRental, hasGlobalKitInCart]);
+
+  const effectiveOrderMode: 'kit_only' | 'kit_with_activation' | 'bd_rental' = hasRental
+    ? 'bd_rental'
+    : purchaseOrderMode;
+
+  const activeSelectedPlan = useMemo(
+    () =>
+      eligibleActivationPlans.find((p) => p.id === selectedPlanId) ||
+      eligibleActivationPlans[0],
+    [eligibleActivationPlans, selectedPlanId]
+  );
+
+  useEffect(() => {
+    if (
+      eligibleActivationPlans.length > 0 &&
+      !eligibleActivationPlans.some((p) => p.id === selectedPlanId)
+    ) {
+      setSelectedPlanId(eligibleActivationPlans[0].id);
+    }
+  }, [eligibleActivationPlans, selectedPlanId]);
+
+  // Configurable Full vs. 30% Advance eligibility (non-rental Bangladesh purchase kits)
+  const advance30Eligible = Boolean(
+    checkoutEval.isBangladesh && !hasRental && checkoutEval.payableNowAmount >= 100
+  );
+  const activePaymentPlanMode: 'full' | 'advance_30' = advance30Eligible ? paymentPlanMode : 'full';
+  const advance30Amount = advance30Eligible
+    ? Math.round(checkoutEval.payableNowAmount * 0.3)
+    : checkoutEval.payableNowAmount;
+  const remainingAfterAdvance30 = advance30Eligible
+    ? Math.max(0, checkoutEval.payableNowAmount - advance30Amount)
+    : 0;
+  const effectivePayNowAmount =
+    activePaymentPlanMode === 'advance_30' ? advance30Amount : checkoutEval.payableNowAmount;
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -299,6 +375,20 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
       return;
     }
 
+    if (effectiveOrderMode !== 'kit_only') {
+      const setupEmailClean = (starlinkSetupEmail || email).trim();
+      if (!setupEmailClean || !setupEmailClean.includes('@')) {
+        setError(
+          'অ্যাক্টিভেশন বা রেন্টাল অর্ডারের জন্য আপনার নিজস্ব Starlink Setup Email দিন। (Please provide a customer-owned email for official Starlink setup — never share any password.)'
+        );
+        return;
+      }
+      if (differentServiceAddress && serviceAddressText.trim().length < 6) {
+        setError('Please enter your fixed Service Address or uncheck the separate service address option.');
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       const shippingAddress10 = {
@@ -351,6 +441,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
           currency,
           checkoutMode: checkoutAccountMode,
           paymentMethod: 'dslink_pay',
+          paymentPlanMode: activePaymentPlanMode,
           requireDeliveryAddress: true,
           checkoutIdempotencyKey,
           items: items.map((i) => ({ productId: i.productId, name: i.name, quantity: i.quantity })),
@@ -370,6 +461,39 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
         } catch {
           // ignore storage quota
         }
+      }
+
+      // Register Option A (Kit + Activation), Option B (Kit Only), or BD Rental with the Activation Queue & email workflow
+      try {
+        await fetch('/api/storefront/register-order-mode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderRef: String(data.orderId || data.paymentRequest?.requestRef || `ORD-${Date.now()}`),
+            orderMode: effectiveOrderMode,
+            countryIso2: countryCode,
+            productId: items[0]?.productId || 'starlink-standard-4x',
+            productName: items.map((i) => `${i.name}${i.quantity > 1 ? ` x${i.quantity}` : ''}`).join(', '),
+            selectedPlanId: effectiveOrderMode !== 'kit_only' ? activeSelectedPlan?.id : undefined,
+            starlinkSetupEmail:
+              effectiveOrderMode !== 'kit_only' ? (starlinkSetupEmail || email).trim() : undefined,
+            serviceAddress:
+              effectiveOrderMode !== 'kit_only'
+                ? differentServiceAddress
+                  ? serviceAddressText.trim()
+                  : combinedStreetAddress
+                : undefined,
+            customerName: fullName.trim(),
+            customerEmail: email.trim() || starlinkSetupEmail.trim(),
+            customerPhone: phone.trim(),
+            deliveryAddress: combinedStreetAddress,
+            paymentMethod: 'DSLink Pay',
+            totalAmount: checkoutEval.payableNowAmount,
+            shippingAmount: checkoutEval.shippingFeeAmount,
+          }),
+        });
+      } catch {
+        // Non-blocking: never prevent redirecting the customer to DSLink Pay
       }
 
       clear();
@@ -409,10 +533,10 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <a
-              href="/resell"
+              href="/retailer"
               className="inline-flex items-center min-h-[44px] text-xs sm:text-sm text-emerald-300 hover:text-emerald-200 font-semibold"
             >
-              Apply as a DSLink Reseller (15% Off) →
+              Become a DSLink Retailer / Reseller →
             </a>
             <a
               href="/kits"
@@ -484,7 +608,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
             </div>
             {stripeReturnState.loading ? (
               <p className="text-xs sm:text-sm text-slate-300">
-                Checking live payment status from the server...
+                Confirming payment — checking live payment status from the server...
               </p>
             ) : stripeReturnState.error ? (
               <p className="text-xs sm:text-sm text-amber-200">{stripeReturnState.error}</p>
@@ -495,7 +619,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                     ? 'Payment has been verified by Stripe webhook. Your order is confirmed for fulfillment.'
                     : stripeReturnState.outcome === 'cancel'
                     ? 'No card charge was completed. Your order remains unpaid until payment is confirmed.'
-                    : 'Return received. Orders are marked paid only after verified Stripe webhook confirmation — current live status is shown below.'}
+                    : 'Confirming payment — orders are marked paid only after verified Stripe webhook confirmation. Current live status is shown below.'}
                 </p>
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-slate-700 bg-[#04070c] p-4 font-mono tabular-nums text-xs">
                   <div>
@@ -557,14 +681,17 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         className="rounded-xl border border-slate-700 bg-[#04070c] p-3.5 flex flex-col justify-between gap-3"
                       >
                         <div className="flex items-start gap-3">
-                          <img
-                            src={p.image}
-                            alt={p.imageAlt || p.name}
-                            width={64}
-                            height={64}
-                            loading="lazy"
-                            className="w-16 h-16 rounded-lg object-contain bg-white border border-slate-700 p-1 shrink-0"
-                          />
+                          <div className="w-16 h-16 shrink-0">
+                            <ProductImageFrame
+                              productId={p.id}
+                              sku={p.sku}
+                              productName={p.name}
+                              alt={p.imageAlt || p.name}
+                              aspectClass="w-16 h-16 aspect-square"
+                              paddingClass="p-1"
+                              className="rounded-lg"
+                            />
+                          </div>
                           <div className="min-w-0">
                             <div className="text-xs font-mono uppercase text-cyan-300">
                               {p.variantLabel}
@@ -618,15 +745,16 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                       }`}
                     >
                       <div className="flex items-start gap-3.5 min-w-0">
-                        {item.image && (
-                          <img
-                            src={item.image}
+                        <div className="w-16 h-16 shrink-0">
+                          <ProductImageFrame
+                            productId={item.productId}
+                            productName={item.name}
                             alt={item.imageAlt || item.name}
-                            width={64}
-                            height={64}
-                            className="w-16 h-16 rounded-lg object-contain bg-white border border-slate-700 p-1 shrink-0"
+                            aspectClass="w-16 h-16 aspect-square"
+                            paddingClass="p-1"
+                            className="rounded-lg"
                           />
-                        )}
+                        </div>
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs font-mono uppercase text-cyan-300">
@@ -966,6 +1094,140 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                 </div>
               </div>
 
+              {/* Order Mode Selector: Option A (Kit + Package & Activation) vs Option B (Kit Only) vs BD Rental */}
+              {items.length > 0 && (
+                <div className="rounded-lg border border-slate-700 bg-[#04070c] p-3.5 space-y-3">
+                  <div className="text-xs font-bold text-white">
+                    {hasRental
+                      ? 'Bangladesh Rental Activation & Service Details'
+                      : 'Order Mode — অর্ডার মোড নির্বাচন করুন'}
+                  </div>
+
+                  {!hasRental ? (
+                    <div className="grid grid-cols-1 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPurchaseOrderMode('kit_only')}
+                        className={`rounded-lg border p-3 text-left cursor-pointer transition-colors ${
+                          purchaseOrderMode === 'kit_only'
+                            ? 'border-cyan-400 bg-cyan-950/35 text-white'
+                            : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">
+                          Option B · শুধু কিট — প্যাকেজ ছাড়া (Kit Only — Without Package)
+                        </div>
+                        <div className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                          Factory-sealed Starlink hardware only. Activate independently later on Starlink.com. No activation queue or plan details required.
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPurchaseOrderMode('kit_with_activation')}
+                        className={`rounded-lg border p-3 text-left cursor-pointer transition-colors ${
+                          purchaseOrderMode === 'kit_with_activation'
+                            ? 'border-cyan-400 bg-cyan-950/35 text-white'
+                            : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">
+                          Option A · কিট ও প্যাকেজসহ অ্যাক্টিভেশন (Kit + Package &amp; Activation)
+                        </div>
+                        <div className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                          Includes assisted Starlink plan setup via our Activation Queue. Official Starlink email handoff goes directly to your own email.
+                        </div>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-cyan-200 bg-cyan-950/30 border border-cyan-500/35 rounded-md p-2.5 leading-relaxed">
+                      Bangladesh Rental requires fixed Bangladesh residential service address, customer-owned Starlink email, and upfront payment (no COD). ৳2,800 base activation + selected Residential plan reference shown below.
+                    </div>
+                  )}
+
+                  {effectiveOrderMode !== 'kit_only' && (
+                    <div className="space-y-2.5 pt-1 border-t border-slate-800">
+                      <div>
+                        <label htmlFor="cart-starlink-plan" className="block text-slate-200 mb-1 text-xs font-medium">
+                          Select Eligible Starlink Plan *
+                        </label>
+                        <select
+                          id="cart-starlink-plan"
+                          value={activeSelectedPlan?.id || ''}
+                          onChange={(e) => setSelectedPlanId(e.target.value)}
+                          className="w-full min-h-[42px] bg-[#0b0f17] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white text-xs outline-none"
+                        >
+                          {eligibleActivationPlans.map((plan) => (
+                            <option key={plan.id} value={plan.id}>
+                              {plan.name} — {formatBdt(plan.monthlyFeeBdt)}/month
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="cart-starlink-email" className="block text-slate-200 mb-1 text-xs font-medium">
+                          Customer-Owned Starlink Setup Email *
+                        </label>
+                        <input
+                          id="cart-starlink-email"
+                          type="email"
+                          required
+                          value={starlinkSetupEmail}
+                          onChange={(e) => setStarlinkSetupEmail(e.target.value)}
+                          placeholder="your-own-email@example.com"
+                          className="w-full min-h-[42px] bg-[#0b0f17] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 text-xs outline-none"
+                        />
+                        <p className="text-[11px] text-amber-200/90 mt-1">
+                          Security notice: Never share any Starlink password with DSLink. You receive the official Starlink setup email directly.
+                        </p>
+                      </div>
+
+                      <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={differentServiceAddress}
+                          onChange={(e) => setDifferentServiceAddress(e.target.checked)}
+                          className="rounded border-slate-600 bg-[#0b0f17]"
+                        />
+                        <span>Service address is different from courier delivery address</span>
+                      </label>
+
+                      {differentServiceAddress && (
+                        <div>
+                          <label htmlFor="cart-service-address" className="block text-slate-200 mb-1 text-xs font-medium">
+                            Fixed Service Address *
+                          </label>
+                          <input
+                            id="cart-service-address"
+                            type="text"
+                            required
+                            value={serviceAddressText}
+                            onChange={(e) => setServiceAddressText(e.target.value)}
+                            placeholder="Exact installation address for Starlink service"
+                            className="w-full min-h-[42px] bg-[#0b0f17] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 text-xs outline-none"
+                          />
+                        </div>
+                      )}
+
+                      {activeSelectedPlan && (
+                        <div className="rounded-md bg-[#0b0f17] border border-slate-800 p-2.5 text-[11px] font-mono text-slate-200 space-y-1">
+                          <div className="flex justify-between">
+                            <span>Selected Plan (1st-Month Reference)</span>
+                            <span className="text-cyan-300 font-bold">
+                              {activeSelectedPlan.name} ({formatBdt(activeSelectedPlan.monthlyFeeBdt)}/mo)
+                            </span>
+                          </div>
+                          <div className="text-slate-400 font-sans">
+                            Order enters DSLink Activation Queue immediately; hardware dispatch and Starlink setup are tracked separately.
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Totals Breakdown (Authoritative Server-Matched Currency & Rules) */}
               <div className="rounded-lg border border-slate-700 bg-[#04070c] p-4 space-y-2 font-mono tabular-nums text-xs">
                 {checkoutEval.isBangladesh && checkoutEval.hasRental && checkoutEval.rentalBreakdown ? (
@@ -1092,6 +1354,48 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                 )}
               </div>
 
+              {/* Configurable Full Payment vs. 30% Advance selector for eligible BD purchase kits */}
+              {advance30Eligible && (
+                <div className="rounded-lg border border-slate-700 bg-[#04070c] p-3.5 space-y-2.5">
+                  <div className="text-xs font-bold text-white">
+                    Payment Plan (Full Payment or 30% Advance)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentPlanMode('full')}
+                      className={`rounded-lg border p-2.5 text-left cursor-pointer transition-colors ${
+                        activePaymentPlanMode === 'full'
+                          ? 'border-cyan-400 bg-cyan-950/35 text-white'
+                          : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">Full Payment (100%)</div>
+                      <div className="font-mono font-extrabold text-sm mt-0.5 tabular-nums">
+                        {formatPayAmount(checkoutEval.payableNowAmount, 'BDT')}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentPlanMode('advance_30')}
+                      className={`rounded-lg border p-2.5 text-left cursor-pointer transition-colors ${
+                        activePaymentPlanMode === 'advance_30'
+                          ? 'border-cyan-400 bg-cyan-950/35 text-white'
+                          : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">30% Advance Now</div>
+                      <div className="font-mono font-extrabold text-sm text-cyan-300 mt-0.5 tabular-nums">
+                        {formatPayAmount(advance30Amount, 'BDT')}
+                      </div>
+                      <div className="text-[11px] text-slate-400 font-mono">
+                        Remaining: {formatPayAmount(remainingAfterAdvance30, 'BDT')}
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {error && (
                 <div
                   role="alert"
@@ -1113,7 +1417,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                     : !carrierAvailable
                     ? `Submit Delivery Inquiry (${countryConfig.name})`
                     : `পেমেন্টে এগিয়ে যান · Continue to Payment (${formatPayAmount(
-                        checkoutEval.payableNowAmount,
+                        effectivePayNowAmount,
                         checkoutEval.currency
                       )})`}
                 </span>

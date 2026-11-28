@@ -74,7 +74,7 @@ const RENTAL_KIT_MODEL = {
   hardwareLabel: 'Standard 4X (Gen 3) · Fixed-Location Rental',
   shortTagBn: 'ফিক্সড লোকেশন Residential রেন্টাল কিট (সর্বোচ্চ ৫ টিবি/মাস · কোনো রোমিং বা COD নেই)',
   shortTagEn: 'Fixed-location Residential rental kit (up to 5 TB/month · no travel/roaming · no COD)',
-  image: '/assets/products/starlink-standard-4x-rental.jpg',
+  image: '/assets/catalog/starlink-standard-4x-rental-kit.jpg',
   imageAlt:
     'Starlink Standard 4X Rental kit in Bangladesh with BDT 3,000 one-time fee, fixed location Residential plan up to 5 TB per month',
 };

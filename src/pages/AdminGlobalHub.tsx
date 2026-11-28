@@ -22,6 +22,8 @@ import {
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { AdminDSLinkPayPanel } from '../components/AdminDSLinkPayPanel';
+import AdminSubscriberBillingPanel from '../components/AdminSubscriberBillingPanel';
+import { AdminRetailerHubPanel } from '../components/AdminRetailerHubPanel';
 import { syncAdminProductPriceToServer, useCentralPricing, formatBdt } from '../lib/pricingConfig';
 
 interface AdminGlobalHubProps {
@@ -62,6 +64,15 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
   });
 
   const [activeSection, setActiveSection] = useState<
+    | 'retailer-applications'
+    | 'retailer-accounts'
+    | 'retailer-orders'
+    | 'activation-queue'
+    | 'commission-ledger'
+    | 'payout-requests'
+    | 'subscriber-billing'
+    | 'subscribers'
+    | 'packages-catalogs'
     | 'dslink-pay'
     | 'reseller-management'
     | 'applications'
@@ -73,11 +84,20 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
   >(() => {
     if (typeof window !== 'undefined') {
       const tabParam = new URLSearchParams(window.location.search).get('tab');
+      if (tabParam === 'retailer-applications') return 'retailer-applications';
+      if (tabParam === 'retailer-accounts') return 'retailer-accounts';
+      if (tabParam === 'retailer-orders') return 'retailer-orders';
+      if (tabParam === 'activation-queue') return 'activation-queue';
+      if (tabParam === 'commission-ledger') return 'commission-ledger';
+      if (tabParam === 'payout-requests') return 'payout-requests';
+      if (tabParam === 'subscriber-billing' || tabParam === 'billing') return 'subscriber-billing';
+      if (tabParam === 'subscribers') return 'subscribers';
+      if (tabParam === 'packages' || tabParam === 'packages-catalogs') return 'packages-catalogs';
       if (tabParam === 'print-labels') return 'print-labels';
       if (tabParam === 'pending-reseller-orders') return 'pending-reseller-orders';
       if (tabParam === 'reseller-management') return 'reseller-management';
     }
-    return 'dslink-pay';
+    return 'retailer-applications';
   });
 
   const [loading, setLoading] = useState(false);
@@ -371,10 +391,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <a
-              href="/reseller/portal"
+              href="/retailer/portal"
               className="px-3.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-950/30 text-xs font-bold text-emerald-300 hover:bg-emerald-900/40"
             >
-              Open Reseller Portal →
+              Open Retailer Portal →
             </a>
             <a
               href="/admin"
@@ -428,17 +448,20 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           </div>
         )}
 
-        {/* Admin Navigation Tabs (DSLink Pay & Customer Orders + Reseller & Operations) */}
+        {/* Admin Navigation Tabs (Retailer & Activation Hub + Subscriber Billing + DSLink Pay + Legacy Ops) */}
         <div className="flex flex-wrap gap-2 bg-[#0b0b0e] p-2 rounded-xl border border-white/15 print:hidden">
           {(
             [
+              { id: 'retailer-applications', label: 'Retailer Applications' },
+              { id: 'retailer-accounts', label: 'Retailer Accounts' },
+              { id: 'retailer-orders', label: 'Retailer Orders' },
+              { id: 'activation-queue', label: 'Activation Queue' },
+              { id: 'commission-ledger', label: 'Commission Ledger' },
+              { id: 'payout-requests', label: 'Payout Requests' },
+              { id: 'subscriber-billing', label: 'Billing Dashboard & Payments' },
+              { id: 'subscribers', label: 'Subscribers' },
+              { id: 'packages-catalogs', label: 'Packages & Kit Categories' },
               { id: 'dslink-pay', label: 'DSLink Pay ও অর্ডার' },
-              { id: 'reseller-management', label: 'Reseller Management' },
-              { id: 'applications', label: `Applications (${resellerAdminData.applications.length})` },
-              { id: 'pending-reseller-orders', label: `Pending Reseller Orders (${resellerAdminData.resellerOrders.length})` },
-              { id: 'print-labels', label: 'Print Labels' },
-              { id: 'withdrawals', label: `Withdrawals (${resellerAdminData.withdrawals.filter((w) => w.status === 'Pending' || w.status === 'Processing').length})` },
-              { id: 'payout-history', label: 'Payout History' },
               { id: 'global-operations', label: 'Storefront Pricing & Warranty' },
             ] as const
           ).map((nav) => (
@@ -456,6 +479,49 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             </button>
           ))}
         </div>
+
+        {/* ================= SECTION: RETAILER, DROPSHIPPING & ACTIVATION HUB ================= */}
+        {activeSection === 'retailer-applications' && (
+          <AdminRetailerHubPanel adminEmail={adminEmail} initialSubTab="applications" />
+        )}
+        {activeSection === 'retailer-accounts' && (
+          <AdminRetailerHubPanel adminEmail={adminEmail} initialSubTab="accounts" />
+        )}
+        {activeSection === 'retailer-orders' && (
+          <AdminRetailerHubPanel adminEmail={adminEmail} initialSubTab="orders" />
+        )}
+        {activeSection === 'activation-queue' && (
+          <AdminRetailerHubPanel adminEmail={adminEmail} initialSubTab="activation-queue" />
+        )}
+        {activeSection === 'commission-ledger' && (
+          <AdminRetailerHubPanel adminEmail={adminEmail} initialSubTab="commission-ledger" />
+        )}
+        {activeSection === 'payout-requests' && (
+          <AdminRetailerHubPanel adminEmail={adminEmail} initialSubTab="payout-requests" />
+        )}
+
+        {/* ================= SECTION: SUBSCRIBER BILLING SYSTEM ================= */}
+        {activeSection === 'subscriber-billing' && (
+          <AdminSubscriberBillingPanel
+            key="sub-panel-dashboard"
+            adminEmail={adminEmail}
+            initialSubTab="dashboard"
+          />
+        )}
+        {activeSection === 'subscribers' && (
+          <AdminSubscriberBillingPanel
+            key="sub-panel-subscribers"
+            adminEmail={adminEmail}
+            initialSubTab="subscribers"
+          />
+        )}
+        {activeSection === 'packages-catalogs' && (
+          <AdminSubscriberBillingPanel
+            key="sub-panel-catalogs"
+            adminEmail={adminEmail}
+            initialSubTab="catalogs"
+          />
+        )}
 
         {/* ================= SECTION 0: DSLINK PAY & CUSTOMER ORDERS ================= */}
         {activeSection === 'dslink-pay' && (

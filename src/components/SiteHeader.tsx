@@ -61,7 +61,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
     { path: '/roaming-packages', label: t('nav.roaming', 'Roaming') },
     { path: '/worldwide-delivery', label: t('nav.delivery', 'Delivery') },
     { path: '/warranty', label: t('nav.warranty', 'Warranty') },
-    { path: '/resell', label: t('nav.resell', 'Resell') },
+    { path: '/retailer', label: language === 'bn' ? 'রিটেইলার' : 'Retailer' },
     { path: '/Legal', label: t('nav.legal', 'Legal') },
   ];
 
@@ -69,7 +69,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
     const p = path.toLowerCase();
     if (p === '/kits') return currentBasePath === '/kits' || currentBasePath.startsWith('/kits/');
     if (p === '/legal') return currentBasePath === '/legal' || currentBasePath.startsWith('/legal/');
-    if (p === '/resell') return currentBasePath === '/resell' || currentBasePath.startsWith('/resell/');
+    if (p === '/retailer') return currentBasePath === '/retailer' || currentBasePath.startsWith('/retailer/');
     return currentBasePath === p;
   };
 

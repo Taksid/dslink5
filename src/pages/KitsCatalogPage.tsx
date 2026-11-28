@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
+import { ProductImageFrame } from '../components/ProductImageFrame';
 import {
   CORE_FEATURED_VARIANT_IDS,
   GLOBAL_DELIVERY_COPY,
@@ -56,18 +57,28 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
     }
   };
 
+  const [cartNotice, setCartNotice] = useState<string | null>(null);
+
   const handleAdd = (productId: string) => {
     const product = pricing.products[productId];
-    if (!product) return;
-    addItemToCart({
-      productId: product.id,
-      name: product.name,
-      category: product.category,
-      image: product.image,
-      quantity: 1,
-    });
-    setAddedId(productId);
-    setTimeout(() => setAddedId((prev) => (prev === productId ? null : prev)), 1800);
+    if (!product || product.active === false || product.stock <= 0) {
+      setCartNotice('এই অপশনটি বর্তমানে উপলভ্য নেই।');
+      return;
+    }
+    try {
+      addItemToCart({
+        productId: product.id,
+        name: product.name,
+        category: product.category,
+        image: product.image,
+        quantity: 1,
+      });
+      setAddedId(productId);
+      setCartNotice('কার্টে যোগ হয়েছে');
+      setTimeout(() => setAddedId((prev) => (prev === productId ? null : prev)), 2000);
+    } catch {
+      setCartNotice('কার্টে যোগ করা যায়নি। আবার চেষ্টা করুন।');
+    }
   };
 
   const featuredProducts = CORE_FEATURED_VARIANT_IDS.map((id) => pricing.products[id]).filter(
@@ -76,7 +87,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
   const otherProducts = OTHER_PRODUCT_IDS.map((id) => pricing.products[id]).filter(Boolean);
 
   return (
-    <div className="min-h-[100dvh] bg-black text-neutral-200 font-sans flex flex-col">
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
       <SiteHeader
         sectionLabel="Starlink Kits Catalog"
         onNavigate={onNavigate}
@@ -195,17 +206,19 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
                   <a
                     href={hrefFor(detailPath)}
                     onClick={(e) => handleLinkClick(e, detailPath)}
-                    className="block relative aspect-square w-full bg-white border-b border-slate-800 overflow-hidden p-2"
+                    className="block p-3 pb-0"
                   >
-                    <img
-                      src={product.image}
+                    <ProductImageFrame
+                      productId={product.id}
+                      productName={product.name}
+                      sku={product.sku}
+                      awaitingApprovedPhoto={product.awaitingApprovedPhoto}
+                      lang={language}
+                      variantImage={product.image}
                       alt={product.imageAlt || product.name}
-                      width={600}
-                      height={600}
-                      loading={index < 2 ? 'eager' : 'lazy'}
-                      fetchPriority={index === 0 ? 'high' : 'auto'}
-                      decoding="async"
-                      className="w-full h-full object-contain transition-transform duration-300 hover:scale-[1.02]"
+                      aspectClass="aspect-square"
+                      paddingClass="p-2"
+                      eager={index < 2}
                     />
                   </a>
 
@@ -290,7 +303,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
                         {addedId === product.id ? (
                           <>
                             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                            <span>Added to Cart</span>
+                            <span className="font-bengali">কার্টে যোগ হয়েছে</span>
                           </>
                         ) : (
                           <>
@@ -304,7 +317,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
                         onClick={(e) => handleLinkClick(e, detailPath)}
                         className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-800 hover:border-cyan-400 text-xs sm:text-sm font-semibold text-white transition-colors text-center"
                       >
-                        <span>{isRental ? 'Rental Terms' : 'Details'}</span>
+                        <span>{isRental ? 'Rental Terms' : 'View Product'}</span>
                         <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                       </a>
                     </div>
@@ -368,18 +381,17 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
                 key={product.id}
                 className="rounded-xl border border-slate-700/70 bg-[#0b0f17] p-4 flex flex-col justify-between gap-4 hover:border-cyan-400/50 transition-colors"
               >
-                <div className="flex items-start gap-4">
-                  <div className="w-20 h-20 rounded-lg bg-[#111827] border border-slate-700 p-2 shrink-0 flex items-center justify-center">
-                    <img
-                      src={product.image}
-                      alt={product.imageAlt || product.name}
-                      width={80}
-                      height={80}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
+                <div className="space-y-3">
+                  <ProductImageFrame
+                    productId={product.id}
+                    productName={product.name}
+                    sku={product.sku}
+                    awaitingApprovedPhoto={product.awaitingApprovedPhoto ?? !product.image}
+                    lang={language}
+                    variantImage={product.image}
+                    alt={product.imageAlt || product.name}
+                    aspectClass="min-h-[168px]"
+                  />
                   <div className="min-w-0 space-y-1">
                     <div className="text-xs font-mono uppercase text-cyan-300">
                       {product.variantLabel || product.category}
@@ -431,6 +443,15 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
             monthly bill payment support.
           </p>
         </div>
+        {cartNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-5 right-5 z-50 rounded-xl border border-cyan-400/50 bg-[#0b0f17] px-4 py-3 text-sm font-semibold text-cyan-100 shadow-2xl font-bengali"
+          >
+            {cartNotice}
+          </div>
+        )}
       </main>
 
       <Footer />

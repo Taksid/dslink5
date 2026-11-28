@@ -109,7 +109,7 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
   const selectedProductName =
     selectedProduct?.name || 'Starlink Standard 4X USA Kit + Roam Unlimited Internet';
   const selectedProductImage =
-    selectedProduct?.image || '/assets/products/starlink-standard-4x-roam-unlimited.jpg';
+    selectedProduct?.image || '/assets/catalog/starlink-standard-4x-global.jpg';
   const productPrice = selectedProduct?.price ?? standard4xPrice;
   const isBdOnlyVariant = selectedProduct?.variantType === 'bd_residential';
   const subtotalAmount = productPrice * quantity;
@@ -337,7 +337,7 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
           <a href="/" className="flex items-center gap-2 shrink min-w-0">
             <img
-              src="/devspark-header-logo.svg"
+              src="/assets/brand/devspark-logo.jpg"
               alt="DEVSPARK LINK (DSLINK) — DEV SPARK SOFT LIMITED"
               width={308}
               height={74}

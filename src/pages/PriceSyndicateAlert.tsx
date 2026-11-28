@@ -238,7 +238,7 @@ export const PriceSyndicateAlertPage: React.FC<PriceSyndicateAlertPageProps> = (
               {t3('হোম', 'ပင်မ', 'Home')}
             </a>
             <a href="/Legal" className="hover:text-white transition-colors">
-              {t3('নীতিমালা', 'မူဝါဒများ', 'Legal')}
+              {t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
             </a>
             <a href="/rental" className="hover:text-white transition-colors">
               {t3('রেন্টাল কিট', 'ငှားရမ်းခြင်း', 'Rental Kit')}
@@ -253,7 +253,41 @@ export const PriceSyndicateAlertPage: React.FC<PriceSyndicateAlertPageProps> = (
       </header>
 
       {/* Main Formal Policy Document */}
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-10">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-10">
+        {/* Breadcrumb & Back to Legal & Policies */}
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+          <ol className="flex flex-wrap items-center gap-2 text-slate-300">
+            <li>
+              <a href="/" onClick={handleGoHome} className="hover:text-cyan-300 hover:underline underline-offset-4">
+                {t3('হোম', 'ပင်မ', 'Home')}
+              </a>
+            </li>
+            <li aria-hidden="true" className="text-slate-500">/</li>
+            <li>
+              <a href="/Legal" className="hover:text-cyan-300 hover:underline underline-offset-4">
+                {t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
+              </a>
+            </li>
+            <li aria-hidden="true" className="text-slate-500">/</li>
+            <li>
+              <a href="/Legal#notices-alerts" className="hover:text-cyan-300 hover:underline underline-offset-4">
+                {t3('নোটিশ ও সতর্কবার্তা', 'အသိပေးချက်နှင့် သတိပေးချက်များ', 'Notices & Alerts')}
+              </a>
+            </li>
+            <li aria-hidden="true" className="text-slate-500">/</li>
+            <li aria-current="page" className="text-white font-semibold">
+              Price Syndicate Alert
+            </li>
+          </ol>
+          <a
+            href="/Legal"
+            className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-medium text-cyan-300 hover:text-cyan-200 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{t3('আইনগত তথ্য ও নীতিমালায় ফিরুন', 'ဥပဒေနှင့် မူဝါဒများသို့ ပြန်သွားရန်', 'Back to Legal & Policies')}</span>
+          </a>
+        </nav>
+
         {/* Document Masthead */}
         <header className="space-y-5 pb-8 border-b border-white/15">
           <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono uppercase tracking-widest text-amber-300">

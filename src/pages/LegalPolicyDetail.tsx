@@ -15,6 +15,8 @@ import {
   resolveLegalPolicyBySlug,
 } from '../data/legalPolicies';
 import { useGeoLanguage } from '../lib/geoLanguage';
+import { buildLocalePath } from '../lib/localeRouting';
+import { findLegalCategoryBySlug } from '../data/legalDirectory';
 import { renderLegalPolicyIcon } from './LegalCenter';
 
 interface LegalPolicyDetailPageProps {
@@ -30,6 +32,16 @@ export const LegalPolicyDetailPage: React.FC<LegalPolicyDetailPageProps> = ({
 }) => {
   const { language, t3 } = useGeoLanguage();
   const policy = resolveLegalPolicyBySlug(slug);
+  const parentCategory = policy ? findLegalCategoryBySlug(policy.slug) : null;
+  const legalHubHref = buildLocalePath('/Legal', language);
+  const homeHref = buildLocalePath('/', language);
+  const categoryTitle = parentCategory
+    ? language === 'my'
+      ? parentCategory.titleMy
+      : language === 'bn'
+      ? parentCategory.titleBn
+      : parentCategory.titleEn
+    : null;
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -76,7 +88,7 @@ export const LegalPolicyDetailPage: React.FC<LegalPolicyDetailPageProps> = ({
   return (
     <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
       <SiteHeader
-        sectionLabel={t3('লিগ্যাল ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
+        sectionLabel={t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
         onNavigate={onNavigate}
         onBackToMainSite={onBackToMainSite}
       />
@@ -96,38 +108,65 @@ export const LegalPolicyDetailPage: React.FC<LegalPolicyDetailPageProps> = ({
               )}
             </p>
             <a
-              href="/Legal"
-              onClick={(e) => navigateTo(e, '/Legal')}
+              href={legalHubHref}
+              onClick={(e) => navigateTo(e, legalHubHref)}
               className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-cyan-400 text-[#04131a] text-xs sm:text-sm font-bold hover:bg-cyan-300 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-              <span>{t3('লিগ্যাল সেন্টারে ফিরুন', 'Legal Center သို့ ပြန်သွားရန်', 'Back to Legal Center')}</span>
+              <span>{t3('আইনগত তথ্য ও নীতিমালায় ফিরুন', 'ဥပဒေနှင့် မူဝါဒများသို့ ပြန်သွားရန်', 'Back to Legal & Policies')}</span>
             </a>
           </div>
         ) : (
           <article className="space-y-8">
-            {/* Breadcrumb */}
+            {/* Breadcrumb & Back to Legal & Policies */}
             <nav aria-label="Breadcrumb" className="flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
               <ol className="flex flex-wrap items-center gap-2 text-slate-300">
                 <li>
-                  <a href="/" onClick={(e) => navigateTo(e, '/')} className="hover:text-cyan-300 underline-offset-4 hover:underline">
-                    Home
+                  <a
+                    href={homeHref}
+                    onClick={(e) => navigateTo(e, homeHref)}
+                    className="hover:text-cyan-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2 rounded"
+                  >
+                    {t3('হোম', 'ပင်မ', 'Home')}
                   </a>
                 </li>
                 <li aria-hidden="true" className="text-slate-500">/</li>
                 <li>
-                  <a href="/Legal" onClick={(e) => navigateTo(e, '/Legal')} className="hover:text-cyan-300 underline-offset-4 hover:underline">
-                    {t3('লিগ্যাল ও নীতিমালা', 'Legal & Policies', 'Legal & Policies')}
+                  <a
+                    href={legalHubHref}
+                    onClick={(e) => navigateTo(e, legalHubHref)}
+                    className="hover:text-cyan-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2 rounded"
+                  >
+                    {t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
                   </a>
                 </li>
+                {categoryTitle && parentCategory && (
+                  <>
+                    <li aria-hidden="true" className="text-slate-500">/</li>
+                    <li>
+                      <a
+                        href={`${legalHubHref}#${parentCategory.id}`}
+                        className="hover:text-cyan-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2 rounded"
+                      >
+                        {categoryTitle}
+                      </a>
+                    </li>
+                  </>
+                )}
                 <li aria-hidden="true" className="text-slate-500">/</li>
                 <li aria-current="page" className="text-white font-semibold break-words">
                   {getTitle(policy)}
                 </li>
               </ol>
-              <span className="text-xs font-mono text-slate-300 break-all">
-                {policy.path}
-              </span>
+
+              <a
+                href={legalHubHref}
+                onClick={(e) => navigateTo(e, legalHubHref)}
+                className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-medium text-cyan-300 hover:text-cyan-200 transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2 rounded"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{t3('আইনগত তথ্য ও নীতিমালায় ফিরুন', 'ဥပဒေနှင့် မူဝါဒများသို့ ပြန်သွားရန်', 'Back to Legal & Policies')}</span>
+              </a>
             </nav>
 
             {/* Policy Header */}
@@ -289,23 +328,23 @@ export const LegalPolicyDetailPage: React.FC<LegalPolicyDetailPageProps> = ({
             )}
 
             {/* Bottom Actions */}
-            <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <a
-                href="/Legal"
-                onClick={(e) => navigateTo(e, '/Legal')}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[4px] border border-white/20 bg-white/5 hover:bg-white/15 text-xs font-medium text-white transition-colors"
+                href={legalHubHref}
+                onClick={(e) => navigateTo(e, legalHubHref)}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-slate-700 bg-[#0b0f17] hover:border-cyan-400/60 hover:text-cyan-200 text-xs sm:text-sm font-medium text-white transition-colors focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>{t3('লিগ্যাল সেন্টারে ফিরুন', 'Legal Center သို့ ပြန်သွားရန်', 'Back to Legal Center')}</span>
+                <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t3('আইনগত তথ্য ও নীতিমালায় ফিরুন', 'ဥပဒေနှင့် မူဝါဒများသို့ ပြန်သွားရန်', 'Back to Legal & Policies')}</span>
               </a>
 
               <a
-                href="/rental"
-                onClick={(e) => navigateTo(e, '/rental')}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-[4px] bg-white text-black hover:bg-neutral-200 text-xs font-semibold transition-colors"
+                href={buildLocalePath('/rental', language)}
+                onClick={(e) => navigateTo(e, buildLocalePath('/rental', language))}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 text-[#04131a] hover:bg-cyan-300 text-xs sm:text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 focus-visible:outline-offset-2"
               >
                 <span>{t3('রেন্টাল চেকআউটে যান', 'ငှားရမ်းခြင်းသို့ သွားရန်', 'Go to Rental Checkout')}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </a>
             </div>
           </article>

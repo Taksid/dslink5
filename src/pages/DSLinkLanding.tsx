@@ -59,7 +59,7 @@ const STARLINK_PRODUCTS: StarlinkProduct[] = [
     nameBn: 'Starlink Standard 4X USA Kit + Roam Unlimited Internet',
     priceBdt: 41500,
     tag: 'ROAM UNLIMITED',
-    image: '/assets/products/starlink-standard-4x-roam-unlimited.jpg',
+    image: '/assets/catalog/starlink-standard-4x-global.jpg',
     speedSpec: '150–300+ Mbps',
     latencySpec: '20–30 ms LEO',
     warrantySpec: '24-Month Replacement',
@@ -283,7 +283,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
             className="flex items-center gap-3 whitespace-nowrap shrink min-w-0"
           >
             <img
-              src="/devspark-header-logo.svg"
+              src="/assets/brand/devspark-logo.jpg"
               alt="DEVSPARK LINK (DSLINK) Official Logo"
               width={308}
               height={74}
@@ -1019,7 +1019,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-8 border-b border-white/15">
             <div className="space-y-3">
               <img
-                src="/devspark-header-logo.svg"
+                src="/assets/brand/devspark-logo.jpg"
                 alt="DEVSPARK LINK"
                 width={308}
                 height={74}

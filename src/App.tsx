@@ -12,11 +12,19 @@ import { RoamingGuaranteePage } from './pages/RoamingGuaranteePage';
 import { WorldwideDeliveryPage } from './pages/WorldwideDeliveryPage';
 import { CartCheckoutPage } from './pages/CartCheckoutPage';
 import { AdminGlobalHubPage } from './pages/AdminGlobalHub';
-import { ResellPublicHubPage } from './pages/ResellPublicHubPage';
-import { ResellerPortalPage } from './pages/ResellerPortalPage';
+import { RetailerPublicPage } from './pages/RetailerPublicPage';
+import { RetailerPortalPage } from './pages/RetailerPortalPage';
 import { KitsCatalogPage } from './pages/KitsCatalogPage';
 import { KitDetailPage } from './pages/KitDetailPage';
 import { DSLinkPayPage } from './pages/DSLinkPayPage';
+import { StorefrontHomePage } from './pages/StorefrontHomePage';
+import BillingPolicyPage from './pages/BillingPolicyPage';
+import SubscriberInvoiceViewPage from './pages/SubscriberInvoiceViewPage';
+import {
+  getRetailerLanguageMeta,
+  parsePublicRetailerRoute,
+} from './data/isoCountries';
+import { OrderConfirmedPopup } from './components/OrderConfirmedPopup';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SiteHeader } from './components/SiteHeader';
@@ -49,21 +57,14 @@ function BrandingFixer() {
       if (isMutating) return;
       isMutating = true;
       try {
-        // 0. Enforce updated official Favicon & Apple Touch Icon in <head>
-        const iconSelectors = [
-          'link[rel="icon"]:not([sizes]):not([type="image/svg+xml"])',
-          'link[rel="shortcut icon"]',
-          'link[rel="alternate icon"]',
-          'link[rel="apple-touch-icon"]',
-        ];
-        iconSelectors.forEach((sel) => {
-          const links = document.querySelectorAll(sel);
-          links.forEach((link) => {
-            if (link.getAttribute('href') !== OFFICIAL_FAVICON_LOGO_URL) {
-              link.setAttribute('href', OFFICIAL_FAVICON_LOGO_URL);
-              link.setAttribute('type', 'image/jpeg');
-            }
-          });
+        // 0. Preserve PNG/ICO favicons defined in index.html; only repair legacy broken favicon paths
+        const iconLinks = document.querySelectorAll('link[rel*="icon"]');
+        iconLinks.forEach((link) => {
+          const href = link.getAttribute('href') || '';
+          if (href.includes('wvr3yrds') || href.includes('favicon-devspark')) {
+            link.setAttribute('href', OFFICIAL_FAVICON_LOGO_URL);
+            link.setAttribute('type', 'image/png');
+          }
         });
 
         // 1. Replace any legacy WhatsApp/old favicon URLs in images dynamically without overwriting wordmark logos
@@ -118,21 +119,35 @@ export default function App() {
     typeof window !== 'undefined' ? window.location.pathname : '/'
   );
 
+  const retailerPublicRoute = parsePublicRetailerRoute(currentPath);
   const parsedRoute = parseLocalePath(currentPath);
 
-  // Normalize non-canonical prefixes like /en or /zh-cn on client navigation
+  // Normalize non-canonical prefixes like /en or /zh-cn or non-canonical retailer country slugs on client navigation
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (retailerPublicRoute?.kind === 'redirect_to_canonical' && retailerPublicRoute.redirectTarget) {
+      const qs = window.location.search || '';
+      const target = `${retailerPublicRoute.redirectTarget}${qs}`;
+      window.history.replaceState({}, '', target);
+      setCurrentPath(retailerPublicRoute.redirectTarget);
+      return;
+    }
     if (parsedRoute.canonicalRedirectPath) {
       const qs = window.location.search || '';
       const target = `${parsedRoute.canonicalRedirectPath}${qs}`;
       window.history.replaceState({}, '', target);
       setCurrentPath(parsedRoute.canonicalRedirectPath);
     }
-  }, [parsedRoute.canonicalRedirectPath]);
+  }, [parsedRoute.canonicalRedirectPath, retailerPublicRoute?.kind, retailerPublicRoute?.redirectTarget]);
 
   const navigateTo = (path: string) => {
-    const localized = buildLocalePath(path, parsedRoute.locale);
+    const isDirectRetailerOrPortalPath =
+      path === '/retailer' ||
+      path.startsWith('/retailer/') ||
+      Boolean(parsePublicRetailerRoute(path));
+    const localized = isDirectRetailerOrPortalPath
+      ? path
+      : buildLocalePath(path, parsedRoute.locale);
     let targetUrl = localized;
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -197,6 +212,14 @@ export default function App() {
   // Sync stable, IP-independent multilingual SEO head tags per locale URL
   useEffect(() => {
     if (typeof document === 'undefined') return;
+    const activeRetailerRoute = parsePublicRetailerRoute(currentPath);
+    if (activeRetailerRoute && (activeRetailerRoute.kind === 'worldwide' || activeRetailerRoute.kind === 'country')) {
+      const pageLang = activeRetailerRoute.lang || activeRetailerRoute.country?.defaultLang || 'en';
+      const langMeta = getRetailerLanguageMeta(pageLang);
+      document.documentElement.lang = langMeta.hreflang;
+      document.documentElement.dir = langMeta.dir;
+      return;
+    }
     const seo = getLocalizedRouteSeo(activeDomain, currentPath);
 
     document.documentElement.lang = seo.htmlLang;
@@ -344,39 +367,59 @@ export default function App() {
     : normalizedPath.startsWith('/products/')
     ? normalizedPath.slice('/products/'.length)
     : null;
+  const isBillingPolicyRoute =
+    normalizedPath === '/billing-policy' ||
+    normalizedPath === '/terms/billing-policy' ||
+    normalizedPath === '/legal/billing-policy';
+  const subscriberInvoiceId = normalizedPath.startsWith('/invoice/')
+    ? parsedRoute.basePath.replace(/\/+$/, '').slice('/invoice/'.length).split('/')[0] || null
+    : null;
+  const isStorefrontHomeRoute =
+    normalizedPath === '/' ||
+    normalizedPath === '/dslink' ||
+    normalizedPath === '/devsparksoft';
 
-  // Public Resell Hub Routes (/resell, /resell/authorized-retailer, /resell/business-partnership)
-  const isResellPublicHubRoute =
-    normalizedPath === '/resell' ||
-    normalizedPath === '/resell/authorized-retailer' ||
-    normalizedPath === '/resell/business-partnership';
+  // Public Retailer Routes (/retailer, /BD/, /USA/, /<COUNTRY>/<lang>/)
+  const isPublicRetailerRoute = Boolean(
+    retailerPublicRoute &&
+      (retailerPublicRoute.kind === 'worldwide' || retailerPublicRoute.kind === 'country')
+  );
 
-  const resellPageVariant: 'reseller' | 'authorized_retailer' | 'business_partnership' =
-    normalizedPath === '/resell/authorized-retailer'
-      ? 'authorized_retailer'
-      : normalizedPath === '/resell/business-partnership'
-      ? 'business_partnership'
-      : 'reseller';
-
-  // Private Reseller Portal Routes (/reseller, /reseller/portal, /reseller/dashboard, /reseller/login, /reseller/register, /reseller/reset-password, or retailer.devsparksoft.com.bd root)
+  // Private Retailer Portal Routes (retailer.devsparksoft.com.bd root, /retailer/portal, /retailer/login, /retailer/set-password)
   const isRetailerSubdomainRoot =
     typeof window !== 'undefined' &&
     window.location.hostname.toLowerCase().startsWith('retailer.') &&
     normalizedPath === '/';
 
-  const isResellerPortalRoute =
+  const isRetailerPortalRoute =
     isRetailerSubdomainRoot ||
-    normalizedPath === '/reseller' ||
-    normalizedPath.startsWith('/reseller/');
+    normalizedPath === '/retailer/portal' ||
+    normalizedPath === '/retailer/login' ||
+    normalizedPath === '/retailer/set-password' ||
+    normalizedPath === '/retailer/dashboard' ||
+    normalizedPath === '/reseller/portal' ||
+    normalizedPath === '/reseller/login' ||
+    normalizedPath === '/reseller/set-password';
 
-  const isKnownCurrentRoute = isRetailerSubdomainRoot || isKnownSiteRoute(currentPath);
+  const retailerPortalInitialView: 'portal' | 'login' | 'set_password' =
+    normalizedPath.endsWith('/set-password')
+      ? 'set_password'
+      : normalizedPath.endsWith('/login')
+      ? 'login'
+      : 'portal';
+
+  const isKnownCurrentRoute =
+    isRetailerSubdomainRoot ||
+    isPublicRetailerRoute ||
+    isRetailerPortalRoute ||
+    isKnownSiteRoute(currentPath);
   const hideFloatingPwaButton =
     isCartRoute ||
     Boolean(payToken) ||
     isPayRootRoute ||
     isPromoRoute ||
     isRentalRoute ||
-    isResellerPortalRoute ||
+    isRetailerPortalRoute ||
     isAdminGlobalRoute ||
     normalizedPath === '/admin' ||
     normalizedPath.startsWith('/admin/') ||
@@ -386,6 +429,9 @@ export default function App() {
     <>
       <BrandingFixer />
       <OfflineIndicator />
+      {!payToken && !isPayRootRoute && !isAdminGlobalRoute && (
+        <OrderConfirmedPopup onNavigate={navigateTo} />
+      )}
       {!hideFloatingPwaButton && <PWAInstallButton variant="floating" />}
       {!isKnownCurrentRoute ? (
         <div className="min-h-screen bg-[#04070c] text-slate-100 flex flex-col">
@@ -429,13 +475,18 @@ export default function App() {
           </main>
           <Footer />
         </div>
-      ) : isResellPublicHubRoute ? (
-        <ResellPublicHubPage
-          variant={resellPageVariant}
+      ) : isPublicRetailerRoute && retailerPublicRoute ? (
+        <RetailerPublicPage
+          mode={retailerPublicRoute.kind === 'country' ? 'country' : 'worldwide'}
+          countrySlug={retailerPublicRoute.country?.slug}
+          lang={retailerPublicRoute.lang}
           onNavigate={navigateTo}
         />
-      ) : isResellerPortalRoute ? (
-        <ResellerPortalPage onNavigate={navigateTo} />
+      ) : isRetailerPortalRoute ? (
+        <RetailerPortalPage
+          initialView={retailerPortalInitialView}
+          onNavigate={navigateTo}
+        />
       ) : isLegalCenterRoute ? (
         <LegalCenterPage
           onNavigate={navigateTo}
@@ -493,10 +544,16 @@ export default function App() {
         <RedPolicyAlertPage
           onBackToMainSite={() => navigateTo('/')}
         />
+      ) : isBillingPolicyRoute ? (
+        <BillingPolicyPage />
+      ) : subscriberInvoiceId ? (
+        <SubscriberInvoiceViewPage invoiceId={subscriberInvoiceId} />
       ) : isPromoRoute ? (
         <PromosCheckoutPage
           onBackToMainSite={() => navigateTo('/')}
         />
+      ) : isStorefrontHomeRoute ? (
+        <StorefrontHomePage onNavigate={navigateTo} />
       ) : (
         <OriginalApp />
       )}

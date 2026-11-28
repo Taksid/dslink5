@@ -1,4 +1,5 @@
 import { LEGAL_POLICIES, resolveLegalPolicyBySlug } from '../data/legalPolicies';
+import { LEGAL_DIRECTORY_CATEGORIES } from '../data/legalDirectory';
 import {
   GENERAL_FAQ_ITEMS,
   RENTAL_FAQ_ITEMS,
@@ -21,6 +22,39 @@ import {
   RENTAL_TERMS_SUMMARY,
   formatBdt,
 } from './pricingConfig';
+import {
+  ISO_COUNTRIES,
+  buildCountryRetailerPath,
+  getRetailerLanguageMeta,
+  parsePublicRetailerRoute,
+  type IsoCountryRecord,
+} from '../data/isoCountries';
+import {
+  formatRetailerHero,
+  getRetailerTranslations,
+} from '../data/retailerTranslations';
+import {
+  OFFICIAL_BRAND_LOGO_JPG,
+  OFFICIAL_FAVICON_32,
+  OFFICIAL_FAVICON_VERSION,
+  PRODUCT_MEDIA_REGISTRY,
+} from './productMedia';
+
+function buildCountryRetailerHreflang(
+  origin: string,
+  country: IsoCountryRecord
+): Array<{ hreflang: string; href: string }> {
+  const links: Array<{ hreflang: string; href: string }> = country.supportedLangs.map((code) => {
+    const meta = getRetailerLanguageMeta(code);
+    const hreflang = `${meta.hreflang}-${country.iso2}`;
+    return {
+      hreflang,
+      href: `${origin}${buildCountryRetailerPath(country.slug, code)}`,
+    };
+  });
+  links.push({ hreflang: 'x-default', href: `${origin}/retailer` });
+  return links;
+}
 
 function escapeHtmlAttr(value: string): string {
   return value
@@ -58,8 +92,8 @@ export interface DomainSeoConfig {
 }
 
 export const GSC_VERIFICATION_CODE = 'google2d34e96e89254a29';
-export const OFFICIAL_FAVICON_LOGO_URL = '/favicon-devspark.jpg';
-export const OFFICIAL_HEADER_LOGO_URL = '/devspark-header-logo.svg';
+export const OFFICIAL_FAVICON_LOGO_URL = OFFICIAL_FAVICON_32;
+export const OFFICIAL_HEADER_LOGO_URL = OFFICIAL_BRAND_LOGO_JPG;
 
 export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
   'devsparksoft.com.bd': {
@@ -77,7 +111,7 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
     ogTitle: 'DEV SPARK SOFT LIMITED | DEVSPARK LINK & DSLINK Bangladesh',
     ogDescription:
       'Starlink Standard 4X BD Residential (BDT 12,500), Starlink Standard 4X USA Kit + Roam Unlimited Internet (BDT 41,500), Starlink Mini (BDT 9,500 / BDT 21,500), and Standard 4X Rental (BDT 3,000 one-time fee) by DEV SPARK SOFT LIMITED.',
-    ogImage: '/assets/marketing/dhaka-rooftop-hero-og.jpg',
+    ogImage: '/assets/catalog/starlink-standard-4x-bd-residential.jpg',
     ogSiteName: 'DEV SPARK SOFT LIMITED — DEVSPARK LINK',
     locale: 'en_US',
     alternateLocale: 'bn_BD',
@@ -181,7 +215,7 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
     ogTitle: 'DSLINK (DEVSPARK LINK) — DEV SPARK SOFT LIMITED | Official Starlink Standard 4X & Mini Kit',
     ogDescription:
       'Order Starlink Standard 4X BD Residential (BDT 12,500), Starlink Standard 4X USA Kit + Roam Unlimited Internet (BDT 41,500), Starlink Mini (BDT 9,500 / BDT 21,500), or Standard 4X Rental (BDT 3,000 one-time fee) from DSLINK / DEVSPARK LINK.',
-    ogImage: '/assets/marketing/dhaka-rooftop-hero-og.jpg',
+    ogImage: '/assets/catalog/starlink-standard-4x-bd-residential.jpg',
     ogSiteName: 'DSLINK — DEVSPARK LINK (DEV SPARK SOFT LIMITED)',
     locale: 'en_US',
     alternateLocale: 'bn_BD',
@@ -228,7 +262,7 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
 };
 
 function absoluteAssetUrl(origin: string, pathOrUrl: string): string {
-  if (!pathOrUrl) return `${origin}/assets/marketing/dhaka-rooftop-hero-og.jpg`;
+  if (!pathOrUrl) return `${origin}/assets/catalog/starlink-standard-4x-bd-residential.jpg`;
   if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) return pathOrUrl;
   return `${origin}${pathOrUrl.startsWith('/') ? '' : '/'}${pathOrUrl}`;
 }
@@ -449,17 +483,15 @@ export function generateRobotsTxt(domain: SupportedDomain): string {
   const origin =
     domain === 'devsparksoft.com.bd' ? 'https://devsparksoft.com.bd' : 'https://dslink.cyou';
 
-  // Public transactional routes (/cart, /checkout, /promos, /track) are intentionally NOT Disallowed
-  // so crawlers can fetch and obey their <meta name="robots" content="noindex, nofollow"> and X-Robots-Tag headers.
   return [
     'User-agent: *',
     'Allow: /',
     'Allow: /bn',
     'Allow: /my',
     'Allow: /zh-hans',
-    'Allow: /resell',
-    'Allow: /resell/authorized-retailer',
-    'Allow: /resell/business-partnership',
+    'Allow: /retailer',
+    'Allow: /BD/',
+    'Allow: /USA/',
     'Allow: /assets/',
     'Disallow: /admin',
     'Disallow: /admin/',
@@ -468,7 +500,14 @@ export function generateRobotsTxt(domain: SupportedDomain): string {
     'Disallow: /account/',
     'Disallow: /reseller',
     'Disallow: /reseller/',
-    'Disallow: /resell/confirmation',
+    'Disallow: /resell',
+    'Disallow: /resell/',
+    'Disallow: /retailer/portal',
+    'Disallow: /retailer/portal/',
+    'Disallow: /retailer/login',
+    'Disallow: /retailer/login/',
+    'Disallow: /retailer/set-password',
+    'Disallow: /retailer/set-password/',
     'Disallow: /invoice',
     'Disallow: /invoice/',
     'Disallow: /invoices',
@@ -486,23 +525,75 @@ export interface SitemapBaseEntry {
   path: string;
   priority: string;
   changefreq: string;
+  images?: { loc: string; title: string; caption?: string }[];
 }
 
 /**
  * Public, canonical, indexable base pages included in the XML sitemap.
- * Private pages, account dashboards, admin routes, and checkout flows are excluded.
+ * Private pages, account dashboards, admin routes, /resell, /reseller, and retailer portal routes are excluded.
  */
 export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBaseEntry[] {
+  const std4xGlobalImg = PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'].primaryPhoto!;
+  const std4xBdImg = PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!;
+  const miniGlobalImg = PRODUCT_MEDIA_REGISTRY['starlink-mini-kit'].primaryPhoto!;
+  const miniBdImg = PRODUCT_MEDIA_REGISTRY['starlink-mini-bd-residential'].primaryPhoto!;
+  const rentalImg = PRODUCT_MEDIA_REGISTRY['starlink-rental-kit'].primaryPhoto!;
+
+  const catalogEntries: SitemapBaseEntry[] = [
+    {
+      path: '/',
+      priority: '1.0',
+      changefreq: 'daily',
+      images: [
+        { loc: std4xBdImg.fallbackSrc, title: 'Starlink Standard 4X Bangladesh Residential Kit' },
+        { loc: miniBdImg.fallbackSrc, title: 'Starlink Mini Bangladesh Residential Kit' },
+        { loc: std4xGlobalImg.fallbackSrc, title: 'Starlink Standard 4X Global / USA Roam Kit' },
+        { loc: miniGlobalImg.fallbackSrc, title: 'Starlink Mini Global Roam Kit' },
+        { loc: rentalImg.fallbackSrc, title: 'Starlink Standard 4X Rental Kit' },
+      ],
+    },
+    {
+      path: '/kits',
+      priority: '0.95',
+      changefreq: 'daily',
+      images: [
+        { loc: std4xBdImg.fallbackSrc, title: 'Starlink Standard 4X Bangladesh Residential Kit' },
+        { loc: miniBdImg.fallbackSrc, title: 'Starlink Mini Bangladesh Residential Kit' },
+        { loc: std4xGlobalImg.fallbackSrc, title: 'Starlink Standard 4X Global / USA Roam Kit' },
+        { loc: miniGlobalImg.fallbackSrc, title: 'Starlink Mini Global Roam Kit' },
+      ],
+    },
+    {
+      path: '/kits/starlink-standard-4x',
+      priority: '0.95',
+      changefreq: 'weekly',
+      images: [
+        { loc: std4xGlobalImg.fallbackSrc, title: 'Starlink Standard 4X Global / USA Roam Kit', caption: std4xGlobalImg.alt.en },
+        { loc: std4xBdImg.fallbackSrc, title: 'Starlink Standard 4X Bangladesh Residential Kit', caption: std4xBdImg.alt.en },
+      ],
+    },
+    {
+      path: '/kits/starlink-mini-kit',
+      priority: '0.95',
+      changefreq: 'weekly',
+      images: [
+        { loc: miniBdImg.fallbackSrc, title: 'Starlink Mini Bangladesh Residential Kit', caption: miniBdImg.alt.en },
+        { loc: miniGlobalImg.fallbackSrc, title: 'Starlink Mini Global Roam Kit', caption: miniGlobalImg.alt.en },
+      ],
+    },
+    {
+      path: '/rental',
+      priority: '0.95',
+      changefreq: 'weekly',
+      images: [
+        { loc: rentalImg.fallbackSrc, title: 'Starlink Standard 4X Rental Kit Bangladesh', caption: rentalImg.alt.en },
+      ],
+    },
+  ];
+
   if (domain === 'devsparksoft.com.bd') {
     return [
-      { path: '/', priority: '1.0', changefreq: 'daily' },
-      { path: '/kits', priority: '0.95', changefreq: 'daily' },
-      { path: '/kits/starlink-standard-4x', priority: '0.95', changefreq: 'weekly' },
-      { path: '/kits/starlink-mini-kit', priority: '0.95', changefreq: 'weekly' },
-      { path: '/rental', priority: '0.95', changefreq: 'weekly' },
-      { path: '/resell', priority: '0.95', changefreq: 'weekly' },
-      { path: '/resell/authorized-retailer', priority: '0.9', changefreq: 'weekly' },
-      { path: '/resell/business-partnership', priority: '0.9', changefreq: 'weekly' },
+      ...catalogEntries,
       { path: '/starlink-bangladesh', priority: '0.9', changefreq: 'weekly' },
       { path: '/starlink-myanmar', priority: '0.9', changefreq: 'weekly' },
       { path: '/worldwide-delivery', priority: '0.9', changefreq: 'weekly' },
@@ -520,15 +611,8 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
   }
 
   return [
-    { path: '/', priority: '1.0', changefreq: 'daily' },
-    { path: '/resell', priority: '0.95', changefreq: 'weekly' },
-    { path: '/resell/authorized-retailer', priority: '0.9', changefreq: 'weekly' },
-    { path: '/resell/business-partnership', priority: '0.9', changefreq: 'weekly' },
-    { path: '/kits', priority: '0.95', changefreq: 'daily' },
-    { path: '/kits/starlink-standard-4x', priority: '0.95', changefreq: 'weekly' },
-    { path: '/kits/starlink-mini-kit', priority: '0.95', changefreq: 'weekly' },
+    ...catalogEntries,
     { path: '/packages', priority: '0.9', changefreq: 'weekly' },
-    { path: '/rental', priority: '0.95', changefreq: 'weekly' },
     { path: '/starlink-bangladesh', priority: '0.9', changefreq: 'weekly' },
     { path: '/starlink-myanmar', priority: '0.9', changefreq: 'weekly' },
     { path: '/worldwide-delivery', priority: '0.9', changefreq: 'weekly' },
@@ -551,32 +635,40 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
 }
 
 export function generateSitemapXml(domain: SupportedDomain): string {
-  const lastmod = '2026-11-27';
+  const lastmod = '2026-11-28';
   const defaultOrigin =
     domain === 'devsparksoft.com.bd' ? 'https://devsparksoft.com.bd' : 'https://dslink.cyou';
+  const retailerOrigin = 'https://devsparksoft.com.bd';
   const basePages = getIndexableSitemapBasePages(domain);
 
   const urlEntries: string[] = [];
 
+  // 1. Storefront & Product Catalog Pages (with XML Image Sitemap entries for approved catalog photos)
   for (const page of basePages) {
-    const isResellPage =
-      page.path === '/resell' ||
-      page.path === '/resell/authorized-retailer' ||
-      page.path === '/resell/business-partnership';
-    const pageOrigin = isResellPage ? 'https://devsparksoft.com.bd' : defaultOrigin;
-    const alternates = buildHreflangLinks(pageOrigin, page.path)
+    const alternates = buildHreflangLinks(defaultOrigin, page.path)
       .map(
         (a) =>
           `    <xhtml:link rel="alternate" hreflang="${escapeHtmlAttr(a.hreflang)}" href="${escapeHtmlAttr(a.href)}" />`
       )
       .join('\n');
 
+    const imageNodes = (page.images || [])
+      .map(
+        (img) => `    <image:image>
+      <image:loc>${escapeHtmlAttr(absoluteAssetUrl(defaultOrigin, img.loc))}</image:loc>
+      <image:title>${escapeHtmlAttr(img.title)}</image:title>${
+        img.caption ? `\n      <image:caption>${escapeHtmlAttr(img.caption)}</image:caption>` : ''
+      }
+    </image:image>`
+      )
+      .join('\n');
+
     for (const loc of PUBLISHED_SEO_LOCALES) {
       const localizedPath = buildLocalePath(page.path, loc.code);
-      const locUrl = `${pageOrigin}${localizedPath}`;
+      const locUrl = `${defaultOrigin}${localizedPath}`;
       urlEntries.push(`  <url>
     <loc>${escapeHtmlAttr(locUrl)}</loc>
-${alternates}
+${alternates}${imageNodes ? `\n${imageNodes}` : ''}
     <lastmod>${lastmod}</lastmod>
     <changefreq>${page.changefreq}</changefreq>
     <priority>${page.priority}</priority>
@@ -584,9 +676,50 @@ ${alternates}
     }
   }
 
+  // 2. Worldwide Retailer Directory (/retailer)
+  urlEntries.push(`  <url>
+    <loc>${retailerOrigin}/retailer</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="${retailerOrigin}/retailer" />
+    <image:image>
+      <image:loc>${retailerOrigin}/assets/catalog/starlink-standard-4x-bd-residential.jpg</image:loc>
+      <image:title>DSLink Worldwide Starlink Retailer &amp; Dropshipping Program</image:title>
+    </image:image>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>`);
+
+  // 3. All 249 ISO Country Retailer Pages & Published Language Variants (reciprocal hreflang + x-default)
+  for (const country of ISO_COUNTRIES) {
+    const hreflangLinks = buildCountryRetailerHreflang(retailerOrigin, country)
+      .map(
+        (a) =>
+          `    <xhtml:link rel="alternate" hreflang="${escapeHtmlAttr(a.hreflang)}" href="${escapeHtmlAttr(a.href)}" />`
+      )
+      .join('\n');
+
+    for (const lang of country.supportedLangs) {
+      const path = buildCountryRetailerPath(country.slug, lang);
+      const priority =
+        country.iso2 === 'BD' || country.iso2 === 'US'
+          ? '0.95'
+          : country.fulfillmentStatus === 'live_local' || country.fulfillmentStatus === 'live_dhl'
+          ? '0.85'
+          : '0.7';
+      urlEntries.push(`  <url>
+    <loc>${escapeHtmlAttr(`${retailerOrigin}${path}`)}</loc>
+${hreflangLinks}
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>${priority}</priority>
+  </url>`);
+    }
+  }
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+        xmlns:xhtml="http://www.w3.org/1999/xhtml"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${urlEntries.join('\n')}
 </urlset>
 `;
@@ -711,19 +844,25 @@ export function generateServerRenderedBodyHtml(
   }
 
   if (normalizedPath === '/legal') {
-    const policyLinks = LEGAL_POLICIES.map((p) => {
-      const title =
-        locale === 'bn' ? p.titleBn : locale === 'my' ? p.titleMy : p.titleEn;
-      const desc =
-        locale === 'bn' ? p.shortDescBn : locale === 'my' ? p.shortDescMy : p.shortDescEn;
-      return `<li><a href="${locLink(p.path)}">${escapeHtmlAttr(title)}</a>: ${escapeHtmlAttr(desc)}</li>`;
+    const categoriesHtml = LEGAL_DIRECTORY_CATEGORIES.map((cat) => {
+      const catTitle =
+        locale === 'bn' ? cat.titleBn : locale === 'my' ? cat.titleMy : cat.titleEn;
+      const itemsHtml = cat.items
+        .map((item) => {
+          const itemTitle =
+            locale === 'bn' ? item.titleBn : locale === 'my' ? item.titleMy : item.titleEn;
+          const itemHref = item.localizeHref ? locLink(item.href) : item.href;
+          return `<li><a href="${escapeHtmlAttr(itemHref)}">${escapeHtmlAttr(itemTitle)}</a></li>`;
+        })
+        .join('\n');
+      return `<section id="${escapeHtmlAttr(cat.id)}"><h2>${escapeHtmlAttr(catTitle)}</h2><ul>${itemsHtml}</ul></section>`;
     }).join('\n');
     return `
-      <div class="min-h-screen bg-black text-neutral-100 px-6 py-12 max-w-4xl mx-auto space-y-6">
-        <p class="text-xs font-mono text-neutral-400">DEV SPARK SOFT LIMITED · DSLINK</p>
-        <h1 class="text-3xl font-bold text-white">${escapeHtmlAttr(seo.title)}</h1>
+      <div class="min-h-screen bg-[#04070c] text-slate-100 px-6 py-12 max-w-5xl mx-auto space-y-6">
+        <p class="text-xs font-mono text-cyan-300">DEV SPARK SOFT LIMITED · DEVSPARK LINK</p>
+        <h1 class="text-3xl font-bold text-white">${escapeHtmlAttr(locale === 'bn' ? 'আইনগত তথ্য ও নীতিমালা' : 'Legal & Policies')}</h1>
         <p>${escapeHtmlAttr(seo.description)}</p>
-        <ul>${policyLinks}</ul>
+        ${categoriesHtml}
         <nav aria-label="Language switcher">${languageNavLinks}</nav>
         ${socialFooterHtml}
       </div>
@@ -754,12 +893,12 @@ export function generateServerRenderedBodyHtml(
         })
         .join('\n');
       return `
-        <div class="min-h-screen bg-black text-neutral-100 px-6 py-12 max-w-4xl mx-auto space-y-6">
-          <p class="text-xs font-mono text-neutral-400">DEV SPARK SOFT LIMITED · ${escapeHtmlAttr(policy.path)}</p>
+        <div class="min-h-screen bg-[#04070c] text-slate-100 px-6 py-12 max-w-4xl mx-auto space-y-6">
+          <p class="text-xs font-mono text-cyan-300">DEV SPARK SOFT LIMITED · DEVSPARK LINK</p>
           <h1 class="text-3xl font-bold text-white">${escapeHtmlAttr(title)}</h1>
           <p>${escapeHtmlAttr(intro)}</p>
           ${sectionsHtml}
-          <p><a href="${locLink('/Legal')}">${escapeHtmlAttr(heroCopy.legalLabel)}</a></p>
+          <p><a href="${locLink('/Legal')}">${escapeHtmlAttr(locale === 'bn' ? 'আইনগত তথ্য ও নীতিমালায় ফিরুন' : 'Back to Legal & Policies')}</a></p>
           <nav aria-label="Language switcher">${languageNavLinks}</nav>
           ${socialFooterHtml}
         </div>
@@ -926,43 +1065,38 @@ export function generateServerRenderedBodyHtml(
     `.trim();
   }
 
-  // Homepage semantic initial HTML (uses localized country-aware hero copy + all 5 catalog offers)
+  // Homepage semantic initial HTML (dark-styled fallback matching React storefront; zero unstyled serif flash or oversized raw images)
   const homeOfferCardsHtml = CORE_FEATURED_VARIANT_IDS.map((id) => {
     const p = DEFAULT_CENTRAL_PRODUCTS[id];
     const href = locLink(p.detailUrl || `/kits/${p.id}`);
-    return `<a href="${href}" class="p-4 border border-white/20 rounded-lg block">
-      <img src="${escapeHtmlAttr(p.image)}" alt="${escapeHtmlAttr(p.imageAlt || p.name)}" width="320" height="240" />
-      <h2>${escapeHtmlAttr(p.name)}</h2>
-      <p>${formatBdt(p.price)} BDT${p.category === 'rental' ? ' One-Time Fee' : ''}</p>
-      <p>${escapeHtmlAttr(p.variantLabel || '')}</p>
+    return `<a href="${href}" class="p-4 border border-slate-800 bg-[#0b0f17] rounded-xl block" style="background:#0b0f17;border:1px solid rgba(148,163,184,0.22);border-radius:12px;padding:16px;display:block;color:#f8fafc;text-decoration:none;">
+      <img src="${escapeHtmlAttr(p.image)}" alt="${escapeHtmlAttr(p.imageAlt || p.name)}" width="320" height="240" style="width:100%;max-height:200px;object-fit:contain;border-radius:8px;background:#04070c;display:block;margin-bottom:12px;" />
+      <h2 style="font-size:1rem;font-weight:700;margin:0 0 6px;color:#f8fafc;">${escapeHtmlAttr(p.name)}</h2>
+      <p style="font-size:1.05rem;font-weight:700;margin:0;color:#22d3ee;">${formatBdt(p.price)}${p.category === 'rental' ? ' One-Time Fee' : ''}</p>
     </a>`;
   }).join('\n');
 
   return `
-    <div class="min-h-screen bg-black text-neutral-100">
-      <header class="flex items-center justify-between gap-8 px-6 py-4 border-b border-white/15 max-w-[1280px] mx-auto">
-        <a href="${locLink('/')}" class="text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0">DEVSPARK LINK (DSLINK)</a>
-        <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-neutral-300" aria-label="Main Navigation">
-          <a href="${locLink('/kits')}" class="hover:text-white">Starlink Kits</a>
-          <a href="${locLink('/rental')}" class="hover:text-white">Starlink Rental Kit</a>
-          <a href="${locLink('/roaming-packages')}" class="hover:text-white">Roaming</a>
-          <a href="${locLink('/resell')}" class="hover:text-white">Resell &amp; Partner</a>
-          <a href="${locLink('/worldwide-delivery')}" class="hover:text-white">Worldwide Delivery</a>
-          <a href="${locLink('/Legal')}" class="hover:text-white">${escapeHtmlAttr(heroCopy.legalLabel)}</a>
+    <div class="min-h-screen bg-[#04070c] text-slate-100" style="min-height:100vh;background:#04070c;color:#f8fafc;font-family:'Plus Jakarta Sans','Hind Siliguri',system-ui,sans-serif;">
+      <header class="flex items-center justify-between gap-8 px-6 py-4 border-b border-slate-800 max-w-[1280px] mx-auto" style="max-width:1280px;margin:0 auto;padding:16px 24px;border-bottom:1px solid rgba(148,163,184,0.2);display:flex;align-items:center;justify-content:space-between;">
+        <a href="${locLink('/')}" class="text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0" style="color:#ffffff;font-weight:800;text-decoration:none;">DEVSPARK LINK</a>
+        <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300" aria-label="Main Navigation" style="display:flex;gap:20px;font-size:0.875rem;">
+          <a href="${locLink('/kits')}" class="hover:text-white" style="color:#cbd5e1;text-decoration:none;">Starlink Kits</a>
+          <a href="${locLink('/rental')}" class="hover:text-white" style="color:#cbd5e1;text-decoration:none;">Rental</a>
+          <a href="${locLink('/roaming-packages')}" class="hover:text-white" style="color:#cbd5e1;text-decoration:none;">Roaming</a>
+          <a href="${locLink('/worldwide-delivery')}" class="hover:text-white" style="color:#cbd5e1;text-decoration:none;">Delivery</a>
+          <a href="${locLink('/warranty')}" class="hover:text-white" style="color:#cbd5e1;text-decoration:none;">Warranty</a>
         </nav>
       </header>
-      <main class="max-w-[1280px] mx-auto px-6 py-16 space-y-12">
+      <main class="max-w-[1280px] mx-auto px-6 py-12 space-y-10" style="max-width:1280px;margin:0 auto;padding:40px 24px;">
         <section aria-labelledby="dslink-hero-heading" class="space-y-4">
-          <h1 id="dslink-hero-heading" data-ssr-hero-heading="true" class="text-4xl md:text-5xl font-bold text-white tracking-tight">${escapeHtmlAttr(heroCopy.heading)}</h1>
-          <p data-ssr-hero-description="true" class="text-base text-slate-200 max-w-3xl">${escapeHtmlAttr(heroCopy.description)}</p>
-          <p class="text-sm text-neutral-200 max-w-3xl">${escapeHtmlAttr(heroCopy.serviceLine)}</p>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <h1 id="dslink-hero-heading" data-ssr-hero-heading="true" class="text-3xl md:text-5xl font-bold text-white tracking-tight" style="font-size:2.25rem;font-weight:800;color:#ffffff;margin:0 0 12px;">${escapeHtmlAttr(heroCopy.heading)}</h1>
+          <p data-ssr-hero-description="true" class="text-base text-slate-300 max-w-2xl" style="color:#cbd5e1;max-width:42rem;margin:0 0 20px;">${escapeHtmlAttr(heroCopy.description)}</p>
+          <a href="${locLink('/kits')}" style="display:inline-block;background:#22d3ee;color:#04131a;font-weight:700;padding:12px 20px;border-radius:8px;text-decoration:none;margin-bottom:28px;">View Starlink Kits</a>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;">
             ${homeOfferCardsHtml}
           </div>
-          <p class="text-xs text-neutral-300 max-w-3xl">${escapeHtmlAttr(heroCopy.worldwideNote)} <a href="${locLink('/Legal')}">${escapeHtmlAttr(heroCopy.legalLabel)}</a> · <a href="${locLink('/support')}">${escapeHtmlAttr(heroCopy.supportLabel)}</a></p>
         </section>
-        <nav aria-label="Language switcher" class="text-xs text-neutral-400">${languageNavLinks}</nav>
-        ${socialFooterHtml}
       </main>
     </div>
   `.trim();
@@ -973,10 +1107,163 @@ export interface ServerVisitorCountry {
   source: string;
 }
 
+function buildOfficialFaviconTags(): string {
+  const v = OFFICIAL_FAVICON_VERSION;
+  return `<!-- Official DSLink Favicon & App Icons -->
+    <link rel="manifest" href="/manifest.json?v=${v}" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=${v}" />
+    <link rel="shortcut icon" href="/favicon.ico?v=${v}" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=${v}" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=${v}" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=${v}" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=${v}" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png?v=${v}" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/favicon-512x512.png?v=${v}" />`;
+}
+
+function buildPublicRetailerSsrHtml(
+  country: IsoCountryRecord | null,
+  lang: string,
+  origin: string
+): {
+  title: string;
+  description: string;
+  canonicalUrl: string;
+  htmlLang: string;
+  dir: 'ltr' | 'rtl';
+  hreflangLinks: { hreflang: string; href: string }[];
+  bodyHtml: string;
+  jsonLd: Record<string, any>[];
+} {
+  const langMeta = getRetailerLanguageMeta(lang);
+  const pack = getRetailerTranslations(lang);
+  const hero = country
+    ? formatRetailerHero(pack, country.iso2, country.name)
+    : {
+        title: 'DSLink Worldwide Starlink Retailer & Dropshipping Program (249 Countries)',
+        subtitle:
+          'Sell genuine Starlink kits globally with zero inventory. Select your country below to view local fulfillment, shipping, commission rules, and apply free.',
+      };
+  const seoTitle = country
+    ? `${hero.title} | DSLink (${country.name})`
+    : 'DSLink Worldwide Starlink Retailer & Dropshipping Directory (249 Countries) | DEVSPARK LINK';
+  const seoDescription = hero.subtitle;
+  const canonicalPath = country ? buildCountryRetailerPath(country.slug, lang) : '/retailer';
+  const canonicalUrl = `${origin}${canonicalPath}`;
+  const hreflangLinks = country
+    ? buildCountryRetailerHreflang(origin, country)
+    : [{ hreflang: 'x-default', href: `${origin}/retailer` }];
+
+  const languageNavHtml = country
+    ? country.supportedLangs
+        .map((code) => {
+          const m = getRetailerLanguageMeta(code);
+          const href = buildCountryRetailerPath(country.slug, code);
+          return `<a href="${escapeHtmlAttr(href)}" hreflang="${escapeHtmlAttr(m.hreflang)}" style="color:#67e8f9;text-decoration:underline;margin-right:12px;">${escapeHtmlAttr(m.nativeLabel)}</a>`;
+        })
+        .join('')
+    : '';
+
+  const directoryCountries = country ? ISO_COUNTRIES.slice(0, 36) : ISO_COUNTRIES;
+  const directoryLinksHtml = directoryCountries
+    .map(
+      (c) =>
+        `<a href="${escapeHtmlAttr(buildCountryRetailerPath(c.slug, c.defaultLang))}" style="color:#cbd5e1;text-decoration:none;border:1px solid rgba(148,163,184,0.2);padding:4px 10px;border-radius:6px;font-size:12px;">${escapeHtmlAttr(c.name)} (${escapeHtmlAttr(c.slug)})</a>`
+    )
+    .join(' ');
+
+  const kitsHtml = CORE_FEATURED_VARIANT_IDS.map((id) => {
+    const p = DEFAULT_CENTRAL_PRODUCTS[id];
+    if (!p) return '';
+    return `<article style="background:#0b1220;border:1px solid rgba(148,163,184,0.2);border-radius:12px;padding:14px;">
+      <img src="${escapeHtmlAttr(p.image)}" alt="${escapeHtmlAttr(p.imageAlt || p.name)}" width="400" height="400" style="width:100%;aspect-ratio:1/1;object-fit:contain;background:#ffffff;border-radius:8px;margin-bottom:10px;" />
+      <h3 style="margin:0 0 6px;font-size:15px;color:#ffffff;">${escapeHtmlAttr(p.name)}</h3>
+      <p style="margin:0;color:#22d3ee;font-weight:700;">${formatBdt(p.price)}</p>
+    </article>`;
+  }).join('');
+
+  const whatsappText = encodeURIComponent(
+    pack.whatsappPrefillTemplate.replace('{country}', country ? country.name : 'Worldwide')
+  );
+
+  const bodyHtml = `<div dir="${langMeta.dir}" style="min-height:100vh;background:#04070c;color:#f8fafc;font-family:'Plus Jakarta Sans','Hind Siliguri',system-ui,sans-serif;">
+    <header style="max-width:1200px;margin:0 auto;padding:16px 24px;border-bottom:1px solid rgba(148,163,184,0.2);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+      <a href="/" style="display:inline-flex;align-items:center;gap:10px;text-decoration:none;">
+        <img src="${OFFICIAL_BRAND_LOGO_JPG}" alt="DEVSPARK LINK (DSLink)" width="160" height="38" style="height:36px;width:auto;border-radius:6px;" />
+      </a>
+      <nav aria-label="Retailer navigation" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:13px;">
+        <a href="/retailer" style="color:#cbd5e1;text-decoration:none;">${escapeHtmlAttr(pack.navWorldwideDirectory)}</a>
+        ${languageNavHtml}
+        <a href="/retailer/portal" style="background:#22d3ee;color:#04131a;font-weight:700;padding:8px 14px;border-radius:8px;text-decoration:none;">${escapeHtmlAttr(pack.navRetailerLogin)}</a>
+      </nav>
+    </header>
+    <main style="max-width:1200px;margin:0 auto;padding:36px 24px;">
+      <p style="color:#22d3ee;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;margin:0 0 8px;">${escapeHtmlAttr(country ? `${country.name} (${country.iso2}) · ${country.region}` : 'Worldwide Starlink Retailer Program · 249 Countries')}</p>
+      <h1 style="font-size:2rem;line-height:1.25;font-weight:800;margin:0 0 14px;color:#ffffff;">${escapeHtmlAttr(hero.title)}</h1>
+      <p style="font-size:1rem;line-height:1.65;color:#cbd5e1;max-width:48rem;margin:0 0 22px;">${escapeHtmlAttr(hero.subtitle)}</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:32px;">
+        <a href="#retailer-apply-form" style="background:#22d3ee;color:#04131a;font-weight:700;padding:12px 20px;border-radius:10px;text-decoration:none;">${escapeHtmlAttr(pack.ctaApplyNow)}</a>
+        <a href="https://wa.me/8801326370218?text=${whatsappText}" target="_blank" rel="noopener noreferrer" style="border:1px solid rgba(34,211,238,0.4);color:#67e8f9;font-weight:600;padding:12px 20px;border-radius:10px;text-decoration:none;">${escapeHtmlAttr(pack.ctaWhatsapp)}</a>
+      </div>
+      <section style="margin-bottom:32px;">
+        <h2 style="font-size:1.35rem;font-weight:700;margin:0 0 14px;color:#ffffff;">${escapeHtmlAttr(pack.eligibleProductsTitle)}</h2>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;">${kitsHtml}</div>
+      </section>
+      <section style="margin-bottom:32px;">
+        <h2 style="font-size:1.25rem;font-weight:700;margin:0 0 12px;color:#ffffff;">${escapeHtmlAttr(pack.navWorldwideDirectory)}</h2>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">${directoryLinksHtml}</div>
+      </section>
+    </main>
+  </div>`;
+
+  const jsonLd: Record<string, any>[] = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: seoTitle,
+      description: seoDescription,
+      url: canonicalUrl,
+      inLanguage: langMeta.hreflang,
+      publisher: {
+        '@type': 'Organization',
+        name: 'DEV SPARK SOFT LIMITED',
+        alternateName: ['DEVSPARK LINK', 'DSLink'],
+        url: origin,
+        logo: `${origin}${OFFICIAL_BRAND_LOGO_JPG}`,
+      },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: country
+        ? [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+            { '@type': 'ListItem', position: 2, name: 'Retailer Program', item: `${origin}/retailer` },
+            { '@type': 'ListItem', position: 3, name: country.name, item: canonicalUrl },
+          ]
+        : [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+            { '@type': 'ListItem', position: 2, name: 'Retailer Program', item: canonicalUrl },
+          ],
+    },
+  ];
+
+  return {
+    title: seoTitle,
+    description: seoDescription,
+    canonicalUrl,
+    htmlLang: langMeta.hreflang,
+    dir: langMeta.dir,
+    hreflangLinks,
+    bodyHtml,
+    jsonLd,
+  };
+}
+
 /**
  * Injects locale-URL-driven SEO <head> tags and server-rendered <body> markup.
  * SEO metadata (title, description, canonical, hreflang, OG) is strictly determined
- * by the locale URL and NEVER changes based on visitor IP country.
+ * by the URL and NEVER changes based on visitor IP country.
  */
 export function buildDomainHtmlDocument(
   baseHtml: string,
@@ -986,6 +1273,96 @@ export function buildDomainHtmlDocument(
   options?: { isNotFound?: boolean }
 ): string {
   const config = DOMAIN_SEO_CONFIGS[domain];
+  const safeVisitorCountry: ServerVisitorCountry = {
+    countryCode: normalizeValidIsoCountry(visitorCountry?.countryCode || null),
+    source: visitorCountry?.source || 'unavailable',
+  };
+
+  // Dedicated SSR + SEO path for /retailer and all 249 ISO country / language pages
+  const retailerMatch = !options?.isNotFound ? parsePublicRetailerRoute(pathname) : null;
+  if (retailerMatch) {
+    const retailerOrigin = 'https://devsparksoft.com.bd';
+    const rSsr = buildPublicRetailerSsrHtml(
+      retailerMatch.country || null,
+      retailerMatch.lang || retailerMatch.country?.defaultLang || 'en',
+      retailerOrigin
+    );
+    const ogImageUrl = `${retailerOrigin}/assets/catalog/starlink-standard-4x-bd-residential.jpg`;
+    const hreflangTags = rSsr.hreflangLinks
+      .map(
+        (link) =>
+          `<link rel="alternate" hreflang="${escapeHtmlAttr(link.hreflang)}" href="${escapeHtmlAttr(link.href)}" />`
+      )
+      .join('\n    ');
+    const jsonLdScripts = rSsr.jsonLd
+      .map(
+        (schema) =>
+          `<script type="application/ld+json" data-domain-seo="true">\n${JSON.stringify(schema, null, 2)}\n</script>`
+      )
+      .join('\n    ');
+    const safeTitle = escapeHtmlAttr(rSsr.title);
+    const safeDescription = escapeHtmlAttr(rSsr.description);
+    const safeCanonical = escapeHtmlAttr(rSsr.canonicalUrl);
+
+    const retailerHeadBlock = `<!-- DSLink Country Retailer SEO (${rSsr.htmlLang} · ${retailerMatch.country?.slug || 'WORLDWIDE'}) -->
+    <title>${safeTitle}</title>
+    <meta name="description" content="${safeDescription}" />
+    <meta http-equiv="content-language" content="${escapeHtmlAttr(rSsr.htmlLang)}" />
+    <meta name="author" content="DEVSPARK LINK BY DEV SPARK SOFT LIMITED (DNCC/037306)" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="google-site-verification" content="${config.gscVerificationToken}" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="canonical" href="${safeCanonical}" />
+    ${hreflangTags}
+
+    ${buildOfficialFaviconTags()}
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DEVSPARK LINK — DEV SPARK SOFT LIMITED" />
+    <meta property="og:url" content="${safeCanonical}" />
+    <meta property="og:title" content="${safeTitle}" />
+    <meta property="og:description" content="${safeDescription}" />
+    <meta property="og:image" content="${escapeHtmlAttr(ogImageUrl)}" />
+    <meta property="og:image:secure_url" content="${escapeHtmlAttr(ogImageUrl)}" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1254" />
+    <meta property="og:image:height" content="1254" />
+    <meta property="og:image:alt" content="${safeTitle}" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="${safeCanonical}" />
+    <meta name="twitter:title" content="${safeTitle}" />
+    <meta name="twitter:description" content="${safeDescription}" />
+    <meta name="twitter:image" content="${escapeHtmlAttr(ogImageUrl)}" />
+    <meta name="twitter:image:alt" content="${safeTitle}" />
+
+    ${jsonLdScripts}`;
+
+    let html = baseHtml;
+    html = html.replace(
+      /<html([^>]*)\blang="[^"]*"([^>]*)>/i,
+      `<html$1lang="${escapeHtmlAttr(rSsr.htmlLang)}" dir="${rSsr.dir}"$2>`
+    );
+    if (html.includes('<!-- SEO_HEAD_START -->') && html.includes('<!-- SEO_HEAD_END -->')) {
+      html = html.replace(
+        /<!-- SEO_HEAD_START -->[\s\S]*?<!-- SEO_HEAD_END -->/,
+        `<!-- SEO_HEAD_START -->\n    ${retailerHeadBlock}\n    <!-- SEO_HEAD_END -->`
+      );
+    }
+    const visitorCountryScript = `window.__VISITOR_COUNTRY__ = ${JSON.stringify(safeVisitorCountry)};`;
+    const domainBootScript = `<script data-domain-boot="true">window.__INITIAL_DOMAIN__ = "devsparksoft.com.bd";${visitorCountryScript}</script>`;
+    html = html.replace(/<script[^>]*data-domain-boot="true"[^>]*>[\s\S]*?<\/script>\s*/gi, '');
+    html = html.replace(/<script>window\.__INITIAL_DOMAIN__ =[\s\S]*?<\/script>\s*/gi, '');
+    if (html.includes('<!-- SSR_ROOT_START -->') && html.includes('<!-- SSR_ROOT_END -->')) {
+      html = html.replace(
+        /<div id="root">\s*<!-- SSR_ROOT_START -->[\s\S]*?<!-- SSR_ROOT_END -->\s*<\/div>/,
+        `${domainBootScript}\n    <div id="root"><!-- SSR_ROOT_START -->${rSsr.bodyHtml}<!-- SSR_ROOT_END --></div>`
+      );
+    }
+    return html;
+  }
+
   const parsed = parseLocalePath(pathname);
   const normalizedBasePath = parsed.basePath.toLowerCase();
   const isNotFound = Boolean(options?.isNotFound) || !isKnownSiteRoute(pathname);
@@ -993,12 +1370,6 @@ export function buildDomainHtmlDocument(
   // SEO metadata is derived strictly from the locale URL (never from visitor IP)
   const localizedSeo = getLocalizedRouteSeo(domain, pathname);
   const canonicalUrl = localizedSeo.canonicalUrl;
-
-  // Country-level geolocation only affects homepage hero body copy (never head metadata)
-  const safeVisitorCountry: ServerVisitorCountry = {
-    countryCode: normalizeValidIsoCountry(visitorCountry?.countryCode || null),
-    source: visitorCountry?.source || 'unavailable',
-  };
 
   const ssrBody = generateServerRenderedBodyHtml(
     domain,
@@ -1081,14 +1452,9 @@ export function buildDomainHtmlDocument(
         ]
       : [...config.jsonLd, ...catalogSchemas];
 
-  const isResellSubpage =
-    normalizedBasePath === '/resell/authorized-retailer' ||
-    normalizedBasePath === '/resell/business-partnership';
-  const isResellRoot = normalizedBasePath === '/resell';
   const isKitDetailSubpage =
     normalizedBasePath.startsWith('/kits/') || normalizedBasePath.startsWith('/products/');
-  const breadcrumbOrigin =
-    isResellRoot || isResellSubpage ? 'https://devsparksoft.com.bd' : config.origin;
+  const breadcrumbOrigin = config.origin;
 
   const breadcrumbSchema =
     !isNotFound && !localizedSeo.noindex && normalizedBasePath !== '/'
@@ -1096,28 +1462,7 @@ export function buildDomainHtmlDocument(
           {
             '@context': 'https://schema.org',
             '@type': 'BreadcrumbList',
-            itemListElement: isResellSubpage
-              ? [
-                  {
-                    '@type': 'ListItem',
-                    position: 1,
-                    name: 'Home',
-                    item: `${breadcrumbOrigin}${buildLocalePath('/', localizedSeo.language)}`,
-                  },
-                  {
-                    '@type': 'ListItem',
-                    position: 2,
-                    name: 'Resell',
-                    item: `${breadcrumbOrigin}${buildLocalePath('/resell', localizedSeo.language)}`,
-                  },
-                  {
-                    '@type': 'ListItem',
-                    position: 3,
-                    name: pageTitle.split('|')[0].trim(),
-                    item: canonicalUrl,
-                  },
-                ]
-              : isKitDetailSubpage
+            itemListElement: isKitDetailSubpage
               ? [
                   {
                     '@type': 'ListItem',
@@ -1207,32 +1552,23 @@ export function buildDomainHtmlDocument(
       ? 'noindex, nofollow'
       : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
-  const isSquareProductOg =
-    normalizedBasePath === '/kits/starlink-standard-4x' ||
-    normalizedBasePath === '/products/starlink-standard-4x' ||
-    normalizedBasePath === '/kits/starlink-standard-4x-bd-residential' ||
-    normalizedBasePath === '/kits/starlink-mini-kit' ||
-    normalizedBasePath === '/products/starlink-mini-kit' ||
-    normalizedBasePath === '/kits/starlink-mini-bd-residential' ||
-    isRental;
-
   const routeOgImage =
     normalizedBasePath === '/kits/starlink-standard-4x' ||
     normalizedBasePath === '/products/starlink-standard-4x'
-      ? '/assets/products/starlink-standard-4x-roam-unlimited.jpg'
+      ? PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'].primaryPhoto!.fallbackSrc
       : normalizedBasePath === '/kits/starlink-standard-4x-bd-residential'
-      ? '/assets/products/starlink-standard-4x-bd-residential.jpg'
+      ? PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!.fallbackSrc
       : normalizedBasePath === '/kits/starlink-mini-kit' ||
         normalizedBasePath === '/products/starlink-mini-kit'
-      ? '/assets/products/starlink-mini-global-roam.jpg'
+      ? PRODUCT_MEDIA_REGISTRY['starlink-mini-kit'].primaryPhoto!.fallbackSrc
       : normalizedBasePath === '/kits/starlink-mini-bd-residential'
-      ? '/assets/products/starlink-mini-bd-residential.jpg'
+      ? PRODUCT_MEDIA_REGISTRY['starlink-mini-bd-residential'].primaryPhoto!.fallbackSrc
       : isRental
-      ? '/assets/products/starlink-standard-4x-rental.jpg'
+      ? PRODUCT_MEDIA_REGISTRY['starlink-rental-kit'].primaryPhoto!.fallbackSrc
       : config.ogImage;
 
-  const ogImageWidth = isSquareProductOg ? '1024' : '1280';
-  const ogImageHeight = isSquareProductOg ? '1024' : '720';
+  const ogImageWidth = '1254';
+  const ogImageHeight = '1254';
 
   const ogImageUrl = routeOgImage.startsWith('http')
     ? routeOgImage
@@ -1253,14 +1589,7 @@ export function buildDomainHtmlDocument(
     ${isNotFound ? '' : `<link rel="canonical" href="${safeCanonical}" />`}
     ${hreflangTags}
 
-    <!-- Favicon & App Icons -->
-    <link rel="manifest" href="/manifest.json" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" type="image/jpeg" href="/favicon-devspark.jpg" />
-    <link rel="shortcut icon" type="image/jpeg" href="/favicon-devspark.jpg" />
-    <link rel="apple-touch-icon" href="/favicon-devspark.jpg" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/favicon-512x512.png" />
+    ${buildOfficialFaviconTags()}
 
     <!-- OpenGraph / Facebook / WhatsApp Meta Tags -->
     <meta property="og:type" content="${isArticleRoute ? 'article' : 'website'}" />
@@ -1300,13 +1629,22 @@ export function buildDomainHtmlDocument(
     );
   }
 
-  // Inject ONLY country-level visitor code (never raw IP) so client hydrates matching hero copy
   const visitorCountryScript = `window.__VISITOR_COUNTRY__ = ${JSON.stringify(safeVisitorCountry)};`;
-  const domainBootScript = `<script>window.__INITIAL_DOMAIN__ = "${config.domain}";${visitorCountryScript}</script>`;
-  html = html.replace(
-    /<div id="root">[\s\S]*?<\/div>/,
-    `${domainBootScript}\n    <div id="root">${ssrBody}</div>`
-  );
+  const domainBootScript = `<script data-domain-boot="true">window.__INITIAL_DOMAIN__ = "${config.domain}";${visitorCountryScript}</script>`;
+  html = html.replace(/<script[^>]*data-domain-boot="true"[^>]*>[\s\S]*?<\/script>\s*/gi, '');
+  html = html.replace(/<script>window\.__INITIAL_DOMAIN__ =[\s\S]*?<\/script>\s*/gi, '');
+
+  if (html.includes('<!-- SSR_ROOT_START -->') && html.includes('<!-- SSR_ROOT_END -->')) {
+    html = html.replace(
+      /<div id="root">\s*<!-- SSR_ROOT_START -->[\s\S]*?<!-- SSR_ROOT_END -->\s*<\/div>/,
+      `${domainBootScript}\n    <div id="root"><!-- SSR_ROOT_START -->${ssrBody}<!-- SSR_ROOT_END --></div>`
+    );
+  } else {
+    html = html.replace(
+      /<div id="root"><\/div>/,
+      `${domainBootScript}\n    <div id="root"><!-- SSR_ROOT_START -->${ssrBody}<!-- SSR_ROOT_END --></div>`
+    );
+  }
 
   return html;
 }
