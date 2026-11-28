@@ -194,6 +194,10 @@ export default function SubscriberInvoiceViewPage({
       label: "CANCELLED",
       classes: "border-slate-200 bg-slate-100 text-slate-500",
     },
+    void: {
+      label: "VOID",
+      classes: "border-slate-200 bg-slate-100 text-slate-500",
+    },
   };
   const badge = statusBadgeMap[invoice.status] || statusBadgeMap.unpaid;
 

@@ -31,7 +31,9 @@ export type BillingInvoiceStatus =
   | "under_review"
   | "paid"
   | "waived"
-  | "void";
+  | "void"
+  | "overdue"
+  | "cancelled";
 
 export type BillingReminderStage =
   | "day1_invoice"
@@ -65,6 +67,7 @@ export const DEFAULT_DSLINK_PAY_TEN_PERCENT_CONFIG: DSLinkPayTenPercentConfig = 
 
 export interface TenPercentCalculationResult {
   ruleActive: boolean;
+  ruleApplied?: boolean;
   mode: TenPercentRuleMode;
   currency: BillingCurrency;
   originalBalance: number;
@@ -72,7 +75,11 @@ export interface TenPercentCalculationResult {
   surchargeAmount: number;
   discountCreditAmount: number;
   amountPayableNow: number;
+  payableNowAmount?: number;
   remainingBalanceAfterPayment: number;
+  remainingAfterPayableNowAmount?: number;
+  adjustmentLabel?: string;
+  adjustmentAmount?: number;
   summaryTitleEn: string;
   summaryTitleBn: string;
   explanationEn: string;
@@ -161,6 +168,7 @@ export interface SubscriberRecord {
 
   // Kit details (model and category kept as separate fields)
   kitNumber: string;
+  starlinkKitNumber?: string;
   kitModelId: string;
   kitModelName: string;
   kitCategoryId: string;
@@ -169,6 +177,8 @@ export interface SubscriberRecord {
   // Package & pricing details
   packageId: string;
   packageName: string;
+  packageVariantId?: string;
+  packageVariantLabel?: string;
   variantId?: string;
   variantName?: string;
   dataAllowance: string;
@@ -182,7 +192,10 @@ export interface SubscriberRecord {
 
   // Service dates & proration
   serviceStartDate: string; // YYYY-MM-DD
+  actualServiceStartDate?: string;
   firstBillingCycle: string; // YYYY-MM
+  firstEligibleBillingCycle?: string;
+  firstMonthlyInvoiceDate?: string;
   isExistingSubscriberNoHistory: boolean;
   prorationPolicy: ProrationPolicyMode;
   proratedPartialMonthAmount: number;
@@ -206,6 +219,7 @@ export interface SubscriberRecord {
 
   // Payment channel eligibility
   allowPayWithStarlink: boolean;
+  eligibleForStarlinkDirectPay?: boolean;
 
   // Opening balance & adjustments
   openingBalance: number;
@@ -222,6 +236,7 @@ export interface SubscriberRecord {
 export interface BillingInvoiceLineItem {
   id: string;
   description: string;
+  label?: string;
   periodLabel?: string;
   quantity: number;
   unitAmount: number;
@@ -236,6 +251,7 @@ export interface BillingAppliedPaymentRecord {
   currency: BillingCurrency;
   method: "dslink_pay" | "starlink_direct" | "manual_admin" | "stripe_card" | "bangla_qr" | "bank_transfer";
   reference: string;
+  transactionReference?: string;
   note?: string;
   recordedBy: string;
   paidAt: string;
@@ -272,6 +288,7 @@ export interface SubscriberBillingInvoice {
   uniquenessKey: string; // e.g., ACT:SUB-1:1 or MONTHLY:SUB-1:2026-11
   invoiceNumber: string;
   viewToken: string; // Signed/opaque token for authenticated view link
+  publicAccessToken?: string;
   invoiceKind: BillingInvoiceKind;
   documentTitle: "Activation Invoice" | "Monthly Subscription Invoice" | "Payment Receipt";
 
@@ -282,14 +299,18 @@ export interface SubscriberBillingInvoice {
   customerWhatsapp: string;
 
   kitNumber: string;
+  starlinkKitNumber?: string;
   kitModelName: string;
   kitCategoryName: string;
   packageName: string;
+  packageVariantLabel?: string;
   variantName?: string;
   dataAllowance?: string;
 
   billingCycle: string; // YYYY-MM or 'ACTIVATION'
+  billingPeriodStart?: string;
   billingPeriodLabel: string;
+  billingPeriodEnd?: string;
   issueDate: string; // YYYY-MM-DD (Asia/Dhaka)
   dueDate: string; // YYYY-MM-DD (Asia/Dhaka)
 
@@ -298,7 +319,10 @@ export interface SubscriberBillingInvoice {
   subtotalAmount: number;
   surchargeAmount: number;
   creditsTotalAmount: number;
+  discountCreditAmount?: number;
+  appliedCreditAmount?: number;
   paymentsTotalAmount: number;
+  paidAmount?: number;
   remainingBalanceAmount: number;
 
   status: BillingInvoiceStatus;
@@ -307,7 +331,7 @@ export interface SubscriberBillingInvoice {
   // Stable DSLink Pay link
   dslinkPayRequestId?: string;
   dslinkPayToken?: string;
-  dslinkPayUrl?: string;
+  dslinkPayUrl?: string | null;
 
   // Direct Starlink payment eligibility
   eligibleForStarlinkDirectPay: boolean;
@@ -316,8 +340,10 @@ export interface SubscriberBillingInvoice {
   appliedPayments: BillingAppliedPaymentRecord[];
   appliedCredits: BillingAppliedCreditRecord[];
   evidenceSubmissions: BillingEvidenceSubmission[];
+  paymentConfirmations?: any[];
 
   // Prior unpaid invoices snapshot (kept separate from current invoice balance)
+  priorUnpaidInvoices?: any[];
   priorUnpaidInvoicesSummary: Array<{
     invoiceId: string;
     invoiceNumber: string;

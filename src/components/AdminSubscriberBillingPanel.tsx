@@ -806,6 +806,96 @@ export default function AdminSubscriberBillingPanel({
     emailJobs,
   ]);
 
+  const exportSubscribersCsv = () => {
+    const headers = [
+      "Subscriber ID",
+      "Customer Name",
+      "Email",
+      "WhatsApp",
+      "Kit Number",
+      "Kit Model",
+      "Kit Category",
+      "Package",
+      "Currency",
+      "Monthly Fee",
+      "Activation Fee",
+      "Status",
+      "Service Start Date",
+      "First Billing Cycle",
+    ];
+    const rows = subscribers.map((sub) => [
+      sub.id,
+      `"${(sub.customerName || "").replace(/"/g, '""')}"`,
+      `"${(sub.customerEmail || "").replace(/"/g, '""')}"`,
+      `"${(sub.customerWhatsapp || "").replace(/"/g, '""')}"`,
+      `"${(sub.starlinkKitNumber || "").replace(/"/g, '""')}"`,
+      `"${(sub.kitModelName || "").replace(/"/g, '""')}"`,
+      `"${(sub.kitCategoryName || "").replace(/"/g, '""')}"`,
+      `"${(sub.packageName || "").replace(/"/g, '""')}"`,
+      sub.currency,
+      sub.agreedMonthlyFee,
+      sub.agreedActivationFee,
+      sub.status,
+      sub.actualServiceStartDate,
+      sub.firstEligibleBillingCycle,
+    ]);
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute(
+      "download",
+      `dslink_subscribers_${new Date().toISOString().slice(0, 10)}.csv`
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const exportCustomersCsv = () => {
+    const headers = [
+      "Customer ID",
+      "Customer Name",
+      "Email",
+      "WhatsApp",
+      "Active Kits Count",
+      "BDT Activation Unpaid",
+      "BDT Monthly Unpaid",
+      "BDT Total Unpaid",
+      "USD Activation Unpaid",
+      "USD Monthly Unpaid",
+      "USD Total Unpaid",
+    ];
+    const rows = customerBalances.map((c) => [
+      c.customerId,
+      `"${(c.customerName || "").replace(/"/g, '""')}"`,
+      `"${(c.customerEmail || "").replace(/"/g, '""')}"`,
+      `"${(c.customerWhatsapp || "").replace(/"/g, '""')}"`,
+      c.kitsCount,
+      c.balancesByCurrency.BDT.activationUnpaid,
+      c.balancesByCurrency.BDT.monthlyUnpaid,
+      c.balancesByCurrency.BDT.totalCombinedUnpaid,
+      c.balancesByCurrency.USD.activationUnpaid,
+      c.balancesByCurrency.USD.monthlyUnpaid,
+      c.balancesByCurrency.USD.totalCombinedUnpaid,
+    ]);
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute(
+      "download",
+      `dslink_customers_bulk_${new Date().toISOString().slice(0, 10)}.csv`
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   return (
     <div className="space-y-6 text-slate-900">
       {/* Top Sub-Navigation Bar */}
@@ -851,6 +941,20 @@ export default function AdminSubscriberBillingPanel({
               {tab.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={exportSubscribersCsv}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+          >
+            ↓ Export Subscribers CSV
+          </button>
+          <button
+            type="button"
+            onClick={exportCustomersCsv}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+          >
+            ↓ Export Bulk Customers CSV
+          </button>
           <a
             href="/billing-policy"
             target="_blank"

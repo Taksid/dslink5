@@ -364,7 +364,9 @@ export const ALL_VERIFIED_PAYMENT_INSTITUTIONS: readonly PaymentInstitution[] = 
 export function getLogoDevUrl(domain: string, size: number = 128): string {
   const cleanDomain = domain.trim().toLowerCase();
   const envToken =
-    typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_LOGO_DEV_TOKEN
+    typeof process !== 'undefined' && process.env?.VITE_LOGO_DEV_TOKEN
+      ? String(process.env.VITE_LOGO_DEV_TOKEN).trim()
+      : typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_LOGO_DEV_TOKEN
       ? String((import.meta as any).env.VITE_LOGO_DEV_TOKEN).trim()
       : '';
 

@@ -116,6 +116,7 @@ export async function renderSubscriberBillingInvoicePdfBuffer(
         overdue: { label: "OVERDUE", bg: "#fef2f2", fg: "#991b1b" },
         unpaid: { label: "PAYMENT DUE", bg: "#f8fafc", fg: "#0f172a" },
         cancelled: { label: "CANCELLED", bg: "#f1f5f9", fg: "#475569" },
+        void: { label: "VOID", bg: "#f1f5f9", fg: "#475569" },
       };
       const badge = statusMap[invoice.status] || statusMap.unpaid;
 
