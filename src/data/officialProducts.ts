@@ -2,70 +2,19 @@ import { Product, Package } from '../types';
 
 export const officialStarlinkProducts: Product[] = [
   {
-    id: 'starlink-rental-kit',
-    name: 'Starlink Rental Kit (One-Time Charge)',
-    price: 3000,
-    description: 'Starlink Standard 4X বা Mini Rental Kit — এককালীন মাত্র ৩,০০০ টাকা চার্জ। কিটের মালিকানা ক্রেতার কাছে হস্তান্তর হয় না এবং মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য।',
-    features: [
-      'এককালীন চার্জ মাত্র ৳৩,০০০ টাকা (One-Time Charge)',
-      'Standard 4X অথবা Mini রেন্টাল কিট নির্বাচনের সুবিধা',
-      'মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য',
-      'bKash, Nagad, Rocket বা ব্যাংক Bangla QR পেমেন্ট সাপোর্টেড',
-      '২৪/৭ DSLink টেকনিক্যাল সাপোর্ট'
-    ],
-    specifications: {
-      'Charge Type': 'One-Time Charge (৳3,000 BDT)',
-      'Ownership': 'Rental Only (Ownership Not Transferred)',
-      'Monthly Subscription': 'Billed Separately (Residential / Lite)',
-      'Supported Payment': 'Bangla QR (bKash, Nagad, Rocket, Any Bank)'
-    },
-    images: [
-      '/assets/aistudio/image_04b54f7a.png'
-    ],
-    stock: 50,
-    active: true
-  },
-  {
-    id: 'starlink-standard-4x',
-    name: 'Starlink Standard Kit 4X (Purchase)',
-    price: 41500,
-    description: 'বাসা, অফিস এবং কর্পোরেট ব্যবহারের জন্য সর্বাধুনিক স্টারলিংক স্ট্যান্ডার্ড ৪X (Gen 3) স্যাটেলাইট কিট। বাংলাদেশসহ বিশ্বব্যাপী ডেলিভারি ও প্রযোজ্য এলাকায় COD সুবিধা। মাসিক সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য।',
-    features: [
-      '১৫০ - ৩৫০+ Mbps হাই-স্পিড আনলিমিটেড ডাউনলোড',
-      'Gen 3 ট্রাই-ব্যান্ড Wi-Fi 6 রাউটার (২টি গিগাবিট ল্যান পোর্টসহ)',
-      'IP67 ওয়াটার ও ডাস্ট রেজিস্ট্যান্ট অ্যানটেনা ডিশ',
-      'Global Delivery Available — বিশ্বব্যাপী কিট ডেলিভারি সুবিধা',
-      'প্রযোজ্য এলাকায় (বাংলাদেশের ৬৪ জেলায়) ক্যাশ অন ডেলিভারি (COD) সুবিধা'
-    ],
-    specifications: {
-      'Antenna Type': 'Electronic Phased Array (Gen 3 Standard 4X)',
-      'Field of View': '110° Wide Angle Coverage',
-      'Wi-Fi Technology': '802.11a/b/g/n/ac/ax (Wi-Fi 6 Tri-Band)',
-      'Ethernet Ports': '2x Latching Gigabit Ethernet LAN Ports',
-      'Environmental Rating': 'IP67 Type 4 Waterproof & Monsoon Ready',
-      'Power Consumption': '75 - 100W Average',
-      'Cable Length': '15m (50 ft) Shielded Starlink Cable Included'
-    },
-    images: [
-      '/assets/aistudio/image_04b54f7a.png',
-      '/assets/aistudio/image_141981d5.png'
-    ],
-    stock: 35,
-    active: true
-  },
-  {
     id: 'starlink-mini-kit',
-    name: 'Starlink Mini Kit (Purchase)',
+    name: 'Starlink Mini Global',
     price: 21500,
-    description: 'সহজে ব্যাকপ্যাকে বহনযোগ্য আল্ট্রা-পোর্টেবল স্টারলিংক মিনি কিট। ডিশের ভেতরেই বিল্ট-ইন ওয়াই-ফাই রাউটার এবং মাত্র ২৫ ওয়াট পাওয়ার কনজাম্পশন। বাংলাদেশসহ বিশ্বব্যাপী ডেলিভারি ও প্রযোজ্য এলাকায় COD সুবিধা। মাসিক সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য।',
+    description: 'সহজে ব্যাকপ্যাকে বহনযোগ্য আল্ট্রা-পোর্টেবল Starlink Mini Global কিট। ডিশের ভেতরেই বিল্ট-ইন ওয়াই-ফাই রাউটার এবং মাত্র ২৫ ওয়াট পাওয়ার কনজাম্পশন। বাংলাদেশসহ বিশ্বব্যাপী ডেলিভারি ও প্রযোজ্য এলাকায় COD সুবিধা। সার্ভিস প্ল্যান ঐচ্ছিক এবং মাসিক সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য।',
     features: [
+      'Global Roaming — বাংলাদেশ ও আন্তর্জাতিক ভ্রমণে ব্যবহারযোগ্য',
       '১০০ - ২০০+ Mbps পোর্টেবল স্যাটেলাইট ইন্টারনেট',
       'ডিশের ভেতরেই বিল্ট-ইন Wi-Fi রাউটার (আলাদা রাউটার লাগে না)',
       '১০০W USB-C PD পাওয়ার ব্যাংক বা সোলার দিয়েও চলে',
-      'Global Delivery Available — বিশ্বব্যাপী কিট ডেলিভারি সুবিধা',
       'প্রযোজ্য এলাকায় (বাংলাদেশের ৬৪ জেলায়) ক্যাশ অন ডেলিভারি (COD) সুবিধা'
     ],
     specifications: {
+      'Label': 'Global Roaming',
       'Antenna Type': 'Compact Electronic Phased Array with Integrated Wi-Fi',
       'Weight': '1.10 kg (2.43 lbs) with Kickstand',
       'Dimensions': '298.5 x 259 x 38.5 mm',
@@ -78,6 +27,87 @@ export const officialStarlinkProducts: Product[] = [
       '/assets/aistudio/image_2166da21.png'
     ],
     stock: 25,
+    active: true
+  },
+  {
+    id: 'starlink-standard-4x',
+    name: 'Starlink Standard 4X Global',
+    price: 41500,
+    description: 'Starlink Roam সমর্থিত গন্তব্যে ভ্রমণ ও আন্তর্জাতিক ব্যবহারের জন্য সর্বাধুনিক Starlink Standard 4X Global (Gen 3) স্যাটেলাইট কিট। সামঞ্জস্যপূর্ণ সার্ভিস প্ল্যান: Roam Unlimited (সার্ভিস প্ল্যান ঐচ্ছিক এবং মাসিক ফি আলাদাভাবে প্রযোজ্য)।',
+    features: [
+      'Global Roaming — Roam Unlimited সামঞ্জস্যপূর্ণ ট্রাভেল অপশন',
+      '১৫০ - ৩৫০+ Mbps হাই-স্পিড ডাউনলোড',
+      'Gen 3 ট্রাই-ব্যান্ড Wi-Fi 6 রাউটার (২টি গিগাবিট ল্যান পোর্টসহ)',
+      'IP67 ওয়াটার ও ডাস্ট রেজিস্ট্যান্ট অ্যানটেনা ডিশ',
+      'বাংলাদেশসহ বিশ্বব্যাপী কিট ডেলিভারি ও বাংলাদেশে COD সুবিধা'
+    ],
+    specifications: {
+      'Label': 'Global Roaming — Roam Unlimited',
+      'Compatible Plan': 'Roam Unlimited (Optional at purchase; billed separately)',
+      'Antenna Type': 'Electronic Phased Array (Gen 3 Standard 4X)',
+      'Field of View': '110° Wide Angle Coverage',
+      'Wi-Fi Technology': '802.11a/b/g/n/ac/ax (Wi-Fi 6 Tri-Band)',
+      'Ethernet Ports': '2x Latching Gigabit Ethernet LAN Ports',
+      'Environmental Rating': 'IP67 Type 4 Waterproof & Monsoon Ready',
+      'Cable Length': '15m (50 ft) Shielded Starlink Cable Included'
+    },
+    images: [
+      '/assets/aistudio/image_04b54f7a.png',
+      '/assets/aistudio/image_141981d5.png'
+    ],
+    stock: 35,
+    active: true
+  },
+  {
+    id: 'starlink-standard-4x-bd-residential',
+    name: 'Starlink Standard 4X Bangladesh',
+    price: 11500,
+    description: 'বাংলাদেশে বাসা ও অফিসে ব্যবহারের জন্য Starlink Standard 4X Bangladesh (Gen 3 Wi-Fi 6) কিট। বাংলাদেশে ফ্রি ডেলিভারি ও ক্যাশ অন ডেলিভারি (COD) সুবিধা। সার্ভিস প্ল্যান ঐচ্ছিক এবং মাসিক সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য।',
+    features: [
+      'Bangladesh Only — বাংলাদেশের ৬৪ জেলায় ফ্রি ডেলিভারি ও COD',
+      '১৫০ - ৩৫০+ Mbps হাই-স্পিড স্যাটেলাইট ইন্টারনেট',
+      'Gen 3 ট্রাই-ব্যান্ড Wi-Fi 6 রাউটার (২টি গিগাবিট ল্যান পোর্টসহ)',
+      'কিট কেনার সময় সার্ভিস প্ল্যান যোগ করা সম্পূর্ণ ঐচ্ছিক',
+      'IP67 ওয়াটার ও ডাস্ট রেজিস্ট্যান্ট অ্যানটেনা ডিশ'
+    ],
+    specifications: {
+      'Label': 'Bangladesh Only',
+      'Antenna Type': 'Electronic Phased Array (Gen 3 Standard 4X)',
+      'Wi-Fi Technology': '802.11a/b/g/n/ac/ax (Wi-Fi 6 Tri-Band)',
+      'Ethernet Ports': '2x Latching Gigabit Ethernet LAN Ports',
+      'Environmental Rating': 'IP67 Type 4 Waterproof',
+      'Cable Length': '15m (50 ft) Shielded Starlink Cable Included'
+    },
+    images: [
+      '/assets/aistudio/image_04b54f7a.png'
+    ],
+    stock: 40,
+    active: true
+  },
+  {
+    id: 'starlink-rental-kit',
+    name: 'Starlink Standard 4X Rental',
+    price: 3000,
+    description: 'বাংলাদেশে Starlink Standard 4X Rental — এককালীন মাত্র ৳৩,০০০ অ্যাক্টিভেশন ফি (কিটের মালিকানা ক্রেতার কাছে হস্তান্তর হয় না)। রেন্টাল অর্ডারের সময় মাসিক প্ল্যান (Residential Lite ৳৪,২০০/মাস অথবা Residential ৳৬,০০০/মাস) নির্বাচন আবশ্যক।',
+    features: [
+      'One-time activation fee মাত্র ৳৩,০০০ টাকা (শুধুমাত্র বাংলাদেশে)',
+      'মাসিক প্ল্যান নির্বাচন আবশ্যক: Residential Lite অথবা Residential',
+      'শুধুমাত্র ফিক্সড লোকেশনে ব্যবহারযোগ্য (সর্বোচ্চ ৫ টিবি/মাস)',
+      'bKash, Nagad, Rocket বা ব্যাংক Bangla QR পেমেন্ট সাপোর্টেড',
+      '২৪/৭ DSLink টেকনিক্যাল সাপোর্ট'
+    ],
+    specifications: {
+      'Label': 'One-time activation fee',
+      'Charge Type': 'One-time activation fee (৳3,000 BDT)',
+      'Availability': 'Bangladesh Only',
+      'Ownership': 'Rental Only (Ownership Not Transferred)',
+      'Monthly Plan Required': 'Residential Lite (৳4,200/mo) or Residential (৳6,000/mo)',
+      'Supported Payment': 'Bangla QR (bKash, Nagad, Rocket, Any Bank)'
+    },
+    images: [
+      '/assets/aistudio/image_04b54f7a.png'
+    ],
+    stock: 50,
     active: true
   },
   {

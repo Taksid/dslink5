@@ -41,20 +41,20 @@ export interface RentalSubscriptionPlanConfig {
 
 export const RENTAL_SUBSCRIPTION_PLANS: readonly RentalSubscriptionPlanConfig[] = [
   {
-    id: 'bd_residential_standard',
-    name: 'Bangladesh Residential Standard (Up to 5 TB/mo)',
-    nameBn: 'বাংলাদেশ রেসিডেন্সিয়াল স্ট্যান্ডার্ড (মাসিক সর্বোচ্চ ৫ টিবি)',
-    monthlyFeeBdt: 6000,
-    speedLabel: '100–250 Mbps',
-    dataCapLabel: 'Up to 5 TB/month',
-  },
-  {
-    id: 'bd_residential_lite',
-    name: 'Bangladesh Residential Lite (Fixed Location)',
-    nameBn: 'বাংলাদেশ রেসিডেন্সিয়াল লাইট (ফিক্সড লোকেশন)',
+    id: 'residential-lite',
+    name: 'Residential Lite',
+    nameBn: 'Residential Lite (ফিক্সড লোকেশন)',
     monthlyFeeBdt: 4200,
     speedLabel: '50–150 Mbps',
     dataCapLabel: 'Fixed location Residential',
+  },
+  {
+    id: 'residential',
+    name: 'Residential',
+    nameBn: 'Residential (মাসিক সর্বোচ্চ ৫ টিবি)',
+    monthlyFeeBdt: 6000,
+    speedLabel: '100–250 Mbps',
+    dataCapLabel: 'Up to 5 TB/month',
   },
 ];
 
@@ -96,9 +96,13 @@ export function toMinorUnits(amount: number, currency: DSLinkPayCurrency): numbe
 }
 
 export function convertBdtToUsdServer(bdtAmount: number, bdtToUsdRate: number): number {
-  const safeBdt = Number.isFinite(bdtAmount) ? Math.max(0, bdtAmount) : 0;
+  const safeBdt = Number.isFinite(bdtAmount) ? Math.max(0, amountOrZero(bdtAmount)) : 0;
   const rate = Number.isFinite(bdtToUsdRate) && bdtToUsdRate > 0 ? bdtToUsdRate : DEFAULT_BDT_TO_USD_RATE;
-  return Math.round(safeBdt * rate * 100) / 100;
+  return Math.round((safeBdt / rate) * 100) / 100;
+}
+
+function amountOrZero(val: number): number {
+  return Number.isFinite(val) ? val : 0;
 }
 
 export interface EvaluatedCartLine {
@@ -186,7 +190,14 @@ export function evaluateCheckoutEligibility(params: {
     if (productClass === 'rental') hasRental = true;
     if (productClass === 'bd_residential') hasBdResidential = true;
 
-    if (!isBangladesh && (productClass === 'rental' || productClass === 'bd_residential')) {
+    if (prod.retired || prod.active === false || prod.stock <= 0) {
+      ineligibleItems.push({
+        productId: prod.id,
+        name: prod.name,
+        productClass,
+        reason: 'This product variant has been retired and is no longer available for new orders. Please remove it from your cart.',
+      });
+    } else if (!isBangladesh && (productClass === 'rental' || productClass === 'bd_residential')) {
       ineligibleItems.push({
         productId: prod.id,
         name: prod.name,
@@ -194,7 +205,7 @@ export function evaluateCheckoutEligibility(params: {
         reason:
           productClass === 'rental'
             ? 'Starlink Rental Kits are available only in Bangladesh.'
-            : 'Bangladesh Residential kits cannot be shipped outside Bangladesh. Select a Roam Premium kit instead.',
+            : 'Bangladesh Only kits cannot be shipped outside Bangladesh. Select a Global Roaming kit instead.',
       });
     }
 

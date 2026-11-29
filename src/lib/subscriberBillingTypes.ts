@@ -47,6 +47,8 @@ export type TenPercentRuleMode =
   | "discount"
   | "partial_10_percent_now";
 
+export type DSLinkPayTenPercentMode = TenPercentRuleMode;
+
 export interface DSLinkPayTenPercentConfig {
   enabled?: boolean;
   mode: TenPercentRuleMode;
@@ -116,6 +118,7 @@ export interface BillingKitModel {
 export interface BillingKitCategory {
   id: string;
   name: string;
+  code?: string;
   slug: string;
   description?: string;
   eligiblePackageIds: string[];
@@ -128,7 +131,9 @@ export interface BillingKitCategory {
 export interface BillingPackageVariant {
   id: string;
   name: string;
+  label?: string;
   dataAllowance: string;
+  dataAllowanceLabel?: string;
   monthlyFee: number;
   activationFee: number;
   currency: BillingCurrency;
@@ -142,7 +147,9 @@ export interface BillingPackageCatalogItem {
   currency: BillingCurrency;
   monthlyFee: number;
   activationFee: number;
+  defaultActivationFee?: number;
   dataAllowance: string;
+  dataAllowanceLabel?: string;
   tierConfigurable: boolean;
   variants: BillingPackageVariant[];
   eligibleCategoryIds: string[];
@@ -156,8 +163,8 @@ export interface SubscriberPriceOverrideRecord {
   id: string;
   previousMonthlyFee: number;
   newMonthlyFee: number;
-  previousActivationFee: number;
-  newActivationFee: number;
+  previousActivationFee?: number;
+  newActivationFee?: number;
   currency: BillingCurrency;
   effectiveDate: string; // YYYY-MM-DD in Asia/Dhaka
   reason: string;
@@ -171,7 +178,8 @@ export interface SubscriberBalanceAdjustmentRecord {
   amount: number;
   currency: BillingCurrency;
   reason: string;
-  adminEmail: string;
+  adminEmail?: string;
+  createdBy?: string;
   createdAt: string;
 }
 
@@ -199,6 +207,7 @@ export interface SubscriberRecord {
   variantId?: string;
   variantName?: string;
   dataAllowance: string;
+  dataAllowanceLabel?: string;
   currency: BillingCurrency;
   agreedMonthlyFee: number;
   agreedActivationFee: number; // Supports explicit 0
@@ -250,6 +259,7 @@ export interface SubscriberRecord {
   openingBalance: number;
   openingBalanceReason?: string;
   adjustments: SubscriberBalanceAdjustmentRecord[];
+  balanceAdjustments?: any[];
 
   // Private staff notes (NEVER included in customer emails or customer PDFs)
   privateStaffNotes?: string;
@@ -418,12 +428,13 @@ export interface SubscriberBillingEmailJob {
   id: string;
   uniquenessKey: string; // e.g. STAGE:INV-1:day1_invoice:customer
   templateKind: string;
+  templateKey?: string;
   stage?: BillingReminderStage;
   invoiceId?: string;
   invoiceNumber?: string;
   subscriptionId?: string;
   customerId?: string;
-  recipientRole: "customer" | "admin";
+  recipientRole: "customer" | "admin" | "internal";
   recipientEmail: string;
   senderEmail: string;
   replyToEmail: string;
@@ -431,10 +442,13 @@ export interface SubscriberBillingEmailJob {
   htmlBody: string;
   textBody: string;
   attachmentFileName?: string;
+  hasPdfAttachment?: boolean;
   status: "queued" | "sent" | "failed" | "skipped_unconfigured" | "skipped_missing_email";
   providerMessageId?: string;
   attempts: number;
   lastError?: string;
+  errorMessage?: string;
+  lastAttemptAt?: string;
   sentAt?: string;
   createdAt: string;
   updatedAt: string;
@@ -445,12 +459,19 @@ export interface BillingSchedulerRunLog {
   targetDateDhaka: string; // YYYY-MM-DD
   triggeredBy: string; // 'auto_cron' | admin email
   invoicesIssuedCount: number;
+  invoicesIssued?: number;
   day1SentCount: number;
+  day1Sent?: number;
   day2OverdueSentCount: number;
+  day2Sent?: number;
   day3SuspensionAlertSentCount: number;
+  day3Sent?: number;
   day4FinalWarningSentCount: number;
+  day4Sent?: number;
   flaggedForSuspensionCount: number;
   skippedUnderReviewCount: number;
+  details?: string[];
+  executedAt?: string;
   createdAt: string;
 }
 

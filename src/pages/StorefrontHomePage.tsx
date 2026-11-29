@@ -105,13 +105,17 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
             </a>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
             {featuredProducts.map((product, index) => {
-              const detailPath = product.detailUrl || `/kits/${product.id}`;
-              const isRental = product.category === 'rental';
+              const detailPath =
+                product.id === 'starlink-rental-kit' || product.category === 'rental'
+                  ? '/rental'
+                  : product.detailUrl || `/kits/${product.id}`;
+              const isRental = product.category === 'rental' || product.id === 'starlink-rental-kit';
               return (
                 <article
                   key={product.id}
+                  data-testid={`home-product-card-${product.id}`}
                   className="rounded-xl border border-slate-800 bg-[#0b0f17] hover:border-cyan-400/50 transition-colors overflow-hidden flex flex-col"
                 >
                   <a
@@ -155,7 +159,7 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
                         {formatBdt(product.price)}
                       </span>
                       <span className="text-xs font-mono text-slate-400">
-                        {isRental ? 'BDT one-time' : 'BDT'}
+                        {isRental ? 'One-time activation fee' : 'BDT'}
                       </span>
                       {product.referencePrice && product.referencePrice > product.price && (
                         <span className="text-xs font-mono line-through text-slate-500 tabular-nums">
@@ -170,7 +174,7 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
                         onClick={(e) => handleLinkClick(e, detailPath)}
                         className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-sm font-bold transition-colors"
                       >
-                        <span>View Product</span>
+                        <span>{isRental ? 'Rent Now' : 'View Details'}</span>
                         <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                       </a>
                     </div>

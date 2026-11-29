@@ -174,7 +174,7 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
   const [expectedMonthlyVolume, setExpectedMonthlyVolume] = useState('5-15 kits / month');
   const [productsOfInterest, setProductsOfInterest] = useState<string[]>([
     'starlink-standard-4x-bd-residential',
-    'starlink-mini-bd-residential',
+    'starlink-mini-kit',
     'starlink-standard-4x',
   ]);
   const [storefrontPhotoDataUrl, setStorefrontPhotoDataUrl] = useState('');

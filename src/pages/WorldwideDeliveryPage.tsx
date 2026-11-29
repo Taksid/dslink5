@@ -7,17 +7,21 @@ import {
   ShoppingBag,
   Send,
   ShieldCheck,
+  ArrowRight,
 } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { CompactShippingNotice } from '../components/CompactShippingNotice';
-import { PromotionalCoverHero } from '../components/ResponsiveMarketingImage';
 import {
   SHIPPING_COUNTRIES,
   useSelectedShippingCountry,
 } from '../lib/shippingConfig';
+import {
+  WORLDWIDE_DELIVERY_HERO_JPG,
+  WORLDWIDE_DELIVERY_HERO_WEBP_SRCSET,
+} from '../lib/productMedia';
 import { useGlobalCurrency } from '../lib/currencyConfig';
-import { useCentralPricing } from '../lib/pricingConfig';
+import { formatBdt, useCentralPricing } from '../lib/pricingConfig';
 import { addItemToCart } from '../lib/cartStore';
 
 interface WorldwideDeliveryPageProps {
@@ -36,7 +40,12 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
       regionMode === 'bangladesh' ? 'BD' : regionMode === 'myanmar' ? 'MM' : undefined
     );
   const { formatPrice } = useGlobalCurrency();
-  const { standard4xPrice, miniKitPrice, rentalKitPrice } = useCentralPricing();
+  const {
+    standard4xPrice,
+    miniKitPrice,
+    standard4xBdResidentialPrice,
+    rentalKitPrice,
+  } = useCentralPricing();
 
   // Delivery Inquiry form (for unserved/customs-restricted destinations or custom logistics)
   const [inqName, setInqName] = useState('');
@@ -97,10 +106,29 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
     }
   };
 
-  const quickAdd = (productId: string, name: string, category: 'purchase' | 'rental') => {
-    addItemToCart({ productId, name, category, quantity: 1 });
+  const quickAdd = (
+    productId: string,
+    name: string,
+    category: 'purchase' | 'rental',
+    priceBdt: number
+  ) => {
+    addItemToCart({
+      productId,
+      name,
+      category,
+      quantity: 1,
+      addedUnitPriceBdt: priceBdt,
+    });
     setAddedKey(productId);
     setTimeout(() => setAddedKey(null), 1800);
+  };
+
+  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    if (onNavigate) {
+      e.preventDefault();
+      onNavigate(path);
+    }
   };
 
   const heading =
@@ -117,6 +145,49 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
       ? 'Fast international dispatch to Myanmar via DHL Express & FedEx for ৳2,500 (Advance Payment Only). Supported by our 24-month DSLink replacement warranty and roaming plans.'
       : 'FREE Delivery & COD across Bangladesh (Steadfast / Pathao), plus Worldwide Express Shipping for ৳2,500 via DHL Express / FedEx (Prepaid Only) across Asia, Europe, Americas, Middle East & Oceania.';
 
+  const quickOrderProducts = [
+    {
+      id: 'starlink-mini-kit',
+      name: 'Starlink Mini Global',
+      price: miniKitPrice,
+      tag: 'Global Roaming',
+      category: 'purchase' as const,
+      detailPath: '/kits/starlink-mini-kit',
+      ctaPath: '/cart',
+    },
+    {
+      id: 'starlink-standard-4x',
+      name: 'Starlink Standard 4X Global',
+      price: standard4xPrice,
+      tag: 'Global Roaming — Roam Unlimited',
+      category: 'purchase' as const,
+      detailPath: '/kits/starlink-standard-4x',
+      ctaPath: '/cart',
+    },
+    ...(countryCode === 'BD'
+      ? [
+          {
+            id: 'starlink-standard-4x-bd-residential',
+            name: 'Starlink Standard 4X Bangladesh',
+            price: standard4xBdResidentialPrice,
+            tag: 'Bangladesh Only',
+            category: 'purchase' as const,
+            detailPath: '/kits/starlink-standard-4x-bd-residential',
+            ctaPath: '/cart',
+          },
+          {
+            id: 'starlink-rental-kit',
+            name: 'Starlink Standard 4X Rental',
+            price: rentalKitPrice,
+            tag: 'One-time activation fee',
+            category: 'rental' as const,
+            detailPath: '/rental',
+            ctaPath: '/rental',
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="min-h-[100dvh] bg-black text-neutral-200 font-sans flex flex-col">
       <SiteHeader
@@ -132,32 +203,80 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
       />
 
       <main className="flex-1 w-full max-w-[1150px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-10">
-        {/* Merged Promotional Cover Hero */}
-        <section className="space-y-5 border-b border-white/15 pb-7">
-          <PromotionalCoverHero
-            mediaKey="sundarbans-remote-deployment"
-            mobileObjectPositionClass="object-[76%_28%]"
-            desktopObjectPositionClass="md:object-[55%_42%]"
-            desktopScrimBackground="linear-gradient(106deg, rgba(4,7,12,0.92) 0%, rgba(4,7,12,0.74) 38%, rgba(4,7,12,0.22) 60%, rgba(4,7,12,0.04) 80%)"
-            heading={heading}
-            description={subtitle}
-          />
+        {/* Main Hero with Assigned /worldwide-delivery Artwork + Separate Heading & CTA */}
+        <section
+          data-testid="worldwide-delivery-hero-section"
+          className="space-y-5 border-b border-white/15 pb-7"
+        >
+          <div className="w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#05080f] shadow-2xl">
+            <picture>
+              <source
+                type="image/webp"
+                srcSet={WORLDWIDE_DELIVERY_HERO_WEBP_SRCSET}
+                sizes="(max-width: 1150px) 100vw, 1150px"
+              />
+              <img
+                src={WORLDWIDE_DELIVERY_HERO_JPG}
+                alt="DEVSPARK LINK (DSLink) Worldwide Starlink Kit Delivery — Bangladesh FREE Delivery & Global DHL / FedEx Express Shipping"
+                width={1774}
+                height={887}
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
+                className="w-full h-auto aspect-[1774/887] object-contain block"
+              />
+            </picture>
+          </div>
+
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pt-1">
+            <div className="space-y-2.5 max-w-3xl">
+              <p className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300">
+                DEVSPARK LINK (DSLINK) · BANGLADESH &amp; WORLDWIDE LOGISTICS
+              </p>
+              <h1 className="text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight">
+                {heading}
+              </h1>
+              <p className="text-sm sm:text-base text-neutral-300 leading-relaxed">{subtitle}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <a
+                href="/kits"
+                onClick={(e) => handleNavClick(e, '/kits')}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs sm:text-sm font-bold transition-colors"
+              >
+                <span>View Starlink Kits</span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </a>
+              <a
+                href="#delivery-inquiry"
+                className="min-h-[44px] inline-flex items-center justify-center px-4 py-2.5 rounded-lg border border-white/25 hover:bg-white/10 text-xs sm:text-sm font-semibold text-white transition-colors"
+              >
+                Delivery Inquiry
+              </a>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             <div className="rounded-[4px] border border-white/20 bg-[#0b0b0e] p-4 space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-mono uppercase text-neutral-400">Bangladesh (Domestic)</span>
+                <span className="text-xs font-mono uppercase text-neutral-400">
+                  Bangladesh (Domestic)
+                </span>
                 <span className="text-sm font-mono font-bold text-emerald-300">৳0 — FREE</span>
               </div>
               <div className="text-sm font-bold text-white">
                 FREE Delivery Across Bangladesh | Cash on Delivery Available
               </div>
               <p className="text-xs text-neutral-400">
-                Partners: Steadfast Courier &amp; Pathao Courier · Inspection prior to payment where carrier terms allow.
+                Partners: Steadfast Courier &amp; Pathao Courier · Inspection prior to payment where
+                carrier terms allow.
               </p>
             </div>
             <div className="rounded-[4px] border border-white/20 bg-[#0b0b0e] p-4 space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-mono uppercase text-neutral-400">International Worldwide</span>
+                <span className="text-xs font-mono uppercase text-neutral-400">
+                  International Worldwide
+                </span>
                 <span className="text-sm font-mono font-bold text-white tabular-nums">
                   {formatPrice(2500)}
                 </span>
@@ -166,7 +285,8 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                 Worldwide Delivery via DHL / FedEx — Shipping ৳2,500
               </div>
               <p className="text-xs text-neutral-400">
-                Advance Payment Only (COD Not Available). Offered only where destination, carrier, product &amp; laws permit.
+                Advance Payment Only (COD Not Available). Offered only where destination, carrier,
+                product &amp; laws permit.
               </p>
             </div>
           </div>
@@ -185,7 +305,10 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
           </div>
 
           <div className="max-w-md">
-            <label htmlFor="delivery-country-checker" className="block text-xs text-neutral-300 mb-1.5">
+            <label
+              htmlFor="delivery-country-checker"
+              className="block text-xs text-neutral-300 mb-1.5"
+            >
               Select Delivery Country
             </label>
             <select
@@ -196,7 +319,8 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
             >
               {SHIPPING_COUNTRIES.map((c) => (
                 <option key={c.code} value={c.code}>
-                  {c.name} ({c.nativeName}) — {c.code === 'BD' ? 'FREE' : c.carrierAvailable ? '৳2,500' : 'Inquiry'}
+                  {c.name} ({c.nativeName}) —{' '}
+                  {c.code === 'BD' ? 'FREE' : c.carrierAvailable ? '৳2,500' : 'Inquiry'}
                 </option>
               ))}
             </select>
@@ -208,7 +332,9 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
             <div className="rounded-[4px] border border-white/10 bg-black p-3">
               <div className="text-neutral-500">Shipping Fee</div>
               <div className="text-white font-mono font-bold text-sm mt-0.5 tabular-nums">
-                {shippingFeeBdt === 0 ? 'FREE (৳0)' : formatPrice(shippingFeeBdt, { showBdtReference: true })}
+                {shippingFeeBdt === 0
+                  ? 'FREE (৳0)'
+                  : formatPrice(shippingFeeBdt, { showBdtReference: true })}
               </div>
             </div>
             <div className="rounded-[4px] border border-white/10 bg-black p-3">
@@ -232,72 +358,86 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
 
         {/* Quick Order Kits */}
         <section className="space-y-4">
-          <h2 className="text-lg font-bold text-white">Order Starlink Hardware for {countryConfig.name}</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {[
-              {
-                id: 'starlink-standard-4x',
-                name: 'Starlink Standard 4X USA Kit + Roam Unlimited Internet',
-                price: standard4xPrice,
-                tag: 'ROAM UNLIMITED',
-                category: 'purchase' as const,
-                cta: '/cart',
-              },
-              {
-                id: 'starlink-mini-kit',
-                name: 'Starlink Mini Kit (Purchase)',
-                price: miniKitPrice,
-                tag: 'Purchase · Ultra Portable',
-                category: 'purchase' as const,
-                cta: '/cart',
-              },
-              {
-                id: 'starlink-rental-kit',
-                name: 'Starlink Rental Kit',
-                price: rentalKitPrice,
-                tag: 'One-Time Charge · Ownership Retained',
-                category: 'rental' as const,
-                cta: '/rental',
-              },
-            ].map((item) => (
+          <h2 className="text-lg font-bold text-white">
+            Order Starlink Hardware for {countryConfig.name}
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {quickOrderProducts.map((item) => (
               <div
                 key={item.id}
+                data-testid={`worldwide-quick-card-${item.id}`}
                 className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 flex flex-col justify-between space-y-4"
               >
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-mono uppercase text-neutral-400">{item.tag}</div>
-                  <h3 className="text-base font-bold text-white">{item.name}</h3>
+                  <div className="text-[11px] font-mono uppercase text-cyan-300">{item.tag}</div>
+                  <h3 className="text-base font-bold text-white">
+                    <a
+                      href={item.detailPath}
+                      onClick={(e) => handleNavClick(e, item.detailPath)}
+                      className="hover:text-cyan-300 hover:underline underline-offset-4"
+                    >
+                      {item.name}
+                    </a>
+                  </h3>
                   <div className="text-2xl font-mono font-bold text-white tabular-nums">
-                    {formatPrice(item.price, { includeEstimateLabel: true })}
+                    {formatBdt(item.price)}
                   </div>
                   <p className="text-[11px] text-neutral-400">
-                    Monthly Starlink subscriptions are charged separately.
+                    {item.category === 'rental'
+                      ? 'Available in Bangladesh · Choose Residential Lite or Residential in rental flow.'
+                      : 'Service plan optional · recurring monthly fees billed separately.'}
                   </p>
                 </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => quickAdd(item.id, item.name, item.category)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[4px] border border-white/25 hover:bg-white/10 text-white text-xs font-semibold cursor-pointer"
-                  >
-                    <ShoppingBag className="w-3.5 h-3.5" />
-                    <span>{addedKey === item.id ? 'Added' : 'Add to Cart'}</span>
-                  </button>
-                  <a
-                    href={item.category === 'rental' ? '/rental' : '/cart'}
-                    onClick={(e) => {
-                      if (item.category !== 'rental') {
-                        quickAdd(item.id, item.name, item.category);
-                      }
-                      if (onNavigate) {
-                        e.preventDefault();
-                        onNavigate(item.cta);
-                      }
-                    }}
-                    className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded-[4px] bg-white hover:bg-neutral-200 text-black text-xs font-bold"
-                  >
-                    {item.category === 'rental' ? 'Rent Now' : 'Buy Now'}
-                  </a>
+                <div className="space-y-2">
+                  {item.category === 'rental' ? (
+                    <div className="flex gap-2">
+                      <a
+                        href="/rental"
+                        onClick={(e) => handleNavClick(e, '/rental')}
+                        className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded-[4px] bg-white hover:bg-neutral-200 text-black text-xs font-bold"
+                      >
+                        Rent Now
+                      </a>
+                      <a
+                        href="/rental"
+                        onClick={(e) => handleNavClick(e, '/rental')}
+                        className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded-[4px] border border-white/25 hover:bg-white/10 text-white text-xs font-semibold"
+                      >
+                        View Details
+                      </a>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => quickAdd(item.id, item.name, item.category, item.price)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[4px] border border-white/25 hover:bg-white/10 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          <ShoppingBag className="w-3.5 h-3.5" />
+                          <span>{addedKey === item.id ? 'Added' : 'Add to Cart'}</span>
+                        </button>
+                        <a
+                          href={item.ctaPath}
+                          onClick={(e) => {
+                            quickAdd(item.id, item.name, item.category, item.price);
+                            handleNavClick(e, item.ctaPath);
+                          }}
+                          className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded-[4px] bg-white hover:bg-neutral-200 text-black text-xs font-bold"
+                        >
+                          Buy Now
+                        </a>
+                      </div>
+                      <a
+                        href={item.detailPath}
+                        onClick={(e) => handleNavClick(e, item.detailPath)}
+                        className="w-full inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-[4px] border border-white/15 hover:border-white/35 text-neutral-300 text-xs"
+                      >
+                        <span>View Details</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </a>
+                    </>
+                  )}
                 </div>
               </div>
             ))}
@@ -357,23 +497,32 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
           <p className="text-[11px] text-neutral-400 leading-relaxed flex items-start gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
-              International hardware delivery availability does not guarantee official Starlink activation or roaming support in every country. Local regulations, customs clearance, and official Starlink terms always apply.
+              International hardware delivery availability does not guarantee official Starlink
+              activation or roaming support in every country. Local regulations, customs clearance,
+              and official Starlink terms always apply.
             </span>
           </p>
         </section>
 
-        {/* Delivery Inquiry Form (for unserved destinations or custom international quotes) */}
-        <section id="delivery-inquiry" className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 sm:p-6 space-y-4">
+        {/* Delivery Inquiry Form */}
+        <section
+          id="delivery-inquiry"
+          className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 sm:p-6 space-y-4"
+        >
           <div className="space-y-1">
             <h2 className="text-base sm:text-lg font-bold text-white">
               International Delivery Inquiry Form
             </h2>
             <p className="text-xs text-neutral-400">
-              Need delivery to a destination where standard DHL Express / FedEx checkout is unavailable, or require customs/bulk shipping coordination? Submit your inquiry below.
+              Need delivery to a destination where standard DHL Express / FedEx checkout is
+              unavailable, or require customs/bulk shipping coordination? Submit your inquiry below.
             </p>
           </div>
 
-          <form onSubmit={handleInquirySubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <form
+            onSubmit={handleInquirySubmit}
+            className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs"
+          >
             <label className="space-y-1.5">
               <span className="text-neutral-300 block">Full Name *</span>
               <input
@@ -433,8 +582,15 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                 onChange={(e) => setInqProduct(e.target.value)}
                 className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none"
               >
-                <option value="starlink-standard-4x">Starlink Standard 4X USA Kit + Roam Unlimited Internet (৳41,500)</option>
-                <option value="starlink-mini-kit">Starlink Mini Kit (৳21,500)</option>
+                <option value="starlink-mini-kit">
+                  Starlink Mini Global — Global Roaming (৳21,500)
+                </option>
+                <option value="starlink-standard-4x">
+                  Starlink Standard 4X Global — Global Roaming — Roam Unlimited (৳41,500)
+                </option>
+                <option value="starlink-standard-4x-bd-residential">
+                  Starlink Standard 4X Bangladesh — Bangladesh Only (৳11,500)
+                </option>
                 <option value="starlink-high-performance">Starlink Flat High Performance</option>
               </select>
             </label>
@@ -455,7 +611,8 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
             )}
             {inqResult && (
               <div className="sm:col-span-2 rounded-[4px] border border-emerald-500/40 bg-emerald-950/20 p-3 text-emerald-200">
-                Delivery Inquiry <strong>#{inqResult}</strong> submitted. Our international logistics desk will review carrier eligibility and contact you.
+                Delivery Inquiry <strong>#{inqResult}</strong> submitted. Our international
+                logistics desk will review carrier eligibility and contact you.
               </div>
             )}
 

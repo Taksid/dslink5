@@ -361,16 +361,15 @@ function buildCountryRecord(row: RawCountryTuple): IsoCountryRecord {
 
   const kitAvailability = isBd
     ? [
-        'Starlink Standard 4X — BD Residential (৳12,500)',
-        'Starlink Mini — BD Residential (৳9,500)',
-        'Starlink Standard 4X — Global / USA Roam (৳41,500)',
-        'Starlink Mini — Global Roam (৳21,500)',
-        'Starlink Standard 4X — Bangladesh Rental (৳2,800 activation + 1st month plan)',
+        'Starlink Mini Global — Global Roaming (৳21,500)',
+        'Starlink Standard 4X Global — Global Roaming — Roam Unlimited (৳41,500)',
+        'Starlink Standard 4X Bangladesh — Bangladesh Only (৳11,500)',
+        'Starlink Standard 4X Rental — One-time activation fee (৳3,000)',
       ]
     : fulfillmentStatus === 'live_dhl'
     ? [
-        'Starlink Standard 4X — Global / USA Roam Purchase Kit',
-        'Starlink Mini — Global Roam Purchase Kit',
+        'Starlink Standard 4X Global — Global Roaming — Roam Unlimited (৳41,500)',
+        'Starlink Mini Global — Global Roaming (৳21,500)',
       ]
     : ['Partner Inquiry Open — Global Roam & Regional Distribution Allocation'];
 

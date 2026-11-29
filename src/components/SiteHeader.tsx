@@ -108,10 +108,10 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
             )}
           </div>
 
-          {/* Desktop Navigation — switches to mobile menu below lg (1024px) to guarantee zero collisions */}
+          {/* Desktop Navigation — switches to mobile menu below xl (1280px) to guarantee zero collisions */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden lg:flex items-center gap-1 xl:gap-2 text-sm font-medium"
+            className="hidden xl:flex items-center gap-1 xl:gap-2 text-sm font-medium"
           >
             {navItems.map((item) => {
               const active = isNavActive(item.path);
@@ -152,7 +152,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
               aria-expanded={mobileMenuOpen}
               aria-controls="ds-mobile-nav"
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              className="lg:hidden inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-800 hover:border-cyan-400/60 text-white transition-colors cursor-pointer"
+              className="xl:hidden inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-800 hover:border-cyan-400/60 text-white transition-colors cursor-pointer"
             >
               {mobileMenuOpen ? (
                 <X className="w-5 h-5 text-cyan-300" aria-hidden="true" />
@@ -168,7 +168,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
           <nav
             id="ds-mobile-nav"
             aria-label="Mobile Navigation"
-            className="lg:hidden border-t border-slate-700/70 bg-[#070b12] px-4 py-4 shadow-2xl max-h-[calc(100dvh-64px)] overflow-y-auto"
+            className="xl:hidden border-t border-slate-700/70 bg-[#070b12] px-4 py-4 shadow-2xl max-h-[calc(100dvh-64px)] overflow-y-auto"
           >
             <ul className="space-y-1.5">
               <li>

@@ -37,6 +37,53 @@ export const RETAILER_APPLE_TOUCH_ICON = `/assets/pwa/retailer-apple-touch-icon.
 export const RETAILER_HERO_COVER_PNG = `/assets/retailer/retailer-hero-cover.png?v=${RETAILER_PWA_VERSION}`;
 export const RETAILER_HERO_COVER_WEBP_800 = `/assets/retailer/retailer-hero-cover-800.webp?v=${RETAILER_PWA_VERSION}`;
 export const RETAILER_HERO_COVER_WEBP_1400 = `/assets/retailer/retailer-hero-cover-1400.webp?v=${RETAILER_PWA_VERSION}`;
+export const TOP_UP_STARLINK_HERO_SOURCE_URL =
+  'https://i.ibb.co.com/Qx0YpdT/4-C3-A0-DA6-39-B7-46-D5-8-C80-CEABAE5-CF0-BB.png';
+export const TOP_UP_STARLINK_HERO_JPG = `/assets/hero/top-up-starlink-hero.jpg?v=${RETAILER_PWA_VERSION}`;
+export const TOP_UP_STARLINK_HERO_PNG = `/assets/hero/top-up-starlink-hero.png?v=${RETAILER_PWA_VERSION}`;
+export const TOP_UP_STARLINK_HERO_WEBP_640 = `/assets/hero/top-up-starlink-hero-640.webp?v=${RETAILER_PWA_VERSION}`;
+export const TOP_UP_STARLINK_HERO_WEBP_960 = `/assets/hero/top-up-starlink-hero-960.webp?v=${RETAILER_PWA_VERSION}`;
+export const TOP_UP_STARLINK_HERO_WEBP_1280 = `/assets/hero/top-up-starlink-hero-1280.webp?v=${RETAILER_PWA_VERSION}`;
+export const TOP_UP_STARLINK_HERO_WEBP_1672 = `/assets/hero/top-up-starlink-hero-1672.webp?v=${RETAILER_PWA_VERSION}`;
+export const TOP_UP_STARLINK_HERO_WEBP_SRCSET = `${TOP_UP_STARLINK_HERO_WEBP_640} 640w, ${TOP_UP_STARLINK_HERO_WEBP_960} 960w, ${TOP_UP_STARLINK_HERO_WEBP_1280} 1280w, ${TOP_UP_STARLINK_HERO_WEBP_1672} 1672w`;
+
+export const TOP_UP_STARLINK_HERO_NEUTRAL_JPG = `/assets/hero/top-up-starlink-hero-neutral.jpg?v=${RETAILER_PWA_VERSION}`;
+export const TOP_UP_STARLINK_HERO_NEUTRAL_WEBP_640 = `/assets/hero/top-up-starlink-hero-neutral-640.webp?v=${RETAILER_PWA_VERSION}`;
+export const TOP_UP_STARLINK_HERO_NEUTRAL_WEBP_960 = `/assets/hero/top-up-starlink-hero-neutral-960.webp?v=${RETAILER_PWA_VERSION}`;
+export const TOP_UP_STARLINK_HERO_NEUTRAL_WEBP_1280 = `/assets/hero/top-up-starlink-hero-neutral-1280.webp?v=${RETAILER_PWA_VERSION}`;
+export const TOP_UP_STARLINK_HERO_NEUTRAL_WEBP_1600 = `/assets/hero/top-up-starlink-hero-neutral-1600.webp?v=${RETAILER_PWA_VERSION}`;
+export const TOP_UP_STARLINK_HERO_NEUTRAL_WEBP_SRCSET = `${TOP_UP_STARLINK_HERO_NEUTRAL_WEBP_640} 640w, ${TOP_UP_STARLINK_HERO_NEUTRAL_WEBP_960} 960w, ${TOP_UP_STARLINK_HERO_NEUTRAL_WEBP_1280} 1280w, ${TOP_UP_STARLINK_HERO_NEUTRAL_WEBP_1600} 1600w`;
+
+export const KITS_HERO_SOURCE_URL =
+  'https://i.ibb.co.com/ynFr8Zfh/E06-C6469-E7-FE-4769-8-D29-C5459063-F045.png';
+export const KITS_HERO_JPG = `/assets/hero/kits-hero.jpg?v=${RETAILER_PWA_VERSION}`;
+export const KITS_HERO_PNG = `/assets/hero/kits-hero.png?v=${RETAILER_PWA_VERSION}`;
+export const KITS_HERO_WEBP_640 = `/assets/hero/kits-hero-640.webp?v=${RETAILER_PWA_VERSION}`;
+export const KITS_HERO_WEBP_960 = `/assets/hero/kits-hero-960.webp?v=${RETAILER_PWA_VERSION}`;
+export const KITS_HERO_WEBP_1280 = `/assets/hero/kits-hero-1280.webp?v=${RETAILER_PWA_VERSION}`;
+export const KITS_HERO_WEBP_1672 = `/assets/hero/kits-hero-1672.webp?v=${RETAILER_PWA_VERSION}`;
+export const KITS_HERO_WEBP_SRCSET = `${KITS_HERO_WEBP_640} 640w, ${KITS_HERO_WEBP_960} 960w, ${KITS_HERO_WEBP_1280} 1280w, ${KITS_HERO_WEBP_1672} 1671w`;
+
+export const RENTAL_HERO_SOURCE_URL =
+  'https://i.ibb.co.com/Lh63YdTD/51-B52-BD9-49-C9-44-DE-A27-C-A2-AA11-DAFE6-A.png';
+export const RENTAL_HERO_JPG = `/assets/hero/rental-hero.jpg?v=${RETAILER_PWA_VERSION}`;
+export const RENTAL_HERO_PNG = `/assets/hero/rental-hero.png?v=${RETAILER_PWA_VERSION}`;
+export const RENTAL_HERO_WEBP_640 = `/assets/hero/rental-hero-640.webp?v=${RETAILER_PWA_VERSION}`;
+export const RENTAL_HERO_WEBP_960 = `/assets/hero/rental-hero-960.webp?v=${RETAILER_PWA_VERSION}`;
+export const RENTAL_HERO_WEBP_1280 = `/assets/hero/rental-hero-1280.webp?v=${RETAILER_PWA_VERSION}`;
+export const RENTAL_HERO_WEBP_1672 = `/assets/hero/rental-hero-1672.webp?v=${RETAILER_PWA_VERSION}`;
+export const RENTAL_HERO_WEBP_SRCSET = `${RENTAL_HERO_WEBP_640} 640w, ${RENTAL_HERO_WEBP_960} 960w, ${RENTAL_HERO_WEBP_1280} 1280w, ${RENTAL_HERO_WEBP_1672} 1671w`;
+
+export const WORLDWIDE_DELIVERY_HERO_SOURCE_URL =
+  'https://i.ibb.co.com/1tZhDspR/5196-F416-4-CA1-4-E19-B81-B-E888639-CCDF5.png';
+export const WORLDWIDE_DELIVERY_HERO_JPG = `/assets/hero/worldwide-delivery-hero.jpg?v=${RETAILER_PWA_VERSION}`;
+export const WORLDWIDE_DELIVERY_HERO_PNG = `/assets/hero/worldwide-delivery-hero.png?v=${RETAILER_PWA_VERSION}`;
+export const WORLDWIDE_DELIVERY_HERO_WEBP_640 = `/assets/hero/worldwide-delivery-hero-640.webp?v=${RETAILER_PWA_VERSION}`;
+export const WORLDWIDE_DELIVERY_HERO_WEBP_960 = `/assets/hero/worldwide-delivery-hero-960.webp?v=${RETAILER_PWA_VERSION}`;
+export const WORLDWIDE_DELIVERY_HERO_WEBP_1280 = `/assets/hero/worldwide-delivery-hero-1280.webp?v=${RETAILER_PWA_VERSION}`;
+export const WORLDWIDE_DELIVERY_HERO_WEBP_1672 = `/assets/hero/worldwide-delivery-hero-1672.webp?v=${RETAILER_PWA_VERSION}`;
+export const WORLDWIDE_DELIVERY_HERO_WEBP_SRCSET = `${WORLDWIDE_DELIVERY_HERO_WEBP_640} 640w, ${WORLDWIDE_DELIVERY_HERO_WEBP_960} 960w, ${WORLDWIDE_DELIVERY_HERO_WEBP_1280} 1280w, ${WORLDWIDE_DELIVERY_HERO_WEBP_1672} 1774w`;
+
 export const OFFICIAL_FAVICON_VERSION = '20261129';
 export const OFFICIAL_FAVICON_ICO = `/favicon.ico?v=${OFFICIAL_FAVICON_VERSION}`;
 export const OFFICIAL_FAVICON_32 = `/favicon-32x32.png?v=${OFFICIAL_FAVICON_VERSION}`;

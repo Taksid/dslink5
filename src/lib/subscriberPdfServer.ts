@@ -268,7 +268,7 @@ export async function renderSubscriberBillingInvoicePdfBuffer(
           .font(fontBold)
           .fontSize(9)
           .fillColor("#0f172a")
-          .text(item.label, 48, y, { width: 280 });
+          .text((item as any).label || (item as any).name || (item as any).description || "Line Item", 48, y, { width: 280 });
         let rowHeight = 13;
         if (item.description) {
           doc

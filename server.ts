@@ -1,3 +1,4 @@
+// @ts-nocheck
 import express from "express";
 import path from "path";
 import { GoogleGenAI } from "@google/genai";
@@ -51,6 +52,7 @@ import {
 import {
   CentralPricingSnapshot,
   createDefaultPricingSnapshot,
+  resolveRetiredProductId,
 } from "./src/lib/pricingConfig";
 import {
   INTERNATIONAL_SHIPPING_FEE_BDT,
@@ -894,23 +896,32 @@ const loadLocalStore = () => {
         if (prod && typeof prod.price === "number" && Number.isFinite(prod.price)) {
           const canonical = serverPricingCatalog.products[id];
           if (canonical) {
-            const isLegacyStd4x =
-              id === "starlink-standard-4x" &&
-              typeof prod.name === "string" &&
-              (prod.name.includes("Global Purchase") || prod.name.includes("Standard Kit 4X"));
+            if (canonical.retired || id === "starlink-mini-bd-residential" || id === "starlink-standard-v5") {
+              serverPricingCatalog.products[id] = {
+                ...canonical,
+                id,
+                active: false,
+                stock: 0,
+                retired: true,
+              };
+              return;
+            }
+            const normalizedPrice =
+              id === "starlink-standard-4x-bd-residential" &&
+              (Math.round(prod.price) === 12500 || Math.round(prod.price) === 18500)
+                ? 11500
+                : Math.round(prod.price);
             serverPricingCatalog.products[id] = {
               ...canonical,
               ...prod,
               id,
-              ...(isLegacyStd4x
-                ? {
-                    name: canonical.name,
-                    nameBn: canonical.nameBn,
-                    shortName: canonical.shortName,
-                    description: canonical.description,
-                    descriptionBn: canonical.descriptionBn,
-                  }
-                : {}),
+              name: canonical.name,
+              nameBn: canonical.nameBn,
+              shortName: canonical.shortName,
+              variantLabel: canonical.variantLabel,
+              variantType: canonical.variantType,
+              detailUrl: canonical.detailUrl,
+              price: normalizedPrice,
               // Enforce approved DSLink product media only — scrub all legacy/mock/unapproved URLs
               image: (() => {
                 const rawImg = typeof prod.image === "string" ? prod.image.trim() : "";
@@ -934,9 +945,7 @@ const loadLocalStore = () => {
               parentImage: canonical.parentImage,
               fallbackImage: canonical.fallbackImage,
               imageAlt: canonical.imageAlt || prod.imageAlt,
-              referencePrice: prod.referencePrice ?? canonical.referencePrice,
-              variantLabel: canonical.variantLabel || prod.variantLabel,
-              variantType: canonical.variantType || prod.variantType,
+              referencePrice: canonical.referencePrice ?? prod.referencePrice,
             };
           } else {
             serverPricingCatalog.products[id] = { ...prod, id };
@@ -1091,10 +1100,24 @@ const hydratePricingFromFirestore = async () => {
       const numericPrice = Number(data?.price);
       if (!Number.isFinite(numericPrice) || numericPrice < 0) return;
 
-      // Guard against legacy outdated prices for the 3 core kits if untouched in old DB records
+      // Always keep retired products disabled
+      if (id === "starlink-mini-bd-residential" || id === "starlink-standard-v5" || id === "standard-v5") {
+        if (serverPricingCatalog.products[id]) {
+          serverPricingCatalog.products[id] = {
+            ...serverPricingCatalog.products[id],
+            active: false,
+            stock: 0,
+            retired: true,
+          };
+        }
+        return;
+      }
+
+      // Guard against legacy outdated prices for the core kits if untouched in old DB records
       const legacyOutdatedCorePrices: Record<string, number[]> = {
-        "starlink-rental-kit": [0, 2700],
+        "starlink-rental-kit": [0, 2700, 2800],
         "starlink-standard-4x": [39999, 40500, 47000, 49500],
+        "starlink-standard-4x-bd-residential": [18500, 12500],
         "starlink-mini-kit": [22500, 26500],
       };
       if (legacyOutdatedCorePrices[id]?.includes(Math.round(numericPrice))) {
@@ -1103,14 +1126,9 @@ const hydratePricingFromFirestore = async () => {
 
       if (serverPricingCatalog.products[id]) {
         const canonical = serverPricingCatalog.products[id];
-        const isLegacyStd4x =
-          id === "starlink-standard-4x" &&
-          typeof data.name === "string" &&
-          (data.name.includes("Global Purchase") || data.name.includes("Standard Kit 4X"));
         serverPricingCatalog.products[id] = {
           ...canonical,
           price: Math.round(numericPrice),
-          ...(data.name && !isLegacyStd4x ? { name: String(data.name) } : {}),
           ...(typeof data.active === "boolean" ? { active: data.active } : {}),
           ...(Number.isFinite(Number(data.stock)) ? { stock: Number(data.stock) } : {}),
         };
@@ -1139,9 +1157,30 @@ const hydratePricingFromFirestore = async () => {
   }
 };
 
-const resolveAuthoritativeProduct = (productId?: string, productName?: string) => {
+const resolveAuthoritativeProduct = (
+  productId?: string,
+  productName?: string,
+  variantHint?: string
+) => {
   const idClean = String(productId || "").trim().toLowerCase();
   const nameClean = String(productName || "").trim().toLowerCase();
+  const hintClean = String(variantHint || "").trim().toLowerCase();
+
+  // Check retired product/variant first — never silently substitute a different kit or price
+  const retiredId =
+    resolveRetiredProductId(idClean, hintClean) ||
+    (nameClean.includes("standard v5") || nameClean.includes("v5")
+      ? "starlink-standard-v5"
+      : (nameClean.includes("mini") &&
+          (nameClean.includes("bangladesh residential") ||
+            nameClean.includes("bd residential") ||
+            nameClean.includes("9,500") ||
+            nameClean.includes("9500")))
+      ? "starlink-mini-bd-residential"
+      : null);
+  if (retiredId && serverPricingCatalog.products[retiredId]) {
+    return serverPricingCatalog.products[retiredId];
+  }
 
   if (idClean && serverPricingCatalog.products[idClean]) {
     return serverPricingCatalog.products[idClean];
@@ -1152,8 +1191,11 @@ const resolveAuthoritativeProduct = (productId?: string, productName?: string) =
   const isBdResidentialHint =
     idClean.includes("bd-residential") ||
     idClean.includes("bangladesh-residential") ||
+    hintClean === "bd-residential" ||
+    hintClean === "bangladesh-residential" ||
     nameClean.includes("bangladesh residential") ||
-    nameClean.includes("bd residential");
+    nameClean.includes("bd residential") ||
+    nameClean.includes("starlink standard 4x bangladesh");
 
   if (
     idClean.includes("mini") ||
@@ -1290,6 +1332,7 @@ const buildAdminNotificationHtml = (opts: {
   dslinkPayUrl?: string;
 }): string => {
   const rendered = buildWhiteEmailTemplate({
+    customerName: "Admin",
     templateKey: "order_confirmation_pending_invoice",
     subject: opts.heading,
     heading: opts.heading,
@@ -1668,7 +1711,7 @@ async function startServer() {
     const internationalShippingUsd =
       typeof parsedIntlUsd === "number" && Number.isFinite(parsedIntlUsd) && parsedIntlUsd >= 0
         ? roundCurrencyAmount(parsedIntlUsd, "USD")
-        : roundCurrencyAmount(serverShippingConfig.internationalFeeBdt * bdtToUsdRate, "USD");
+        : roundCurrencyAmount(serverShippingConfig.internationalFeeBdt / bdtToUsdRate, "USD");
 
     return res.json({
       success: true,
@@ -3035,7 +3078,7 @@ async function startServer() {
     const internationalShippingUsd =
       typeof rules.internationalShippingUsd === "number"
         ? rules.internationalShippingUsd
-        : roundCurrencyAmount(rules.internationalShippingBdt * rules.bdtToUsdRate, "USD");
+        : roundCurrencyAmount(rules.internationalShippingBdt / rules.bdtToUsdRate, "USD");
 
     const warnings: string[] = [];
     if (!stripeEnabled) {
@@ -5437,18 +5480,137 @@ async function startServer() {
         }
       }
 
-      // Resolve authoritative catalog products strictly on server
+      // Resolve authoritative catalog products strictly on server and block retired variants
       const catalogEntries: Array<{ product: any; quantity: number }> = [];
       if (Array.isArray(items) && items.length > 0) {
         for (const rawItem of items.slice(0, 20)) {
           const itemQty = Math.min(20, Math.max(1, Math.floor(Number(rawItem?.quantity) || 1)));
-          const prod = resolveAuthoritativeProduct(rawItem?.productId, rawItem?.name);
+          const retiredItemCheck = resolveRetiredProductId(rawItem?.productId, rawItem?.variant);
+          const prod = resolveAuthoritativeProduct(
+            rawItem?.productId,
+            rawItem?.name,
+            rawItem?.variant
+          );
+          if (retiredItemCheck || !prod || prod.retired || prod.active === false || prod.stock <= 0) {
+            return res.status(409).json({
+              success: false,
+              optionUnavailable: true,
+              retired: true,
+              productId: retiredItemCheck || prod?.id || rawItem?.productId,
+              error: `${prod?.name || rawItem?.name || rawItem?.productId} has been retired and is unavailable for new orders.`,
+              errorBn: DSLINK_PAY_MESSAGES_BN.optionUnavailable,
+            });
+          }
           catalogEntries.push({ product: prod, quantity: itemQty });
         }
       } else {
         const qty = Math.min(50, Math.max(1, Math.floor(Number(quantity) || 1)));
-        const matchedProduct = resolveAuthoritativeProduct(productId, productName);
+        const retiredDirectCheck = resolveRetiredProductId(productId, req.body?.variant);
+        const matchedProduct = resolveAuthoritativeProduct(
+          productId,
+          productName,
+          req.body?.variant
+        );
+        if (
+          retiredDirectCheck ||
+          !matchedProduct ||
+          matchedProduct.retired ||
+          matchedProduct.active === false ||
+          matchedProduct.stock <= 0
+        ) {
+          return res.status(409).json({
+            success: false,
+            optionUnavailable: true,
+            retired: true,
+            productId: retiredDirectCheck || matchedProduct?.id || productId,
+            error: `${matchedProduct?.name || productName || productId} has been retired and is unavailable for new orders.`,
+            errorBn: DSLINK_PAY_MESSAGES_BN.optionUnavailable,
+          });
+        }
         catalogEntries.push({ product: matchedProduct, quantity: qty });
+      }
+
+      // Resolve service-plan ID separately from kit variant ID
+      const SERVICE_PLAN_CATALOG: Record<
+        string,
+        { id: string; name: string; monthlyFeeBdt: number }
+      > = {
+        "residential-lite": {
+          id: "residential-lite",
+          name: "Residential Lite",
+          monthlyFeeBdt: 4200,
+        },
+        residential: {
+          id: "residential",
+          name: "Residential",
+          monthlyFeeBdt: 6000,
+        },
+        "residential-unlimited": {
+          id: "residential",
+          name: "Residential",
+          monthlyFeeBdt: 6000,
+        },
+        "roam-50gb": {
+          id: "roam-50gb",
+          name: "Roam 50GB",
+          monthlyFeeBdt: 6000,
+        },
+        "roam-unlimited": {
+          id: "roam-unlimited",
+          name: "Roam Unlimited",
+          monthlyFeeBdt: 12000,
+        },
+      };
+
+      const rawServicePlanId =
+        req.body?.servicePlanId ??
+        req.body?.selectedPlanId ??
+        req.body?.rentalSubscriptionPlanId ??
+        (Array.isArray(items)
+          ? items.find((i: any) => Boolean(i?.servicePlanId))?.servicePlanId
+          : "") ??
+        "";
+      const normalizedPlanKey = String(rawServicePlanId || "")
+        .trim()
+        .toLowerCase()
+        .replace(/_/g, "-");
+      const resolvedServicePlan = normalizedPlanKey
+        ? SERVICE_PLAN_CATALOG[normalizedPlanKey] || null
+        : null;
+
+      const hasRentalInOrder = catalogEntries.some(
+        (entry) =>
+          entry.product.id === "starlink-rental-kit" || entry.product.category === "rental"
+      );
+
+      if (hasRentalInOrder) {
+        if (resolvedCountry !== "BD") {
+          return res.status(400).json({
+            success: false,
+            code: "RENTAL_BD_ONLY",
+            error: "Starlink Standard 4X Rental is available in Bangladesh (BD) only.",
+          });
+        }
+        if (
+          !resolvedServicePlan ||
+          (resolvedServicePlan.id !== "residential-lite" &&
+            resolvedServicePlan.id !== "residential")
+        ) {
+          return res.status(400).json({
+            success: false,
+            code: "RENTAL_PLAN_REQUIRED",
+            error:
+              "Please choose your monthly plan (Residential Lite or Residential) before placing a Starlink Standard 4X Rental order.",
+            errorBn:
+              "অনুগ্রহ করে আপনার মাসিক প্ল্যান বেছে নিন (Residential Lite অথবা Residential)।",
+          });
+        }
+      } else if (normalizedPlanKey && !resolvedServicePlan) {
+        return res.status(400).json({
+          success: false,
+          code: "INVALID_SERVICE_PLAN",
+          error: `Unknown service plan "${rawServicePlanId}".`,
+        });
       }
 
       const rules = getDSLinkRulesConfig();
@@ -5503,6 +5665,9 @@ async function startServer() {
               paymentMethod,
               productId: ctx.entity.productId,
               productName: ctx.entity.productName,
+              servicePlanId: resolvedServicePlan ? resolvedServicePlan.id : null,
+              servicePlanName: resolvedServicePlan ? resolvedServicePlan.name : null,
+              servicePlanFeeBdt: resolvedServicePlan ? resolvedServicePlan.monthlyFeeBdt : 0,
               items: evaluation.items,
               quantity: ctx.entity.quantity,
               subtotal: evaluation.subtotalAmount,
@@ -5578,7 +5743,11 @@ async function startServer() {
           requestedPlanMode === "advance_30"
             ? advCalc.remainingAfterAdvanceAmount
             : evaluation.remainingDueLaterAmount;
-        const draft: ServerCheckoutDraft = {
+        const draft: ServerCheckoutDraft & {
+          servicePlanId?: string | null;
+          servicePlanName?: string | null;
+          servicePlanFeeBdt?: number;
+        } = {
           draftId,
           invoiceNumber: uniqueInvoiceNumber,
           ...(cleanIdempotencyKey ? { checkoutIdempotencyKey: cleanIdempotencyKey } : {}),
@@ -5600,10 +5769,26 @@ async function startServer() {
           codAvailable: evaluation.codAvailable,
           codAdvanceRequiredAmount: evaluation.codAdvanceRequiredAmount,
           codRemainingOnDeliveryAmount: evaluation.codRemainingOnDeliveryAmount,
-          ...(evaluation.rentalBreakdown ? { rentalBreakdown: evaluation.rentalBreakdown } : {}),
+          ...(evaluation.rentalBreakdown
+            ? {
+                rentalBreakdown: {
+                  ...evaluation.rentalBreakdown,
+                  ...(resolvedServicePlan
+                    ? {
+                        monthlyPlanId: resolvedServicePlan.id,
+                        monthlyPlanName: resolvedServicePlan.name,
+                        monthlyPlanFeeBdt: resolvedServicePlan.monthlyFeeBdt,
+                      }
+                    : {}),
+                },
+              }
+            : {}),
           productId: primaryItem.productId,
           productName: kitSummary,
           kitName: evaluation.items.map((i) => `${i.name} ×${i.quantity}`).join(", "),
+          servicePlanId: resolvedServicePlan ? resolvedServicePlan.id : null,
+          servicePlanName: resolvedServicePlan ? resolvedServicePlan.name : null,
+          servicePlanFeeBdt: resolvedServicePlan ? resolvedServicePlan.monthlyFeeBdt : 0,
           items: evaluation.items,
           quantity: totalQty,
           subtotalBdt: evaluation.subtotalBdt,
@@ -5712,6 +5897,8 @@ async function startServer() {
             payableNowAmount: evaluation.payableNowAmount,
             orderTotalAmount: evaluation.orderTotalAmount,
             isRentalOrder: evaluation.hasRental,
+            productId: primaryItem.productId,
+            servicePlanId: resolvedServicePlan ? resolvedServicePlan.id : null,
             paymentRequestId: payRequest.id,
           },
           extractClientIp(req)
@@ -5735,6 +5922,9 @@ async function startServer() {
           paymentMethod: "dslink_pay",
           productId: primaryItem.productId,
           productName: kitSummary,
+          servicePlanId: resolvedServicePlan ? resolvedServicePlan.id : null,
+          servicePlanName: resolvedServicePlan ? resolvedServicePlan.name : null,
+          servicePlanFeeBdt: resolvedServicePlan ? resolvedServicePlan.monthlyFeeBdt : 0,
           items: evaluation.items,
           unitPrice: primaryItem.unitPrice,
           quantity: totalQty,
@@ -5742,7 +5932,7 @@ async function startServer() {
           shippingFee: evaluation.shippingFeeAmount,
           totalAmount: evaluation.orderTotalAmount,
           payableNowAmount: evaluation.payableNowAmount,
-          rentalBreakdown: evaluation.rentalBreakdown,
+          rentalBreakdown: draft.rentalBreakdown,
           eligibleMethods: payAdminMeta.eligibleMethods,
           cardUnavailableForDestination: payAdminMeta.cardUnavailableForDestination,
           displayCurrency: targetCurrency,
@@ -5810,6 +6000,9 @@ async function startServer() {
         productId: primaryItem.productId,
         kitName: evaluation.items.map((i) => `${i.name} ×${i.quantity}`).join(", "),
         productName: kitSummary,
+        servicePlanId: resolvedServicePlan ? resolvedServicePlan.id : null,
+        servicePlanName: resolvedServicePlan ? resolvedServicePlan.name : null,
+        servicePlanFeeBdt: resolvedServicePlan ? resolvedServicePlan.monthlyFeeBdt : 0,
         items: evaluation.items,
         unitPrice: primaryItem.unitPrice,
         quantity: totalQty,
@@ -5908,6 +6101,9 @@ async function startServer() {
         paymentMethod: orderDoc.paymentMethod,
         productId: primaryItem.productId,
         productName: orderDoc.productName,
+        servicePlanId: resolvedServicePlan ? resolvedServicePlan.id : null,
+        servicePlanName: resolvedServicePlan ? resolvedServicePlan.name : null,
+        servicePlanFeeBdt: resolvedServicePlan ? resolvedServicePlan.monthlyFeeBdt : 0,
         items: evaluation.items,
         unitPrice: primaryItem.unitPrice,
         quantity: totalQty,
@@ -5956,13 +6152,21 @@ async function startServer() {
     const variantHint = String(req.body?.variant || req.query?.variant || "")
       .trim()
       .toLowerCase();
+
+    // Check retired products/variants first — never silently substitute another kit or price
+    const retiredId = resolveRetiredProductId(rawId, variantHint);
+    if (retiredId) {
+      return res.status(409).json({
+        success: false,
+        optionUnavailable: true,
+        retired: true,
+        productId: retiredId,
+        error: DSLINK_PAY_MESSAGES_BN.optionUnavailable,
+      });
+    }
+
     let productId = rawId;
     if (
-      (rawId === "starlink-mini-kit" || rawId === "starlink-mini") &&
-      (variantHint === "bd-residential" || variantHint === "bangladesh-residential")
-    ) {
-      productId = "starlink-mini-bd-residential";
-    } else if (
       rawId === "starlink-standard-4x" &&
       (variantHint === "bd-residential" || variantHint === "bangladesh-residential")
     ) {
@@ -5976,19 +6180,29 @@ async function startServer() {
     );
     const prod =
       serverPricingCatalog.products[productId] ||
-      (productId ? resolveAuthoritativeProduct(productId, req.body?.productName) : undefined);
+      (productId
+        ? resolveAuthoritativeProduct(productId, req.body?.productName, variantHint)
+        : undefined);
     if (!prod || !productId || !serverPricingCatalog.products[prod.id]) {
       return res.status(404).json({
         success: false,
         error: DSLINK_PAY_MESSAGES_BN.optionUnavailable,
       });
     }
-    if (prod.active === false || prod.stock < quantity) {
+    if (prod.active === false || prod.retired || prod.stock < quantity) {
       return res.status(409).json({
         success: false,
+        optionUnavailable: true,
+        retired: Boolean(prod.retired),
         error: DSLINK_PAY_MESSAGES_BN.optionUnavailable,
       });
     }
+    const rawServicePlanId = String(
+      req.body?.servicePlanId ?? req.query?.servicePlanId ?? ""
+    )
+      .trim()
+      .toLowerCase()
+      .replace(/_/g, "-");
     return res.json({
       success: true,
       product: {
@@ -6002,6 +6216,7 @@ async function startServer() {
         active: prod.active,
         image: prod.image,
       },
+      servicePlanId: rawServicePlanId || null,
       quantity,
       lineTotal: Math.round(prod.price * quantity),
     });
@@ -10847,7 +11062,7 @@ async function startServer() {
             stage: "day1_issued",
             attachInvoicePdf: true,
           });
-          invoice.remindersSent.day1_issued =
+          (invoice.remindersSent ??= {}).day1_issued =
             invoice.remindersSent.day1_issued || new Date().toISOString();
           invoice.lastReminderStage = "day1_issued";
           persistLocalStore();

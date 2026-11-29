@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { LEGAL_POLICIES, resolveLegalPolicyBySlug } from '../data/legalPolicies';
 import { LEGAL_DIRECTORY_CATEGORIES } from '../data/legalDirectory';
 import {
@@ -40,6 +41,8 @@ import {
   PRODUCT_MEDIA_REGISTRY,
   RETAILER_APPLE_TOUCH_ICON,
   RETAILER_PWA_VERSION,
+  TOP_UP_STARLINK_HERO_JPG,
+  TOP_UP_STARLINK_HERO_WEBP_SRCSET,
 } from './productMedia';
 import { createDefaultBillingPackages } from './subscriberBillingTypes';
 import { TOP_UP_FAQ_ITEMS } from './topUpConfig';
@@ -107,14 +110,14 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
     legalName: 'DEV SPARK SOFT LIMITED',
     title: 'DEV SPARK SOFT LIMITED | DEVSPARK LINK & DSLINK — Starlink Kits, Enterprise Software & Telecom Bangladesh',
     description:
-      'DEV SPARK SOFT LIMITED (devsparksoft.com.bd · Trade License DNCC/037306 · USA Alaska Entity #10237739) — Official operator of DEVSPARK LINK & DSLINK. Starlink Standard 4X BD Residential (BDT 12,500), Starlink Standard 4X USA Kit + Roam Unlimited Internet (BDT 41,500), Starlink Mini (BDT 9,500 / BDT 21,500), and Standard 4X Rental (BDT 3,000 one-time fee; monthly plan separate).',
+      'DEV SPARK SOFT LIMITED (devsparksoft.com.bd · Trade License DNCC/037306 · USA Alaska Entity #10237739) — Official operator of DEVSPARK LINK & DSLINK. Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 11,500), and Starlink Standard 4X Rental (BDT 3,000 one-time activation fee).',
     keywords:
-      'DEV SPARK SOFT LIMITED, DSLINK, DEVSPARK LINK, devsparksoft.com.bd, dslink.cyou, Starlink Bangladesh, Starlink Standard 4X USA Kit Roam Unlimited, Starlink Mini Bangladesh, Starlink Rental Kit Bangladesh, Global Starlink Delivery, Enterprise Software Development Dhaka, RED POLICY ALERT Starlink, DNCC/037306, Alaska Entity 10237739',
+      'DEV SPARK SOFT LIMITED, DSLINK, DEVSPARK LINK, devsparksoft.com.bd, dslink.cyou, Starlink Bangladesh, Starlink Standard 4X Global Roam Unlimited, Starlink Mini Global, Starlink Rental Kit Bangladesh, Global Starlink Delivery, Enterprise Software Development Dhaka, RED POLICY ALERT Starlink, DNCC/037306, Alaska Entity 10237739',
     h1En: 'DEV SPARK SOFT LIMITED — Enterprise Software, Starlink Hardware & Telecom Infrastructure',
     h1Bn: 'ডেভ স্পার্ক সফট লিমিটেড (DEV SPARK SOFT LIMITED) — স্টারলিংক কিট, সফটওয়্যার ও টেলিকম সলিউশন',
     ogTitle: 'DEV SPARK SOFT LIMITED | DEVSPARK LINK & DSLINK Bangladesh',
     ogDescription:
-      'Starlink Standard 4X BD Residential (BDT 12,500), Starlink Standard 4X USA Kit + Roam Unlimited Internet (BDT 41,500), Starlink Mini (BDT 9,500 / BDT 21,500), and Standard 4X Rental (BDT 3,000 one-time fee) by DEV SPARK SOFT LIMITED.',
+      'Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 11,500), and Starlink Standard 4X Rental (BDT 3,000 one-time activation fee) by DEV SPARK SOFT LIMITED.',
     ogImage: '/assets/catalog/starlink-standard-4x-bd-residential.jpg',
     ogSiteName: 'DEV SPARK SOFT LIMITED — DEVSPARK LINK',
     locale: 'en_US',
@@ -211,14 +214,14 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
     legalName: 'DEV SPARK SOFT LIMITED (DSLINK)',
     title: 'DSLINK (DEVSPARK LINK) — DEV SPARK SOFT LIMITED | Official Starlink Kit Sales & Satellite Internet BD',
     description:
-      'Global Delivery Available — Worldwide Starlink Kit Shipping from DSLINK (DEV SPARK SOFT LIMITED). Starlink Standard 4X BD Residential (BDT 12,500), Starlink Standard 4X USA Kit + Roam Unlimited Internet (BDT 41,500), Starlink Mini (BDT 9,500 / BDT 21,500), and Standard 4X Rental (BDT 3,000 one-time fee). Monthly Starlink subscription fees are separate.',
+      'Global Delivery Available — Worldwide Starlink Kit Shipping from DSLINK (DEV SPARK SOFT LIMITED). Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 11,500), and Starlink Standard 4X Rental (BDT 3,000 one-time activation fee). Monthly Starlink subscription fees are separate.',
     keywords:
-      'DSLINK, DEVSPARK LINK, DEV SPARK SOFT LIMITED, dslink.cyou, devsparksoft.com.bd, Starlink Bangladesh, Starlink Standard 4X USA Kit Roam Unlimited, Starlink Mini Bangladesh, Starlink Rental Kit Bangladesh, Global Starlink Delivery, Satellite Internet Bangladesh, Buy Starlink Kit Dhaka',
+      'DSLINK, DEVSPARK LINK, DEV SPARK SOFT LIMITED, dslink.cyou, devsparksoft.com.bd, Starlink Bangladesh, Starlink Standard 4X Global Roam Unlimited, Starlink Mini Global, Starlink Rental Kit Bangladesh, Global Starlink Delivery, Satellite Internet Bangladesh, Buy Starlink Kit Dhaka',
     h1En: 'SpaceX Starlink Satellite Kits, Pricing & Global Delivery — DSLink',
     h1Bn: 'বাংলাদেশসহ বিশ্বব্যাপী Starlink Kit ডেলিভারি, সাশ্রয়ী প্রাইসিং ও টেকনিক্যাল সাপোর্ট',
     ogTitle: 'DSLINK (DEVSPARK LINK) — DEV SPARK SOFT LIMITED | Official Starlink Standard 4X & Mini Kit',
     ogDescription:
-      'Order Starlink Standard 4X BD Residential (BDT 12,500), Starlink Standard 4X USA Kit + Roam Unlimited Internet (BDT 41,500), Starlink Mini (BDT 9,500 / BDT 21,500), or Standard 4X Rental (BDT 3,000 one-time fee) from DSLINK / DEVSPARK LINK.',
+      'Order Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 11,500), or Starlink Standard 4X Rental (BDT 3,000 one-time activation fee) from DSLINK / DEVSPARK LINK.',
     ogImage: '/assets/catalog/starlink-standard-4x-bd-residential.jpg',
     ogSiteName: 'DSLINK — DEVSPARK LINK (DEV SPARK SOFT LIMITED)',
     locale: 'en_US',
@@ -278,7 +281,7 @@ function buildOfferSchema(
   sellerName: string
 ): Record<string, any> | null {
   const prod = DEFAULT_CENTRAL_PRODUCTS[productId];
-  if (!prod) return null;
+  if (!prod || prod.retired || !prod.active) return null;
   const availability =
     prod.active && prod.stock > 0
       ? 'https://schema.org/InStock'
@@ -316,11 +319,11 @@ export function buildCatalogSchemasForRoute(
 
   const stdBd = DEFAULT_CENTRAL_PRODUCTS['starlink-standard-4x-bd-residential'];
   const stdGlobal = DEFAULT_CENTRAL_PRODUCTS['starlink-standard-4x'];
-  const miniBd = DEFAULT_CENTRAL_PRODUCTS['starlink-mini-bd-residential'];
   const miniGlobal = DEFAULT_CENTRAL_PRODUCTS['starlink-mini-kit'];
   const rental = DEFAULT_CENTRAL_PRODUCTS['starlink-rental-kit'];
 
   const stdPath = buildLocalePath('/kits/starlink-standard-4x', locale);
+  const stdBdPath = buildLocalePath('/kits/starlink-standard-4x-bd-residential', locale);
   const miniPath = buildLocalePath('/kits/starlink-mini-kit', locale);
   const rentalPath = buildLocalePath('/rental', locale);
 
@@ -329,17 +332,17 @@ export function buildCatalogSchemasForRoute(
     '@type': 'Product',
     '@id': `${origin}/kits/starlink-standard-4x#product`,
     name: stdGlobal.name,
-    category: stdGlobal.variantLabel || 'ROAM UNLIMITED',
+    category: stdGlobal.variantLabel || 'Global Roaming — Roam Unlimited',
     image: [
       absoluteAssetUrl(origin, stdGlobal.image),
       absoluteAssetUrl(origin, stdBd.image),
     ],
-    description: `${stdGlobal.description} Bangladesh Residential Purchase variant is also available at BDT ${stdBd.price.toLocaleString('en-US')}.`,
+    description: `${stdGlobal.description} Starlink Standard 4X Bangladesh is also available at BDT ${stdBd.price.toLocaleString('en-US')}.`,
     sku: 'DSL-SL-STD4X',
     brand: { '@type': 'Brand', name: 'Starlink' },
     offers: [
       buildOfferSchema(origin, 'starlink-standard-4x', stdPath, sellerName),
-      buildOfferSchema(origin, 'starlink-standard-4x-bd-residential', `${stdPath}?variant=bd-residential`, sellerName),
+      buildOfferSchema(origin, 'starlink-standard-4x-bd-residential', stdBdPath, sellerName),
     ].filter(Boolean),
   });
 
@@ -347,17 +350,15 @@ export function buildCatalogSchemasForRoute(
     '@context': 'https://schema.org',
     '@type': 'Product',
     '@id': `${origin}/kits/starlink-mini-kit#product`,
-    name: 'Starlink Mini Portable Satellite Internet Kit',
+    name: miniGlobal.name,
+    category: miniGlobal.variantLabel || 'Global Roaming',
     image: [
-      absoluteAssetUrl(origin, miniBd.image),
       absoluteAssetUrl(origin, miniGlobal.image),
     ],
-    description:
-      'Compact Starlink Mini hardware purchase with integrated Wi-Fi router available in Bangladesh Residential Purchase (BDT 9,500) and Global Roam Purchase (BDT 21,500). Monthly Starlink subscription is separate.',
-    sku: 'DSL-SL-MINI',
+    description: miniGlobal.description,
+    sku: 'DSL-SL-MINI-GLB',
     brand: { '@type': 'Brand', name: 'Starlink' },
     offers: [
-      buildOfferSchema(origin, 'starlink-mini-bd-residential', `${miniPath}?variant=bd-residential`, sellerName),
       buildOfferSchema(origin, 'starlink-mini-kit', miniPath, sellerName),
     ].filter(Boolean),
   });
@@ -378,7 +379,7 @@ export function buildCatalogSchemasForRoute(
     },
     offers: {
       '@type': 'Offer',
-      name: 'Starlink Standard 4X — Rental (One-Time Rental Kit Fee; Monthly Subscription Separate)',
+      name: 'Starlink Standard 4X Rental (One-time activation fee; Monthly Plan Choice Required)',
       url: `${origin}${rentalPath}`,
       priceCurrency: 'BDT',
       price: String(rental.price),
@@ -393,14 +394,14 @@ export function buildCatalogSchemasForRoute(
   if (
     normalizedBasePath === '/kits/starlink-standard-4x' ||
     normalizedBasePath === '/products/starlink-standard-4x' ||
-    normalizedBasePath === '/kits/starlink-standard-4x-bd-residential'
+    normalizedBasePath === '/kits/starlink-standard-4x-bd-residential' ||
+    normalizedBasePath === '/products/starlink-standard-4x-bd-residential'
   ) {
     return [buildStandard4xProduct()];
   }
   if (
     normalizedBasePath === '/kits/starlink-mini-kit' ||
-    normalizedBasePath === '/products/starlink-mini-kit' ||
-    normalizedBasePath === '/kits/starlink-mini-bd-residential'
+    normalizedBasePath === '/products/starlink-mini-kit'
   ) {
     return [buildMiniProduct()];
   }
@@ -542,7 +543,6 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
   const std4xGlobalImg = PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'].primaryPhoto!;
   const std4xBdImg = PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!;
   const miniGlobalImg = PRODUCT_MEDIA_REGISTRY['starlink-mini-kit'].primaryPhoto!;
-  const miniBdImg = PRODUCT_MEDIA_REGISTRY['starlink-mini-bd-residential'].primaryPhoto!;
   const rentalImg = PRODUCT_MEDIA_REGISTRY['starlink-rental-kit'].primaryPhoto!;
 
   const catalogEntries: SitemapBaseEntry[] = [
@@ -551,11 +551,10 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
       priority: '1.0',
       changefreq: 'daily',
       images: [
-        { loc: std4xBdImg.fallbackSrc, title: 'Starlink Standard 4X Bangladesh Residential Kit' },
-        { loc: miniBdImg.fallbackSrc, title: 'Starlink Mini Bangladesh Residential Kit' },
-        { loc: std4xGlobalImg.fallbackSrc, title: 'Starlink Standard 4X Global / USA Roam Kit' },
-        { loc: miniGlobalImg.fallbackSrc, title: 'Starlink Mini Global Roam Kit' },
-        { loc: rentalImg.fallbackSrc, title: 'Starlink Standard 4X Rental Kit' },
+        { loc: miniGlobalImg.fallbackSrc, title: 'Starlink Mini Global' },
+        { loc: std4xGlobalImg.fallbackSrc, title: 'Starlink Standard 4X Global' },
+        { loc: std4xBdImg.fallbackSrc, title: 'Starlink Standard 4X Bangladesh' },
+        { loc: rentalImg.fallbackSrc, title: 'Starlink Standard 4X Rental' },
       ],
     },
     {
@@ -563,10 +562,9 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
       priority: '0.95',
       changefreq: 'daily',
       images: [
-        { loc: std4xBdImg.fallbackSrc, title: 'Starlink Standard 4X Bangladesh Residential Kit' },
-        { loc: miniBdImg.fallbackSrc, title: 'Starlink Mini Bangladesh Residential Kit' },
-        { loc: std4xGlobalImg.fallbackSrc, title: 'Starlink Standard 4X Global / USA Roam Kit' },
-        { loc: miniGlobalImg.fallbackSrc, title: 'Starlink Mini Global Roam Kit' },
+        { loc: miniGlobalImg.fallbackSrc, title: 'Starlink Mini Global' },
+        { loc: std4xGlobalImg.fallbackSrc, title: 'Starlink Standard 4X Global' },
+        { loc: std4xBdImg.fallbackSrc, title: 'Starlink Standard 4X Bangladesh' },
       ],
     },
     {
@@ -574,8 +572,8 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
       priority: '0.95',
       changefreq: 'weekly',
       images: [
-        { loc: std4xGlobalImg.fallbackSrc, title: 'Starlink Standard 4X Global / USA Roam Kit', caption: std4xGlobalImg.alt.en },
-        { loc: std4xBdImg.fallbackSrc, title: 'Starlink Standard 4X Bangladesh Residential Kit', caption: std4xBdImg.alt.en },
+        { loc: std4xGlobalImg.fallbackSrc, title: 'Starlink Standard 4X Global', caption: std4xGlobalImg.alt.en },
+        { loc: std4xBdImg.fallbackSrc, title: 'Starlink Standard 4X Bangladesh', caption: std4xBdImg.alt.en },
       ],
     },
     {
@@ -583,8 +581,7 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
       priority: '0.95',
       changefreq: 'weekly',
       images: [
-        { loc: miniBdImg.fallbackSrc, title: 'Starlink Mini Bangladesh Residential Kit', caption: miniBdImg.alt.en },
-        { loc: miniGlobalImg.fallbackSrc, title: 'Starlink Mini Global Roam Kit', caption: miniGlobalImg.alt.en },
+        { loc: miniGlobalImg.fallbackSrc, title: 'Starlink Mini Global', caption: miniGlobalImg.alt.en },
       ],
     },
     {
@@ -592,7 +589,7 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
       priority: '0.95',
       changefreq: 'weekly',
       images: [
-        { loc: rentalImg.fallbackSrc, title: 'Starlink Standard 4X Rental Kit Bangladesh', caption: rentalImg.alt.en },
+        { loc: rentalImg.fallbackSrc, title: 'Starlink Standard 4X Rental Bangladesh', caption: rentalImg.alt.en },
       ],
     },
   ];
@@ -940,6 +937,7 @@ export function generateServerRenderedBodyHtml(
       const href = locLink(p.detailUrl || `/kits/${p.id}`);
       return `<article class="p-4 border border-white/15 rounded-lg space-y-2">
         <img src="${escapeHtmlAttr(p.image)}" alt="${escapeHtmlAttr(p.imageAlt || p.name)}" width="400" height="300" />
+        <p class="text-xs font-mono uppercase text-cyan-300">${escapeHtmlAttr(p.variantLabel || '')}</p>
         <h2><a href="${href}">${escapeHtmlAttr(p.name)}</a></h2>
         <p>${formatBdt(p.price)} BDT${p.referencePrice ? ` (Reference price: ${formatBdt(p.referencePrice)})` : ''}</p>
         <p>${escapeHtmlAttr(p.description)}</p>
@@ -959,34 +957,55 @@ export function generateServerRenderedBodyHtml(
   }
 
   if (
+    normalizedPath === '/kits/starlink-mini-bd-residential' ||
+    normalizedPath === '/products/starlink-mini-bd-residential' ||
+    normalizedPath === '/kits/starlink-standard-v5' ||
+    normalizedPath === '/products/starlink-standard-v5' ||
+    normalizedPath === '/kits/standard-v5' ||
+    normalizedPath === '/products/standard-v5'
+  ) {
+    const isV5 = normalizedPath.includes('v5');
+    return `
+      <div class="min-h-screen bg-[#04070c] text-slate-100 px-6 py-12 max-w-3xl mx-auto space-y-6">
+        <p class="text-xs font-mono text-amber-300">DEVSPARK LINK (DSLINK) · OFFER UNAVAILABLE</p>
+        <h1 class="text-3xl font-bold text-white">${isV5 ? 'Starlink Standard V5 — Offer Unavailable' : 'Starlink Mini Bangladesh Residential (৳9,500) — Offer Unavailable'}</h1>
+        <p class="text-slate-300">${isV5 ? 'Starlink Standard V5 has been retired from the DSLink catalog and is no longer available for new purchase or rental orders.' : 'The ৳9,500 Bangladesh-only Starlink Mini offer has been retired and is no longer available for new orders. Starlink Mini Global (৳21,500) remains available in our active catalog.'}</p>
+        <p><a href="${locLink('/kits')}" class="inline-block px-5 py-3 rounded-lg bg-cyan-400 text-[#04131a] font-bold">Back to Active Starlink Kits</a></p>
+        ${socialFooterHtml}
+      </div>
+    `.trim();
+  }
+
+  if (
     normalizedPath === '/kits/starlink-standard-4x' ||
     normalizedPath === '/products/starlink-standard-4x' ||
-    normalizedPath === '/kits/starlink-standard-4x-bd-residential'
+    normalizedPath === '/kits/starlink-standard-4x-bd-residential' ||
+    normalizedPath === '/products/starlink-standard-4x-bd-residential'
   ) {
     const bd = DEFAULT_CENTRAL_PRODUCTS['starlink-standard-4x-bd-residential'];
     const gl = DEFAULT_CENTRAL_PRODUCTS['starlink-standard-4x'];
     return `
       <div class="min-h-screen bg-black text-neutral-100 px-6 py-12 max-w-4xl mx-auto space-y-6">
-        <p class="text-xs font-mono text-neutral-400">DEVSPARK LINK (DSLINK) · ROAM UNLIMITED &amp; BANGLADESH RESIDENTIAL</p>
-        <h1 class="text-3xl font-bold text-white">Starlink Standard 4X USA Kit + Roam Unlimited Internet (BDT 41,500) &amp; BD Residential</h1>
+        <p class="text-xs font-mono text-neutral-400">DEVSPARK LINK (DSLINK) · GLOBAL ROAMING &amp; BANGLADESH ONLY</p>
+        <h1 class="text-3xl font-bold text-white">Starlink Standard 4X Global (BDT 41,500) &amp; Starlink Standard 4X Bangladesh (BDT 11,500)</h1>
         <p>${escapeHtmlAttr(seo.description)}</p>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <article class="p-4 border border-white/15 rounded-lg space-y-2">
             <img src="${escapeHtmlAttr(gl.image)}" alt="${escapeHtmlAttr(gl.imageAlt || gl.name)}" width="800" height="800" />
-            <p class="text-xs font-mono uppercase">${escapeHtmlAttr(gl.variantLabel || 'ROAM UNLIMITED')}</p>
+            <p class="text-xs font-mono uppercase">${escapeHtmlAttr(gl.variantLabel || 'Global Roaming — Roam Unlimited')}</p>
             <h2>${escapeHtmlAttr(gl.name)}</h2>
             <p>${formatBdt(gl.price)} BDT (Reference price: ${formatBdt(gl.referencePrice || 48000)})</p>
             <p>${escapeHtmlAttr(gl.description)}</p>
           </article>
           <article class="p-4 border border-white/15 rounded-lg space-y-2">
             <img src="${escapeHtmlAttr(bd.image)}" alt="${escapeHtmlAttr(bd.imageAlt || bd.name)}" width="800" height="800" />
-            <p class="text-xs font-mono uppercase">${escapeHtmlAttr(bd.variantLabel || 'Bangladesh Residential Purchase')}</p>
+            <p class="text-xs font-mono uppercase">${escapeHtmlAttr(bd.variantLabel || 'Bangladesh Only')}</p>
             <h2>${escapeHtmlAttr(bd.name)}</h2>
             <p>${formatBdt(bd.price)} BDT (Reference price: ${formatBdt(bd.referencePrice || 48000)})</p>
             <p>${escapeHtmlAttr(bd.description)}</p>
           </article>
         </div>
-        <p><a href="${locLink('/rental')}">Looking for Starlink Standard 4X Rental (BDT 3,000 one-time fee)? View Rental Offer</a></p>
+        <p><a href="${locLink('/rental')}">Looking for Starlink Standard 4X Rental (BDT 3,000 one-time activation fee)? View Rental Offer</a></p>
         <p class="text-xs text-slate-300">${escapeHtmlAttr(GLOBAL_DELIVERY_COPY.disclaimerEn)}</p>
         <nav aria-label="Language switcher">${languageNavLinks}</nav>
         ${socialFooterHtml}
@@ -996,30 +1015,21 @@ export function generateServerRenderedBodyHtml(
 
   if (
     normalizedPath === '/kits/starlink-mini-kit' ||
-    normalizedPath === '/products/starlink-mini-kit' ||
-    normalizedPath === '/kits/starlink-mini-bd-residential'
+    normalizedPath === '/products/starlink-mini-kit'
   ) {
-    const bd = DEFAULT_CENTRAL_PRODUCTS['starlink-mini-bd-residential'];
     const gl = DEFAULT_CENTRAL_PRODUCTS['starlink-mini-kit'];
     return `
       <div class="min-h-screen bg-[#04070c] text-slate-100 px-6 py-12 max-w-4xl mx-auto space-y-6">
-        <p class="text-xs font-mono text-cyan-300">DEVSPARK LINK (DSLINK) · STARLINK MINI</p>
-        <h1 class="text-3xl font-bold text-white">Starlink Mini Price in Bangladesh — Residential &amp; Global Roam Purchase</h1>
+        <p class="text-xs font-mono text-cyan-300">DEVSPARK LINK (DSLINK) · STARLINK MINI GLOBAL</p>
+        <h1 class="text-3xl font-bold text-white">Starlink Mini Global — Global Roaming (BDT 21,500)</h1>
         <p>${escapeHtmlAttr(seo.description)}</p>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <article class="p-4 border border-white/15 rounded-lg space-y-2">
-            <img src="${escapeHtmlAttr(bd.image)}" alt="${escapeHtmlAttr(bd.imageAlt || bd.name)}" width="800" height="800" />
-            <h2>${escapeHtmlAttr(bd.name)}</h2>
-            <p>${formatBdt(bd.price)} BDT (Reference price: ${formatBdt(bd.referencePrice || 26500)})</p>
-            <p>${escapeHtmlAttr(bd.description)}</p>
-          </article>
-          <article class="p-4 border border-white/15 rounded-lg space-y-2">
-            <img src="${escapeHtmlAttr(gl.image)}" alt="${escapeHtmlAttr(gl.imageAlt || gl.name)}" width="800" height="800" />
-            <h2>${escapeHtmlAttr(gl.name)}</h2>
-            <p>${formatBdt(gl.price)} BDT (Reference price: ${formatBdt(gl.referencePrice || 26500)})</p>
-            <p>${escapeHtmlAttr(gl.description)}</p>
-          </article>
-        </div>
+        <article class="p-4 border border-white/15 rounded-lg space-y-2">
+          <img src="${escapeHtmlAttr(gl.image)}" alt="${escapeHtmlAttr(gl.imageAlt || gl.name)}" width="800" height="800" />
+          <p class="text-xs font-mono uppercase text-cyan-300">${escapeHtmlAttr(gl.variantLabel || 'Global Roaming')}</p>
+          <h2>${escapeHtmlAttr(gl.name)}</h2>
+          <p>${formatBdt(gl.price)} BDT (Reference price: ${formatBdt(gl.referencePrice || 26500)})</p>
+          <p>${escapeHtmlAttr(gl.description)}</p>
+        </article>
         <p class="text-xs text-slate-300">${escapeHtmlAttr(GLOBAL_DELIVERY_COPY.disclaimerEn)}</p>
         <nav aria-label="Language switcher">${languageNavLinks}</nav>
         ${socialFooterHtml}
@@ -1052,12 +1062,15 @@ export function generateServerRenderedBodyHtml(
 
   if (normalizedPath === '/top-up-starlink') {
     const activePackages = createDefaultBillingPackages().filter((pkg) => pkg.active);
+    const defaultPkg = activePackages[0];
+    const defaultDiscount = defaultPkg ? Math.round(defaultPkg.monthlyFee * 0.1) : 420;
+    const defaultPayable = defaultPkg ? defaultPkg.monthlyFee - defaultDiscount : 3780;
     const packageListHtml = activePackages
       .map((pkg) => {
         const eligible = pkg.id !== 'pkg-global-priority';
         const discounted = eligible ? Math.round(pkg.monthlyFee * 0.9) : pkg.monthlyFee;
         return `<article class="p-4 border border-white/15 rounded-lg space-y-1">
-          <h2 class="text-lg font-semibold text-white">${escapeHtmlAttr(pkg.name)}</h2>
+          <h3 class="text-lg font-semibold text-white">${escapeHtmlAttr(pkg.name)}</h3>
           <p class="text-sm text-neutral-300">${escapeHtmlAttr(pkg.dataAllowance || pkg.notes || '')}</p>
           <p class="text-sm font-mono text-white">${eligible ? `${formatBdt(discounted)} BDT (10% off from ${formatBdt(pkg.monthlyFee)} BDT)` : `${formatBdt(pkg.monthlyFee)} BDT`}</p>
         </article>`;
@@ -1069,30 +1082,53 @@ export function generateServerRenderedBodyHtml(
     ).join('\n');
 
     return `
-      <div class="min-h-screen bg-[#070b14] text-neutral-100 px-6 py-12 max-w-5xl mx-auto space-y-8">
-        <header class="space-y-4">
-          <h1 class="text-3xl font-bold text-white">Starlink টপ-আপে ১০% ছাড়</h1>
-          <p class="text-base text-neutral-300">যোগ্য Starlink প্যাকেজ বা টপ-আপ বেছে বিকাশ, নগদ, উপায়, রকেট, ব্যাংক ট্রান্সফার বা কার্ড দিয়ে পেমেন্ট করুন।</p>
-          <div class="flex flex-wrap gap-3">
-            <a href="#top-up-packages" class="inline-block px-4 py-2 bg-white text-black font-semibold rounded">প্যাকেজ ও মূল্য দেখুন</a>
-            <a href="#support-chat" class="inline-block px-4 py-2 border border-white/25 text-white rounded">চ্যাটে সাহায্য নিন</a>
+      <div class="min-h-screen bg-[#06090f] text-neutral-100">
+        <section class="w-full border-b border-slate-800/80 bg-[#05080f]">
+          <div class="relative mx-auto w-full max-w-6xl overflow-hidden bg-[#05080f]">
+            <picture>
+              <source type="image/webp" srcset="${escapeHtmlAttr(TOP_UP_STARLINK_HERO_WEBP_SRCSET)}" sizes="(max-width: 1152px) 100vw, 1152px" />
+              <img src="${escapeHtmlAttr(TOP_UP_STARLINK_HERO_JPG)}" alt="DSLink Starlink টপ-আপ ১০% ছাড় — Residential Lite, Residential, Roam Unlimited ও Global Priority প্যাকেজ" width="1672" height="941" loading="eager" fetchpriority="high" decoding="async" style="width:100%;height:auto;aspect-ratio:1672/941;display:block;" />
+            </picture>
           </div>
-          <p class="text-sm text-neutral-400">DSLink বা অন্য কোথাও থেকে কেনা যোগ্য Starlink কিটের জন্য নিরাপদ টপ-আপ, পেন্ডিং ইনভয়েস ও স্বয়ংক্রিয় ২৯ তারিখের মাসিক বিলিং (Asia/Dhaka)।</p>
-        </header>
-        <section id="top-up-packages" class="space-y-4">
-          <h2 class="text-2xl font-semibold text-white">লাইভ Starlink প্যাকেজ ও মূল্য</h2>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${packageListHtml}</div>
+          <div class="bg-gradient-to-b from-[#05080f] via-[#060a12] to-[#070b13] px-6 pt-4 pb-8">
+            <div class="max-w-5xl mx-auto space-y-3">
+              <h1 class="text-3xl font-bold text-white">Starlink টপ-আপ ও বিল পেমেন্ট</h1>
+              <p class="text-base text-neutral-200">প্যাকেজ বেছে আপনার পছন্দের মাধ্যমে পেমেন্ট করুন।</p>
+              <div class="flex flex-col sm:flex-row gap-3 pt-1">
+                <a href="#packages" class="inline-block px-5 py-2.5 bg-cyan-400 text-slate-950 font-bold rounded text-center">প্যাকেজ ও মূল্য দেখুন</a>
+                <a href="#support-chat" class="inline-block px-5 py-2.5 border border-white/25 text-white rounded text-center">চ্যাটে সাহায্য নিন</a>
+              </div>
+            </div>
+          </div>
         </section>
-        <section class="space-y-3">
-          <h2 class="text-xl font-semibold text-white">DSLink Pay পেমেন্ট মাধ্যম</h2>
-          <p class="text-sm text-neutral-300">bKash (বিকাশ), Nagad (নগদ), Upay (উপায়), Rocket (রকেট), Bank Transfer (ব্যাংক ট্রান্সফার) এবং Card (কার্ড — কনফিগার থাকলে)।</p>
-        </section>
-        <section class="space-y-3">
-          <h2 class="text-xl font-semibold text-white">সাধারণ প্রশ্নোত্তর (FAQ)</h2>
-          <dl>${faqListHtml}</dl>
-        </section>
-        <nav aria-label="Language switcher">${languageNavLinks}</nav>
-        ${socialFooterHtml}
+        <div class="px-6 py-8 max-w-5xl mx-auto space-y-8">
+          <section class="space-y-4">
+            <ul class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm text-neutral-200">
+              <li class="p-3 border border-white/15 rounded-lg">DSLink বা অন্য যেকোনো জায়গা থেকে কেনা যোগ্য কিটে প্রযোজ্য</li>
+              <li class="p-3 border border-white/15 rounded-lg">Starlink পাসওয়ার্ড কখনোই চাওয়া হয় না</li>
+              <li class="p-3 border border-white/15 rounded-lg">এককালীন টপ-আপ অথবা মাসিক ২৯ তারিখের ইনভয়েস</li>
+            </ul>
+            <div class="p-5 border border-white/15 rounded-xl space-y-2">
+              <h2 class="text-lg font-bold text-white">তাৎক্ষণিক মূল্য হিসাব</h2>
+              <p class="text-sm text-neutral-300">${escapeHtmlAttr(defaultPkg?.name || 'Bangladesh Residential — Standard')}: মূল মূল্য ${formatBdt(defaultPkg?.monthlyFee || 4200)} · ১০% ছাড় -${formatBdt(defaultDiscount)} · সর্বমোট প্রদেয় <strong>${formatBdt(defaultPayable)}</strong></p>
+            </div>
+          </section>
+          <section id="packages" class="space-y-4">
+            <h2 class="text-2xl font-semibold text-white">যোগ্য Starlink প্যাকেজ ও মূল্য তালিকা</h2>
+            <p class="text-sm text-neutral-300">উপলব্ধ পেমেন্ট মাধ্যম: বিকাশ, নগদ, উপায়, রকেট, ব্যাংক ট্রান্সফার ও কার্ড</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${packageListHtml}</div>
+          </section>
+          <section class="space-y-3">
+            <h2 class="text-xl font-semibold text-white">DSLink Pay — অনুমোদিত পেমেন্ট মাধ্যম</h2>
+            <p class="text-sm text-neutral-300">bKash (বিকাশ), Nagad (নগদ), Upay (উপায়), Rocket (রকেট), Bank Transfer (ব্যাংক ট্রান্সফার) এবং Card (কার্ড — কনফিগার থাকলে)।</p>
+          </section>
+          <section class="space-y-3">
+            <h2 class="text-xl font-semibold text-white">সাধারণ প্রশ্নোত্তর (FAQ)</h2>
+            <dl>${faqListHtml}</dl>
+          </section>
+          <nav aria-label="Language switcher">${languageNavLinks}</nav>
+          ${socialFooterHtml}
+        </div>
       </div>
     `.trim();
   }

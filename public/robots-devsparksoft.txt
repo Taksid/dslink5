@@ -26,6 +26,8 @@ Disallow: /invoice
 Disallow: /invoice/
 Disallow: /invoices
 Disallow: /invoices/
+Disallow: /pay
+Disallow: /pay/
 
 User-agent: Googlebot
 Allow: /

@@ -389,9 +389,12 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/top-up-starlink',
 ]);
 
-const KNOWN_CATALOG_PRODUCT_IDS = new Set(
-  Object.keys(DEFAULT_CENTRAL_PRODUCTS).map((k) => k.toLowerCase())
-);
+const KNOWN_CATALOG_PRODUCT_IDS = new Set([
+  ...Object.keys(DEFAULT_CENTRAL_PRODUCTS).map((k) => k.toLowerCase()),
+  'starlink-mini-bd-residential',
+  'starlink-standard-v5',
+  'standard-v5',
+]);
 
 /**
  * Returns true if the URL maps to an existing public or known private/transactional route.

@@ -40,6 +40,8 @@ export interface CentralProductPrice {
   detailUrl?: string;
   stock: number;
   active: boolean;
+  /** True when the variant has been retired from public listings and new orders */
+  retired?: boolean;
 }
 
 export interface CentralPricingSnapshot {
@@ -53,18 +55,18 @@ export interface CentralPricingSnapshot {
 export const RENTAL_TERMS_SUMMARY = {
   oneTimeFeeBdt: 3000,
   en: [
-    'BDT 3,000 one-time rental kit fee (hardware ownership is not transferred)',
-    'Monthly Starlink subscription is separate',
-    'Fixed location only (registered Bangladesh service address)',
+    'BDT 3,000 one-time activation fee (hardware ownership is not transferred)',
+    'Monthly Starlink plan choice required (Residential Lite ৳4,200/mo or Residential ৳6,000/mo)',
+    'Available in Bangladesh only (fixed service address)',
     'Residential plan only',
     'Up to 5 TB/month fair usage limit',
     'No travel or roaming supported on rental kits',
     'No Cash on Delivery (COD) — advance Bangla QR / bank / MFS payment required',
   ],
   bn: [
-    '৳৩,০০০ এককালীন রেন্টাল কিট ফি (কিটের মালিকানা হস্তান্তর হয় না)',
-    'মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য',
-    'শুধুমাত্র ফিক্সড লোকেশনে ব্যবহারযোগ্য',
+    '৳৩,০০০ এককালীন অ্যাক্টিভেশন ফি (কিটের মালিকানা হস্তান্তর হয় না)',
+    'মাসিক Starlink প্ল্যান নির্বাচন আবশ্যক (Residential Lite ৳৪,২০০/মাস অথবা Residential ৳৬,০০০/মাস)',
+    'শুধুমাত্র বাংলাদেশে ফিক্সড লোকেশনে ব্যবহারযোগ্য',
     'শুধুমাত্র Residential প্ল্যানের জন্য প্রযোজ্য',
     'মাসিক সর্বোচ্চ ৫ টিবি (5 TB/month) পর্যন্ত ব্যবহার সীমা',
     'রেন্টাল কিটে ট্রাভেল বা রোমিং সুবিধা নেই',
@@ -92,9 +94,9 @@ export const GLOBAL_DELIVERY_COPY = {
   subscriptionSeparateBn: 'মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য।',
   subscriptionSeparateMy: 'လစဉ် Starlink Subscription ကြေး သီးခြားပေးဆောင်ရမည်။',
   rentalOwnershipNoteEn:
-    'The BDT 3,000 Standard 4X Rental fee is a one-time charge (hardware ownership is not transferred). Fixed location only, Residential plan only, up to 5 TB/month, no travel or roaming, no COD, and monthly Starlink subscription is separate.',
+    'The BDT 3,000 Standard 4X Rental fee is a one-time activation fee (hardware ownership is not transferred). Available in Bangladesh only with Residential Lite or Residential monthly plan.',
   rentalOwnershipNoteBn:
-    'Standard 4X Rental Kit-এর ৩,০০০ টাকা এককালীন চার্জ (কিটের মালিকানা হস্তান্তর হয় না)। শুধুমাত্র ফিক্সড লোকেশন ও Residential প্ল্যান, সর্বোচ্চ ৫ টিবি/মাস, কোনো ট্রাভেল/রোমিং বা COD নেই, এবং মাসিক Starlink সাবস্ক্রিপশন ফি আলাদা।',
+    'Standard 4X Rental Kit-এর ৩,০০০ টাকা এককালীন অ্যাক্টিভেশন ফি (কিটের মালিকানা হস্তান্তর হয় না)। শুধুমাত্র বাংলাদেশে Residential Lite অথবা Residential মাসিক প্ল্যানের সাথে প্রযোজ্য।',
   rentalOwnershipNoteMy:
     'Standard 4X Rental Kit ကြေး ৳3,000 သည် တစ်ကြိမ်သာ ပေးဆောင်ရသောကြေးဖြစ်ပြီး စက်ပိုင်ဆိုင်မှု မလွှဲပြောင်းပါ။ Fixed location နှင့် Residential plan အတွက်သာဖြစ်ပြီး 5 TB/month ကန့်သတ်ချက်ရှိကာ Roaming နှင့် COD မရနိုင်ပါ။',
 } as const;
@@ -155,114 +157,64 @@ export function isCodEligibleLocation(districtOrCountry?: string, isRental = fal
 }
 
 export const CORE_FEATURED_VARIANT_IDS = [
-  'starlink-standard-4x-bd-residential',
-  'starlink-mini-bd-residential',
-  'starlink-standard-4x',
   'starlink-mini-kit',
+  'starlink-standard-4x',
+  'starlink-standard-4x-bd-residential',
   'starlink-rental-kit',
 ] as const;
 
+export const RETIRED_PRODUCT_IDS = [
+  'starlink-mini-bd-residential',
+  'starlink-standard-v5',
+  'standard-v5',
+] as const;
+
+export function resolveRetiredProductId(
+  productIdInput?: string | null,
+  variantQueryInput?: string | null
+): 'starlink-mini-bd-residential' | 'starlink-standard-v5' | null {
+  const pid = (productIdInput || '').trim().toLowerCase();
+  const vq = (variantQueryInput || '').trim().toLowerCase();
+
+  if (
+    pid === 'starlink-standard-v5' ||
+    pid === 'standard-v5' ||
+    pid === 'starlink-v5' ||
+    pid.includes('standard-v5') ||
+    pid.includes('standard_v5') ||
+    vq === 'v5' ||
+    vq === 'standard-v5'
+  ) {
+    return 'starlink-standard-v5';
+  }
+
+  if (
+    pid === 'starlink-mini-bd-residential' ||
+    pid === 'mini-bd-residential' ||
+    ((pid === 'starlink-mini-kit' || pid === 'mini' || pid.includes('mini')) &&
+      (vq === 'bd-residential' || vq === 'bd_residential' || vq === 'residential' || vq === 'bangladesh'))
+  ) {
+    return 'starlink-mini-bd-residential';
+  }
+
+  return null;
+}
+
+export function isRetiredProductVariant(
+  productIdInput?: string | null,
+  variantQueryInput?: string | null
+): boolean {
+  return resolveRetiredProductId(productIdInput, variantQueryInput) !== null;
+}
+
 export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
-  'starlink-standard-4x-bd-residential': {
-    id: 'starlink-standard-4x-bd-residential',
-    sku: 'DSL-SL-STD4X-BD',
-    name: 'Starlink Standard 4X — Bangladesh Residential Kit',
-    nameBn: 'Starlink Standard 4X — বাংলাদেশ রেসিডেন্সিয়াল কিট',
-    shortName: 'Standard 4X · BD Residential',
-    variantLabel: 'Bangladesh Residential Kit',
-    variantType: 'bd_residential',
-    category: 'purchase',
-    price: 12500,
-    referencePrice: 48000,
-    billingType: 'purchase',
-    codEligible: true,
-    globalDeliveryAvailable: false,
-    description:
-      'Starlink Standard 4X (Gen 3 Wi-Fi 6) kit for Bangladesh Residential purchase. FREE delivery & COD across Bangladesh. Monthly Starlink subscription is billed separately.',
-    descriptionBn:
-      'বাংলাদেশ রেসিডেন্সিয়াল ব্যবহারের জন্য Starlink Standard 4X (Gen 3 Wi-Fi 6)। বাংলাদেশে ফ্রি ডেলিভারি ও COD সুবিধা। মাসিক Starlink সাবস্ক্রিপশন আলাদা।',
-    cardSummary:
-      'Gen 3 Wi-Fi 6 kit for Bangladesh Residential use. Free BD delivery & COD. Monthly Starlink subscription billed separately.',
-    cardSummaryBn:
-      'বাংলাদেশ রেসিডেন্সিয়াল ব্যবহারের জন্য Gen 3 Wi-Fi 6 কিট। ফ্রি ডেলিভারি ও COD। মাসিক সাবস্ক্রিপশন আলাদা।',
-    image: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!.fallbackSrc,
-    parentImage: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!.fallbackSrc,
-    fallbackImage: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!.fallbackSrc,
-    awaitingApprovedPhoto: false,
-    imageAlt: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!.alt.en,
-    detailUrl: '/kits/starlink-standard-4x?variant=bd-residential',
-    stock: 40,
-    active: true,
-  },
-  'starlink-mini-bd-residential': {
-    id: 'starlink-mini-bd-residential',
-    sku: 'DSL-SL-MINI-BD',
-    name: 'Starlink Mini — Bangladesh Residential Kit',
-    nameBn: 'Starlink Mini — বাংলাদেশ রেসিডেন্সিয়াল কিট',
-    shortName: 'Starlink Mini · BD Residential',
-    variantLabel: 'Bangladesh Residential Kit',
-    variantType: 'bd_residential',
-    category: 'purchase',
-    price: 9500,
-    referencePrice: 26500,
-    billingType: 'purchase',
-    codEligible: true,
-    globalDeliveryAvailable: false,
-    description:
-      'Compact Starlink Mini kit with integrated Wi-Fi router for Bangladesh Residential purchase. FREE delivery & COD across Bangladesh. Monthly Starlink subscription is separate.',
-    descriptionBn:
-      'বাংলাদেশ রেসিডেন্সিয়াল ব্যবহারের জন্য Starlink Mini কিট। বাংলাদেশে ফ্রি ডেলিভারি ও COD সুবিধা। মাসিক Starlink সাবস্ক্রিপশন আলাদা।',
-    cardSummary:
-      'Compact portable dish with built-in Wi-Fi router for Bangladesh Residential use. Free BD delivery & COD. Monthly subscription separate.',
-    cardSummaryBn:
-      'বিল্ট-ইন Wi-Fi রাউটারসহ কম্প্যাক্ট বাংলাদেশ রেসিডেন্সিয়াল কিট। ফ্রি ডেলিভারি ও COD। মাসিক সাবস্ক্রিপশন আলাদা।',
-    image: PRODUCT_MEDIA_REGISTRY['starlink-mini-bd-residential'].primaryPhoto!.fallbackSrc,
-    parentImage: PRODUCT_MEDIA_REGISTRY['starlink-mini-bd-residential'].primaryPhoto!.fallbackSrc,
-    fallbackImage: PRODUCT_MEDIA_REGISTRY['starlink-mini-bd-residential'].primaryPhoto!.fallbackSrc,
-    awaitingApprovedPhoto: false,
-    imageAlt: PRODUCT_MEDIA_REGISTRY['starlink-mini-bd-residential'].primaryPhoto!.alt.en,
-    detailUrl: '/kits/starlink-mini-kit?variant=bd-residential',
-    stock: 35,
-    active: true,
-  },
-  'starlink-standard-4x': {
-    id: 'starlink-standard-4x',
-    sku: 'DSL-SL-STD4X-GLB',
-    name: 'Starlink Standard 4X',
-    nameBn: 'Starlink Standard 4X',
-    shortName: 'Standard 4X · USA Kit · Roam Unlimited',
-    variantLabel: 'USA Kit · Roam Unlimited',
-    variantType: 'global',
-    category: 'purchase',
-    price: 41500,
-    referencePrice: 48000,
-    billingType: 'purchase',
-    codEligible: true,
-    globalDeliveryAvailable: true,
-    description:
-      'Starlink Standard 4X USA Kit for use with the Starlink Roam Unlimited internet plan. Roam Unlimited subscription is required and billed separately. Use Starlink while traveling in supported destinations, subject to local authorization, coverage, and Starlink’s roaming terms. Planning to use the kit in Myanmar, Thailand, Japan, Iran, Russia, or Ukraine? Contact DSLink before ordering so we can check availability for your exact destination.',
-    descriptionBn:
-      'Starlink Roam Unlimited ইন্টারনেট প্ল্যানের সাথে ব্যবহারের জন্য Starlink Standard 4X USA Kit। একটি সক্রিয় Roam Unlimited সাবস্ক্রিপশন প্রয়োজন যা আলাদাভাবে বিল করা হয়। সমর্থিত গন্তব্যে ভ্রমণের সময় Starlink ব্যবহার করা যাবে (স্থানীয় অনুমোদন, কভারেজ ও Starlink-এর রোমিং শর্তাবলি প্রযোজ্য)। মিয়ানমার, থাইল্যান্ড, জাপান, ইরান, রাশিয়া বা ইউক্রেনে ব্যবহার করতে চাইলে অর্ডার করার আগে DSLink-এর সাথে যোগাযোগ করুন।',
-    cardSummary:
-      'USA Kit for Starlink Roam Unlimited travel use. Roam Unlimited subscription is required and billed separately.',
-    cardSummaryBn:
-      'Starlink Roam Unlimited ভ্রমণ প্ল্যানের জন্য USA Kit। সক্রিয় Roam Unlimited সাবস্ক্রিপশন আলাদাভাবে বিল করা হয়।',
-    image: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'].primaryPhoto!.fallbackSrc,
-    parentImage: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'].primaryPhoto!.fallbackSrc,
-    fallbackImage: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'].primaryPhoto!.fallbackSrc,
-    awaitingApprovedPhoto: false,
-    imageAlt: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'].primaryPhoto!.alt.en,
-    detailUrl: '/kits/starlink-standard-4x',
-    stock: 35,
-    active: true,
-  },
   'starlink-mini-kit': {
     id: 'starlink-mini-kit',
     sku: 'DSL-SL-MINI-GLB',
-    name: 'Starlink Mini — Global Roam Kit',
-    nameBn: 'Starlink Mini — গ্লোবাল রোম কিট',
-    shortName: 'Starlink Mini · Global Roam',
-    variantLabel: 'Global Roam Kit',
+    name: 'Starlink Mini Global',
+    nameBn: 'Starlink Mini Global',
+    shortName: 'Starlink Mini Global',
+    variantLabel: 'Global Roaming',
     variantType: 'global_roam',
     category: 'purchase',
     price: 21500,
@@ -271,13 +223,13 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     codEligible: true,
     globalDeliveryAvailable: true,
     description:
-      'Ultra-portable Starlink Mini Global Roam Purchase kit with integrated Wi-Fi router. Ships free with COD in Bangladesh and worldwide via DHL Express / FedEx (activation and roaming depend on destination and plan). Monthly subscription is separate.',
+      'Ultra-portable Starlink Mini Global kit with integrated Wi-Fi router for Bangladesh and international travel. Ships free with COD in Bangladesh and worldwide via DHL Express / FedEx. Service plans are optional at purchase and billed separately.',
     descriptionBn:
-      'আল্ট্রা-পোর্টেবল Starlink Mini গ্লোবাল রোম পারচেজ (বিল্ট-ইন Wi-Fi রাউটারসহ)। বাংলাদেশে ফ্রি ডেলিভারি ও COD এবং বিশ্বব্যাপী DHL/FedEx শিপিং। মাসিক সাবস্ক্রিপশন আলাদা।',
+      'বিল্ট-ইন Wi-Fi রাউটারসহ আল্ট্রা-পোর্টেবল Starlink Mini Global কিট। বাংলাদেশে ফ্রি ডেলিভারি ও COD এবং বিশ্বব্যাপী DHL/FedEx শিপিং। সার্ভিস প্ল্যান ঐচ্ছিক এবং আলাদাভাবে বিল করা হয়।',
     cardSummary:
-      'Portable dish with integrated Wi-Fi for Global Roam travel. Ships BD (COD) & worldwide (DHL/FedEx). Monthly subscription separate.',
+      'Portable dish with integrated Wi-Fi for Global Roaming travel. Ships BD (COD) & worldwide (DHL/FedEx). Service plan optional and billed separately.',
     cardSummaryBn:
-      'বিল্ট-ইন Wi-Fi সহ পোর্টেবল গ্লোবাল রোম কিট। বাংলাদেশ (COD) ও বিশ্বব্যাপী DHL/FedEx শিপিং। মাসিক সাবস্ক্রিপশন আলাদা।',
+      'বিল্ট-ইন Wi-Fi সহ পোর্টেবল Global Roaming কিট। বাংলাদেশ (COD) ও বিশ্বব্যাপী DHL/FedEx শিপিং। সার্ভিস প্ল্যান ঐচ্ছিক ও আলাদা।',
     image: PRODUCT_MEDIA_REGISTRY['starlink-mini-kit'].primaryPhoto!.fallbackSrc,
     parentImage: PRODUCT_MEDIA_REGISTRY['starlink-mini-kit'].primaryPhoto!.fallbackSrc,
     fallbackImage: PRODUCT_MEDIA_REGISTRY['starlink-mini-kit'].primaryPhoto!.fallbackSrc,
@@ -287,13 +239,75 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     stock: 25,
     active: true,
   },
+  'starlink-standard-4x': {
+    id: 'starlink-standard-4x',
+    sku: 'DSL-SL-STD4X-GLB',
+    name: 'Starlink Standard 4X Global',
+    nameBn: 'Starlink Standard 4X Global',
+    shortName: 'Starlink Standard 4X Global',
+    variantLabel: 'Global Roaming — Roam Unlimited',
+    variantType: 'global',
+    category: 'purchase',
+    price: 41500,
+    referencePrice: 48000,
+    billingType: 'purchase',
+    codEligible: true,
+    globalDeliveryAvailable: true,
+    description:
+      'Starlink Standard 4X Global kit for travel in destinations where Starlink Roam is supported, subject to local authorization, coverage, and Starlink roaming terms. Compatible service plan: Roam Unlimited (optional at checkout; recurring service fees are billed separately). Planning to use the kit in Myanmar, Thailand, Japan, Iran, Russia, or Ukraine? Contact DSLink before ordering so we can check availability for your exact destination.',
+    descriptionBn:
+      'সমর্থিত গন্তব্যে ভ্রমণের সময় Starlink Roam-এর সাথে ব্যবহারের জন্য Starlink Standard 4X Global কিট (স্থানীয় অনুমোদন, কভারেজ ও Starlink-এর রোমিং শর্তাবলি প্রযোজ্য)। সামঞ্জস্যপূর্ণ সার্ভিস প্ল্যান: Roam Unlimited (কিট কেনার সময় প্ল্যান যোগ করা ঐচ্ছিক; মাসিক সার্ভিস ফি আলাদাভাবে প্রযোজ্য)।',
+    cardSummary:
+      'Travel-ready Gen 3 Wi-Fi 6 kit for destinations where Starlink Roam is supported. Compatible with Roam Unlimited (recurring service fees separate).',
+    cardSummaryBn:
+      'Starlink Roam সমর্থিত গন্তব্যে ভ্রমণের জন্য Gen 3 Wi-Fi 6 গ্লোবাল কিট। Roam Unlimited সামঞ্জস্যপূর্ণ (মাসিক সার্ভিস ফি আলাদা)।',
+    image: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'].primaryPhoto!.fallbackSrc,
+    parentImage: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'].primaryPhoto!.fallbackSrc,
+    fallbackImage: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'].primaryPhoto!.fallbackSrc,
+    awaitingApprovedPhoto: false,
+    imageAlt: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'].primaryPhoto!.alt.en,
+    detailUrl: '/kits/starlink-standard-4x',
+    stock: 35,
+    active: true,
+  },
+  'starlink-standard-4x-bd-residential': {
+    id: 'starlink-standard-4x-bd-residential',
+    sku: 'DSL-SL-STD4X-BD',
+    name: 'Starlink Standard 4X Bangladesh',
+    nameBn: 'Starlink Standard 4X Bangladesh',
+    shortName: 'Starlink Standard 4X Bangladesh',
+    variantLabel: 'Bangladesh Only',
+    variantType: 'bd_residential',
+    category: 'purchase',
+    price: 11500,
+    referencePrice: 48000,
+    billingType: 'purchase',
+    codEligible: true,
+    globalDeliveryAvailable: false,
+    description:
+      'Starlink Standard 4X (Gen 3 Wi-Fi 6) kit for Bangladesh purchase. FREE delivery & COD across Bangladesh. Adding a service plan at checkout is optional; recurring monthly service fees are billed separately.',
+    descriptionBn:
+      'বাংলাদেশে ব্যবহারের জন্য Starlink Standard 4X (Gen 3 Wi-Fi 6) কিট। বাংলাদেশে ফ্রি ডেলিভারি ও COD সুবিধা। চেকআউটে সার্ভিস প্ল্যান যোগ করা ঐচ্ছিক; মাসিক সাবস্ক্রিপশন আলাদা।',
+    cardSummary:
+      'Gen 3 Wi-Fi 6 hardware kit for Bangladesh use. Free BD delivery & COD. Service plan optional; monthly subscription billed separately.',
+    cardSummaryBn:
+      'বাংলাদেশে ব্যবহারের জন্য Gen 3 Wi-Fi 6 কিট। ফ্রি ডেলিভারি ও COD। সার্ভিস প্ল্যান ঐচ্ছিক; মাসিক সাবস্ক্রিপশন আলাদা।',
+    image: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!.fallbackSrc,
+    parentImage: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!.fallbackSrc,
+    fallbackImage: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!.fallbackSrc,
+    awaitingApprovedPhoto: false,
+    imageAlt: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!.alt.en,
+    detailUrl: '/kits/starlink-standard-4x-bd-residential',
+    stock: 40,
+    active: true,
+  },
   'starlink-rental-kit': {
     id: 'starlink-rental-kit',
     sku: 'DSL-SL-STD4X-RENT',
-    name: 'Starlink Standard 4X — Rental',
-    nameBn: 'Starlink Standard 4X — রেন্টাল কিট',
-    shortName: 'Standard 4X Rental',
-    variantLabel: 'Rental — One-Time Fee',
+    name: 'Starlink Standard 4X Rental',
+    nameBn: 'Starlink Standard 4X Rental',
+    shortName: 'Starlink Standard 4X Rental',
+    variantLabel: 'One-time activation fee',
     variantType: 'rental',
     category: 'rental',
     price: 3000,
@@ -301,13 +315,13 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     codEligible: false,
     globalDeliveryAvailable: false,
     description:
-      'Starlink Standard 4X Rental Kit — one-time rental kit fee (hardware ownership is not transferred). Separate monthly Starlink subscription, fixed location only, Residential plan only, up to 5 TB/month, no travel or roaming, and no COD.',
+      'Starlink Standard 4X Rental — available in Bangladesh with a ৳3,000 one-time activation fee (hardware ownership is not transferred). Requires choosing either Residential Lite (৳4,200/month) or Residential (৳6,000/month). Fixed location only, up to 5 TB/month, no travel or roaming, and no COD.',
     descriptionBn:
-      'Starlink Standard 4X রেন্টাল কিট — এককালীন রেন্টাল ফি (মালিকানা হস্তান্তর হয় না)। আলাদা মাসিক Starlink সাবস্ক্রিপশন, শুধুমাত্র ফিক্সড লোকেশন ও Residential প্ল্যান, সর্বোচ্চ ৫ টিবি/মাস, কোনো ট্রাভেল/রোমিং বা COD নেই।',
+      'Starlink Standard 4X Rental — বাংলাদেশে ৳৩,০০০ এককালীন অ্যাক্টিভেশন ফিতে উপলব্ধ (মালিকানা হস্তান্তর হয় না)। অর্ডারের সময় Residential Lite (৳৪,২০০/মাস) অথবা Residential (৳৬,০০০/মাস) মাসিক প্ল্যান নির্বাচন আবশ্যক।',
     cardSummary:
-      'Fixed-location Residential rental in Bangladesh (up to 5 TB/month). Monthly subscription separate. No roaming, no COD, ownership retained.',
+      'Available in Bangladesh with a ৳3,000 one-time activation fee. Choose Residential Lite or Residential monthly plan in the rental flow.',
     cardSummaryBn:
-      'বাংলাদেশে ফিক্সড লোকেশন Residential রেন্টাল (সর্বোচ্চ ৫ টিবি/মাস)। মাসিক প্ল্যান আলাদা। রোমিং বা COD নেই।',
+      'বাংলাদেশে ৳৩,০০০ এককালীন অ্যাক্টিভেশন ফিতে রেন্টাল কিট। রেন্টাল অর্ডারে Residential Lite অথবা Residential মাসিক প্ল্যান বেছে নিন।',
     image: PRODUCT_MEDIA_REGISTRY['starlink-rental-kit'].primaryPhoto!.fallbackSrc,
     parentImage: PRODUCT_MEDIA_REGISTRY['starlink-rental-kit'].primaryPhoto!.fallbackSrc,
     fallbackImage: PRODUCT_MEDIA_REGISTRY['starlink-rental-kit'].primaryPhoto!.fallbackSrc,
@@ -316,6 +330,67 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     detailUrl: '/rental',
     stock: 50,
     active: true,
+  },
+  'starlink-mini-bd-residential': {
+    id: 'starlink-mini-bd-residential',
+    sku: 'DSL-SL-MINI-BD',
+    name: 'Starlink Mini — Bangladesh Residential Kit (Retired)',
+    nameBn: 'Starlink Mini — বাংলাদেশ রেসিডেন্সিয়াল কিট (বন্ধ অফার)',
+    shortName: 'Starlink Mini · BD Residential (Retired)',
+    variantLabel: 'Offer Retired',
+    variantType: 'bd_residential',
+    category: 'purchase',
+    price: 9500,
+    referencePrice: 26500,
+    billingType: 'purchase',
+    codEligible: false,
+    globalDeliveryAvailable: false,
+    description:
+      'The ৳9,500 Bangladesh-only Starlink Mini promotional offer has been retired and is unavailable for new orders. Starlink Mini Global (৳21,500) remains available.',
+    descriptionBn:
+      '৳৯,৫০০ বাংলাদেশ-অনলি Starlink Mini অফারটি বন্ধ করা হয়েছে এবং নতুন অর্ডারের জন্য উপলব্ধ নয়। Starlink Mini Global (৳২১,৫০০) বর্তমানে উপলব্ধ রয়েছে।',
+    cardSummary:
+      'Retired Bangladesh-only Mini offer — no longer available for new orders.',
+    cardSummaryBn:
+      'এই অফারটি বর্তমানে নতুন অর্ডারের জন্য বন্ধ রয়েছে।',
+    image: PRODUCT_MEDIA_REGISTRY['starlink-mini-bd-residential'].primaryPhoto!.fallbackSrc,
+    parentImage: PRODUCT_MEDIA_REGISTRY['starlink-mini-bd-residential'].primaryPhoto!.fallbackSrc,
+    fallbackImage: PRODUCT_MEDIA_REGISTRY['starlink-mini-bd-residential'].primaryPhoto!.fallbackSrc,
+    awaitingApprovedPhoto: false,
+    imageAlt: PRODUCT_MEDIA_REGISTRY['starlink-mini-bd-residential'].primaryPhoto!.alt.en,
+    detailUrl: '/kits/starlink-mini-bd-residential',
+    stock: 0,
+    active: false,
+    retired: true,
+  },
+  'starlink-standard-v5': {
+    id: 'starlink-standard-v5',
+    sku: 'DSL-SL-STD-V5',
+    name: 'Starlink Standard V5 (Retired)',
+    nameBn: 'Starlink Standard V5 (বন্ধ অফার)',
+    shortName: 'Starlink Standard V5 (Retired)',
+    variantLabel: 'Offer Retired',
+    variantType: 'global',
+    category: 'purchase',
+    price: 0,
+    billingType: 'purchase',
+    codEligible: false,
+    globalDeliveryAvailable: false,
+    description:
+      'Starlink Standard V5 has been retired from the DSLink catalog and is unavailable for new purchase or rental orders.',
+    descriptionBn:
+      'Starlink Standard V5 ক্যাটালগ থেকে অবসরে নেওয়া হয়েছে এবং নতুন ক্রয় বা রেন্টাল অর্ডারের জন্য উপলব্ধ নয়।',
+    cardSummary: 'Retired model — unavailable for new purchase or rental orders.',
+    cardSummaryBn: 'বন্ধ মডেল — নতুন ক্রয় বা রেন্টাল অর্ডারের জন্য উপলব্ধ নয়।',
+    image: '',
+    parentImage: '',
+    fallbackImage: '',
+    awaitingApprovedPhoto: true,
+    imageAlt: 'Starlink Standard V5 (Retired)',
+    detailUrl: '/kits/starlink-standard-v5',
+    stock: 0,
+    active: false,
+    retired: true,
   },
   'starlink-high-performance': {
     id: 'starlink-high-performance',
@@ -465,7 +540,7 @@ export function createDefaultPricingSnapshot(): CentralPricingSnapshot {
     products[key] = { ...item };
   }
   return {
-    version: 4,
+    version: 5,
     updatedAt: new Date().toISOString(),
     currency: 'BDT',
     currencySymbol: '৳',
@@ -474,7 +549,7 @@ export function createDefaultPricingSnapshot(): CentralPricingSnapshot {
 }
 
 export const PRICING_UPDATED_EVENT = 'dslink-pricing-updated';
-const PRICING_STORAGE_KEY = 'dslink_central_pricing_cache_v4';
+const PRICING_STORAGE_KEY = 'dslink_central_pricing_cache_v5';
 
 let livePricingSnapshot: CentralPricingSnapshot = createDefaultPricingSnapshot();
 let hasFetchedInitialPricing = false;
@@ -502,6 +577,15 @@ function mergePricingSnapshot(incoming?: Partial<CentralPricingSnapshot> | null)
       if (!Number.isFinite(numericPrice) || numericPrice < 0) continue;
       if (base.products[id]) {
         const canonical = base.products[id];
+        if (canonical.retired) {
+          base.products[id] = {
+            ...canonical,
+            active: false,
+            stock: 0,
+            retired: true,
+          };
+          continue;
+        }
         const incomingImage = typeof prod.image === 'string' ? prod.image.trim() : '';
         const keepCanonicalEmpty = Boolean(canonical.awaitingApprovedPhoto);
         const resolvedImage = keepCanonicalEmpty
@@ -512,12 +596,22 @@ function mergePricingSnapshot(incoming?: Partial<CentralPricingSnapshot> | null)
           ? canonical.image
           : incomingImage;
 
+        // Normalize legacy 12500 price for starlink-standard-4x-bd-residential to 11500
+        const resolvedPrice =
+          id === 'starlink-standard-4x-bd-residential' && Math.round(numericPrice) === 12500
+            ? 11500
+            : Math.round(numericPrice);
+
         base.products[id] = {
           ...canonical,
           ...prod,
           id,
+          name: canonical.name,
+          nameBn: canonical.nameBn,
+          shortName: canonical.shortName,
+          detailUrl: canonical.detailUrl,
           sku: canonical.sku || prod.sku,
-          price: Math.round(numericPrice),
+          price: resolvedPrice,
           image: resolvedImage,
           parentImage: keepCanonicalEmpty ? '' : canonical.parentImage,
           fallbackImage: keepCanonicalEmpty ? '' : canonical.fallbackImage,
@@ -526,7 +620,7 @@ function mergePricingSnapshot(incoming?: Partial<CentralPricingSnapshot> | null)
           cardSummary: canonical.cardSummary || prod.cardSummary,
           cardSummaryBn: canonical.cardSummaryBn || prod.cardSummaryBn,
           referencePrice: prod.referencePrice ?? canonical.referencePrice,
-          variantLabel: canonical.variantLabel || prod.variantLabel,
+          variantLabel: canonical.variantLabel,
           variantType: canonical.variantType || prod.variantType,
         };
       } else {
@@ -564,14 +658,19 @@ export function getCachedCentralPricing(): CentralPricingSnapshot {
 export function getCentralProduct(productId: string): CentralProductPrice | undefined {
   const raw = (productId || '').trim();
   const key = raw.toLowerCase();
+  if (!key) return undefined;
+
+  // Retired variant lookup must never silently resolve to an active product
+  const retiredId = resolveRetiredProductId(key);
+  if (retiredId) {
+    return livePricingSnapshot.products[retiredId];
+  }
+
   if (livePricingSnapshot.products[raw]) return livePricingSnapshot.products[raw];
   if (livePricingSnapshot.products[key]) return livePricingSnapshot.products[key];
   if (key.includes('rental')) return livePricingSnapshot.products['starlink-rental-kit'];
   if ((key.includes('standard') || key.includes('4x')) && (key.includes('bd') || key.includes('residential'))) {
     return livePricingSnapshot.products['starlink-standard-4x-bd-residential'];
-  }
-  if (key.includes('mini') && !key.includes('router') && (key.includes('bd') || key.includes('residential'))) {
-    return livePricingSnapshot.products['starlink-mini-bd-residential'];
   }
   if (key === 'starlink-standard-4x' || key.includes('standard-4x') || key === 'standard_4x') {
     return livePricingSnapshot.products['starlink-standard-4x'];
@@ -798,7 +897,7 @@ export function useCentralPricing() {
     standard4xPrice: pricing.products['starlink-standard-4x']?.price ?? 41500,
     miniKitPrice: pricing.products['starlink-mini-kit']?.price ?? 21500,
     standard4xBdResidentialPrice:
-      pricing.products['starlink-standard-4x-bd-residential']?.price ?? 12500,
+      pricing.products['starlink-standard-4x-bd-residential']?.price ?? 11500,
     miniBdResidentialPrice:
       pricing.products['starlink-mini-bd-residential']?.price ?? 9500,
   };

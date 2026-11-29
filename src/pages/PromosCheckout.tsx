@@ -44,10 +44,9 @@ interface PromosCheckoutProps {
 }
 
 const PROMO_PURCHASE_IDS = [
-  'starlink-standard-4x-bd-residential',
-  'starlink-mini-bd-residential',
-  'starlink-standard-4x',
   'starlink-mini-kit',
+  'starlink-standard-4x',
+  'starlink-standard-4x-bd-residential',
 ] as const;
 
 type PromoPurchaseId = (typeof PROMO_PURCHASE_IDS)[number];
@@ -58,7 +57,6 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
     standard4xPrice,
     miniKitPrice,
     standard4xBdResidentialPrice,
-    miniBdResidentialPrice,
     rentalKitPrice,
   } = useCentralPricing();
   const { countryCode, setCountryCode } = useSelectedShippingCountry();
@@ -68,11 +66,13 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
     typeof window !== 'undefined'
       ? (new URLSearchParams(window.location.search).get('product') || '').toLowerCase()
       : '';
+  const requestedRetiredOffer =
+    initialProductParam === 'starlink-mini-bd-residential' ||
+    initialProductParam === 'starlink-standard-v5' ||
+    initialProductParam === 'standard-v5';
   const initialSelected: PromoPurchaseId =
     initialProductParam === 'starlink-standard-4x-bd-residential'
       ? 'starlink-standard-4x-bd-residential'
-      : initialProductParam === 'starlink-mini-bd-residential'
-      ? 'starlink-mini-bd-residential'
       : initialProductParam.includes('mini')
       ? 'starlink-mini-kit'
       : 'starlink-standard-4x';
@@ -467,6 +467,29 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
           </div>
         )}
 
+        {requestedRetiredOffer && (
+          <div
+            role="alert"
+            data-testid="promo-retired-offer-notice"
+            className="mb-8 rounded-xl border border-amber-400/60 bg-amber-950/35 p-5 text-amber-100 flex flex-wrap items-center justify-between gap-4"
+          >
+            <div className="space-y-1 max-w-2xl">
+              <div className="text-sm font-bold text-white">
+                Offer Unavailable — Retired Product Variant
+              </div>
+              <p className="text-xs text-amber-200 leading-relaxed">
+                The ৳9,500 Bangladesh-only Starlink Mini and Starlink Standard V5 have been retired from the active catalog and are unavailable for new orders. Please choose an active kit below or return to our catalog.
+              </p>
+            </div>
+            <a
+              href="/kits"
+              className="min-h-[42px] inline-flex items-center px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs font-bold"
+            >
+              Back to /kits
+            </a>
+          </div>
+        )}
+
         {/* Hero Section */}
         <div className="text-center max-w-3xl mx-auto mb-10">
           <div className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300 mb-3">
@@ -476,20 +499,20 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-white tracking-tight leading-tight mb-3">
             Starlink Hardware Purchase &amp; Bangla QR Checkout
             <span className="block text-slate-200 mt-1 text-base sm:text-xl font-mono tabular-nums">
-              BD Residential: 4X {formatBdt(standard4xBdResidentialPrice)} · Mini {formatBdt(miniBdResidentialPrice)} | Roam Unlimited 4X {formatBdt(standard4xPrice)} · Global Roam Mini {formatBdt(miniKitPrice)}
+              Mini Global {formatBdt(miniKitPrice)} · Standard 4X Global {formatBdt(standard4xPrice)} · Standard 4X Bangladesh {formatBdt(standard4xBdResidentialPrice)}
             </span>
           </h1>
 
           <p className="text-slate-200 text-xs sm:text-sm md:text-base max-w-2xl mx-auto leading-relaxed">
-            DSLink থেকে বাংলাদেশ রেসিডেন্সিয়াল অথবা রোম আনলিমিটেড / গ্লোবাল রোম Starlink Standard 4X ও Starlink Mini অর্ডার করুন। বাংলাদেশে ফ্রি ডেলিভারি ও Cash on Delivery (COD) অথবা Bangla QR Scan &amp; Pay সুবিধা রয়েছে।
+            DSLink থেকে Starlink Mini Global, Starlink Standard 4X Global অথবা Starlink Standard 4X Bangladesh অর্ডার করুন। বাংলাদেশে ফ্রি ডেলিভারি ও Cash on Delivery (COD) অথবা Bangla QR Scan &amp; Pay সুবিধা রয়েছে।
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Left Column: Product Overview + Bangla QR Scan & Pay Section */}
           <div className="lg:col-span-7 space-y-6 min-w-0">
-            {/* Kit Variant Selector (All 4 Purchase Variants) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Kit Variant Selector (3 Active Purchase Variants) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {PROMO_PURCHASE_IDS.map((pid) => {
                 const prod = pricing.products[pid];
                 if (!prod) return null;

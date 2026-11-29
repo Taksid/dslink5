@@ -21,6 +21,12 @@ import DSLinkSupportChat, {
 } from '../components/DSLinkSupportChat';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import { TOP_UP_FAQ_ITEMS } from '../lib/topUpConfig';
+import {
+  TOP_UP_STARLINK_HERO_JPG,
+  TOP_UP_STARLINK_HERO_NEUTRAL_JPG,
+  TOP_UP_STARLINK_HERO_NEUTRAL_WEBP_SRCSET,
+  TOP_UP_STARLINK_HERO_WEBP_SRCSET,
+} from '../lib/productMedia';
 
 interface TopUpVariantOption {
   id: string;
@@ -137,6 +143,7 @@ export const TopUpStarlinkPage: React.FC = () => {
   const [packages, setPackages] = useState<TopUpPackageOption[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<LivePaymentMethodOption[]>([]);
   const [supportChat, setSupportChat] = useState<SupportChatAvailabilityPayload | null>(null);
+  const [tenPercentOfferEnabled, setTenPercentOfferEnabled] = useState<boolean>(true);
   const [applyTenPercentFuture, setApplyTenPercentFuture] = useState(false);
 
   const [selectedPackageId, setSelectedPackageId] = useState<string>('');
@@ -179,6 +186,9 @@ export const TopUpStarlinkPage: React.FC = () => {
         setPackages(list);
         setPaymentMethods(data.paymentMethods || []);
         setSupportChat(data.supportChat || null);
+        setTenPercentOfferEnabled(
+          data.tenPercentOfferEnabled !== undefined ? Boolean(data.tenPercentOfferEnabled) : true
+        );
         setApplyTenPercentFuture(Boolean(data.applyTenPercentToFutureMonthly));
         if (Array.isArray(data.countries) && data.countries.length > 0) {
           setCountries(data.countries);
@@ -317,141 +327,225 @@ export const TopUpStarlinkPage: React.FC = () => {
   const displayPayable = quote?.finalPayableAmount ?? selectedPackage?.finalPayableAmount ?? 0;
   const displayDiscountEligible = quote?.discountEligible ?? selectedPackage?.discountEligible ?? false;
 
+  const heroHeadingText = isBangla
+    ? 'Starlink টপ-আপ ও বিল পেমেন্ট'
+    : 'Starlink Top-Up & Bill Payment';
+
+  const heroDescriptionText = isBangla
+    ? 'প্যাকেজ বেছে আপনার পছন্দের মাধ্যমে পেমেন্ট করুন।'
+    : 'Choose a package and pay with your preferred method.';
+
+  const activeHeroWebpSrcSet = tenPercentOfferEnabled
+    ? TOP_UP_STARLINK_HERO_WEBP_SRCSET
+    : TOP_UP_STARLINK_HERO_NEUTRAL_WEBP_SRCSET;
+  const activeHeroJpgSrc = tenPercentOfferEnabled
+    ? TOP_UP_STARLINK_HERO_JPG
+    : TOP_UP_STARLINK_HERO_NEUTRAL_JPG;
+  const activeHeroWidth = tenPercentOfferEnabled ? 1672 : 1600;
+  const activeHeroHeight = tenPercentOfferEnabled ? 941 : 900;
+
   return (
-    <div className="min-h-screen bg-[#06090f] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#06090f] text-slate-100 flex flex-col pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
       <SiteHeader sectionLabel={isBangla ? 'Starlink টপ-আপ' : 'Top Up Starlink'} />
 
-      <main id="main-content" className="flex-1 pb-24 md:pb-12">
-        {/* Hero Section (No uppercase eyebrow, clean contrast, exact Bangla copy) */}
-        <section className="border-b border-slate-800/80 bg-gradient-to-b from-[#0a1322] via-[#070c16] to-[#06090f]">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-14 lg:py-16">
-            <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
-              <div className="lg:col-span-7 space-y-5">
+      <main
+        id="main-content"
+        className="flex-1 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-12"
+      >
+        {/* Hero Section — placed directly below SiteHeader with no gap; natural aspect ratio artwork + extended dark-gradient caption dock */}
+        <section
+          aria-labelledby="topup-hero-heading"
+          data-testid="topup-hero-section"
+          data-offer-active={tenPercentOfferEnabled ? 'true' : 'false'}
+          className="w-full border-b border-slate-800/80 bg-[#05080f]"
+        >
+          {/* Artwork Container: natural aspect ratio across available width so face, 10% offer badge, and package artwork remain fully visible */}
+          <div className="relative mx-auto w-full max-w-6xl overflow-hidden bg-[#05080f]">
+            <picture className="block w-full select-none">
+              <source
+                type="image/webp"
+                srcSet={activeHeroWebpSrcSet}
+                sizes="(max-width: 1152px) 100vw, 1152px"
+              />
+              <img
+                src={activeHeroJpgSrc}
+                alt={
+                  tenPercentOfferEnabled
+                    ? isBangla
+                      ? 'DSLink Starlink টপ-আপ ১০% ছাড় — Residential Lite, Residential, Roam Unlimited ও Global Priority প্যাকেজ'
+                      : 'DSLink Top Up Starlink 10% Off — Residential Lite, Residential, Roam Unlimited, and Global Priority packages'
+                    : isBangla
+                    ? 'DSLink Starlink টপ-আপ ও বিল পেমেন্ট — স্থানীয় পেমেন্ট সাপোর্ট'
+                    : 'DSLink Starlink Top-Up and Bill Payment with local payment support'
+                }
+                width={activeHeroWidth}
+                height={activeHeroHeight}
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
+                data-testid="topup-hero-image"
+                className="block w-full h-auto aspect-[1672/941]"
+              />
+            </picture>
+            {/* Subtle bottom gradient feather that blends the bottom edge of the artwork into the dark caption area */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-5 sm:h-8 bg-gradient-to-t from-[#05080f] via-[#05080f]/60 to-transparent"
+            />
+          </div>
+
+          {/* Extended Caption Area at the bottom of the hero on a dark gradient continuing into the section background */}
+          <div
+            data-testid="topup-hero-caption"
+            className="relative z-10 bg-gradient-to-b from-[#05080f] via-[#060a12] to-[#070b13] px-4 sm:px-6 pt-3 pb-6 sm:pt-4 sm:pb-8"
+          >
+            <div className="mx-auto max-w-6xl">
+              <div className="max-w-2xl space-y-2.5 sm:space-y-3.5">
                 <h1
-                  className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold tracking-tight text-white leading-[1.15]"
+                  id="topup-hero-heading"
                   data-testid="topup-hero-heading"
+                  className="text-2xl min-[360px]:text-[26px] sm:text-4xl lg:text-[42px] font-extrabold tracking-tight text-white leading-[1.18]"
                 >
-                  {isBangla
-                    ? 'Starlink টপ-আপে ১০% ছাড়'
-                    : 'Top Up Starlink with 10% Off'}
+                  {heroHeadingText}
                 </h1>
 
                 <p
-                  className="text-base sm:text-lg text-slate-200 leading-relaxed max-w-2xl"
                   data-testid="topup-hero-description"
+                  className="text-sm min-[360px]:text-base sm:text-lg text-slate-200 leading-relaxed"
                 >
-                  {isBangla
-                    ? 'যোগ্য Starlink প্যাকেজ বা টপ-আপ বেছে বিকাশ, নগদ, উপায়, রকেট, ব্যাংক ট্রান্সফার বা কার্ড দিয়ে পেমেন্ট করুন।'
-                    : 'Choose an eligible Starlink package or top-up and pay with bKash, Nagad, Upay, Rocket, Bank Transfer, or Card when enabled.'}
+                  {heroDescriptionText}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('packages')}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 pt-1.5">
+                  <a
+                    href="#packages"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      scrollToSection('packages');
+                    }}
                     data-testid="topup-primary-cta"
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-cyan-400 px-5 py-3 text-sm sm:text-base font-bold text-slate-950 transition hover:bg-cyan-300 cursor-pointer"
+                    className="inline-flex min-h-[46px] sm:min-h-[48px] items-center justify-center gap-2 rounded-lg bg-cyan-400 px-5 py-2.5 sm:py-3 text-sm sm:text-base font-bold text-slate-950 shadow-md transition hover:bg-cyan-300 cursor-pointer"
                   >
                     <span>{isBangla ? 'প্যাকেজ ও মূল্য দেখুন' : 'View Packages & Prices'}</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </a>
 
                   <button
                     type="button"
                     onClick={() => setChatOpen(true)}
                     data-testid="topup-chat-cta"
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-slate-600 bg-[#0b111c] px-5 py-3 text-sm sm:text-base font-semibold text-white transition hover:border-cyan-400/70 hover:bg-slate-900 cursor-pointer"
+                    className="inline-flex min-h-[46px] sm:min-h-[48px] items-center justify-center gap-2 rounded-lg border border-slate-600 bg-[#0b111c] px-5 py-2.5 sm:py-3 text-sm sm:text-base font-semibold text-white shadow-md transition hover:border-cyan-400/80 hover:bg-slate-900 cursor-pointer"
                   >
-                    <MessageCircle className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+                    <MessageCircle className="h-4 w-4 text-cyan-400 shrink-0" aria-hidden="true" />
                     <span>{isBangla ? 'চ্যাটে সাহায্য নিন' : 'Get Help in Chat'}</span>
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        </section>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs sm:text-sm text-slate-300">
-                  <div className="flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>
-                      {isBangla
-                        ? 'DSLink বা অন্য যেকোনো জায়গা থেকে কেনা যোগ্য কিটে প্রযোজ্য'
-                        : 'Works with kits bought via DSLink or elsewhere'}
+        {/* Below-Hero Section: 3 Informational Notes followed directly by Live Price Summary */}
+        <section
+          aria-label={isBangla ? 'টপ-আপ তথ্য ও তাৎক্ষণিক মূল্য হিসাব' : 'Top-Up Notes & Live Price Summary'}
+          className="border-b border-slate-800/80 bg-[#070b13]"
+        >
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 sm:py-8 space-y-5">
+            {/* Three Informational Notes directly below the hero image */}
+            <div
+              data-testid="topup-info-notes"
+              className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm text-slate-200"
+            >
+              <div className="flex items-start gap-2.5 rounded-xl border border-slate-800/90 bg-[#0b111c] p-3.5">
+                <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  {isBangla
+                    ? 'DSLink বা অন্য যেকোনো জায়গা থেকে কেনা যোগ্য কিটে প্রযোজ্য'
+                    : 'Works with kits bought via DSLink or elsewhere'}
+                </span>
+              </div>
+              <div className="flex items-start gap-2.5 rounded-xl border border-slate-800/90 bg-[#0b111c] p-3.5">
+                <ShieldCheck className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  {isBangla
+                    ? 'Starlink পাসওয়ার্ড কখনোই চাওয়া হয় না'
+                    : 'Never share your Starlink password'}
+                </span>
+              </div>
+              <div className="flex items-start gap-2.5 rounded-xl border border-slate-800/90 bg-[#0b111c] p-3.5">
+                <CalendarClock className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  {isBangla
+                    ? 'এককালীন টপ-আপ অথবা মাসিক ২৯ তারিখের ইনভয়েস'
+                    : 'One-time top-up or 29th monthly invoice'}
+                </span>
+              </div>
+            </div>
+
+            {/* Live Price Summary placed directly after the three notes */}
+            <div
+              data-testid="topup-hero-price-summary"
+              className="rounded-2xl border border-slate-800 bg-[#0b111c] p-5 sm:p-6 shadow-xl"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div>
+                  <div className="text-sm sm:text-base font-bold text-white">
+                    {isBangla ? 'তাৎক্ষণিক মূল্য হিসাব' : 'Live Top-Up Summary'}
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {selectedPackage?.name || (isBangla ? 'প্যাকেজ নির্বাচন করুন' : 'Select a package')}
+                  </div>
+                </div>
+                {displayDiscountEligible && (
+                  <span className="rounded-md bg-emerald-500/15 border border-emerald-400/35 px-2.5 py-1 text-xs font-bold text-emerald-300">
+                    {isBangla ? '১০% ছাড় সক্রিয়' : '10% Off Applied'}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-4 grid gap-4 lg:grid-cols-12 lg:items-center">
+                <div className="lg:col-span-8 space-y-2.5 text-sm tabular-nums">
+                  <div className="flex items-center justify-between text-slate-300">
+                    <span>{isBangla ? 'মূল প্যাকেজ মূল্য' : 'Original Package Price'}</span>
+                    <span className="font-mono font-medium">
+                      {formatMoney(displayOriginal, activeCurrency)}
                     </span>
                   </div>
-                  <div className="flex items-start gap-2">
-                    <ShieldCheck className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>
-                      {isBangla
-                        ? 'Starlink পাসওয়ার্ড কখনোই চাওয়া হয় না'
-                        : 'Never share your Starlink password'}
-                    </span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <CalendarClock className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>
-                      {isBangla
-                        ? 'এককালীন টপ-আপ অথবা মাসিক ২৯ তারিখের ইনভয়েস'
-                        : 'One-time top-up or 29th monthly invoice'}
+                  {displayDiscount > 0 && (
+                    <div className="flex items-center justify-between text-emerald-300">
+                      <span>{isBangla ? 'DSLink ১০% ছাড়' : 'DSLink 10% Discount'}</span>
+                      <span className="font-mono font-semibold">
+                        - {formatMoney(displayDiscount, activeCurrency)}
+                      </span>
+                    </div>
+                  )}
+                  {displayFee > 0 && (
+                    <div className="flex items-center justify-between text-slate-300">
+                      <span>{isBangla ? 'সার্ভিস ফি' : 'Service Fee'}</span>
+                      <span className="font-mono font-medium">
+                        + {formatMoney(displayFee, activeCurrency)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between border-t border-slate-800 pt-3 text-base font-bold text-white">
+                    <span>{isBangla ? 'সর্বমোট প্রদেয়' : 'Total Payable'}</span>
+                    <span className="font-mono text-xl text-cyan-300">
+                      {formatMoney(displayPayable, activeCurrency)}
                     </span>
                   </div>
                 </div>
-              </div>
 
-              {/* Right Quick Price Summary Card */}
-              <div className="lg:col-span-5">
-                <div className="rounded-2xl border border-slate-800 bg-[#0b111c] p-5 sm:p-6 shadow-xl">
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                    <div>
-                      <div className="text-sm font-bold text-white">
-                        {isBangla ? 'তাৎক্ষণিক মূল্য হিসাব' : 'Live Top-Up Summary'}
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        {selectedPackage?.name || (isBangla ? 'প্যাকেজ নির্বাচন করুন' : 'Select a package')}
-                      </div>
-                    </div>
-                    {displayDiscountEligible && (
-                      <span className="rounded-md bg-emerald-500/15 border border-emerald-400/35 px-2.5 py-1 text-xs font-bold text-emerald-300">
-                        {isBangla ? '১০% ছাড় সক্রিয়' : '10% Off Applied'}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="mt-4 space-y-2.5 text-sm tabular-nums">
-                    <div className="flex items-center justify-between text-slate-300">
-                      <span>{isBangla ? 'মূল প্যাকেজ মূল্য' : 'Original Package Price'}</span>
-                      <span className="font-mono font-medium">
-                        {formatMoney(displayOriginal, activeCurrency)}
-                      </span>
-                    </div>
-                    {displayDiscount > 0 && (
-                      <div className="flex items-center justify-between text-emerald-300">
-                        <span>{isBangla ? 'DSLink ১০% ছাড়' : 'DSLink 10% Discount'}</span>
-                        <span className="font-mono font-semibold">
-                          - {formatMoney(displayDiscount, activeCurrency)}
-                        </span>
-                      </div>
-                    )}
-                    {displayFee > 0 && (
-                      <div className="flex items-center justify-between text-slate-300">
-                        <span>{isBangla ? 'সার্ভিস ফি' : 'Service Fee'}</span>
-                        <span className="font-mono font-medium">
-                          + {formatMoney(displayFee, activeCurrency)}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between border-t border-slate-800 pt-3 text-base font-bold text-white">
-                      <span>{isBangla ? 'সর্বমোট প্রদেয়' : 'Total Payable'}</span>
-                      <span className="font-mono text-xl text-cyan-300">
-                        {formatMoney(displayPayable, activeCurrency)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('top-up-order')}
-                    className="mt-5 w-full min-h-[44px] rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-white cursor-pointer"
+                <div className="lg:col-span-4 flex flex-col justify-end">
+                  <a
+                    href="#top-up-order"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      scrollToSection('top-up-order');
+                    }}
+                    className="inline-flex w-full min-h-[46px] items-center justify-center rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-white cursor-pointer"
                   >
                     {isBangla ? 'এই প্যাকেজে অর্ডার করুন' : 'Continue to Top-Up Order'}
-                  </button>
+                  </a>
                 </div>
               </div>
             </div>
@@ -498,6 +592,46 @@ export const TopUpStarlinkPage: React.FC = () => {
                 ))}
               </select>
             </div>
+          </div>
+
+          {/* Available Payment Methods Strip Near Package Selector */}
+          <div
+            data-testid="topup-packages-payment-methods"
+            className="mb-5 rounded-xl border border-slate-800/90 bg-[#0b111c] px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-300">
+                {isBangla ? 'উপলব্ধ পেমেন্ট মাধ্যম:' : 'Available Payment Methods:'}
+              </span>
+              {paymentMethods.length > 0 ? (
+                paymentMethods.map((m) => (
+                  <span
+                    key={m.id}
+                    data-testid={`topup-near-pkg-method-${m.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700/90 bg-slate-900/90 px-2.5 py-1 text-xs font-medium text-slate-100"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" aria-hidden="true" />
+                    <span>{isBangla ? m.labelBn || m.displayLabel : m.labelEn || m.displayLabel}</span>
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-slate-400">
+                  {isBangla
+                    ? 'চ্যাটে সাপোর্ট টিমের সহায়তায় পেমেন্ট'
+                    : 'Contact support in chat for payment'}
+                </span>
+              )}
+            </div>
+            <a
+              href="#payment-methods"
+              onClick={(e) => {
+                e.preventDefault();
+                scrollToSection('payment-methods');
+              }}
+              className="text-xs font-semibold text-cyan-300 hover:text-cyan-200 underline"
+            >
+              {isBangla ? 'পেমেন্ট বিবরণ দেখুন' : 'Payment details'}
+            </a>
           </div>
 
           {loadingCatalog ? (
@@ -1153,7 +1287,7 @@ export const TopUpStarlinkPage: React.FC = () => {
 
       {/* Compact Mobile Sticky Price & Action Bar (<=15% viewport height) */}
       <div
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-700/80 bg-[#070b12]/95 backdrop-blur-md px-3.5 py-2.5 safe-bottom"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-700/80 bg-[#070b12]/95 backdrop-blur-md px-3.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] safe-bottom"
         data-testid="topup-mobile-sticky-bar"
       >
         <div className="flex items-center justify-between gap-3">
@@ -1169,10 +1303,15 @@ export const TopUpStarlinkPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setChatOpen(true)}
-              aria-label={isBangla ? 'চ্যাটে সাহায্য নিন' : 'Chat Support'}
+              data-testid="topup-sticky-chat-btn"
+              aria-label={isBangla ? 'চ্যাটে সাহায্য নিন' : 'Get Help in Chat'}
+              title={isBangla ? 'চ্যাটে সাহায্য নিন' : 'Get Help in Chat'}
               className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-600 bg-slate-900 text-cyan-300 cursor-pointer"
             >
-              <MessageCircle className="h-4 w-4" />
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              <span className="sr-only">
+                {isBangla ? 'চ্যাটে সাহায্য নিন' : 'Get Help in Chat'}
+              </span>
             </button>
             <button
               type="button"

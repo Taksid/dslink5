@@ -19,6 +19,10 @@ import {
   formatBdt,
   useCentralPricing,
 } from '../lib/pricingConfig';
+import {
+  KITS_HERO_JPG,
+  KITS_HERO_WEBP_SRCSET,
+} from '../lib/productMedia';
 import { useGlobalCurrency } from '../lib/currencyConfig';
 import { addItemToCart } from '../lib/cartStore';
 import { buildLocalePath } from '../lib/localeRouting';
@@ -60,13 +64,25 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
   const [cartNotice, setCartNotice] = useState<string | null>(null);
   const [retryProductId, setRetryProductId] = useState<string | null>(null);
 
-  const handleAdd = async (productId: string) => {
+  const handleAdd = async (productId: string, goToCheckout = false) => {
     const product = pricing.products[productId];
-    if (!product || product.active === false || product.stock <= 0) {
+    if (!product || product.active === false || product.retired || product.stock <= 0) {
       setRetryProductId(null);
       setCartNotice('এই অপশনটি বর্তমানে উপলভ্য নেই।');
       return;
     }
+
+    // Standard 4X Rental opens the dedicated /rental flow with ৳3,000 activation fee and required plan choice
+    if (product.category === 'rental' || product.id === 'starlink-rental-kit') {
+      const rentalTarget = '/rental';
+      if (onNavigate) {
+        onNavigate(rentalTarget);
+      } else {
+        window.location.href = hrefFor(rentalTarget);
+      }
+      return;
+    }
+
     try {
       const res = await fetch('/api/storefront/validate-selection', {
         method: 'POST',
@@ -96,11 +112,20 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
         category: product.category,
         image: product.image,
         quantity: 1,
+        addedUnitPriceBdt: Number(verified.price || product.price),
       });
       setRetryProductId(null);
       setAddedId(productId);
       setCartNotice('কার্টে যোগ হয়েছে');
       setTimeout(() => setAddedId((prev) => (prev === productId ? null : prev)), 2000);
+
+      if (goToCheckout) {
+        if (onNavigate) {
+          onNavigate('/cart');
+        } else {
+          window.location.href = hrefFor('/cart');
+        }
+      }
     } catch {
       setRetryProductId(productId);
       setCartNotice('কার্টে যোগ করা যায়নি। আবার চেষ্টা করুন।');
@@ -108,9 +133,11 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
   };
 
   const featuredProducts = CORE_FEATURED_VARIANT_IDS.map((id) => pricing.products[id]).filter(
-    Boolean
+    (p): p is NonNullable<typeof p> => Boolean(p && p.active && !p.retired)
   );
-  const otherProducts = OTHER_PRODUCT_IDS.map((id) => pricing.products[id]).filter(Boolean);
+  const otherProducts = OTHER_PRODUCT_IDS.map((id) => pricing.products[id]).filter(
+    (p): p is NonNullable<typeof p> => Boolean(p && p.active && !p.retired)
+  );
 
   return (
     <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
@@ -125,7 +152,10 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
         className="flex-1 w-full max-w-[1240px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-12"
       >
         {/* Breadcrumb */}
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-slate-300">
+        <nav
+          aria-label="Breadcrumb"
+          className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-slate-300"
+        >
           <a
             href={hrefFor('/')}
             onClick={(e) => handleLinkClick(e, '/')}
@@ -139,57 +169,113 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
           </span>
         </nav>
 
-        {/* Hero Header */}
-        <section className="space-y-4 border-b border-slate-800 pb-8">
-          <p className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300">
-            DEVSPARK LINK (DSLINK) · OFFICIAL SERVER-VALIDATED CATALOG
-          </p>
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-white tracking-tight leading-tight">
-            {t3(
-              'বাংলাদেশে Starlink কিট — Standard 4X, Starlink Mini ও রেন্টাল',
-              'Starlink Kits in Bangladesh — Standard 4X, Starlink Mini & Rental',
-              'Starlink Kits in Bangladesh — Standard 4X, Starlink Mini & Rental'
-            )}
-          </h1>
-          <p className="text-sm sm:text-base text-slate-200 max-w-3xl leading-relaxed">
-            Compare Bangladesh Residential Purchase kits, Roam Unlimited &amp; Global Roam Purchase
-            kits, and our Standard 4X Rental option. Every price below is synced directly from the
-            DSLink server catalog. Monthly Starlink subscription fees are charged separately.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-2 text-xs sm:text-sm">
+        {/* Main Hero with Assigned /kits Artwork + Separate Heading & CTA */}
+        <section
+          data-testid="kits-hero-section"
+          className="space-y-6 border-b border-slate-800 pb-8"
+        >
+          <div className="w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#05080f] shadow-2xl">
+            <picture>
+              <source
+                type="image/webp"
+                srcSet={KITS_HERO_WEBP_SRCSET}
+                sizes="(max-width: 1240px) 100vw, 1240px"
+              />
+              <img
+                src={KITS_HERO_JPG}
+                alt="DEVSPARK LINK (DSLink) Starlink Kits — Standard 4X Global, Standard 4X Bangladesh, Starlink Mini Global, and Standard 4X Rental"
+                width={1671}
+                height={941}
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
+                className="w-full h-auto aspect-[1671/941] object-contain block"
+              />
+            </picture>
+          </div>
+
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+            <div className="space-y-3 max-w-3xl">
+              <p className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300">
+                DEVSPARK LINK (DSLINK) · OFFICIAL SERVER-VALIDATED CATALOG
+              </p>
+              <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-white tracking-tight leading-tight">
+                {t3(
+                  'বাংলাদেশে Starlink কিট — Mini Global, Standard 4X ও রেন্টাল',
+                  'Starlink Kits in Bangladesh — Standard 4X, Starlink Mini & Rental',
+                  'Starlink Kits — Mini Global, Standard 4X & Bangladesh Rental'
+                )}
+              </h1>
+              <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
+                Shop Starlink Mini Global, Starlink Standard 4X Global, Starlink Standard 4X
+                Bangladesh, and Starlink Standard 4X Rental. Service plans are optional for hardware
+                purchases and billed separately.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <a
+                href="#featured-starlink-variants"
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs sm:text-sm font-bold transition-colors"
+              >
+                <span>Browse Active Kits</span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </a>
+              <a
+                href={hrefFor('/rental')}
+                onClick={(e) => handleLinkClick(e, '/rental')}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-slate-600 bg-[#0b0f17] hover:bg-slate-800 hover:border-cyan-400 text-xs sm:text-sm font-semibold text-white transition-colors"
+              >
+                <span>Explore Rental (৳3,000)</span>
+              </a>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-1 text-xs sm:text-sm">
             <div className="rounded-xl border border-slate-700/80 bg-[#0b0f17] p-4 space-y-1.5">
-              <div className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300">
-                Bangladesh Residential Purchase
+              <div className="font-mono text-xs font-semibold uppercase tracking-wider text-cyan-300">
+                Global Roaming
               </div>
               <p className="text-slate-200 leading-relaxed">
-                Standard 4X at <strong className="text-white">৳12,500</strong> · Mini at{' '}
-                <strong className="text-white">৳9,500</strong>. FREE delivery &amp; COD across all
-                64 districts of Bangladesh.
+                <strong className="text-white">Starlink Mini Global</strong> at{' '}
+                <strong className="text-white">৳21,500</strong>. Ultra-portable dish with built-in
+                Wi-Fi.
               </p>
             </div>
             <div className="rounded-xl border border-slate-700/80 bg-[#0b0f17] p-4 space-y-1.5">
               <div className="font-mono text-xs font-semibold uppercase tracking-wider text-cyan-300">
-                ROAM UNLIMITED &amp; Global Roam
+                Global Roaming — Roam Unlimited
               </div>
               <p className="text-slate-200 leading-relaxed">
-                Standard 4X USA Kit + Roam Unlimited Internet at{' '}
-                <strong className="text-white">৳41,500</strong> · Mini Global Roam at{' '}
-                <strong className="text-white">৳21,500</strong>.
+                <strong className="text-white">Starlink Standard 4X Global</strong> at{' '}
+                <strong className="text-white">৳41,500</strong>. Travel option for destinations
+                where Starlink Roam is supported.
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-700/80 bg-[#0b0f17] p-4 space-y-1.5">
+              <div className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                Bangladesh Only
+              </div>
+              <p className="text-slate-200 leading-relaxed">
+                <strong className="text-white">Starlink Standard 4X Bangladesh</strong> at{' '}
+                <strong className="text-white">৳11,500</strong>. FREE delivery &amp; COD across
+                Bangladesh.
               </p>
             </div>
             <div className="rounded-xl border border-slate-700/80 bg-[#0b0f17] p-4 space-y-1.5">
               <div className="font-mono text-xs font-semibold uppercase tracking-wider text-amber-300">
-                Starlink Standard 4X Rental
+                One-time activation fee
               </div>
               <p className="text-slate-200 leading-relaxed">
-                <strong className="text-white">৳3,000 one-time fee</strong> (ownership retained).
-                Fixed location, Residential plan only, up to 5 TB/month, no roaming, no COD.
+                <strong className="text-white">Starlink Standard 4X Rental</strong> at{' '}
+                <strong className="text-white">৳3,000</strong>. Available in Bangladesh with
+                Residential Lite or Residential monthly plan.
               </p>
             </div>
           </div>
         </section>
 
-        {/* Core 5 Featured Variants */}
+        {/* Core 4 Active Featured Variants */}
         <section aria-labelledby="featured-starlink-variants" className="space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -197,11 +283,11 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
                 id="featured-starlink-variants"
                 className="text-xl sm:text-2xl font-bold text-white"
               >
-                Starlink Standard 4X, Starlink Mini &amp; Rental Offers
+                Active Starlink Kits &amp; Bangladesh Rental
               </h2>
               <p className="text-xs sm:text-sm text-slate-300 mt-1">
-                Crossed-out prices shown on product artwork are reference prices. Authoritative sale
-                prices apply in cart and checkout.
+                Purchase any active kit by itself, or add an optional service plan. Standard 4X
+                Rental opens the dedicated Bangladesh rental flow.
               </p>
             </div>
             <a
@@ -214,11 +300,13 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
             </a>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
             {featuredProducts.map((product, index) => {
-              const isRental = product.category === 'rental';
+              const isRental = product.category === 'rental' || product.id === 'starlink-rental-kit';
               const isBdRes = product.variantType === 'bd_residential';
-              const detailPath = product.detailUrl || `/kits/${product.id}`;
+              const detailPath = isRental
+                ? '/rental'
+                : product.detailUrl || `/kits/${product.id}`;
               const cardCopy =
                 language === 'bn'
                   ? product.cardSummaryBn || product.descriptionBn
@@ -227,6 +315,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
               return (
                 <article
                   key={product.id}
+                  data-testid={`catalog-card-${product.id}`}
                   className="rounded-xl border border-slate-700/80 bg-[#0b0f17] hover:border-cyan-400/50 transition-colors overflow-hidden flex flex-col h-full min-w-0"
                 >
                   <a
@@ -251,7 +340,8 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
                   <div className="p-5 flex-1 flex flex-col gap-3 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
-                        className={`text-xs font-mono font-semibold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                        data-testid={`catalog-label-${product.id}`}
+                        className={`text-xs font-mono font-semibold tracking-wider px-2.5 py-0.5 rounded border ${
                           isRental
                             ? 'border-amber-400/50 text-amber-200 bg-amber-950/40'
                             : isBdRes
@@ -261,8 +351,12 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
                       >
                         {product.variantLabel || product.category}
                       </span>
-                      <span className="text-xs font-mono text-slate-300">
-                        {product.codEligible ? 'BD COD Eligible' : 'Prepaid Only · No COD'}
+                      <span className="text-[11px] font-mono text-slate-300">
+                        {isRental
+                          ? 'Available in Bangladesh'
+                          : product.codEligible
+                          ? 'Available · BD COD'
+                          : 'Available'}
                       </span>
                     </div>
 
@@ -278,18 +372,20 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
 
                     <div className="space-y-1">
                       <div className="flex items-baseline gap-2.5 flex-wrap">
-                        <span className="text-2xl font-bold font-mono tabular-nums text-white">
+                        <span
+                          data-testid={`catalog-price-${product.id}`}
+                          className="text-2xl font-bold font-mono tabular-nums text-white"
+                        >
                           {formatBdt(product.price)}
                         </span>
                         <span className="text-xs font-mono text-cyan-300">
-                          {isRental ? 'BDT one-time' : 'BDT'}
+                          {isRental ? 'One-time activation fee' : 'Kit price'}
                         </span>
                         {product.referencePrice && product.referencePrice > product.price && (
-                          <span className="text-xs font-mono text-slate-300">
+                          <span className="text-xs font-mono text-slate-400">
                             <span className="line-through tabular-nums">
                               {formatBdt(product.referencePrice)}
-                            </span>{' '}
-                            <span className="text-slate-300">(ref.)</span>
+                            </span>
                           </span>
                         )}
                       </div>
@@ -300,8 +396,10 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
                       )}
                       <div className="text-xs text-slate-300">
                         {isRental
-                          ? 'One-time rental fee · Monthly subscription separate'
-                          : 'Hardware purchase · Monthly subscription separate'}
+                          ? 'Monthly plan required (Residential Lite or Residential)'
+                          : product.id === 'starlink-standard-4x'
+                          ? 'Compatible plan: Roam Unlimited (optional · billed separately)'
+                          : 'Service plan optional · recurring monthly fees billed separately'}
                       </div>
                     </div>
 
@@ -311,41 +409,80 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
 
                     {isRental && (
                       <ul className="space-y-1.5 pt-2 border-t border-slate-800 text-xs text-slate-200">
-                        {RENTAL_TERMS_SUMMARY.en.slice(2, 5).map((term) => (
+                        {RENTAL_TERMS_SUMMARY.en.slice(1, 4).map((term) => (
                           <li key={term} className="flex items-start gap-1.5">
-                            <Check className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+                            <Check
+                              className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5"
+                              aria-hidden="true"
+                            />
                             <span>{term}</span>
                           </li>
                         ))}
                       </ul>
                     )}
 
-                    <div className="mt-auto pt-4 border-t border-slate-800 flex flex-col min-[380px]:flex-row items-stretch gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleAdd(product.id)}
-                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs sm:text-sm font-bold transition-colors cursor-pointer text-center"
-                      >
-                        {addedId === product.id ? (
-                          <>
-                            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                            <span className="font-bengali">কার্টে যোগ হয়েছে</span>
-                          </>
-                        ) : (
-                          <>
-                            <ShoppingCart className="w-4 h-4 shrink-0" aria-hidden="true" />
-                            <span>{isRental ? 'Add Rental' : 'Add to Cart'}</span>
-                          </>
-                        )}
-                      </button>
-                      <a
-                        href={hrefFor(detailPath)}
-                        onClick={(e) => handleLinkClick(e, detailPath)}
-                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-800 hover:border-cyan-400 text-xs sm:text-sm font-semibold text-white transition-colors text-center"
-                      >
-                        <span>{isRental ? 'Rental Terms' : 'View Product'}</span>
-                        <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      </a>
+                    <div className="mt-auto pt-4 border-t border-slate-800 flex flex-col gap-2">
+                      {isRental ? (
+                        <div className="grid grid-cols-2 gap-2">
+                          <a
+                            href={hrefFor('/rental')}
+                            onClick={(e) => handleLinkClick(e, '/rental')}
+                            data-testid={`rent-now-${product.id}`}
+                            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs sm:text-sm font-bold transition-colors text-center"
+                          >
+                            <span>Rent Now</span>
+                            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          </a>
+                          <a
+                            href={hrefFor('/rental')}
+                            onClick={(e) => handleLinkClick(e, '/rental')}
+                            className="min-h-[44px] inline-flex items-center justify-center gap-1 px-3 py-2.5 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-800 hover:border-cyan-400 text-xs sm:text-sm font-semibold text-white transition-colors text-center"
+                          >
+                            <span>View Details</span>
+                          </a>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              data-testid={`buy-now-${product.id}`}
+                              onClick={() => handleAdd(product.id, true)}
+                              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs sm:text-sm font-bold transition-colors cursor-pointer text-center"
+                            >
+                              <span>Buy Now</span>
+                              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`add-to-cart-${product.id}`}
+                              onClick={() => handleAdd(product.id, false)}
+                              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border border-cyan-400/50 bg-cyan-950/30 hover:bg-cyan-900/40 text-cyan-100 text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
+                            >
+                              {addedId === product.id ? (
+                                <>
+                                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                  <span>Added</span>
+                                </>
+                              ) : (
+                                <>
+                                  <ShoppingCart className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                  <span>Add to Cart</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                          <a
+                            href={hrefFor(detailPath)}
+                            onClick={(e) => handleLinkClick(e, detailPath)}
+                            data-testid={`view-details-${product.id}`}
+                            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-900/80 hover:bg-slate-800 hover:border-cyan-400 text-xs font-semibold text-slate-200 transition-colors text-center"
+                          >
+                            <span>View Details</span>
+                            <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          </a>
+                        </>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -370,9 +507,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
               <Globe className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
               <span>Worldwide Hardware Shipping</span>
             </div>
-            <p className="text-slate-200 leading-relaxed">
-              {GLOBAL_DELIVERY_COPY.disclaimerEn}
-            </p>
+            <p className="text-slate-200 leading-relaxed">{GLOBAL_DELIVERY_COPY.disclaimerEn}</p>
           </div>
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 font-bold text-white">
@@ -386,7 +521,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
           </div>
         </section>
 
-        {/* Enterprise Hardware & Official Accessories (Preserved Unrelated Catalog) */}
+        {/* Enterprise Hardware & Official Accessories */}
         <section aria-labelledby="enterprise-and-accessories" className="space-y-5">
           <div className="border-b border-slate-800 pb-3">
             <h2
@@ -442,7 +577,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
                 <div className="flex flex-col min-[360px]:flex-row items-stretch gap-2 pt-3 border-t border-slate-800">
                   <button
                     type="button"
-                    onClick={() => handleAdd(product.id)}
+                    onClick={() => handleAdd(product.id, false)}
                     className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs sm:text-sm font-bold cursor-pointer transition-colors"
                   >
                     <ShoppingCart className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -453,7 +588,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
                     onClick={(e) => handleLinkClick(e, `/kits/${product.id}`)}
                     className="min-h-[44px] inline-flex items-center justify-center px-3.5 py-2 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-800 hover:border-cyan-400/60 text-xs sm:text-sm font-semibold text-white transition-colors"
                   >
-                    Details
+                    View Details
                   </a>
                 </div>
               </article>
@@ -465,8 +600,8 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
           <Info className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" aria-hidden="true" />
           <p>
             Monthly Starlink service subscriptions are billed separately from hardware purchase or
-            rental fees. Contact DSLink Support (+880 1326-370218) for activation guidance and
-            monthly bill payment support.
+            rental activation fees. Contact DSLink Support (+880 1326-370218) for activation
+            guidance and monthly bill payment support.
           </p>
         </div>
         {cartNotice && (

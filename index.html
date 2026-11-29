@@ -79,6 +79,9 @@
     <meta name="twitter:image:alt" content="Starlink Standard 4X Bangladesh Residential Kit — DevSpark Link (DSLink)" />
     <!-- SEO_HEAD_END -->
 
+    <!-- Preload primary above-the-fold hero image for instant first render -->
+    <link rel="preload" as="image" href="/assets/hero/hero-slide-0-1600.webp" fetchpriority="high" />
+
     <!-- Google Fonts: Plus Jakarta Sans, Hind Siliguri, Noto Sans Bengali, Noto Sans Myanmar & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -100,6 +103,7 @@
     <style id="dslink-critical-base">
       html, body {
         margin: 0;
+        overflow-x: hidden;
         background-color: #04070c;
         color: #f8fafc;
         font-family: "Plus Jakarta Sans", "Manrope", "Hind Siliguri", "Noto Sans Bengali", system-ui, -apple-system, sans-serif;

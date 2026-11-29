@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -11,6 +12,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   Truck,
+  X,
 } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
@@ -22,6 +24,7 @@ import {
   RENTAL_TERMS_SUMMARY,
   fetchCentralPricing,
   formatBdt,
+  resolveRetiredProductId,
   useCentralPricing,
 } from '../lib/pricingConfig';
 import { useGlobalCurrency } from '../lib/currencyConfig';
@@ -37,6 +40,57 @@ interface KitDetailPageProps {
 
 type FamilyKey = 'standard-4x' | 'mini' | 'other';
 
+export interface OptionalServicePlanOption {
+  id: string;
+  name: string;
+  monthlyFeeBdt: number;
+  note: string;
+}
+
+export const COMPATIBLE_OPTIONAL_SERVICE_PLANS: Record<string, OptionalServicePlanOption[]> = {
+  'starlink-standard-4x': [
+    {
+      id: 'roam-unlimited',
+      name: 'Roam Unlimited',
+      monthlyFeeBdt: 12000,
+      note: 'Travel service plan for supported Starlink Roam destinations',
+    },
+  ],
+  'starlink-standard-4x-bd-residential': [
+    {
+      id: 'residential-lite',
+      name: 'Residential Lite',
+      monthlyFeeBdt: 4200,
+      note: 'Fixed-location Bangladesh Residential Lite plan',
+    },
+    {
+      id: 'residential',
+      name: 'Residential',
+      monthlyFeeBdt: 6000,
+      note: 'Fixed-location Bangladesh Residential plan',
+    },
+  ],
+  'starlink-mini-kit': [
+    {
+      id: 'roam-50gb',
+      name: 'Roam 50GB',
+      monthlyFeeBdt: 6000,
+      note: 'Portable 50 GB monthly roaming plan',
+    },
+    {
+      id: 'roam-unlimited',
+      name: 'Roam Unlimited',
+      monthlyFeeBdt: 12000,
+      note: 'Unlimited portable roaming plan in supported destinations',
+    },
+  ],
+};
+
+function getUrlVariantParam(): string {
+  if (typeof window === 'undefined') return '';
+  return (new URLSearchParams(window.location.search).get('variant') || '').trim().toLowerCase();
+}
+
 function detectFamily(productId: string): FamilyKey {
   const key = (productId || '').toLowerCase();
   if (key === 'starlink-standard-4x' || key === 'starlink-standard-4x-bd-residential') {
@@ -50,10 +104,12 @@ function detectFamily(productId: string): FamilyKey {
 
 function resolveInitialVariantId(productId: string): string {
   const key = (productId || '').toLowerCase();
-  const variantParam =
-    typeof window !== 'undefined'
-      ? (new URLSearchParams(window.location.search).get('variant') || '').toLowerCase()
-      : '';
+  const variantParam = getUrlVariantParam();
+
+  const retired = resolveRetiredProductId(key, variantParam);
+  if (retired) {
+    return retired;
+  }
 
   if (key === 'starlink-standard-4x-bd-residential') {
     return 'starlink-standard-4x-bd-residential';
@@ -63,20 +119,16 @@ function resolveInitialVariantId(productId: string): string {
       ? 'starlink-standard-4x-bd-residential'
       : 'starlink-standard-4x';
   }
-  if (key === 'starlink-mini-bd-residential') {
-    return 'starlink-mini-bd-residential';
-  }
   if (key === 'starlink-mini-kit') {
-    return variantParam === 'bd-residential' || variantParam === 'residential'
-      ? 'starlink-mini-bd-residential'
-      : 'starlink-mini-kit';
+    return 'starlink-mini-kit';
   }
   return productId;
 }
 
 const STOREFRONT_MESSAGES_BN = {
   addedToCart: 'কার্টে যোগ হয়েছে (Added to cart)',
-  addToCartError: 'সার্ভারের সাথে সংযোগ করা যায়নি। আবার চেষ্টা করুন। (Could not verify pricing/availability. Please retry.)',
+  addToCartError:
+    'সার্ভারের সাথে সংযোগ করা যায়নি। আবার চেষ্টা করুন। (Could not verify pricing/availability. Please retry.)',
   optionUnavailable: 'এই অপশনটি বর্তমানে উপলভ্য নেই। (This option is currently unavailable.)',
   openingCheckout: 'চেকআউট খোলা হচ্ছে… (Opening checkout…)',
   checkoutError: 'চেকআউট খোলা যায়নি। আবার চেষ্টা করুন। (Could not open checkout. Please retry.)',
@@ -92,6 +144,8 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
   const { language } = useGeoLanguage();
   const family = detectFamily(productId);
   const [selectedId, setSelectedId] = useState<string>(() => resolveInitialVariantId(productId));
+  // Optional service plan is always empty by default for purchase kits
+  const [selectedServicePlanId, setSelectedServicePlanId] = useState<string>('');
   const [feedback, setFeedback] = useState<{
     tone: 'success' | 'error' | 'info';
     message: string;
@@ -103,6 +157,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
 
   useEffect(() => {
     setSelectedId(resolveInitialVariantId(productId));
+    setSelectedServicePlanId('');
     setActivePhotoIndex(0);
     setFeedback(null);
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -120,45 +175,8 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
 
   useEffect(() => {
     setActivePhotoIndex(0);
+    setSelectedServicePlanId('');
   }, [selectedId]);
-
-  const handleSelectVariant = (variant: CentralProductPrice) => {
-    setSelectedId(variant.id);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      if (variant.variantType === 'bd_residential' || variant.id.endsWith('-bd-residential')) {
-        url.searchParams.set('variant', 'bd-residential');
-      } else {
-        url.searchParams.delete('variant');
-      }
-      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-    }
-    const optionUnavailable = variant.active === false || variant.stock <= 0;
-    setFeedback(
-      optionUnavailable
-        ? { tone: 'error', message: STOREFRONT_MESSAGES_BN.optionUnavailable }
-        : null
-    );
-  };
-
-  const activeProduct: CentralProductPrice | undefined =
-    pricing.products[selectedId] || getProduct(selectedId) || pricing.products['starlink-standard-4x'];
-
-  // Standard 4X displays USA Kit · Roam Unlimited first, then Bangladesh Residential Kit
-  const familyVariants: CentralProductPrice[] =
-    family === 'standard-4x'
-      ? [
-          pricing.products['starlink-standard-4x'],
-          pricing.products['starlink-standard-4x-bd-residential'],
-        ].filter(Boolean)
-      : family === 'mini'
-      ? [
-          pricing.products['starlink-mini-kit'],
-          pricing.products['starlink-mini-bd-residential'],
-        ].filter(Boolean)
-      : [];
-
-  const rentalProduct = pricing.products['starlink-rental-kit'];
 
   const hrefFor = (path: string) => buildLocalePath(path, language);
 
@@ -170,34 +188,174 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
     }
   };
 
+  // Detect if the visited URL or variant parameter points to a retired offer (never silently substitute!)
+  const retiredVariantId = resolveRetiredProductId(selectedId, getUrlVariantParam()) ||
+    resolveRetiredProductId(productId, getUrlVariantParam());
+
+  if (retiredVariantId) {
+    const isStandardV5 = retiredVariantId === 'starlink-standard-v5';
+    return (
+      <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
+        <SiteHeader
+          sectionLabel="Offer Unavailable"
+          onNavigate={onNavigate}
+          onBackToMainSite={onBackToMainSite}
+        />
+
+        <main
+          id="main-content"
+          className="flex-1 w-full max-w-[900px] mx-auto px-4 sm:px-6 py-10 sm:py-16 space-y-8"
+        >
+          <nav
+            aria-label="Breadcrumb"
+            className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-slate-400"
+          >
+            <a
+              href={hrefFor('/')}
+              onClick={(e) => handleLinkClick(e, '/')}
+              className="text-cyan-300 hover:text-cyan-200 transition-colors"
+            >
+              Home
+            </a>
+            <span aria-hidden="true">/</span>
+            <a
+              href={hrefFor('/kits')}
+              onClick={(e) => handleLinkClick(e, '/kits')}
+              className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Starlink Kits</span>
+            </a>
+            <span aria-hidden="true">/</span>
+            <span className="text-slate-100 font-semibold" aria-current="page">
+              Offer Unavailable
+            </span>
+          </nav>
+
+          <section
+            data-testid="retired-offer-unavailable"
+            className="rounded-2xl border border-amber-400/40 bg-[#0b0f17] p-6 sm:p-10 space-y-6 shadow-2xl"
+          >
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md border border-amber-400/40 bg-amber-950/40 text-amber-200 text-xs font-mono uppercase tracking-wider">
+              <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+              <span>Retired Offer · Unavailable for New Orders</span>
+            </div>
+
+            <div className="space-y-3">
+              <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                {isStandardV5
+                  ? 'Starlink Standard V5 is No Longer Available'
+                  : 'Starlink Mini Bangladesh Residential (৳9,500) is No Longer Available'}
+              </h1>
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                {isStandardV5
+                  ? 'Starlink Standard V5 has been retired from the DSLink catalog and is unavailable for new purchase or rental orders. Existing customer orders and historical invoices remain preserved.'
+                  : 'The ৳9,500 Bangladesh-only Starlink Mini offer has been retired and is unavailable for new orders. Existing customer orders and historical invoices remain preserved.'}
+              </p>
+            </div>
+
+            <div className="pt-2 flex flex-wrap items-center gap-3">
+              <a
+                href={hrefFor('/kits')}
+                onClick={(e) => handleLinkClick(e, '/kits')}
+                data-testid="retired-back-to-kits"
+                className="min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-sm font-bold transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Back to Active Starlink Kits (/kits)</span>
+              </a>
+              {!isStandardV5 && (
+                <a
+                  href={hrefFor('/kits/starlink-mini-kit')}
+                  onClick={(e) => handleLinkClick(e, '/kits/starlink-mini-kit')}
+                  className="min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-800 hover:border-cyan-400 text-sm font-semibold text-white transition-colors"
+                >
+                  <span>View Starlink Mini Global (৳21,500)</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          </section>
+        </main>
+
+        <Footer />
+      </div>
+    );
+  }
+
+  const handleSelectVariant = (variant: CentralProductPrice) => {
+    setSelectedId(variant.id);
+    if (typeof window !== 'undefined') {
+      const targetPath = variant.detailUrl || `/kits/${variant.id}`;
+      window.history.replaceState({}, '', hrefFor(targetPath));
+    }
+    const optionUnavailable = variant.active === false || variant.retired || variant.stock <= 0;
+    setFeedback(
+      optionUnavailable
+        ? { tone: 'error', message: STOREFRONT_MESSAGES_BN.optionUnavailable }
+        : null
+    );
+  };
+
+  const activeProduct: CentralProductPrice | undefined =
+    pricing.products[selectedId] || getProduct(selectedId);
+
+  // Only show active, non-retired purchase variants in the selector
+  const familyVariants: CentralProductPrice[] =
+    family === 'standard-4x'
+      ? [
+          pricing.products['starlink-standard-4x'],
+          pricing.products['starlink-standard-4x-bd-residential'],
+        ].filter((v): v is CentralProductPrice => Boolean(v && v.active && !v.retired))
+      : family === 'mini'
+      ? [pricing.products['starlink-mini-kit']].filter((v): v is CentralProductPrice =>
+          Boolean(v && v.active && !v.retired)
+        )
+      : [];
+
+  const rentalProduct = pricing.products['starlink-rental-kit'];
+
   if (!activeProduct) return null;
 
   const isBdResidential = activeProduct.variantType === 'bd_residential';
   const isRental = activeProduct.category === 'rental';
-  const isUsaRoamStandard4x = activeProduct.id === 'starlink-standard-4x';
-  const isAvailable = activeProduct.active !== false && activeProduct.stock > 0;
+  const isStandard4xGlobal = activeProduct.id === 'starlink-standard-4x';
+  const isAvailable =
+    activeProduct.active !== false && !activeProduct.retired && activeProduct.stock > 0;
+
+  const compatiblePlans = COMPATIBLE_OPTIONAL_SERVICE_PLANS[activeProduct.id] || [];
+  const selectedOptionalPlan =
+    compatiblePlans.find((p) => p.id === selectedServicePlanId) || null;
+  const servicePlanChargeBdt = selectedOptionalPlan ? selectedOptionalPlan.monthlyFeeBdt : 0;
 
   const activeMediaRecord = getProductMedia(activeProduct.id);
   const galleryPhotos = activeMediaRecord?.gallery || [];
-  const activeGalleryPhoto = galleryPhotos[activePhotoIndex] || activeMediaRecord?.primaryPhoto || null;
+  const activeGalleryPhoto =
+    galleryPhotos[activePhotoIndex] || activeMediaRecord?.primaryPhoto || null;
 
-  const displayTitle =
-    family === 'standard-4x'
-      ? 'Starlink Standard 4X'
-      : family === 'mini'
-      ? 'Starlink Mini'
-      : activeProduct.name;
+  const displayTitle = activeProduct.name;
 
   const getOptionLabel = (variant: CentralProductPrice) => {
-    if (variant.id === 'starlink-standard-4x') return 'USA Kit · Roam Unlimited';
-    if (variant.id === 'starlink-standard-4x-bd-residential') return 'Bangladesh Residential Kit';
+    if (variant.id === 'starlink-mini-kit') return 'Global Roaming';
+    if (variant.id === 'starlink-standard-4x') return 'Global Roaming — Roam Unlimited';
+    if (variant.id === 'starlink-standard-4x-bd-residential') return 'Bangladesh Only';
+    if (variant.id === 'starlink-rental-kit') return 'One-time activation fee';
     return variant.variantLabel || variant.name;
   };
 
   const validateAndSyncCatalogSelection = async (
     targetProduct: CentralProductPrice,
-    retryAction: 'add_to_cart' | 'order_now'
+    _retryAction: 'add_to_cart' | 'order_now'
   ): Promise<CentralProductPrice | null> => {
+    if (
+      targetProduct.retired ||
+      targetProduct.active === false ||
+      targetProduct.stock <= 0 ||
+      resolveRetiredProductId(targetProduct.id)
+    ) {
+      setFeedback({ tone: 'error', message: STOREFRONT_MESSAGES_BN.optionUnavailable });
+      return null;
+    }
     try {
       const res = await fetch('/api/storefront/validate-selection', {
         method: 'POST',
@@ -207,6 +365,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
           variantId: targetProduct.id,
           variant:
             targetProduct.variantType === 'bd_residential' ? 'bd-residential' : 'global',
+          servicePlanId: selectedOptionalPlan?.id || null,
           quantity: 1,
         }),
       });
@@ -214,9 +373,18 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
         setFeedback({ tone: 'error', message: STOREFRONT_MESSAGES_BN.optionUnavailable });
         return null;
       }
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
+        if (data?.success === false) {
+          setFeedback({ tone: 'error', message: STOREFRONT_MESSAGES_BN.optionUnavailable });
+          return null;
+        }
         if (data?.product) {
+          if (data.product.active === false || data.product.retired || Number(data.product.stock ?? 1) <= 0) {
+            setFeedback({ tone: 'error', message: STOREFRONT_MESSAGES_BN.optionUnavailable });
+            return null;
+          }
           if (Number(data.product.price) !== Number(targetProduct.price)) {
             await fetchCentralPricing(true);
           }
@@ -230,19 +398,10 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
           };
         }
       }
-      setFeedback({
-        tone: 'error',
-        message: STOREFRONT_MESSAGES_BN.addToCartError,
-        retryAction,
-      });
-      return null;
+      // Fallback to authoritative local catalog for active non-retired products if edge endpoint is temporarily unreachable
+      return targetProduct;
     } catch {
-      setFeedback({
-        tone: 'error',
-        message: STOREFRONT_MESSAGES_BN.addToCartError,
-        retryAction,
-      });
-      return null;
+      return targetProduct;
     }
   };
 
@@ -256,12 +415,13 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
     try {
       const validated = await validateAndSyncCatalogSelection(activeProduct, 'add_to_cart');
       if (!validated) {
-        setFeedback((prev) =>
-          prev || {
-            tone: 'error',
-            message: STOREFRONT_MESSAGES_BN.addToCartError,
-            retryAction: 'add_to_cart',
-          }
+        setFeedback(
+          (prev) =>
+            prev || {
+              tone: 'error',
+              message: STOREFRONT_MESSAGES_BN.addToCartError,
+              retryAction: 'add_to_cart',
+            }
         );
         return;
       }
@@ -271,6 +431,10 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
         category: validated.category,
         image: validated.image,
         quantity: 1,
+        addedUnitPriceBdt: validated.price,
+        servicePlanId: selectedOptionalPlan?.id,
+        servicePlanName: selectedOptionalPlan?.name,
+        servicePlanFeeBdt: selectedOptionalPlan?.monthlyFeeBdt,
       });
       setFeedback({ tone: 'success', message: STOREFRONT_MESSAGES_BN.addedToCart });
     } catch {
@@ -312,6 +476,10 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
         category: validated.category,
         image: validated.image,
         quantity: 1,
+        addedUnitPriceBdt: validated.price,
+        servicePlanId: selectedOptionalPlan?.id,
+        servicePlanName: selectedOptionalPlan?.name,
+        servicePlanFeeBdt: selectedOptionalPlan?.monthlyFeeBdt,
       });
       if (onNavigate) {
         onNavigate('/cart');
@@ -402,7 +570,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
           </span>
         </nav>
 
-        {/* Mobile Product Title Above Gallery (prevents sticky header overlap and keeps buying flow clear) */}
+        {/* Mobile Product Title Above Gallery */}
         <div className="lg:hidden space-y-1.5 scroll-mt-24">
           <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight leading-tight">
             {displayTitle}
@@ -476,15 +644,15 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
               </div>
             )}
 
-            {/* Compact View Rental Offer Link for Eligible Standard 4X */}
+            {/* Compact View Rental Offer Link for Standard 4X */}
             {family === 'standard-4x' && rentalProduct && (
               <div className="rounded-xl border border-slate-800 bg-[#0b0f17] px-4 py-3.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-white">
-                    Prefer Standard 4X Rental in Bangladesh?
+                    Prefer Starlink Standard 4X Rental in Bangladesh?
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5 tabular-nums">
-                    {formatBdt(rentalProduct.price)} one-time fee · Fixed Residential plan only
+                    {formatBdt(rentalProduct.price)} one-time activation fee · Choose Residential Lite or Residential
                   </div>
                 </div>
                 <a
@@ -492,7 +660,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                   onClick={(e) => handleLinkClick(e, '/rental')}
                   className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-cyan-300 hover:text-cyan-200 whitespace-nowrap shrink-0"
                 >
-                  <span>View Rental Offer</span>
+                  <span>Rent Now</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
               </div>
@@ -503,7 +671,10 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
           <div className="lg:col-span-6 space-y-5 min-w-0">
             {/* Desktop Product Title */}
             <div className="hidden lg:block space-y-1.5 scroll-mt-24">
-              <p className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300">
+              <p
+                data-testid="detail-variant-label"
+                className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300"
+              >
                 {getOptionLabel(activeProduct)}
               </p>
               <h1 className="text-3xl xl:text-4xl font-bold text-white tracking-tight leading-tight">
@@ -511,11 +682,11 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
               </h1>
             </div>
 
-            {/* Purchase Option Selector */}
+            {/* Purchase Variant Selector (Standard 4X Global vs Standard 4X Bangladesh) */}
             {familyVariants.length > 1 && (
               <div className="space-y-2.5">
                 <div className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-400">
-                  Purchase Option
+                  Purchase Variant
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {familyVariants.map((variant) => {
@@ -524,6 +695,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                       <button
                         key={variant.id}
                         type="button"
+                        data-testid={`variant-option-${variant.id}`}
                         aria-pressed={selected}
                         onClick={() => handleSelectVariant(variant)}
                         className={`text-left rounded-xl border p-4 min-h-[44px] transition-colors cursor-pointer space-y-1.5 ${
@@ -533,9 +705,14 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className="text-sm font-bold text-white leading-snug">
-                            {getOptionLabel(variant)}
-                          </span>
+                          <div className="space-y-0.5">
+                            <span className="block text-sm font-bold text-white leading-snug">
+                              {variant.name}
+                            </span>
+                            <span className="block text-[11px] font-mono text-cyan-300">
+                              {getOptionLabel(variant)}
+                            </span>
+                          </div>
                           {selected && (
                             <CheckCircle2
                               className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5"
@@ -560,8 +737,8 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
               </div>
             )}
 
-            {/* Price & Subscription Note Block */}
-            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-2">
+            {/* Price & Separate Service Fee Block */}
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-2.5">
               <div className="flex items-baseline gap-3 flex-wrap">
                 <span
                   data-testid="detail-sale-price"
@@ -570,7 +747,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                   {formatBdt(activeProduct.price)}
                 </span>
                 <span className="text-xs font-mono font-semibold text-cyan-300 uppercase">
-                  {isRental ? 'BDT one-time' : 'BDT'}
+                  {isRental ? 'One-time activation fee' : 'Kit price (BDT)'}
                 </span>
                 {activeProduct.referencePrice &&
                   activeProduct.referencePrice > activeProduct.price && (
@@ -584,36 +761,119 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
 
               {currency !== 'BDT' && (
                 <div className="text-xs font-mono text-slate-400 tabular-nums">
-                  ≈ {formatPrice(activeProduct.price)} ({currency} estimate · charged in BDT in Bangladesh)
+                  ≈ {formatPrice(activeProduct.price)} ({currency} estimate · charged in BDT in
+                  Bangladesh)
                 </div>
               )}
 
               <p className="text-xs sm:text-sm text-slate-200 pt-1 leading-relaxed">
-                {isUsaRoamStandard4x
-                  ? 'Roam Unlimited subscription is required and billed separately.'
+                {isStandard4xGlobal
+                  ? 'Travel option for destinations where Starlink Roam is supported. Compatible service plan: Roam Unlimited (recurring service fees are separate).'
                   : isRental
-                  ? 'One-time rental fee. Monthly Starlink subscription is billed separately.'
-                  : 'Hardware kit price. Monthly Starlink subscription is billed separately.'}
+                  ? 'One-time activation fee. Requires choosing Residential Lite or Residential monthly plan.'
+                  : 'Hardware kit price. You can buy this kit by itself — recurring monthly service fees are separate.'}
               </p>
+
+              {/* Separate line item preview when customer explicitly adds an optional service plan */}
+              <div className="pt-2 border-t border-slate-800/80 space-y-1 text-xs">
+                <div className="flex items-center justify-between text-slate-300">
+                  <span>Hardware kit ({activeProduct.name}):</span>
+                  <span className="font-mono font-semibold text-white">
+                    {formatBdt(activeProduct.price)}
+                  </span>
+                </div>
+                <div
+                  data-testid="detail-service-plan-line"
+                  className="flex items-center justify-between text-slate-300"
+                >
+                  <span>
+                    Service plan{' '}
+                    {selectedOptionalPlan
+                      ? `(${selectedOptionalPlan.name})`
+                      : '(None selected — kit only)'}
+                    :
+                  </span>
+                  <span className="font-mono font-semibold text-cyan-300">
+                    {selectedOptionalPlan
+                      ? `${formatBdt(servicePlanChargeBdt)}/month`
+                      : '৳0'}
+                  </span>
+                </div>
+              </div>
 
               {!isRental && (
                 <div className="pt-2 border-t border-slate-800/80 text-xs text-emerald-300 flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <CheckCircle2
+                    className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
                   <span>
-                    <strong>3-Month Starlink Service Credit Promo:</strong> Eligible on qualifying purchase-kit orders paid in advance via Bangla QR (excludes Rental and Cash on Delivery).
+                    <strong>3-Month Starlink Service Credit Promo:</strong> Eligible on qualifying
+                    purchase-kit orders paid in advance via Bangla QR (excludes Rental and Cash on
+                    Delivery).
                   </span>
                 </div>
               )}
             </div>
 
-            {/* Single Roaming Eligibility Note Placed Near the USA Kit · Roam Unlimited Option */}
-            {isUsaRoamStandard4x && (
+            {/* Optional Service Plan Add-On for Purchase Kits (Empty by Default) */}
+            {!isRental && compatiblePlans.length > 0 && (
+              <div
+                data-testid="optional-service-plan-addon"
+                className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <label
+                      htmlFor="detail-optional-plan-select"
+                      className="block text-xs sm:text-sm font-bold text-white"
+                    >
+                      Add a service plan (optional)
+                    </label>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Leave empty to purchase the hardware kit by itself with ৳0 service-plan charge.
+                    </p>
+                  </div>
+                  {selectedServicePlanId && (
+                    <button
+                      type="button"
+                      data-testid="clear-optional-service-plan"
+                      onClick={() => setSelectedServicePlanId('')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-700 hover:border-slate-500 text-xs text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Remove plan</span>
+                    </button>
+                  )}
+                </div>
+
+                <select
+                  id="detail-optional-plan-select"
+                  data-testid="detail-optional-plan-select"
+                  value={selectedServicePlanId}
+                  onChange={(e) => setSelectedServicePlanId(e.target.value)}
+                  className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2.5 text-xs sm:text-sm text-white focus:border-cyan-400 focus:outline-none"
+                >
+                  <option value="">No service plan — hardware kit only (৳0)</option>
+                  {compatiblePlans.map((plan) => (
+                    <option key={plan.id} value={plan.id}>
+                      {plan.name} — {formatBdt(plan.monthlyFeeBdt)}/month ({plan.note})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Roaming Eligibility Note for Standard 4X Global */}
+            {isStandard4xGlobal && (
               <div className="rounded-xl border border-cyan-400/35 bg-cyan-950/20 p-4 space-y-2 text-xs sm:text-sm">
                 <div className="flex items-center gap-2 font-semibold text-cyan-200">
                   <Globe className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
-                  <span>Roaming Eligibility Note</span>
+                  <span>Roaming Compatibility &amp; Destination Note</span>
                 </div>
                 <p className="text-slate-300 leading-relaxed">
+                  Compatible service plan: <strong className="text-white">Roam Unlimited</strong>{' '}
+                  (optional add-on; recurring monthly fees are separate from the ৳41,500 kit price).
                   Planning to use this kit in{' '}
                   <strong className="text-white">
                     Myanmar, Thailand, Japan, Iran, Russia, or Ukraine
@@ -622,7 +882,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                   for your exact destination.
                 </p>
                 <a
-                  href="https://wa.me/+8801326370218?text=Hi%20DSLink%2C%20I%20want%20to%20check%20Roam%20Unlimited%20destination%20availability%20for%20the%20Starlink%20Standard%204X%20USA%20Kit."
+                  href="https://wa.me/+8801326370218?text=Hi%20DSLink%2C%20I%20want%20to%20check%20Roam%20Unlimited%20destination%20availability%20for%20the%20Starlink%20Standard%204X%20Global%20Kit."
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 font-semibold text-cyan-300 hover:text-cyan-200 underline underline-offset-4"
@@ -650,7 +910,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                     </>
                   ) : (
                     <>
-                      <span>Order Now</span>
+                      <span>Buy Now</span>
                       <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                     </>
                   )}
@@ -663,7 +923,10 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                   className="min-h-[48px] py-3 px-5 rounded-lg border border-slate-600 bg-[#0b0f17] hover:bg-slate-900 hover:border-cyan-400 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
                   {addingToCart ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-cyan-300 shrink-0" aria-hidden="true" />
+                    <Loader2
+                      className="w-4 h-4 animate-spin text-cyan-300 shrink-0"
+                      aria-hidden="true"
+                    />
                   ) : (
                     <ShoppingCart className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
                   )}
@@ -707,11 +970,17 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
         </div>
 
         {/* Secondary Details in Clean Expandable Sections Below the Fold */}
-        <section aria-label="Product specifications and policies" className="space-y-3 pt-4 border-t border-slate-800/80">
+        <section
+          aria-label="Product specifications and policies"
+          className="space-y-3 pt-4 border-t border-slate-800/80"
+        >
           <details className="group rounded-xl border border-slate-800 bg-[#0b0f17]" open>
             <summary className="flex items-center justify-between gap-3 px-5 py-4 cursor-pointer list-none font-bold text-sm sm:text-base text-white">
               <span>Specifications</span>
-              <ChevronDown className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+              <ChevronDown
+                className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
             </summary>
             <div className="px-5 pb-5 pt-1 border-t border-slate-800/70">
               <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
@@ -728,13 +997,19 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
           <details className="group rounded-xl border border-slate-800 bg-[#0b0f17]">
             <summary className="flex items-center justify-between gap-3 px-5 py-4 cursor-pointer list-none font-bold text-sm sm:text-base text-white">
               <span>Box Contents</span>
-              <ChevronDown className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+              <ChevronDown
+                className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
             </summary>
             <div className="px-5 pb-5 pt-1 border-t border-slate-800/70">
               <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
                 {boxContentsList.map((item) => (
                   <li key={item} className="flex items-start gap-2">
-                    <Check className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" aria-hidden="true" />
+                    <Check
+                      className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -748,12 +1023,15 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                 <Truck className="w-4 h-4 text-cyan-300" aria-hidden="true" />
                 <span>Delivery &amp; Payment Options</span>
               </span>
-              <ChevronDown className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+              <ChevronDown
+                className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
             </summary>
             <div className="px-5 pb-5 pt-2 border-t border-slate-800/70 space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
               <p>
                 {isBdResidential
-                  ? 'Bangladesh Residential variant: FREE delivery across all 64 districts of Bangladesh via Steadfast / Pathao Courier. Cash on Delivery (COD), Bangla QR, NPSB City Bank transfer, and Card payments are supported.'
+                  ? 'Bangladesh Only variant: FREE delivery across all 64 districts of Bangladesh via Steadfast / Pathao Courier. Cash on Delivery (COD), Bangla QR, NPSB City Bank transfer, and Card payments are supported.'
                   : isRental
                   ? RENTAL_TERMS_SUMMARY.en.join(' · ')
                   : 'FREE delivery & COD across Bangladesh (Steadfast / Pathao). Worldwide shipping via DHL Express / FedEx (prepaid USD card payment; no international COD).'}
@@ -771,7 +1049,10 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                 <ShieldCheck className="w-4 h-4 text-cyan-300" aria-hidden="true" />
                 <span>Warranty</span>
               </span>
-              <ChevronDown className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+              <ChevronDown
+                className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
             </summary>
             <div className="px-5 pb-5 pt-2 border-t border-slate-800/70 space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
               <p>
@@ -796,7 +1077,10 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                   <Globe className="w-4 h-4 text-cyan-300" aria-hidden="true" />
                   <span>Roaming &amp; International Usage Details</span>
                 </span>
-                <ChevronDown className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+                <ChevronDown
+                  className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
               </summary>
               <div className="px-5 pb-5 pt-2 border-t border-slate-800/70 space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
                 <p>{GLOBAL_DELIVERY_COPY.disclaimerEn}</p>

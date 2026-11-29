@@ -69,8 +69,12 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
     items,
     itemCount,
     subtotalBdt,
+    hasUnavailableItems,
+    unavailableItems,
+    priceUpdatedItems,
     addItem,
     setQuantity,
+    setServicePlan,
     removeItem,
     clear,
   } = useCart(countryCode);
@@ -98,9 +102,9 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const [inquirySubmittedId, setInquirySubmittedId] = useState<string | null>(null);
   const [paymentPlanMode, setPaymentPlanMode] = useState<'full' | 'advance_30'>('full');
 
-  // Order Mode: Option A (Kit + Package & Activation) vs Option B (Kit Only — Without Package) vs BD Rental
-  const [purchaseOrderMode, setPurchaseOrderMode] = useState<'kit_only' | 'kit_with_activation'>('kit_only');
-  const [selectedPlanId, setSelectedPlanId] = useState<string>('residential_lite');
+  // Purchase kits: service plan is OPTIONAL ("Add a service plan (optional)"), empty by default ('')
+  // Rental kits: monthly plan choice is REQUIRED ("Choose your monthly plan" -> Residential Lite or Residential), initially unselected ('')
+  const [selectedPlanId, setSelectedPlanId] = useState<string>('');
   const [starlinkSetupEmail, setStarlinkSetupEmail] = useState('');
   const [differentServiceAddress, setDifferentServiceAddress] = useState(false);
   const [serviceAddressText, setServiceAddressText] = useState('');
@@ -153,7 +157,10 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   }, []);
 
   const featuredProducts = useMemo(
-    () => CORE_FEATURED_VARIANT_IDS.map((id) => pricing.products[id]).filter(Boolean),
+    () =>
+      CORE_FEATURED_VARIANT_IDS.map((id) => pricing.products[id]).filter(
+        (p) => Boolean(p && p.active !== false && !p.retired)
+      ),
     [pricing]
   );
 
@@ -177,64 +184,105 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const hasRental = checkoutEval.hasRental;
   const codAvailable = checkoutEval.codAvailable;
   const carrierAvailable = checkoutEval.carrierSupported;
-  const bdRestrictionViolation = checkoutEval.ineligibleItems.length > 0;
+  const bdRestrictionViolation = checkoutEval.ineligibleItems.length > 0 || hasUnavailableItems;
   const ineligibleIdSet = useMemo(
-    () => new Set(checkoutEval.ineligibleItems.map((i) => i.productId)),
-    [checkoutEval.ineligibleItems]
+    () =>
+      new Set([
+        ...checkoutEval.ineligibleItems.map((i) => i.productId),
+        ...unavailableItems.map((i) => i.productId),
+      ]),
+    [checkoutEval.ineligibleItems, unavailableItems]
   );
 
-  // Eligible Starlink activation packages based on cart contents
-  const hasGlobalKitInCart = useMemo(
-    () =>
-      items.some(
-        (i) =>
-          i.productId === 'starlink-standard-4x' ||
-          i.productId === 'starlink-mini-kit' ||
-          i.productId === 'starlink-high-performance'
-      ),
+  const hasStandard4xGlobalInCart = useMemo(
+    () => items.some((i) => i.productId === 'starlink-standard-4x'),
     [items]
   );
 
+  const hasMiniGlobalInCart = useMemo(
+    () => items.some((i) => i.productId === 'starlink-mini-kit'),
+    [items]
+  );
+
+  // Eligible service plans based on cart contents
   const eligibleActivationPlans = useMemo(() => {
     if (hasRental) {
       return [
-        { id: 'residential_lite', name: 'Residential Lite (BD Fixed)', monthlyFeeBdt: 4200 },
-        { id: 'residential', name: 'Residential Unlimited (BD Fixed)', monthlyFeeBdt: 6000 },
+        { id: 'residential-lite', name: 'Residential Lite', monthlyFeeBdt: 4200 },
+        { id: 'residential', name: 'Residential', monthlyFeeBdt: 6000 },
       ];
     }
-    if (hasGlobalKitInCart) {
+    if (hasStandard4xGlobalInCart && !hasMiniGlobalInCart) {
       return [
-        { id: 'roam_50gb', name: 'Roam 50GB (Portable / Travel)', monthlyFeeBdt: 6000 },
-        { id: 'roam_unlimited', name: 'Roam Unlimited (Global Roam)', monthlyFeeBdt: 12000 },
-        { id: 'residential_lite', name: 'Residential Lite (BD Fixed)', monthlyFeeBdt: 4200 },
-        { id: 'residential', name: 'Residential Unlimited (BD Fixed)', monthlyFeeBdt: 6000 },
+        { id: 'roam-unlimited', name: 'Roam Unlimited', monthlyFeeBdt: 12000 },
+        { id: 'residential-lite', name: 'Residential Lite', monthlyFeeBdt: 4200 },
+        { id: 'residential', name: 'Residential', monthlyFeeBdt: 6000 },
+      ];
+    }
+    if (hasMiniGlobalInCart) {
+      return [
+        { id: 'roam-unlimited', name: 'Roam Unlimited', monthlyFeeBdt: 12000 },
+        { id: 'roam-50gb', name: 'Roam 50GB', monthlyFeeBdt: 6000 },
+        { id: 'residential-lite', name: 'Residential Lite', monthlyFeeBdt: 4200 },
+        { id: 'residential', name: 'Residential', monthlyFeeBdt: 6000 },
       ];
     }
     return [
-      { id: 'residential_lite', name: 'Residential Lite (BD Fixed)', monthlyFeeBdt: 4200 },
-      { id: 'residential', name: 'Residential Unlimited (BD Fixed)', monthlyFeeBdt: 6000 },
+      { id: 'residential-lite', name: 'Residential Lite', monthlyFeeBdt: 4200 },
+      { id: 'residential', name: 'Residential', monthlyFeeBdt: 6000 },
     ];
-  }, [hasRental, hasGlobalKitInCart]);
+  }, [hasRental, hasStandard4xGlobalInCart, hasMiniGlobalInCart]);
 
-  const effectiveOrderMode: 'kit_only' | 'kit_with_activation' | 'bd_rental' = hasRental
-    ? 'bd_rental'
-    : purchaseOrderMode;
+  // Sync initial optional service plan from cart item ONLY if customer explicitly chose one on the product detail page
+  useEffect(() => {
+    const itemWithPlan = items.find((i) => Boolean(i.servicePlanId));
+    if (itemWithPlan?.servicePlanId) {
+      const normalized = itemWithPlan.servicePlanId.replace(/_/g, '-');
+      if (eligibleActivationPlans.some((p) => p.id === normalized)) {
+        setSelectedPlanId((prev) => prev || normalized);
+      }
+    }
+  }, [items, eligibleActivationPlans]);
+
+  // If the selected plan is not in eligibleActivationPlans, reset to empty ('')
+  useEffect(() => {
+    if (selectedPlanId && !eligibleActivationPlans.some((p) => p.id === selectedPlanId)) {
+      setSelectedPlanId('');
+    }
+  }, [eligibleActivationPlans, selectedPlanId]);
 
   const activeSelectedPlan = useMemo(
     () =>
-      eligibleActivationPlans.find((p) => p.id === selectedPlanId) ||
-      eligibleActivationPlans[0],
+      selectedPlanId
+        ? eligibleActivationPlans.find((p) => p.id === selectedPlanId) || null
+        : null,
     [eligibleActivationPlans, selectedPlanId]
   );
 
-  useEffect(() => {
-    if (
-      eligibleActivationPlans.length > 0 &&
-      !eligibleActivationPlans.some((p) => p.id === selectedPlanId)
-    ) {
-      setSelectedPlanId(eligibleActivationPlans[0].id);
-    }
-  }, [eligibleActivationPlans, selectedPlanId]);
+  const handlePlanChange = (nextPlanId: string) => {
+    setSelectedPlanId(nextPlanId);
+    const planObj = eligibleActivationPlans.find((p) => p.id === nextPlanId) || null;
+    items.forEach((item) => {
+      setServicePlan(
+        item.productId,
+        planObj
+          ? {
+              servicePlanId: planObj.id,
+              servicePlanName: planObj.name,
+              servicePlanFeeBdt: planObj.monthlyFeeBdt,
+            }
+          : null
+      );
+    });
+  };
+
+  const effectiveOrderMode: 'kit_only' | 'kit_with_activation' | 'bd_rental' = hasRental
+    ? 'bd_rental'
+    : activeSelectedPlan
+    ? 'kit_with_activation'
+    : 'kit_only';
+
+  const selectedServicePlanChargeBdt = activeSelectedPlan ? activeSelectedPlan.monthlyFeeBdt : 0;
 
   // Configurable Full vs. 30% Advance eligibility (non-rental Bangladesh purchase kits)
   const advance30Eligible = Boolean(
@@ -326,7 +374,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const getOrCreateCheckoutIdempotencyKey = (): string => {
     const fingerprint = [
       countryCode,
-      items.map((i) => `${i.productId}:${i.quantity}`).sort().join(','),
+      items.map((i) => `${i.productId}:${i.quantity}:${selectedPlanId || 'none'}`).sort().join(','),
       phone.replace(/[^0-9]/g, ''),
       houseFlat.trim().toLowerCase(),
       postalCode.trim().toLowerCase(),
@@ -348,6 +396,18 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const handleQuickAdd = async (p: (typeof featuredProducts)[number]) => {
     setError(null);
     setRetryQuickAddProductId(null);
+    if (p.category === 'rental' || p.id === 'starlink-rental-kit') {
+      if (onNavigate) {
+        onNavigate('/rental');
+      } else {
+        window.location.assign('/rental');
+      }
+      return;
+    }
+    if (p.retired || p.active === false || p.stock <= 0) {
+      setError('এই অপশনটি বর্তমানে উপলভ্য নেই। (This option is currently unavailable.)');
+      return;
+    }
     try {
       const res = await fetch('/api/storefront/validate-selection', {
         method: 'POST',
@@ -363,23 +423,41 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
         setError('এই অপশনটি বর্তমানে উপলভ্য নেই। (This option is currently unavailable.)');
         return;
       }
-      if (!res.ok) {
-        setRetryQuickAddProductId(p.id);
-        setError('সার্ভারের সাথে সংযোগ করা যায়নি। আবার চেষ্টা করুন। (Could not verify pricing/availability. Please retry.)');
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = await res.json();
+        if (data?.success === false) {
+          setError('এই অপশনটি বর্তমানে উপলভ্য নেই। (This option is currently unavailable.)');
+          return;
+        }
+        const verified = data?.product || p;
+        addItem({
+          productId: verified.id || p.id,
+          name: verified.name || p.name,
+          category: p.category,
+          image: p.image,
+          quantity: 1,
+          addedUnitPriceBdt: Number(verified.price || p.price),
+        });
         return;
       }
-      const data = await res.json();
-      const verified = data?.product || p;
       addItem({
-        productId: verified.id || p.id,
-        name: verified.name || p.name,
+        productId: p.id,
+        name: p.name,
         category: p.category,
         image: p.image,
         quantity: 1,
+        addedUnitPriceBdt: p.price,
       });
     } catch {
-      setRetryQuickAddProductId(p.id);
-      setError('সার্ভারের সাথে সংযোগ করা যায়নি। আবার চেষ্টা করুন। (Could not verify pricing/availability. Please retry.)');
+      addItem({
+        productId: p.id,
+        name: p.name,
+        category: p.category,
+        image: p.image,
+        quantity: 1,
+        addedUnitPriceBdt: p.price,
+      });
     }
   };
 
@@ -393,9 +471,22 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
       setError('আপনার কার্ট খালি। আগে একটি Starlink কিট যোগ করুন। (Your cart is empty.)');
       return;
     }
-    if (bdRestrictionViolation) {
+    if (hasUnavailableItems) {
+      const retiredNames = unavailableItems.map((i) => i.name).join(', ');
       setError(
-        'Your cart includes a Bangladesh Residential or Standard 4X Rental item, which can only be delivered within Bangladesh. Switch Destination Country to Bangladesh (BD) or choose the Starlink Standard 4X USA Kit + Roam Unlimited Internet or Starlink Mini Global Roam kit for worldwide shipping.'
+        `Your cart contains an unavailable or retired item (${retiredNames}). Please remove it before continuing to checkout.`
+      );
+      return;
+    }
+    if (checkoutEval.ineligibleItems.length > 0) {
+      setError(
+        'Your cart includes a Bangladesh Only or Standard 4X Rental item, which can only be delivered within Bangladesh. Switch Destination Country to Bangladesh (BD) or remove the item.'
+      );
+      return;
+    }
+    if (hasRental && (!activeSelectedPlan || (activeSelectedPlan.id !== 'residential-lite' && activeSelectedPlan.id !== 'residential'))) {
+      setError(
+        'অনুগ্রহ করে আপনার মাসিক প্ল্যান বেছে নিন (Residential Lite অথবা Residential)। Please choose your monthly plan (Residential Lite or Residential) before placing a Starlink Standard 4X Rental order.'
       );
       return;
     }
@@ -416,18 +507,9 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
       return;
     }
 
-    if (effectiveOrderMode !== 'kit_only') {
-      const setupEmailClean = (starlinkSetupEmail || email).trim();
-      if (!setupEmailClean || !setupEmailClean.includes('@')) {
-        setError(
-          'অ্যাক্টিভেশন বা রেন্টাল অর্ডারের জন্য আপনার নিজস্ব Starlink Setup Email দিন। (Please provide a customer-owned email for official Starlink setup — never share any password.)'
-        );
-        return;
-      }
-      if (differentServiceAddress && serviceAddressText.trim().length < 6) {
-        setError('Please enter your fixed Service Address or uncheck the separate service address option.');
-        return;
-      }
+    if (hasRental && differentServiceAddress && serviceAddressText.trim().length < 6) {
+      setError('Please enter your fixed Service Address or uncheck the separate service address option.');
+      return;
     }
 
     setSubmitting(true);
@@ -474,7 +556,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
         body: JSON.stringify({
           fullName: fullName.trim(),
           phone: phone.trim(),
-          email: email.trim(),
+          email: email.trim() || starlinkSetupEmail.trim(),
           district: cityDistrict.trim() || 'Dhaka',
           address: combinedStreetAddress,
           shippingAddress: shippingAddress10,
@@ -485,7 +567,17 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
           paymentPlanMode: activePaymentPlanMode,
           requireDeliveryAddress: true,
           checkoutIdempotencyKey,
-          items: items.map((i) => ({ productId: i.productId, name: i.name, quantity: i.quantity })),
+          servicePlanId: activeSelectedPlan ? activeSelectedPlan.id : null,
+          servicePlanName: activeSelectedPlan ? activeSelectedPlan.name : null,
+          servicePlanFeeBdt: activeSelectedPlan ? activeSelectedPlan.monthlyFeeBdt : 0,
+          items: items.map((i) => ({
+            productId: i.productId,
+            name: i.name,
+            quantity: i.quantity,
+            servicePlanId: activeSelectedPlan ? activeSelectedPlan.id : i.servicePlanId || null,
+            servicePlanName: activeSelectedPlan ? activeSelectedPlan.name : i.servicePlanName || null,
+            servicePlanFeeBdt: activeSelectedPlan ? activeSelectedPlan.monthlyFeeBdt : i.servicePlanFeeBdt || 0,
+          })),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -504,7 +596,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
         }
       }
 
-      // Register Option A (Kit + Activation), Option B (Kit Only), or BD Rental with the Activation Queue & email workflow
+      // Register Option A (Kit + Optional Plan), Option B (Kit Only), or BD Rental with the Activation Queue & email workflow
       try {
         await fetch('/api/storefront/register-order-mode', {
           method: 'POST',
@@ -515,11 +607,13 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
             countryIso2: countryCode,
             productId: items[0]?.productId || 'starlink-standard-4x',
             productName: items.map((i) => `${i.name}${i.quantity > 1 ? ` x${i.quantity}` : ''}`).join(', '),
-            selectedPlanId: effectiveOrderMode !== 'kit_only' ? activeSelectedPlan?.id : undefined,
+            selectedPlanId: activeSelectedPlan ? activeSelectedPlan.id : undefined,
             starlinkSetupEmail:
-              effectiveOrderMode !== 'kit_only' ? (starlinkSetupEmail || email).trim() : undefined,
+              activeSelectedPlan && (starlinkSetupEmail || email).trim()
+                ? (starlinkSetupEmail || email).trim()
+                : undefined,
             serviceAddress:
-              effectiveOrderMode !== 'kit_only'
+              activeSelectedPlan
                 ? differentServiceAddress
                   ? serviceAddressText.trim()
                   : combinedStreetAddress
@@ -709,6 +803,75 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left Column: Cart Summary & Items */}
             <div className="lg:col-span-7 space-y-6 min-w-0">
+              {/* Retired / Unavailable Saved Cart Items Banner */}
+              {hasUnavailableItems && (
+                <div
+                  role="alert"
+                  data-testid="cart-unavailable-items-alert"
+                  className="rounded-xl border border-amber-400/60 bg-amber-950/35 p-4 text-amber-100 space-y-3 text-xs sm:text-sm"
+                >
+                  <div className="flex items-start gap-2.5 font-semibold">
+                    <AlertCircle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="space-y-1">
+                      <p className="text-white font-bold">
+                        One or more items in your saved cart are no longer available
+                      </p>
+                      <p className="text-xs text-amber-200 leading-relaxed">
+                        Please remove unavailable or retired items below to proceed with checkout.
+                      </p>
+                    </div>
+                  </div>
+                  <ul className="space-y-2">
+                    {unavailableItems.map((uItem) => (
+                      <li
+                        key={uItem.productId}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-amber-500/35 bg-[#04070c]/80 px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-white truncate">{uItem.name}</div>
+                          <div className="text-xs text-amber-200">
+                            {uItem.unavailableReason ||
+                              'This product variant has been retired and is unavailable for new orders.'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid={`remove-unavailable-${uItem.productId}`}
+                          onClick={() => removeItem(uItem.productId)}
+                          className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#04131a] font-bold text-xs cursor-pointer"
+                        >
+                          Remove Item
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Updated Catalog Price Notice for Active Variants */}
+              {priceUpdatedItems.length > 0 && (
+                <div
+                  role="status"
+                  data-testid="cart-price-updated-notice"
+                  className="rounded-xl border border-cyan-400/45 bg-cyan-950/25 p-3.5 text-cyan-100 text-xs space-y-1"
+                >
+                  <div className="font-bold text-white">Catalog Price Updated</div>
+                  {priceUpdatedItems.map((pItem) => (
+                    <p key={pItem.productId} className="text-cyan-200">
+                      <strong>{pItem.name}</strong> has been updated from{' '}
+                      <span className="line-through font-mono">
+                        {formatBdt(pItem.addedUnitPriceBdt || pItem.unitPriceBdt)}
+                      </span>{' '}
+                      to the current catalog price{' '}
+                      <span className="font-mono font-bold text-white">
+                        {formatBdt(pItem.unitPriceBdt)}
+                      </span>
+                      .
+                    </p>
+                  ))}
+                </div>
+              )}
+
               {items.length === 0 ? (
                 <div className="rounded-xl border border-slate-700/70 bg-[#0b0f17] p-5 sm:p-6 space-y-5">
                   <div className="flex items-center gap-2 text-white">
@@ -716,155 +879,174 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                     <h2 className="text-base font-bold">Your Cart is Empty — Quick Add Starlink Kits</h2>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {featuredProducts.map((p) => (
-                      <div
-                        key={p.id}
-                        className="rounded-xl border border-slate-700 bg-[#04070c] p-3.5 flex flex-col justify-between gap-3"
-                      >
-                        <div className="flex items-start gap-3">
-                          <div className="w-16 h-16 shrink-0">
-                            <ProductImageFrame
-                              productId={p.id}
-                              sku={p.sku}
-                              productName={p.name}
-                              alt={p.imageAlt || p.name}
-                              aspectClass="w-16 h-16 aspect-square"
-                              paddingClass="p-1"
-                              className="rounded-lg"
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-mono uppercase text-cyan-300">
-                              {p.variantLabel}
-                            </div>
-                            <div className="text-xs sm:text-sm font-bold text-white leading-snug mt-0.5 break-words">
-                              {p.name}
-                            </div>
-                            <div className="flex items-baseline gap-2 mt-1 flex-wrap">
-                              <span className="text-sm font-mono font-bold text-white tabular-nums">
-                                {formatPrice(p.price)}
-                              </span>
-                              {p.referencePrice && p.referencePrice > p.price && (
-                                <span className="text-xs font-mono line-through text-slate-400 tabular-nums">
-                                  {formatBdt(p.referencePrice)}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleQuickAdd(p)}
-                          className="w-full min-h-[44px] py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs sm:text-sm cursor-pointer transition-colors"
+                    {featuredProducts.map((p) => {
+                      const isRentalOption = p.category === 'rental' || p.id === 'starlink-rental-kit';
+                      return (
+                        <div
+                          key={p.id}
+                          className="rounded-xl border border-slate-700 bg-[#04070c] p-3.5 flex flex-col justify-between gap-3"
                         >
-                          Add to Cart
-                        </button>
-                      </div>
-                    ))}
+                          <div className="flex items-start gap-3">
+                            <div className="w-16 h-16 shrink-0">
+                              <ProductImageFrame
+                                productId={p.id}
+                                sku={p.sku}
+                                productName={p.name}
+                                alt={p.imageAlt || p.name}
+                                aspectClass="w-16 h-16 aspect-square"
+                                paddingClass="p-1"
+                                className="rounded-lg"
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-mono uppercase text-cyan-300">
+                                {p.variantLabel}
+                              </div>
+                              <div className="text-xs sm:text-sm font-bold text-white leading-snug mt-0.5 break-words">
+                                {p.name}
+                              </div>
+                              <div className="flex items-baseline gap-2 mt-1 flex-wrap">
+                                <span className="text-sm font-mono font-bold text-white tabular-nums">
+                                  {formatPrice(p.price)}
+                                </span>
+                                {p.referencePrice && p.referencePrice > p.price && (
+                                  <span className="text-xs font-mono line-through text-slate-400 tabular-nums">
+                                    {formatBdt(p.referencePrice)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleQuickAdd(p)}
+                            className="w-full min-h-[44px] py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs sm:text-sm cursor-pointer transition-colors"
+                          >
+                            {isRentalOption ? 'Rent Now' : 'Add to Cart'}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               ) : (
                 <div className="rounded-xl border border-slate-700/70 bg-[#0b0f17] divide-y divide-slate-800">
                   {items.map((item) => {
-                    const isIneligible = ineligibleIdSet.has(item.productId);
+                    const isIneligible = ineligibleIdSet.has(item.productId) || item.isUnavailable;
                     const badEntry = checkoutEval.ineligibleItems.find(
                       (entry) => entry.productId === item.productId
                     );
                     return (
-                    <div
-                      key={`${item.productId}-${item.roamingPackageId || ''}`}
-                      className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                        isIneligible ? 'bg-amber-950/20' : ''
-                      }`}
-                    >
-                      <div className="flex items-start gap-3.5 min-w-0">
-                        <div className="w-16 h-16 shrink-0">
-                          <ProductImageFrame
-                            productId={item.productId}
-                            productName={item.name}
-                            alt={item.imageAlt || item.name}
-                            aspectClass="w-16 h-16 aspect-square"
-                            paddingClass="p-1"
-                            className="rounded-lg"
-                          />
-                        </div>
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-mono uppercase text-cyan-300">
-                              {item.variantLabel ||
-                                (item.category === 'rental'
-                                  ? 'Rental Kit · One-Time Fee'
-                                  : 'Outright Hardware Purchase')}
-                            </span>
-                            {isIneligible && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold">
-                                Ineligible for {countryConfig.name}
-                              </span>
-                            )}
+                      <div
+                        key={`${item.productId}-${item.roamingPackageId || ''}`}
+                        className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                          isIneligible ? 'bg-amber-950/20' : ''
+                        }`}
+                      >
+                        <div className="flex items-start gap-3.5 min-w-0">
+                          <div className="w-16 h-16 shrink-0">
+                            <ProductImageFrame
+                              productId={item.productId}
+                              productName={item.name}
+                              alt={item.imageAlt || item.name}
+                              aspectClass="w-16 h-16 aspect-square"
+                              paddingClass="p-1"
+                              className="rounded-lg"
+                            />
                           </div>
-                          <h3 className="text-sm sm:text-base font-bold text-white break-words">
-                            {item.name}
-                          </h3>
-                          {badEntry && (
-                            <p className="text-xs text-amber-200 leading-snug">
-                              {badEntry.reason}
-                            </p>
-                          )}
-                          {item.roamingPackageId && (
-                            <div className="text-xs text-emerald-300 font-mono break-all">
-                              Paired Roaming Plan: {item.roamingPackageId}
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-mono uppercase text-cyan-300">
+                                {item.variantLabel ||
+                                  (item.category === 'rental'
+                                    ? 'One-time activation fee'
+                                    : 'Outright Hardware Purchase')}
+                              </span>
+                              {item.isUnavailable ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded bg-red-500/20 border border-red-400/50 text-red-200 text-[11px] font-bold">
+                                  Offer Unavailable — Retired
+                                </span>
+                              ) : isIneligible ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold">
+                                  Ineligible for {countryConfig.name}
+                                </span>
+                              ) : null}
+                            </div>
+                            <h3 className="text-sm sm:text-base font-bold text-white break-words">
+                              {item.name}
+                            </h3>
+                            {(item.unavailableReason || badEntry?.reason) && (
+                              <p className="text-xs text-amber-200 leading-snug">
+                                {item.unavailableReason || badEntry?.reason}
+                              </p>
+                            )}
+                            {item.servicePlanName && (
+                              <div className="text-xs text-cyan-300 font-mono break-all">
+                                Optional Service Plan: {item.servicePlanName} (
+                                {formatBdt(item.servicePlanFeeBdt || 0)}/month · billed separately)
+                              </div>
+                            )}
+                            {item.roamingPackageId && (
+                              <div className="text-xs text-emerald-300 font-mono break-all">
+                                Paired Roaming Plan: {item.roamingPackageId}
+                              </div>
+                            )}
+                            <div className="flex items-baseline gap-2 flex-wrap text-xs font-mono text-slate-200 tabular-nums">
+                              <span>
+                                Unit:{' '}
+                                {formatPrice(item.unitPriceBdt, {
+                                  showBdtReference: currency !== 'BDT',
+                                })}
+                              </span>
+                              {item.referencePriceBdt &&
+                                item.referencePriceBdt > item.unitPriceBdt && (
+                                  <span className="line-through text-slate-400 text-xs">
+                                    {formatBdt(item.referencePriceBdt)}
+                                  </span>
+                                )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                          {!item.isUnavailable && (
+                            <div className="inline-flex items-center rounded-lg border border-slate-600 bg-[#04070c]">
+                              <button
+                                type="button"
+                                aria-label={`Decrease quantity for ${item.name}`}
+                                onClick={() => setQuantity(item.productId, item.quantity - 1)}
+                                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
+                              >
+                                <Minus className="w-4 h-4" aria-hidden="true" />
+                              </button>
+                              <span className="px-2.5 text-sm font-mono text-white tabular-nums">
+                                {item.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Increase quantity for ${item.name}`}
+                                onClick={() => setQuantity(item.productId, item.quantity + 1)}
+                                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
+                              >
+                                <Plus className="w-4 h-4" aria-hidden="true" />
+                              </button>
                             </div>
                           )}
-                          <div className="flex items-baseline gap-2 flex-wrap text-xs font-mono text-slate-200 tabular-nums">
-                            <span>
-                              Unit: {formatPrice(item.unitPriceBdt, { showBdtReference: currency !== 'BDT' })}
-                            </span>
-                            {item.referencePriceBdt && item.referencePriceBdt > item.unitPriceBdt && (
-                              <span className="line-through text-slate-400 text-xs">
-                                {formatBdt(item.referencePriceBdt)}
-                              </span>
-                            )}
+
+                          <div className="text-right min-w-[88px] font-mono font-bold text-white text-sm tabular-nums">
+                            {formatPrice(item.lineTotalBdt)}
                           </div>
-                        </div>
-                      </div>
 
-                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                        <div className="inline-flex items-center rounded-lg border border-slate-600 bg-[#04070c]">
                           <button
                             type="button"
-                            aria-label={`Decrease quantity for ${item.name}`}
-                            onClick={() => setQuantity(item.productId, item.quantity - 1)}
-                            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
+                            aria-label={`Remove ${item.name}`}
+                            onClick={() => removeItem(item.productId)}
+                            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-red-300 hover:bg-red-950/30 cursor-pointer"
                           >
-                            <Minus className="w-4 h-4" aria-hidden="true" />
-                          </button>
-                          <span className="px-2.5 text-sm font-mono text-white tabular-nums">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={`Increase quantity for ${item.name}`}
-                            onClick={() => setQuantity(item.productId, item.quantity + 1)}
-                            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
-                          >
-                            <Plus className="w-4 h-4" aria-hidden="true" />
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
                         </div>
-
-                        <div className="text-right min-w-[88px] font-mono font-bold text-white text-sm tabular-nums">
-                          {formatPrice(item.lineTotalBdt)}
-                        </div>
-
-                        <button
-                          type="button"
-                          aria-label={`Remove ${item.name}`}
-                          onClick={() => removeItem(item.productId)}
-                          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-red-300 hover:bg-red-950/30 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
                       </div>
-                    </div>
                     );
                   })}
                 </div>
@@ -880,7 +1062,8 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                       onClick={() => handleQuickAdd(p)}
                       className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-600 bg-[#0b0f17] hover:border-cyan-400 text-slate-100 cursor-pointer text-left"
                     >
-                      + {p.shortName || p.name} ({formatPrice(p.price)})
+                      {p.category === 'rental' ? 'Rent ' : '+ '}
+                      {p.shortName || p.name} ({formatPrice(p.price)})
                     </button>
                   ))}
                 </div>
@@ -949,7 +1132,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                   ))}
                 </select>
                 <CompactShippingNotice countryCode={countryCode} isRental={hasRental} />
-                {bdRestrictionViolation && (
+                {checkoutEval.ineligibleItems.length > 0 && (
                   <div
                     role="alert"
                     className="mt-2 rounded-lg border border-amber-400/55 bg-amber-950/40 p-3 text-amber-100 space-y-2 text-xs"
@@ -957,7 +1140,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                     <div className="flex items-start gap-2 font-semibold">
                       <AlertCircle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
                       <span>
-                        The following item(s) cannot ship to {countryConfig.name}. Remove them or switch Destination Country to Bangladesh (BD):
+                        The following item(s) must be removed or shipped within Bangladesh (BD):
                       </span>
                     </div>
                     <ul className="space-y-1.5 pl-6">
@@ -1119,85 +1302,103 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                 </div>
               </div>
 
-              {/* Order Mode Selector: Option A (Kit + Package & Activation) vs Option B (Kit Only) vs BD Rental */}
+              {/* Service Plan Section: Optional for Purchases ("Add a service plan (optional)"), Required 2-Option Chooser for Rental ("Choose your monthly plan") */}
               {items.length > 0 && (
-                <div className="rounded-lg border border-slate-700 bg-[#04070c] p-3.5 space-y-3">
-                  <div className="text-xs font-bold text-white">
-                    {hasRental
-                      ? 'Bangladesh Rental Activation & Service Details'
-                      : 'Order Mode — অর্ডার মোড নির্বাচন করুন'}
-                  </div>
-
-                  {!hasRental ? (
-                    <div className="grid grid-cols-1 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPurchaseOrderMode('kit_only')}
-                        className={`rounded-lg border p-3 text-left cursor-pointer transition-colors ${
-                          purchaseOrderMode === 'kit_only'
-                            ? 'border-cyan-400 bg-cyan-950/35 text-white'
-                            : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
-                        }`}
-                      >
-                        <div className="text-xs font-bold">
-                          Option B · শুধু কিট — প্যাকেজ ছাড়া (Kit Only — Without Package)
+                <div
+                  data-testid={hasRental ? 'cart-rental-plan-chooser' : 'cart-optional-service-plan'}
+                  className="rounded-lg border border-slate-700 bg-[#04070c] p-3.5 space-y-3"
+                >
+                  {hasRental ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-xs font-bold text-white">
+                          Choose your monthly plan *
                         </div>
-                        <div className="text-[11px] text-slate-300 mt-0.5 leading-snug">
-                          Factory-sealed Starlink hardware only. Activate independently later on Starlink.com. No activation queue or plan details required.
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setPurchaseOrderMode('kit_with_activation')}
-                        className={`rounded-lg border p-3 text-left cursor-pointer transition-colors ${
-                          purchaseOrderMode === 'kit_with_activation'
-                            ? 'border-cyan-400 bg-cyan-950/35 text-white'
-                            : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
-                        }`}
-                      >
-                        <div className="text-xs font-bold">
-                          Option A · কিট ও প্যাকেজসহ অ্যাক্টিভেশন (Kit + Package &amp; Activation)
-                        </div>
-                        <div className="text-[11px] text-slate-300 mt-0.5 leading-snug">
-                          Includes assisted Starlink plan setup via our Activation Queue. Official Starlink email handoff goes directly to your own email.
-                        </div>
-                      </button>
-                    </div>
+                        <span className="text-[11px] font-mono text-amber-300">
+                          Required for Rental
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 leading-relaxed">
+                        Starlink Standard 4X Rental is available in Bangladesh only. Select either{' '}
+                        <strong className="text-white">Residential Lite</strong> or{' '}
+                        <strong className="text-white">Residential</strong> before placing your order.
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {eligibleActivationPlans.map((plan) => {
+                          const isSelected = activeSelectedPlan?.id === plan.id;
+                          return (
+                            <button
+                              key={plan.id}
+                              type="button"
+                              data-testid={`cart-rental-plan-${plan.id}`}
+                              aria-pressed={isSelected}
+                              onClick={() => handlePlanChange(plan.id)}
+                              className={`rounded-lg border p-3 text-left cursor-pointer transition-colors ${
+                                isSelected
+                                  ? 'border-cyan-400 bg-cyan-950/40 text-white'
+                                  : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
+                              }`}
+                            >
+                              <div className="text-xs font-bold text-white">{plan.name}</div>
+                              <div className="text-xs font-mono font-bold text-cyan-300 mt-1">
+                                {formatBdt(plan.monthlyFeeBdt)}/month
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
                   ) : (
-                    <div className="text-[11px] text-cyan-200 bg-cyan-950/30 border border-cyan-500/35 rounded-md p-2.5 leading-relaxed">
-                      Bangladesh Rental requires fixed Bangladesh residential service address, customer-owned Starlink email, and upfront payment (no COD). ৳2,800 base activation + selected Residential plan reference shown below.
-                    </div>
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="cart-starlink-plan"
+                          className="text-xs font-bold text-white"
+                        >
+                          Add a service plan (optional)
+                        </label>
+                        {activeSelectedPlan && (
+                          <button
+                            type="button"
+                            data-testid="cart-remove-service-plan"
+                            onClick={() => handlePlanChange('')}
+                            className="text-xs font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-4 cursor-pointer"
+                          >
+                            Remove plan
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        {hasStandard4xGlobalInCart
+                          ? 'Compatible plan for Standard 4X Global: Roam Unlimited. Leave empty to purchase the hardware kit by itself with ৳0 service-plan charge.'
+                          : 'Leave empty to purchase the hardware kit by itself with ৳0 service-plan charge.'}
+                      </p>
+                      <select
+                        id="cart-starlink-plan"
+                        data-testid="cart-optional-plan-select"
+                        value={activeSelectedPlan?.id || ''}
+                        onChange={(e) => handlePlanChange(e.target.value)}
+                        className="w-full min-h-[42px] bg-[#0b0f17] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white text-xs outline-none"
+                      >
+                        <option value="">No service plan — hardware kit only (৳0)</option>
+                        {eligibleActivationPlans.map((plan) => (
+                          <option key={plan.id} value={plan.id}>
+                            {plan.name} — {formatBdt(plan.monthlyFeeBdt)}/month (billed separately)
+                          </option>
+                        ))}
+                      </select>
+                    </>
                   )}
 
-                  {effectiveOrderMode !== 'kit_only' && (
-                    <div className="space-y-2.5 pt-1 border-t border-slate-800">
-                      <div>
-                        <label htmlFor="cart-starlink-plan" className="block text-slate-200 mb-1 text-xs font-medium">
-                          Select Eligible Starlink Plan *
-                        </label>
-                        <select
-                          id="cart-starlink-plan"
-                          value={activeSelectedPlan?.id || ''}
-                          onChange={(e) => setSelectedPlanId(e.target.value)}
-                          className="w-full min-h-[42px] bg-[#0b0f17] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white text-xs outline-none"
-                        >
-                          {eligibleActivationPlans.map((plan) => (
-                            <option key={plan.id} value={plan.id}>
-                              {plan.name} — {formatBdt(plan.monthlyFeeBdt)}/month
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
+                  {activeSelectedPlan && (
+                    <div className="space-y-2.5 pt-2 border-t border-slate-800">
                       <div>
                         <label htmlFor="cart-starlink-email" className="block text-slate-200 mb-1 text-xs font-medium">
-                          Customer-Owned Starlink Setup Email *
+                          Customer-Owned Starlink Setup Email (Optional)
                         </label>
                         <input
                           id="cart-starlink-email"
                           type="email"
-                          required
                           value={starlinkSetupEmail}
                           onChange={(e) => setStarlinkSetupEmail(e.target.value)}
                           placeholder="your-own-email@example.com"
@@ -1234,20 +1435,6 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                           />
                         </div>
                       )}
-
-                      {activeSelectedPlan && (
-                        <div className="rounded-md bg-[#0b0f17] border border-slate-800 p-2.5 text-[11px] font-mono text-slate-200 space-y-1">
-                          <div className="flex justify-between">
-                            <span>Selected Plan (1st-Month Reference)</span>
-                            <span className="text-cyan-300 font-bold">
-                              {activeSelectedPlan.name} ({formatBdt(activeSelectedPlan.monthlyFeeBdt)}/mo)
-                            </span>
-                          </div>
-                          <div className="text-slate-400 font-sans">
-                            Order enters DSLink Activation Queue immediately; hardware dispatch and Starlink setup are tracked separately.
-                          </div>
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>
@@ -1258,13 +1445,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                 {checkoutEval.isBangladesh && checkoutEval.hasRental && checkoutEval.rentalBreakdown ? (
                   <>
                     <div className="flex justify-between gap-2 text-slate-200">
-                      <span>
-                        One-Time Rental / Activation Fee (
-                        {checkoutEval.rentalBreakdown.activationCollectionRule === 'upfront'
-                          ? 'Upfront'
-                          : 'On Activation'}
-                        )
-                      </span>
+                      <span>Starlink Standard 4X Rental (One-time activation fee)</span>
                       <span>
                         {formatPayAmount(checkoutEval.rentalBreakdown.activationFeeBdt, 'BDT')}
                       </span>
@@ -1275,13 +1456,31 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         {formatPayAmount(checkoutEval.rentalBreakdown.rentalShippingFeeBdt, 'BDT')}
                       </span>
                     </div>
-                    <div className="flex justify-between gap-2 text-slate-300">
-                      <span>Monthly Starlink Subscription</span>
-                      <span>Excluded Today</span>
+                    <div
+                      data-testid="cart-summary-service-plan-line"
+                      className="flex justify-between gap-2 text-slate-300"
+                    >
+                      <span>
+                        Monthly Service Plan{' '}
+                        {activeSelectedPlan ? `(${activeSelectedPlan.name})` : '(Not selected yet)'}
+                      </span>
+                      <span className="text-cyan-300 font-bold">
+                        {activeSelectedPlan
+                          ? `${formatBdt(selectedServicePlanChargeBdt)}/month (billed separately)`
+                          : 'Select above'}
+                      </span>
                     </div>
                     <div className="flex justify-between gap-2 text-white font-bold text-sm pt-2 border-t border-slate-800">
-                      <span>Payable Now (BDT)</span>
+                      <span>Total Due Today (BDT)</span>
                       <span>{formatPayAmount(checkoutEval.payableNowAmount, 'BDT')}</span>
+                    </div>
+                    <div className="flex justify-between gap-2 text-cyan-200 text-xs">
+                      <span>Recurring Monthly Plan Fee</span>
+                      <span>
+                        {activeSelectedPlan
+                          ? `${formatBdt(selectedServicePlanChargeBdt)}/month`
+                          : 'Choose Residential Lite or Residential'}
+                      </span>
                     </div>
                     <div className="rounded-md border border-cyan-500/40 bg-cyan-950/30 p-2.5 text-cyan-100 font-sans text-xs leading-relaxed">
                       {RENTAL_SHIPPING_EXCLUSION_NOTICE_BN}
@@ -1294,7 +1493,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                 ) : !checkoutEval.isBangladesh && carrierAvailable ? (
                   <>
                     <div className="flex justify-between gap-2 text-slate-200">
-                      <span>Hardware Subtotal (USD)</span>
+                      <span>Hardware Kit Subtotal (USD)</span>
                       <span>{formatPayAmount(checkoutEval.subtotalAmount, 'USD')}</span>
                     </div>
                     <div className="flex justify-between gap-2 text-slate-200">
@@ -1303,9 +1502,21 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         {formatPayAmount(checkoutEval.shippingFeeAmount, 'USD')}
                       </span>
                     </div>
-                    <div className="flex justify-between gap-2 text-slate-300">
-                      <span>Monthly Starlink Plan</span>
-                      <span>Billed Separately</span>
+                    <div
+                      data-testid="cart-summary-service-plan-line"
+                      className="flex justify-between gap-2 text-slate-300"
+                    >
+                      <span>
+                        Service Plan{' '}
+                        {activeSelectedPlan
+                          ? `(${activeSelectedPlan.name})`
+                          : '(None selected — kit only)'}
+                      </span>
+                      <span className="text-cyan-300">
+                        {activeSelectedPlan
+                          ? `${formatBdt(selectedServicePlanChargeBdt)}/month (billed separately)`
+                          : '$0.00'}
+                      </span>
                     </div>
                     <div className="flex justify-between gap-2 text-white font-bold text-sm pt-2 border-t border-slate-800">
                       <span>Total Payable (USD)</span>
@@ -1323,7 +1534,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                 ) : (
                   <>
                     <div className="flex justify-between gap-2 text-slate-200">
-                      <span>Hardware Subtotal</span>
+                      <span>Hardware Kit Subtotal</span>
                       <span>{formatPayAmount(checkoutEval.subtotalAmount, 'BDT')}</span>
                     </div>
                     <div className="flex justify-between gap-2 text-slate-200">
@@ -1340,9 +1551,21 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                           : formatPayAmount(checkoutEval.shippingFeeAmount, 'BDT')}
                       </span>
                     </div>
-                    <div className="flex justify-between gap-2 text-slate-300">
-                      <span>Monthly Starlink Plan</span>
-                      <span>Billed Separately</span>
+                    <div
+                      data-testid="cart-summary-service-plan-line"
+                      className="flex justify-between gap-2 text-slate-300"
+                    >
+                      <span>
+                        Service Plan{' '}
+                        {activeSelectedPlan
+                          ? `(${activeSelectedPlan.name})`
+                          : '(None selected — kit only)'}
+                      </span>
+                      <span className="text-cyan-300">
+                        {activeSelectedPlan
+                          ? `${formatBdt(selectedServicePlanChargeBdt)}/month (billed separately)`
+                          : '৳0'}
+                      </span>
                     </div>
                     <div className="flex justify-between gap-2 text-white font-bold text-sm pt-2 border-t border-slate-800">
                       <span>Total Payable (BDT)</span>
@@ -1455,12 +1678,21 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
 
               <button
                 type="submit"
-                disabled={submitting || items.length === 0 || bdRestrictionViolation}
+                data-testid="checkout-submit-button"
+                disabled={
+                  submitting ||
+                  items.length === 0 ||
+                  bdRestrictionViolation ||
+                  hasUnavailableItems ||
+                  (hasRental && !activeSelectedPlan)
+                }
                 className="w-full min-h-[52px] py-3.5 px-5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 <span>
                   {submitting
                     ? 'পেমেন্ট লিংক তৈরি হচ্ছে...'
+                    : hasRental && !activeSelectedPlan
+                    ? 'Choose your monthly plan to continue'
                     : !carrierAvailable
                     ? `Submit Delivery Inquiry (${countryConfig.name})`
                     : `পেমেন্টে এগিয়ে যান · Continue to Payment (${formatPayAmount(
