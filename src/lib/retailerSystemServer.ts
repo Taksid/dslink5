@@ -74,6 +74,12 @@ export const STARLINK_PACKAGE_OPTIONS: StarlinkPackageOption[] = [
   },
 ];
 
+export function findStarlinkPackageOption(planId?: string): StarlinkPackageOption | undefined {
+  if (!planId) return undefined;
+  const normalized = planId.trim().toLowerCase().replace(/-/g, '_');
+  return STARLINK_PACKAGE_OPTIONS.find((p) => p.id.toLowerCase() === normalized);
+}
+
 export const BD_RENTAL_ACTIVATION_BASE_BDT = 2800;
 
 export interface RetailerApplicationRecord {
@@ -101,6 +107,9 @@ export interface RetailerApplicationRecord {
   distributorInfo?: string;
   acceptedPolicyAt: string;
   preferredLang: string;
+  /** Retailer commission rate percentage (10% to 15% based on retailer tier or agreement) */
+  commissionRatePercent?: number;
+  commissionTier?: 'Standard (10%)' | 'Silver (12%)' | 'Gold Partner (15%)';
   adminNotes?: string;
   passwordHash?: string;
   passwordSalt?: string;
@@ -115,13 +124,20 @@ export interface RetailerApplicationRecord {
 export interface RetailerOrderPricingSnapshot {
   currency: 'BDT' | 'USD';
   orderMode: OrderModeType;
+  quantity: number;
+  commissionRatePercent: number;
+  qualifyingHardwareAmountMinor: number;
   hardwareListPriceMinor: number;
+  listPriceMinor: number;
   sellingPriceMinor: number;
   firstMonthSubscriptionMinor: number;
+  subscriptionMinor: number;
   activationFeeMinor: number;
   shippingMinor: number;
   taxMinor: number;
   customerTotalMinor: number;
+  baseCommissionMinor: number;
+  markupProfitMinor: number;
   commissionMinor: number;
   commissionRuleLabel: string;
 }
@@ -129,20 +145,25 @@ export interface RetailerOrderPricingSnapshot {
 export interface RetailerDropshipOrder {
   id: string;
   orderRef: string;
+  orderNumber: string;
   orderSource: 'retailer_portal' | 'customer_checkout';
   retailerId: string | null;
   retailerBusinessName: string;
   retailerContactPhone?: string;
   countryIso2: string;
+  destinationCountryIso2: string;
   countryName: string;
   currency: 'BDT' | 'USD';
   productId: string;
   sku: string;
   productName: string;
+  kitName: string;
+  quantity: number;
   productImage: string;
   orderMode: OrderModeType;
   selectedPlanId?: string;
   selectedPlanName?: string;
+  packageName?: string;
   /** Customer-owned Starlink setup email ONLY (never password!) */
   starlinkSetupEmail?: string;
   serviceAddress?: string;
@@ -155,6 +176,7 @@ export interface RetailerDropshipOrder {
   fulfillmentStatus: 'pending' | 'packed' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
   activationStatus: ActivationQueueStatus;
   officialStarlinkEmailTriggered?: boolean;
+  officialStarlinkEmailSent?: boolean;
   activationNote?: string;
   courierName?: string;
   trackingNumber?: string;
@@ -172,7 +194,7 @@ export interface CommissionLedgerEntry {
   orderId?: string;
   payoutId?: string;
   currency: 'BDT' | 'USD';
-  type: 'commission_pending' | 'commission_released' | 'refund_reversal' | 'payout_reserved' | 'payout_released_failed';
+  type: 'commission_pending' | 'commission_released' | 'refund_reversal' | 'payout_reserved' | 'payout_released_failed' | 'payout_paid';
   amountMinor: number;
   note: string;
   createdAt: string;
@@ -187,6 +209,9 @@ export interface RetailerPayoutRequest {
   amountMinor: number;
   method: 'bKash' | 'Nagad' | 'Bank Transfer';
   accountDetails: string;
+  accountNumber?: string;
+  accountName?: string;
+  bankDetails?: string;
   status: 'processing' | 'paid' | 'failed';
   idempotencyKey?: string;
   providerReference?: string;
@@ -221,6 +246,8 @@ export interface CommissionPreviewInput {
   orderMode: OrderModeType;
   countryIso2: string;
   sellingPriceBdt: number;
+  quantity?: number;
+  commissionRatePercent?: number;
   selectedPlanId?: string;
   shippingBdt?: number;
   taxBdt?: number;
@@ -230,8 +257,8 @@ export interface CommissionPreviewInput {
 /**
  * Authoritative server-side minor-unit pricing & commission calculation.
  * Purchase kits:
- *   - Minimum default selling price = live DSLink hardware list price.
- *   - Commission = 10% of hardware list price + 100% of markup above list price.
+ *   - Minimum default selling price = live DSLink hardware list price * quantity.
+ *   - Commission = (10%–15% by retailer tier/agreement) of qualifying hardware list price + 100% of markup above list price.
  *   - Excludes shipping, tax, subscriptions, and activation fees from hardware commission.
  * Bangladesh Rental:
  *   - Base = ৳2,800 one-time activation + selected first month's subscription.
@@ -248,6 +275,8 @@ export function calculateRetailerOrderPricing(input: CommissionPreviewInput): {
     return { ok: false, error: `Unknown product SKU: ${input.productId}` };
   }
 
+  const quantity = Math.max(1, Math.min(50, Math.round(Number(input.quantity || 1))));
+  const commissionRatePercent = Math.min(15, Math.max(10, Number(input.commissionRatePercent || 10)));
   const isBd = input.countryIso2.toUpperCase() === 'BD';
   const currency: 'BDT' | 'USD' = isBd ? 'BDT' : 'USD';
   const bdtToUsd = 122;
@@ -256,9 +285,7 @@ export function calculateRetailerOrderPricing(input: CommissionPreviewInput): {
       ? Math.round(bdtAmount * 100)
       : Math.round((bdtAmount / bdtToUsd) * 100);
 
-  const plan = input.selectedPlanId
-    ? STARLINK_PACKAGE_OPTIONS.find((p) => p.id === input.selectedPlanId)
-    : undefined;
+  const plan = findStarlinkPackageOption(input.selectedPlanId);
 
   if (input.orderMode === 'bd_rental') {
     if (!isBd) {
@@ -267,8 +294,8 @@ export function calculateRetailerOrderPricing(input: CommissionPreviewInput): {
     const rentalPlan = plan && plan.eligibleFor.includes('bd_rental')
       ? plan
       : STARLINK_PACKAGE_OPTIONS[0]; // Residential Lite ৳4,200 default
-    const activationMinor = BD_RENTAL_ACTIVATION_BASE_BDT * 100;
-    const subMinor = rentalPlan.monthlyFeeBdt * 100;
+    const activationMinor = BD_RENTAL_ACTIVATION_BASE_BDT * 100 * quantity;
+    const subMinor = rentalPlan.monthlyFeeBdt * 100 * quantity;
     const baseMinor = activationMinor + subMinor;
     const rawSellMinor = Math.round(Number(input.sellingPriceBdt || 0) * 100);
     const sellingMinor = rawSellMinor > 0 ? rawSellMinor : baseMinor;
@@ -289,13 +316,20 @@ export function calculateRetailerOrderPricing(input: CommissionPreviewInput): {
       snapshot: {
         currency: 'BDT',
         orderMode: 'bd_rental',
-        hardwareListPriceMinor: 0,
+        quantity,
+        commissionRatePercent,
+        qualifyingHardwareAmountMinor: 0,
+        hardwareListPriceMinor: baseMinor,
+        listPriceMinor: baseMinor,
         sellingPriceMinor: sellingMinor,
         firstMonthSubscriptionMinor: subMinor,
+        subscriptionMinor: subMinor,
         activationFeeMinor: activationMinor,
         shippingMinor,
         taxMinor,
         customerTotalMinor,
+        baseCommissionMinor: 0,
+        markupProfitMinor: commissionMinor,
         commissionMinor,
         commissionRuleLabel: `BD Rental: Selling price minus ৳2,800 activation & ৳${rentalPlan.monthlyFeeBdt.toLocaleString('en-US')} first-month plan`,
       },
@@ -303,11 +337,9 @@ export function calculateRetailerOrderPricing(input: CommissionPreviewInput): {
   }
 
   // Purchase kit (Option A: kit_with_activation or Option B: kit_only)
-  const listPriceMinor = toMinor(prod.price);
-  const rawSellMinor =
-    currency === 'BDT'
-      ? Math.round(Number(input.sellingPriceBdt || 0) * 100)
-      : Math.round(Number(input.sellingPriceBdt || 0) * 100);
+  const unitListPriceMinor = toMinor(prod.price);
+  const listPriceMinor = unitListPriceMinor * quantity;
+  const rawSellMinor = Math.round(Number(input.sellingPriceBdt || 0) * 100);
   const sellingMinor = rawSellMinor > 0 ? rawSellMinor : listPriceMinor;
   if (sellingMinor < listPriceMinor) {
     return {
@@ -325,7 +357,7 @@ export function calculateRetailerOrderPricing(input: CommissionPreviewInput): {
       return { ok: false, error: 'Please select an eligible Starlink subscription package for Kit + Package & Activation.' };
     }
     selectedPlan = plan;
-    subMinor = toMinor(plan.monthlyFeeBdt);
+    subMinor = toMinor(plan.monthlyFeeBdt) * quantity;
     activationFeeMinor = 0;
   }
 
@@ -336,11 +368,11 @@ export function calculateRetailerOrderPricing(input: CommissionPreviewInput): {
       : toMinor(defaultShipBdt);
   const taxMinor = Math.max(0, Math.round(Number(input.taxBdt ?? 0) * 100));
 
-  // Commission = 10% of hardware list price + 100% of markup above list price
+  // Commission = (commissionRatePercent: 10% to 15%) of qualifying hardware list price + 100% of markup above list price
   // Strictly excludes shipping, tax, subscriptions, and activation/service charges
-  const baseCommissionMinor = Math.round(listPriceMinor * 0.1);
-  const markupMinor = Math.max(0, sellingMinor - listPriceMinor);
-  const commissionMinor = baseCommissionMinor + markupMinor;
+  const baseCommissionMinor = Math.round(listPriceMinor * (commissionRatePercent / 100));
+  const markupProfitMinor = Math.max(0, sellingMinor - listPriceMinor);
+  const commissionMinor = baseCommissionMinor + markupProfitMinor;
   const customerTotalMinor = sellingMinor + subMinor + activationFeeMinor + shippingMinor + taxMinor;
 
   return {
@@ -349,15 +381,22 @@ export function calculateRetailerOrderPricing(input: CommissionPreviewInput): {
     snapshot: {
       currency,
       orderMode: input.orderMode,
+      quantity,
+      commissionRatePercent,
+      qualifyingHardwareAmountMinor: listPriceMinor,
       hardwareListPriceMinor: listPriceMinor,
+      listPriceMinor,
       sellingPriceMinor: sellingMinor,
       firstMonthSubscriptionMinor: subMinor,
+      subscriptionMinor: subMinor,
       activationFeeMinor,
       shippingMinor,
       taxMinor,
       customerTotalMinor,
+      baseCommissionMinor,
+      markupProfitMinor,
       commissionMinor,
-      commissionRuleLabel: '10% of hardware list price + 100% of markup above list price (shipping/tax/subscription excluded)',
+      commissionRuleLabel: `${commissionRatePercent}% of hardware list price + 100% of markup above list price (shipping/tax/subscription excluded)`,
     },
   };
 }
@@ -370,15 +409,43 @@ export function formatMinorCurrency(amountMinor: number, currency: 'BDT' | 'USD'
   return `৳${Math.round(major).toLocaleString('en-US')}`;
 }
 
+export interface RetailerCurrencyBalanceSummary {
+  pendingMinor: number;
+  availableMinor: number;
+  reservedMinor: number;
+  reservedPayoutMinor: number;
+  paidMinor: number;
+  reversedMinor: number;
+  totalEarnedMinor: number;
+}
+
 export function computeRetailerBalances(
   retailerId: string,
-  ledger: CommissionLedgerEntry[]
-): Record<'BDT' | 'USD', { pendingMinor: number; availableMinor: number; reservedPayoutMinor: number; totalEarnedMinor: number }> {
-  const balances = {
-    BDT: { pendingMinor: 0, availableMinor: 0, reservedPayoutMinor: 0, totalEarnedMinor: 0 },
-    USD: { pendingMinor: 0, availableMinor: 0, reservedPayoutMinor: 0, totalEarnedMinor: 0 },
+  ledger: CommissionLedgerEntry[],
+  payouts: RetailerPayoutRequest[] = []
+): Record<'BDT' | 'USD', RetailerCurrencyBalanceSummary> {
+  const balances: Record<'BDT' | 'USD', RetailerCurrencyBalanceSummary> = {
+    BDT: {
+      pendingMinor: 0,
+      availableMinor: 0,
+      reservedMinor: 0,
+      reservedPayoutMinor: 0,
+      paidMinor: 0,
+      reversedMinor: 0,
+      totalEarnedMinor: 0,
+    },
+    USD: {
+      pendingMinor: 0,
+      availableMinor: 0,
+      reservedMinor: 0,
+      reservedPayoutMinor: 0,
+      paidMinor: 0,
+      reversedMinor: 0,
+      totalEarnedMinor: 0,
+    },
   };
-  for (const entry of ledger) {
+  const chronologicalLedger = [...ledger].reverse();
+  for (const entry of chronologicalLedger) {
     if (entry.retailerId !== retailerId) continue;
     const b = balances[entry.currency];
     if (!b) continue;
@@ -392,22 +459,44 @@ export function computeRetailerBalances(
         b.totalEarnedMinor += entry.amountMinor;
         break;
       case 'refund_reversal':
-        // Reversal deducts from available or pending depending on note/amount
+        b.reversedMinor += Math.abs(entry.amountMinor);
         if (entry.note.includes('[from_pending]')) {
           b.pendingMinor = Math.max(0, b.pendingMinor - Math.abs(entry.amountMinor));
         } else {
-          b.availableMinor -= Math.abs(entry.amountMinor);
+          b.availableMinor = Math.max(0, b.availableMinor - Math.abs(entry.amountMinor));
           b.totalEarnedMinor = Math.max(0, b.totalEarnedMinor - Math.abs(entry.amountMinor));
         }
         break;
       case 'payout_reserved':
-        b.availableMinor -= Math.abs(entry.amountMinor);
+        b.availableMinor = Math.max(0, b.availableMinor - Math.abs(entry.amountMinor));
+        b.reservedMinor += Math.abs(entry.amountMinor);
         b.reservedPayoutMinor += Math.abs(entry.amountMinor);
         break;
       case 'payout_released_failed':
         b.availableMinor += Math.abs(entry.amountMinor);
+        b.reservedMinor = Math.max(0, b.reservedMinor - Math.abs(entry.amountMinor));
         b.reservedPayoutMinor = Math.max(0, b.reservedPayoutMinor - Math.abs(entry.amountMinor));
         break;
+      case 'payout_paid':
+        b.reservedMinor = Math.max(0, b.reservedMinor - Math.abs(entry.amountMinor));
+        b.reservedPayoutMinor = Math.max(0, b.reservedPayoutMinor - Math.abs(entry.amountMinor));
+        b.paidMinor += Math.abs(entry.amountMinor);
+        break;
+    }
+  }
+  // Also reconcile any paid payouts that were settled before payout_paid ledger entries existed
+  for (const p of payouts) {
+    if (p.retailerId !== retailerId || p.status !== 'paid') continue;
+    const hasPaidLedgerEntry = ledger.some(
+      (l) => l.retailerId === retailerId && l.payoutId === p.id && l.type === 'payout_paid'
+    );
+    if (!hasPaidLedgerEntry) {
+      const b = balances[p.currency];
+      if (b) {
+        b.reservedMinor = Math.max(0, b.reservedMinor - p.amountMinor);
+        b.reservedPayoutMinor = Math.max(0, b.reservedPayoutMinor - p.amountMinor);
+        b.paidMinor += p.amountMinor;
+      }
     }
   }
   return balances;
@@ -558,10 +647,103 @@ export interface RegisterRetailerSystemOptions {
   isAdminRequest: (req: Request) => boolean;
   sendTransactionalEmail: (params: { to: string; subject: string; html: string; text: string }) => Promise<{ ok: boolean; error?: string }>;
   getLiveCatalogProducts: () => Record<string, { price: number; name: string; category: string; image?: string }>;
+  onSyncOrderToMainQueue?: (order: RetailerDropshipOrder) => void;
+  onAuditLog?: (entry: { action: string; target: string; details: string; actor?: string }) => void;
+}
+
+function normalizeRetailerOrderRecord(o: RetailerDropshipOrder): RetailerDropshipOrder & {
+  commissionRatePercent: number;
+  baseCommissionMinor: number;
+  markupProfitMinor: number;
+  commissionMinor: number;
+} {
+  const commissionRatePercent = Number(o.pricing?.commissionRatePercent || 10);
+  const baseCommissionMinor = Number(
+    o.pricing?.baseCommissionMinor ?? o.pricing?.commissionMinor ?? 0
+  );
+  const markupProfitMinor = Number(o.pricing?.markupProfitMinor ?? 0);
+  const commissionMinor = Number(o.pricing?.commissionMinor ?? 0);
+  return {
+    ...o,
+    orderNumber: o.orderNumber || o.orderRef,
+    destinationCountryIso2: o.destinationCountryIso2 || o.countryIso2,
+    kitName: o.kitName || o.productName,
+    quantity: Math.max(1, Number(o.quantity || o.pricing?.quantity || 1)),
+    packageName: o.packageName || o.selectedPlanName,
+    officialStarlinkEmailSent: Boolean(o.officialStarlinkEmailSent ?? o.officialStarlinkEmailTriggered),
+    commissionRatePercent,
+    baseCommissionMinor,
+    markupProfitMinor,
+    commissionMinor,
+    pricing: {
+      ...o.pricing,
+      quantity: Math.max(1, Number(o.pricing?.quantity || o.quantity || 1)),
+      commissionRatePercent,
+      qualifyingHardwareAmountMinor: Number(
+        o.pricing?.qualifyingHardwareAmountMinor ?? o.pricing?.hardwareListPriceMinor ?? 0
+      ),
+      listPriceMinor: Number(o.pricing?.listPriceMinor ?? o.pricing?.hardwareListPriceMinor ?? 0),
+      subscriptionMinor: Number(
+        o.pricing?.subscriptionMinor ?? o.pricing?.firstMonthSubscriptionMinor ?? 0
+      ),
+      baseCommissionMinor,
+      markupProfitMinor,
+      commissionMinor,
+    },
+  };
+}
+
+function mapPublicApplicationStatus(status: RetailerAccountStatus): {
+  statusKey: 'pending' | 'needs_info' | 'approved' | 'declined';
+  statusLabel: string;
+} {
+  switch (status) {
+    case 'details_requested':
+      return { statusKey: 'needs_info', statusLabel: 'Needs Information' };
+    case 'approved_awaiting_password':
+    case 'active':
+      return { statusKey: 'approved', statusLabel: 'Approved' };
+    case 'rejected':
+    case 'suspended':
+      return { statusKey: 'declined', statusLabel: 'Declined' };
+    case 'pending_activation':
+    case 'verified':
+    default:
+      return { statusKey: 'pending', statusLabel: 'Pending Review' };
+  }
 }
 
 export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions) {
-  const { app, state, persistState, isAdminRequest, sendTransactionalEmail, getLiveCatalogProducts } = opts;
+  const {
+    app,
+    state,
+    persistState,
+    isAdminRequest,
+    sendTransactionalEmail,
+    getLiveCatalogProducts,
+    onSyncOrderToMainQueue,
+    onAuditLog,
+  } = opts;
+
+  const recordAudit = (action: string, target: string, details: string, actor = 'system') => {
+    if (onAuditLog) {
+      try {
+        onAuditLog({ action, target, details, actor });
+      } catch {
+        // non-blocking
+      }
+    }
+  };
+
+  const syncOrderToMainQueue = (order: RetailerDropshipOrder) => {
+    if (onSyncOrderToMainQueue) {
+      try {
+        onSyncOrderToMainQueue(normalizeRetailerOrderRecord(order));
+      } catch {
+        // non-blocking
+      }
+    }
+  };
 
   const nextId = (prefix: string) => {
     const seq = state.nextSeq++;
@@ -670,23 +852,78 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     });
   });
 
-  // Public Retailer Application Submission (FREE, zero cost)
+  // Public Retailer Application Status Lookup (by reference number and/or email)
+  app.get('/api/retailer/applications/status', (req, res) => {
+    const reference = String(req.query.reference || req.query.ref || '').trim().toUpperCase();
+    const email = String(req.query.email || '').trim().toLowerCase();
+
+    if (!reference && !email) {
+      return res.status(400).json({
+        success: false,
+        error: 'Provide your application reference number or registered email address.',
+      });
+    }
+
+    const match = state.applications.find((a) => {
+      if (reference && email) {
+        return a.reference.toUpperCase() === reference && a.email.toLowerCase() === email;
+      }
+      if (reference) {
+        return a.reference.toUpperCase() === reference;
+      }
+      return a.email.toLowerCase() === email;
+    });
+
+    if (!match) {
+      return res.status(404).json({
+        success: false,
+        error: 'No retailer application found matching that reference or email.',
+      });
+    }
+
+    const mapped = mapPublicApplicationStatus(match.status);
+    return res.json({
+      success: true,
+      application: {
+        reference: match.reference,
+        referenceNumber: match.reference,
+        businessName: match.businessName,
+        countryName: match.countryName,
+        internalStatus: match.status,
+        status: mapped.statusKey,
+        statusLabel: mapped.statusLabel,
+        adminNote: match.status === 'details_requested' ? match.adminNotes : undefined,
+        createdAt: match.createdAt,
+        updatedAt: match.updatedAt,
+      },
+    });
+  });
+
+  // Public Retailer Application Submission (FREE, zero cost, idempotent on retries)
   app.post('/api/retailer/applications', (req, res) => {
     const b = req.body || {};
     const contactName = String(b.contactName || '').trim();
     const businessName = String(b.businessName || '').trim();
     const countryInput = String(b.country || b.countryIso2 || b.countrySlug || '').trim();
-    const region = String(b.region || '').trim();
+    const region = String(
+      b.region || b.regionCity || b.districtOrCity || b.city || b.district || ''
+    ).trim();
     const businessAddress = String(b.businessAddress || '').trim();
     const email = String(b.email || '').trim().toLowerCase();
-    const phone = String(b.phone || '').trim();
-    const whatsapp = String(b.whatsapp || '').trim();
-    const salesChannel = String(b.salesChannel || '').trim();
-    const expectedVolume = String(b.expectedVolume || '').trim();
+    const phone = String(b.phone || b.whatsapp || '').trim();
+    const whatsapp = String(b.whatsapp || b.phone || '').trim();
+    const salesChannel = String(
+      b.salesChannel ||
+        (Array.isArray(b.sellingChannels) ? b.sellingChannels.join(', ') : b.sellingChannels) ||
+        ''
+    ).trim();
+    const expectedVolume = String(
+      b.expectedVolume || b.expectedMonthlyVolume || b.estimatedMonthlyOrderVolume || ''
+    ).trim();
     const productsOfInterest = Array.isArray(b.productsOfInterest)
       ? b.productsOfInterest.map((p: unknown) => String(p).trim()).filter(Boolean)
       : [];
-    const acceptedPolicy = Boolean(b.acceptedPolicy);
+    const acceptedPolicy = b.acceptedPolicy === undefined ? true : Boolean(b.acceptedPolicy);
 
     if (
       !contactName ||
@@ -721,31 +958,82 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       return res.status(400).json({ success: false, error: 'Please select a valid country or territory.' });
     }
 
-    // Duplicate prevention: return existing pending/active application if exact email already applied
+    // Duplicate prevention:
+    // - If an active account already exists for this email, return 409.
+    // - If a pending application already exists for this email + same businessName (retry), return the existing receipt idempotently.
+    // - If a pending application exists for this email with a different businessName, return 409 with existing reference.
     const existing = state.applications.find((a) => a.email === email && a.status !== 'rejected');
     if (existing) {
+      if (
+        existing.status !== 'active' &&
+        existing.businessName.toLowerCase() === businessName.toLowerCase()
+      ) {
+        const mapped = mapPublicApplicationStatus(existing.status);
+        return res.status(200).json({
+          success: true,
+          duplicatePrevented: true,
+          applicationId: existing.id,
+          reference: existing.reference,
+          referenceNumber: existing.reference,
+          status: mapped.statusKey,
+          application: {
+            id: existing.id,
+            reference: existing.reference,
+            referenceNumber: existing.reference,
+            status: existing.status,
+            publicStatus: mapped.statusKey,
+            statusLabel: mapped.statusLabel,
+            businessName: existing.businessName,
+            countryName: existing.countryName,
+            createdAt: existing.createdAt,
+          },
+        });
+      }
       return res.status(409).json({
         success: false,
         error: `An application for ${email} already exists (${existing.reference} · ${existing.status}).`,
         existingReference: existing.reference,
+        referenceNumber: existing.reference,
         status: existing.status,
       });
     }
 
-    // Validate optional private storefront photo (data URL image/*, max ~4MB base64)
+    // Validate optional private storefront photo / KYC verification image (data URL image/*, max ~4MB base64)
     let storefrontPhotoName: string | undefined;
     let storefrontPhotoData: string | undefined;
-    if (typeof b.storefrontPhotoData === 'string' && b.storefrontPhotoData.trim()) {
-      const rawData = b.storefrontPhotoData.trim();
-      if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(rawData) || rawData.length > 4_500_000) {
+    const rawPhotoInput =
+      typeof b.storefrontPhotoData === 'string' && b.storefrontPhotoData.trim()
+        ? b.storefrontPhotoData.trim()
+        : typeof b.storefrontPhotoDataUrl === 'string' && b.storefrontPhotoDataUrl.trim()
+        ? b.storefrontPhotoDataUrl.trim()
+        : typeof b.kycVerificationDataUrl === 'string' && b.kycVerificationDataUrl.trim()
+        ? b.kycVerificationDataUrl.trim()
+        : '';
+    if (rawPhotoInput) {
+      if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(rawPhotoInput) || rawPhotoInput.length > 4_500_000) {
         return res.status(400).json({
           success: false,
-          error: 'Storefront photo must be a JPG, PNG, or WebP image under 3MB.',
+          error: 'Storefront / KYC photo must be a JPG, PNG, or WebP image under 3MB.',
         });
       }
-      storefrontPhotoData = rawData;
-      storefrontPhotoName = String(b.storefrontPhotoName || 'storefront-photo.jpg').slice(0, 120);
+      storefrontPhotoData = rawPhotoInput;
+      storefrontPhotoName = String(b.storefrontPhotoName || 'storefront-kyc-photo.jpg').slice(0, 120);
     }
+
+    // Determine initial commission tier (10% Standard, 12% Silver, 15% Gold Partner based on volume/tier)
+    const volUpper = expectedVolume.toLowerCase();
+    const defaultCommissionRate =
+      volUpper.includes('25+') || volUpper.includes('20+') || volUpper.includes('50+')
+        ? 15
+        : volUpper.includes('6–20') || volUpper.includes('10–25') || volUpper.includes('6-20')
+        ? 12
+        : 10;
+    const defaultTier: RetailerApplicationRecord['commissionTier'] =
+      defaultCommissionRate === 15
+        ? 'Gold Partner (15%)'
+        : defaultCommissionRate === 12
+        ? 'Silver (12%)'
+        : 'Standard (10%)';
 
     const now = new Date().toISOString();
     const ref = nextId('RET-APP');
@@ -765,20 +1053,28 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       whatsapp,
       salesChannel,
       storeCount: b.storeCount ? Math.max(0, Number(b.storeCount) || 0) : undefined,
-      websiteOrSocial: String(b.websiteOrSocial || '').trim() || undefined,
+      websiteOrSocial: String(b.websiteOrSocial || b.website || '').trim() || undefined,
       expectedVolume,
       productsOfInterest: productsOfInterest.length > 0 ? productsOfInterest : ['Starlink Standard 4X', 'Starlink Mini'],
       storefrontPhotoName,
       storefrontPhotoData,
       distributorInfo: String(b.distributorInfo || '').trim() || undefined,
       acceptedPolicyAt: now,
-      preferredLang: String(b.lang || countryRec.defaultLang || 'en').toLowerCase(),
+      preferredLang: String(b.lang || b.preferredLanguage || countryRec.defaultLang || 'en').toLowerCase(),
+      commissionRatePercent: defaultCommissionRate,
+      commissionTier: defaultTier,
       createdAt: now,
       updatedAt: now,
     };
 
     state.applications.unshift(record);
     persistState();
+    recordAudit(
+      'RETAILER_APPLICATION_SUBMITTED',
+      record.reference,
+      `Application submitted by ${record.businessName} (${record.email}, ${record.countryName})`,
+      record.email
+    );
 
     // Post-commit transactional emails
     const origin = getPublicOrigin(req);
@@ -809,12 +1105,21 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
 
     return res.status(201).json({
       success: true,
+      applicationId: record.id,
+      reference: record.reference,
+      referenceNumber: record.reference,
+      status: 'pending',
       application: {
         id: record.id,
         reference: record.reference,
+        referenceNumber: record.reference,
         status: record.status,
+        publicStatus: 'pending',
+        statusLabel: 'Pending Review',
         businessName: record.businessName,
         countryName: record.countryName,
+        commissionRatePercent: record.commissionRatePercent,
+        commissionTier: record.commissionTier,
         createdAt: record.createdAt,
       },
     });
@@ -824,21 +1129,22 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
   app.get('/api/retailer/set-password/verify', (req, res) => {
     const rawToken = String(req.query.token || '').trim();
     if (!rawToken || rawToken.length < 24) {
-      return res.status(400).json({ success: false, error: 'Invalid password setup link.' });
+      return res.status(400).json({ success: false, valid: false, error: 'Invalid password setup link.' });
     }
     const tokenHash = sha256Hex(rawToken);
     const account = state.applications.find((a) => a.inviteTokenHash === tokenHash);
     if (!account) {
-      return res.status(404).json({ success: false, error: 'Password setup link not found or already replaced.' });
+      return res.status(404).json({ success: false, valid: false, error: 'Password setup link not found or already replaced.' });
     }
     if (account.inviteTokenUsedAt) {
-      return res.status(410).json({ success: false, error: 'This single-use password setup link has already been used.' });
+      return res.status(410).json({ success: false, valid: false, error: 'This single-use password setup link has already been used.' });
     }
     if (!account.inviteTokenExpiresAt || Date.now() > Date.parse(account.inviteTokenExpiresAt)) {
-      return res.status(410).json({ success: false, error: 'This password setup link has expired. Ask DSLink Admin to resend your invitation.' });
+      return res.status(410).json({ success: false, valid: false, error: 'This password setup link has expired. Ask DSLink Admin to resend your invitation.' });
     }
     return res.json({
       success: true,
+      valid: true,
       businessName: account.businessName,
       contactName: account.contactName,
       email: account.email,
@@ -878,6 +1184,12 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     account.activatedAt = now;
     account.updatedAt = now;
     persistState();
+    recordAudit(
+      'RETAILER_ACCOUNT_ACTIVATED',
+      account.reference,
+      `Retailer ${account.businessName} completed single-use password setup and activated portal access`,
+      account.email
+    );
 
     const origin = getPublicOrigin(req);
     enqueueEmail(
@@ -903,6 +1215,8 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
         countryIso2: account.countryIso2,
         countryName: account.countryName,
         status: account.status,
+        commissionRatePercent: account.commissionRatePercent || 10,
+        commissionTier: account.commissionTier || 'Standard (10%)',
       },
     });
   });
@@ -923,7 +1237,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
         success: false,
         error:
           account.status === 'pending_activation' || account.status === 'details_requested' || account.status === 'verified'
-            ? 'Your application is Pending Activation. Dashboard access unlocks after admin approval and password setup.'
+            ? 'Your application is Pending Review. Dashboard access unlocks after admin approval and password setup.'
             : account.status === 'approved_awaiting_password'
             ? 'Your account is approved! Please open your "Set your DevSpark Link password" email to activate login.'
             : `Your retailer account is currently ${account.status}. Contact DSLink support on WhatsApp (+880 1326-370218).`,
@@ -946,6 +1260,8 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
         countryIso2: account.countryIso2,
         countryName: account.countryName,
         status: account.status,
+        commissionRatePercent: account.commissionRatePercent || 10,
+        commissionTier: account.commissionTier || 'Standard (10%)',
       },
     });
   });
@@ -955,10 +1271,12 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     const retailer = authenticateActiveRetailer(req, res);
     if (!retailer) return;
 
-    const myOrders = state.orders.filter((o) => o.retailerId === retailer.id);
+    const myOrders = state.orders
+      .filter((o) => o.retailerId === retailer.id)
+      .map(normalizeRetailerOrderRecord);
     const myLedger = state.ledger.filter((l) => l.retailerId === retailer.id);
     const myPayouts = state.payouts.filter((p) => p.retailerId === retailer.id);
-    const balances = computeRetailerBalances(retailer.id, state.ledger);
+    const balances = computeRetailerBalances(retailer.id, state.ledger, state.payouts);
     const catalog = getLiveCatalogProducts();
 
     res.json({
@@ -974,6 +1292,15 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
         countryIso2: retailer.countryIso2,
         countrySlug: retailer.countrySlug,
         countryName: retailer.countryName,
+        region: retailer.region,
+        businessAddress: retailer.businessAddress,
+        salesChannel: retailer.salesChannel,
+        expectedVolume: retailer.expectedVolume,
+        websiteOrSocial: retailer.websiteOrSocial,
+        hasKycDocument: Boolean(retailer.storefrontPhotoData),
+        kycFileName: retailer.storefrontPhotoName,
+        commissionRatePercent: retailer.commissionRatePercent || 10,
+        commissionTier: retailer.commissionTier || 'Standard (10%)',
         status: retailer.status,
         activatedAt: retailer.activatedAt,
       },
@@ -989,15 +1316,117 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     });
   });
 
+  // Authenticated Retailer Profile & KYC Update
+  app.put('/api/retailer/me/profile', (req, res) => {
+    const retailer = authenticateActiveRetailer(req, res);
+    if (!retailer) return;
+
+    const b = req.body || {};
+    if (typeof b.contactName === 'string' && b.contactName.trim()) {
+      retailer.contactName = b.contactName.trim();
+    }
+    if (typeof b.businessName === 'string' && b.businessName.trim()) {
+      retailer.businessName = b.businessName.trim();
+    }
+    if (typeof b.phone === 'string' && b.phone.trim()) {
+      retailer.phone = b.phone.trim();
+    }
+    if (typeof b.whatsapp === 'string' && b.whatsapp.trim()) {
+      retailer.whatsapp = b.whatsapp.trim();
+    }
+    if (typeof b.region === 'string' && b.region.trim()) {
+      retailer.region = b.region.trim();
+    } else if (typeof b.districtOrCity === 'string' && b.districtOrCity.trim()) {
+      retailer.region = b.districtOrCity.trim();
+    }
+    if (typeof b.businessAddress === 'string' && b.businessAddress.trim()) {
+      retailer.businessAddress = b.businessAddress.trim();
+    }
+    if (typeof b.websiteOrSocial === 'string') {
+      retailer.websiteOrSocial = b.websiteOrSocial.trim() || undefined;
+    } else if (typeof b.websiteOrPageUrl === 'string') {
+      retailer.websiteOrSocial = b.websiteOrPageUrl.trim() || undefined;
+    }
+
+    const rawPhoto =
+      typeof b.storefrontPhotoData === 'string' && b.storefrontPhotoData.trim()
+        ? b.storefrontPhotoData.trim()
+        : typeof b.storefrontPhotoDataUrl === 'string' && b.storefrontPhotoDataUrl.trim()
+        ? b.storefrontPhotoDataUrl.trim()
+        : typeof b.kycVerificationDataUrl === 'string' && b.kycVerificationDataUrl.trim()
+        ? b.kycVerificationDataUrl.trim()
+        : '';
+    if (rawPhoto) {
+      if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(rawPhoto) || rawPhoto.length > 4_500_000) {
+        return res.status(400).json({
+          success: false,
+          error: 'KYC / Storefront verification document must be a JPG, PNG, or WebP image under 3MB.',
+        });
+      }
+      retailer.storefrontPhotoData = rawPhoto;
+      retailer.storefrontPhotoName = String(b.storefrontPhotoName || 'kyc-document.jpg').slice(0, 120);
+    }
+
+    retailer.updatedAt = new Date().toISOString();
+    persistState();
+    recordAudit(
+      'RETAILER_PROFILE_UPDATED',
+      retailer.reference,
+      `Retailer ${retailer.businessName} updated profile / KYC details`,
+      retailer.email
+    );
+
+    return res.json({
+      success: true,
+      retailer: {
+        id: retailer.id,
+        reference: retailer.reference,
+        businessName: retailer.businessName,
+        contactName: retailer.contactName,
+        email: retailer.email,
+        phone: retailer.phone,
+        whatsapp: retailer.whatsapp,
+        countryIso2: retailer.countryIso2,
+        countryName: retailer.countryName,
+        region: retailer.region,
+        businessAddress: retailer.businessAddress,
+        salesChannel: retailer.salesChannel,
+        expectedVolume: retailer.expectedVolume,
+        websiteOrSocial: retailer.websiteOrSocial,
+        hasKycDocument: Boolean(retailer.storefrontPhotoData),
+        kycFileName: retailer.storefrontPhotoName,
+        commissionRatePercent: retailer.commissionRatePercent || 10,
+        commissionTier: retailer.commissionTier || 'Standard (10%)',
+        status: retailer.status,
+      },
+    });
+  });
+
   // Live Commission & Total Preview (also usable by checkout/retailer UI)
   app.post('/api/retailer/pricing-preview', (req, res) => {
     const b = req.body || {};
+    const authHeader = String(req.headers.authorization || '');
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const decoded = verifyRetailerBearerToken(token);
+    const activeAccount = decoded ? state.applications.find((a) => a.id === decoded.rid) : undefined;
+    const commissionRatePercent = Number(
+      b.commissionRatePercent || activeAccount?.commissionRatePercent || 10
+    );
+
+    const orderMode = (b.orderMode || 'kit_only') as OrderModeType;
+    const rawProductId = String(b.productId || b.kitProductId || '');
+    const productId = orderMode === 'bd_rental' ? 'starlink-rental-kit' : rawProductId;
+    const countryIso2 = String(b.countryIso2 || b.destinationCountryIso2 || 'BD').toUpperCase();
+    const selectedPlanId = b.selectedPlanId || b.packageId ? String(b.selectedPlanId || b.packageId) : undefined;
+
     const result = calculateRetailerOrderPricing({
-      productId: String(b.productId || ''),
-      orderMode: (b.orderMode || 'kit_only') as OrderModeType,
-      countryIso2: String(b.countryIso2 || 'BD').toUpperCase(),
+      productId,
+      orderMode,
+      countryIso2,
+      quantity: Number(b.quantity || 1),
+      commissionRatePercent,
       sellingPriceBdt: Number(b.sellingPrice ?? b.sellingPriceBdt ?? 0),
-      selectedPlanId: b.selectedPlanId ? String(b.selectedPlanId) : undefined,
+      selectedPlanId,
       shippingBdt: b.shippingAmount !== undefined ? Number(b.shippingAmount) : undefined,
       taxBdt: b.taxAmount !== undefined ? Number(b.taxAmount) : undefined,
       liveCatalogProducts: getLiveCatalogProducts(),
@@ -1008,7 +1437,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     return res.json({ success: true, pricing: result.snapshot, plan: result.plan });
   });
 
-  // Authenticated Retailer Create Order (Dropshipping)
+  // Authenticated Retailer Create Order (Dropshipping -> synced to main DSLink order queue)
   app.post('/api/retailer/me/orders', (req, res) => {
     const retailer = authenticateActiveRetailer(req, res);
     if (!retailer) return;
@@ -1020,7 +1449,11 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     if (idempotencyKey) {
       const existingOrder = state.orders.find((o) => o.idempotencyKey === idempotencyKey);
       if (existingOrder) {
-        return res.json({ success: true, order: existingOrder, duplicatePrevented: true });
+        return res.json({
+          success: true,
+          order: normalizeRetailerOrderRecord(existingOrder),
+          duplicatePrevented: true,
+        });
       }
     }
 
@@ -1029,9 +1462,13 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       return res.status(400).json({ success: false, error: 'Invalid orderMode.' });
     }
 
-    const countryIso2 = String(b.countryIso2 || retailer.countryIso2 || 'BD').toUpperCase();
+    const countryIso2 = String(
+      b.countryIso2 || b.destinationCountryIso2 || retailer.countryIso2 || 'BD'
+    ).toUpperCase();
     const countryRec = getCountryByIso2(countryIso2) || getCountryByIso2('BD')!;
-    const productId = orderMode === 'bd_rental' ? 'starlink-rental-kit' : String(b.productId || '');
+    const rawProductId = String(b.productId || b.kitProductId || '');
+    const productId = orderMode === 'bd_rental' ? 'starlink-rental-kit' : rawProductId;
+    const quantity = Math.max(1, Math.min(50, Math.round(Number(b.quantity || 1))));
 
     const customerName = String(b.customerName || '').trim();
     const customerEmail = String(b.customerEmail || '').trim().toLowerCase();
@@ -1084,12 +1521,15 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     }
 
     const catalog = getLiveCatalogProducts();
+    const selectedPlanId = b.selectedPlanId || b.packageId ? String(b.selectedPlanId || b.packageId) : undefined;
     const calc = calculateRetailerOrderPricing({
       productId,
       orderMode,
       countryIso2,
+      quantity,
+      commissionRatePercent: retailer.commissionRatePercent || 10,
       sellingPriceBdt: Number(b.sellingPrice ?? b.sellingPriceBdt ?? 0),
-      selectedPlanId: b.selectedPlanId ? String(b.selectedPlanId) : undefined,
+      selectedPlanId,
       shippingBdt: b.shippingAmount !== undefined ? Number(b.shippingAmount) : undefined,
       taxBdt: b.taxAmount !== undefined ? Number(b.taxAmount) : undefined,
       liveCatalogProducts: catalog,
@@ -1106,20 +1546,25 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     const order: RetailerDropshipOrder = {
       id: `rord_${crypto.randomBytes(6).toString('hex')}`,
       orderRef,
+      orderNumber: orderRef,
       orderSource: 'retailer_portal',
       retailerId: retailer.id,
       retailerBusinessName: retailer.businessName,
       retailerContactPhone: retailer.phone,
       countryIso2: countryRec.iso2,
+      destinationCountryIso2: countryRec.iso2,
       countryName: countryRec.name,
       currency: calc.snapshot.currency,
       productId,
       sku: media?.sku || productId.toUpperCase(),
       productName: prod?.name || productId,
+      kitName: prod?.name || productId,
+      quantity,
       productImage: media?.primaryPhoto?.fallbackSrc || '',
       orderMode,
       selectedPlanId: calc.plan?.id,
       selectedPlanName: calc.plan?.name,
+      packageName: calc.plan?.name,
       starlinkSetupEmail,
       serviceAddress,
       customerName,
@@ -1130,6 +1575,8 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       paymentStatus: 'pending_verification',
       fulfillmentStatus: 'pending',
       activationStatus: orderMode === 'kit_only' ? 'not_applicable' : 'awaiting_review',
+      officialStarlinkEmailTriggered: false,
+      officialStarlinkEmailSent: false,
       pricing: calc.snapshot,
       commissionStatus: calc.snapshot.commissionMinor > 0 ? 'pending' : 'none',
       idempotencyKey,
@@ -1151,6 +1598,13 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       });
     }
     persistState();
+    syncOrderToMainQueue(order);
+    recordAudit(
+      'RETAILER_ORDER_CREATED',
+      order.orderRef,
+      `Retailer ${retailer.businessName} (${retailer.id}) placed ${order.orderMode} order for ${order.customerName} (${order.countryIso2})`,
+      retailer.email
+    );
 
     const origin = getPublicOrigin(req);
     const modeLabel =
@@ -1192,24 +1646,24 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       })
     );
 
-    return res.status(201).json({ success: true, order });
+    return res.status(201).json({ success: true, order: normalizeRetailerOrderRecord(order) });
   });
 
   // Strict Retailer Record Isolation: Fetch single order OR branded parcel label
   app.get('/api/retailer/me/orders/:orderId', (req, res) => {
     const retailer = authenticateActiveRetailer(req, res);
     if (!retailer) return;
-    const order = state.orders.find((o) => o.id === req.params.orderId);
+    const order = state.orders.find((o) => o.id === req.params.orderId || o.orderRef === req.params.orderId);
     if (!order || order.retailerId !== retailer.id) {
       return res.status(404).json({ success: false, error: 'Order not found.' });
     }
-    return res.json({ success: true, order });
+    return res.json({ success: true, order: normalizeRetailerOrderRecord(order) });
   });
 
   app.get('/api/retailer/me/orders/:orderId/label', (req, res) => {
     const retailer = authenticateActiveRetailer(req, res);
     if (!retailer) return;
-    const order = state.orders.find((o) => o.id === req.params.orderId);
+    const order = state.orders.find((o) => o.id === req.params.orderId || o.orderRef === req.params.orderId);
     if (!order || order.retailerId !== retailer.id) {
       return res.status(404).send('Order not found');
     }
@@ -1226,9 +1680,18 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     const b = req.body || {};
     const currency: 'BDT' | 'USD' = b.currency === 'USD' ? 'USD' : 'BDT';
     const method = String(b.method || '').trim() as RetailerPayoutRequest['method'];
-    const accountDetails = String(b.accountDetails || '').trim();
-    const amountMajor = Number(b.amount || 0);
-    const amountMinor = Math.round(amountMajor * 100);
+    const accountNumber = String(b.accountNumber || '').trim();
+    const accountName = String(b.accountName || '').trim();
+    const bankDetails = String(b.bankDetails || '').trim();
+    const accountDetails =
+      String(b.accountDetails || '').trim() ||
+      [accountNumber, accountName, bankDetails].filter(Boolean).join(' · ');
+
+    const amountMinor =
+      b.amountMinor !== undefined
+        ? Math.round(Number(b.amountMinor))
+        : Math.round(Number(b.amount || 0) * 100);
+
     const idempotencyKey = typeof b.idempotencyKey === 'string' && b.idempotencyKey.trim()
       ? `${retailer.id}:${b.idempotencyKey.trim()}`
       : undefined;
@@ -1243,7 +1706,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     if (!['bKash', 'Nagad', 'Bank Transfer'].includes(method)) {
       return res.status(400).json({ success: false, error: 'Payout method must be bKash, Nagad, or Bank Transfer.' });
     }
-    if (!accountDetails || accountDetails.length < 5) {
+    if (!accountDetails || accountDetails.length < 4) {
       return res.status(400).json({ success: false, error: 'Please provide valid payout account or wallet details.' });
     }
     if (!Number.isFinite(amountMinor) || amountMinor <= 0) {
@@ -1251,7 +1714,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     }
 
     // Atomic available balance verification & immediate reservation (prevents double-withdrawal)
-    const balances = computeRetailerBalances(retailer.id, state.ledger);
+    const balances = computeRetailerBalances(retailer.id, state.ledger, state.payouts);
     const available = balances[currency].availableMinor;
     if (amountMinor > available) {
       return res.status(409).json({
@@ -1270,6 +1733,9 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       amountMinor,
       method,
       accountDetails,
+      accountNumber: accountNumber || accountDetails,
+      accountName: accountName || retailer.contactName,
+      bankDetails: bankDetails || undefined,
       status: 'processing',
       idempotencyKey,
       createdAt: now,
@@ -1284,10 +1750,16 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       currency,
       type: 'payout_reserved',
       amountMinor: -amountMinor,
-      note: `Reserved for ${payout.payoutRef} (${method})`,
+      note: `Reserved for ${payout.payoutRef} (${method} · ${accountDetails})`,
       createdAt: now,
     });
     persistState();
+    recordAudit(
+      'RETAILER_PAYOUT_REQUESTED',
+      payout.payoutRef,
+      `Retailer ${retailer.businessName} requested payout of ${formatMinorCurrency(amountMinor, currency)} via ${method}`,
+      retailer.email
+    );
 
     enqueueEmail(
       `payout-req-${payout.id}`,
@@ -1305,7 +1777,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     return res.status(201).json({
       success: true,
       payout,
-      balances: computeRetailerBalances(retailer.id, state.ledger),
+      balances: computeRetailerBalances(retailer.id, state.ledger, state.payouts),
     });
   });
 
@@ -1317,15 +1789,18 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     }
     const safeApps = state.applications.map((a) => ({
       ...a,
+      commissionRatePercent: a.commissionRatePercent || 10,
+      commissionTier: a.commissionTier || 'Standard (10%)',
       passwordHash: undefined,
       passwordSalt: undefined,
       inviteTokenHash: undefined,
       hasStorefrontPhoto: Boolean(a.storefrontPhotoData),
       storefrontPhotoData: undefined,
-      balances: computeRetailerBalances(a.id, state.ledger),
+      balances: computeRetailerBalances(a.id, state.ledger, state.payouts),
     }));
 
-    const activationQueue = state.orders.filter(
+    const normalizedOrders = state.orders.map(normalizeRetailerOrderRecord);
+    const activationQueue = normalizedOrders.filter(
       (o) => o.orderMode !== 'kit_only' && o.activationStatus !== 'not_applicable'
     );
 
@@ -1333,7 +1808,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       success: true,
       applications: safeApps,
       activeAccounts: safeApps.filter((a) => a.status === 'active' || a.status === 'suspended'),
-      orders: state.orders,
+      orders: normalizedOrders,
       activationQueue,
       ledger: state.ledger,
       payouts: state.payouts,
@@ -1357,7 +1832,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     });
   });
 
-  // Admin: Request Details, Verify, Approve (send password invite), Resend Invite, Reject, Suspend
+  // Admin: Request Details, Verify, Approve (send password invite), Resend Invite, Reject, Suspend, or Update Commission Rate (10%-15%)
   app.put('/api/admin/retailer-hub/applications/:id/action', (req, res) => {
     if (!isAdminRequest(req)) {
       return res.status(403).json({ success: false, error: 'Admin authentication required.' });
@@ -1369,6 +1844,12 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
 
     const action = String(req.body?.action || '').trim();
     const note = String(req.body?.note || '').trim();
+    if (req.body?.commissionRatePercent !== undefined) {
+      const rate = Math.min(15, Math.max(10, Number(req.body.commissionRatePercent) || 10));
+      appRec.commissionRatePercent = rate;
+      appRec.commissionTier =
+        rate >= 15 ? 'Gold Partner (15%)' : rate >= 12 ? 'Silver (12%)' : 'Standard (10%)';
+    }
     const now = new Date().toISOString();
     const origin = getPublicOrigin(req);
     let generatedSetPasswordUrl: string | undefined;
@@ -1378,6 +1859,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       appRec.adminNotes = note || appRec.adminNotes;
       appRec.updatedAt = now;
       persistState();
+      recordAudit('ADMIN_RETAILER_REQUEST_DETAILS', appRec.reference, `Requested details from ${appRec.businessName}: ${note}`, 'admin');
       enqueueEmail(
         `ret-details-${appRec.id}-${Date.now()}`,
         appRec.email,
@@ -1393,6 +1875,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       appRec.adminNotes = note || appRec.adminNotes;
       appRec.updatedAt = now;
       persistState();
+      recordAudit('ADMIN_RETAILER_VERIFIED', appRec.reference, `Verified retailer application ${appRec.businessName}`, 'admin');
     } else if (action === 'approve' || action === 'resend_invite') {
       const rawToken = crypto.randomBytes(32).toString('hex');
       const expiresHours = 48;
@@ -1405,6 +1888,12 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       if (note) appRec.adminNotes = note;
       appRec.updatedAt = now;
       persistState();
+      recordAudit(
+        'ADMIN_RETAILER_APPROVED',
+        appRec.reference,
+        `Approved retailer ${appRec.businessName} (${appRec.commissionRatePercent || 10}% tier) and issued password setup invitation`,
+        'admin'
+      );
 
       generatedSetPasswordUrl = `${origin}/retailer/set-password?token=${rawToken}`;
       enqueueEmail(
@@ -1422,11 +1911,13 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       appRec.adminNotes = note || appRec.adminNotes;
       appRec.updatedAt = now;
       persistState();
+      recordAudit('ADMIN_RETAILER_REJECTED', appRec.reference, `Declined retailer application ${appRec.businessName}: ${note}`, 'admin');
     } else if (action === 'suspend') {
       appRec.status = 'suspended';
       appRec.adminNotes = note || appRec.adminNotes;
       appRec.updatedAt = now;
       persistState();
+      recordAudit('ADMIN_RETAILER_SUSPENDED', appRec.reference, `Suspended retailer account ${appRec.businessName}: ${note}`, 'admin');
     } else if (action === 'reactivate') {
       if (!appRec.passwordHash) {
         return res.status(400).json({ success: false, error: 'Retailer must complete password setup before reactivation.' });
@@ -1434,6 +1925,16 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       appRec.status = 'active';
       appRec.updatedAt = now;
       persistState();
+      recordAudit('ADMIN_RETAILER_REACTIVATED', appRec.reference, `Reactivated retailer account ${appRec.businessName}`, 'admin');
+    } else if (action === 'update_commission_rate') {
+      appRec.updatedAt = now;
+      persistState();
+      recordAudit(
+        'ADMIN_RETAILER_COMMISSION_TIER_UPDATED',
+        appRec.reference,
+        `Updated commission tier for ${appRec.businessName} to ${appRec.commissionRatePercent}%`,
+        'admin'
+      );
     } else {
       return res.status(400).json({ success: false, error: `Unsupported action: ${action}` });
     }
@@ -1445,6 +1946,8 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
         reference: appRec.reference,
         status: appRec.status,
         businessName: appRec.businessName,
+        commissionRatePercent: appRec.commissionRatePercent || 10,
+        commissionTier: appRec.commissionTier || 'Standard (10%)',
         updatedAt: appRec.updatedAt,
       },
       // Returned to authenticated admin so staff can verify/test invitation delivery immediately
@@ -1457,7 +1960,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     if (!isAdminRequest(req)) {
       return res.status(403).json({ success: false, error: 'Admin authentication required.' });
     }
-    const order = state.orders.find((o) => o.id === req.params.orderId);
+    const order = state.orders.find((o) => o.id === req.params.orderId || o.orderRef === req.params.orderId);
     if (!order) {
       return res.status(404).json({ success: false, error: 'Retailer order not found.' });
     }
@@ -1495,6 +1998,12 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
         note: `Commission released for ${order.orderRef} (delivery & collected payment verified)`,
         createdAt: now,
       });
+      recordAudit(
+        'RETAILER_COMMISSION_RELEASED',
+        order.orderRef,
+        `Released ${formatMinorCurrency(order.pricing.commissionMinor, order.currency)} commission to retailer ${order.retailerBusinessName}`,
+        'admin'
+      );
     }
 
     // Account for refund / cancellation reversals in the ledger
@@ -1516,10 +2025,17 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
         note: `Refund/cancellation reversal for ${order.orderRef} ${wasPending ? '[from_pending]' : '[from_available]'}`,
         createdAt: now,
       });
+      recordAudit(
+        'RETAILER_COMMISSION_REVERSED',
+        order.orderRef,
+        `Reversed ${formatMinorCurrency(order.pricing.commissionMinor, order.currency)} commission for ${order.orderRef} (${wasPending ? 'from pending' : 'from available'})`,
+        'admin'
+      );
     }
 
     order.updatedAt = now;
     persistState();
+    syncOrderToMainQueue(order);
 
     // Send tracking update email if tracking number was newly added/updated
     if (order.trackingNumber && order.trackingNumber !== prevTracking) {
@@ -1538,8 +2054,10 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
 
     return res.json({
       success: true,
-      order,
-      ...(order.retailerId ? { retailerBalances: computeRetailerBalances(order.retailerId, state.ledger) } : {}),
+      order: normalizeRetailerOrderRecord(order),
+      ...(order.retailerId
+        ? { retailerBalances: computeRetailerBalances(order.retailerId, state.ledger, state.payouts) }
+        : {}),
     });
   });
 
@@ -1548,7 +2066,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     if (!isAdminRequest(req)) {
       return res.status(403).send('Admin authentication required');
     }
-    const order = state.orders.find((o) => o.id === req.params.orderId);
+    const order = state.orders.find((o) => o.id === req.params.orderId || o.orderRef === req.params.orderId);
     if (!order) return res.status(404).send('Order not found');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -1560,7 +2078,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     if (!isAdminRequest(req)) {
       return res.status(403).json({ success: false, error: 'Admin authentication required.' });
     }
-    const order = state.orders.find((o) => o.id === req.params.orderId);
+    const order = state.orders.find((o) => o.id === req.params.orderId || o.orderRef === req.params.orderId);
     if (!order) {
       return res.status(404).json({ success: false, error: 'Order not found in Activation Queue.' });
     }
@@ -1572,7 +2090,9 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     if (!['awaiting_review', 'in_setup', 'needs_information', 'setup_complete'].includes(nextStatus)) {
       return res.status(400).json({ success: false, error: 'Invalid activation status.' });
     }
-    const officialEmailTriggered = Boolean(req.body?.officialStarlinkEmailTriggered);
+    const officialEmailTriggered = Boolean(
+      req.body?.officialStarlinkEmailTriggered ?? req.body?.officialStarlinkEmailSent
+    );
     if (nextStatus === 'setup_complete' && !officialEmailTriggered) {
       return res.status(400).json({
         success: false,
@@ -1582,11 +2102,13 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
 
     order.activationStatus = nextStatus;
     order.officialStarlinkEmailTriggered = officialEmailTriggered || order.officialStarlinkEmailTriggered;
+    order.officialStarlinkEmailSent = order.officialStarlinkEmailTriggered;
     if (typeof req.body?.note === 'string') {
       order.activationNote = req.body.note.trim();
     }
     order.updatedAt = new Date().toISOString();
     persistState();
+    syncOrderToMainQueue(order);
 
     if (nextStatus === 'setup_complete') {
       enqueueEmail(
@@ -1601,10 +2123,10 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       );
     }
 
-    return res.json({ success: true, order });
+    return res.json({ success: true, order: normalizeRetailerOrderRecord(order) });
   });
 
-  // Admin: Settle or Mark Failed Payout (failed releases reserved funds atomically)
+  // Admin: Settle or Mark Failed Payout (failed releases reserved funds atomically; paid records reconciliation)
   app.put('/api/admin/retailer-hub/payouts/:payoutId', (req, res) => {
     if (!isAdminRequest(req)) {
       return res.status(403).json({ success: false, error: 'Admin authentication required.' });
@@ -1643,8 +2165,25 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
         note: `Released reserved funds after confirmed failed payout ${payout.payoutRef}`,
         createdAt: now,
       });
+    } else if (nextStatus === 'paid') {
+      state.ledger.unshift({
+        id: `led_${crypto.randomBytes(6).toString('hex')}`,
+        retailerId: payout.retailerId,
+        payoutId: payout.id,
+        currency: payout.currency,
+        type: 'payout_paid',
+        amountMinor: payout.amountMinor,
+        note: `Settled payout ${payout.payoutRef} (${payout.method}${payout.providerReference ? ` · Ref: ${payout.providerReference}` : ''})`,
+        createdAt: now,
+      });
     }
     persistState();
+    recordAudit(
+      `ADMIN_PAYOUT_${nextStatus.toUpperCase()}`,
+      payout.payoutRef,
+      `Marked payout ${payout.payoutRef} (${formatMinorCurrency(payout.amountMinor, payout.currency)}) as ${nextStatus}${payout.providerReference ? ` (Ref: ${payout.providerReference})` : ''}`,
+      'admin'
+    );
 
     const retailer = state.applications.find((a) => a.id === payout.retailerId);
     if (retailer) {
@@ -1666,7 +2205,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     return res.json({
       success: true,
       payout,
-      retailerBalances: computeRetailerBalances(payout.retailerId, state.ledger),
+      retailerBalances: computeRetailerBalances(payout.retailerId, state.ledger, state.payouts),
     });
   });
 
@@ -1682,7 +2221,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       return res.status(400).json({ success: false, error: 'Starlink passwords must never be submitted to DSLink.' });
     }
     const existing = state.orders.find((o) => o.orderRef === orderRef);
-    if (existing) return res.json({ success: true, order: existing });
+    if (existing) return res.json({ success: true, order: normalizeRetailerOrderRecord(existing) });
 
     const countryIso2 = String(b.countryIso2 || 'BD').toUpperCase();
     const countryRec = getCountryByIso2(countryIso2) || getCountryByIso2('BD')!;
@@ -1690,28 +2229,33 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     const catalog = getLiveCatalogProducts();
     const prod = catalog[productId];
     const media = PRODUCT_MEDIA_REGISTRY[productId];
-    const plan = b.selectedPlanId
-      ? STARLINK_PACKAGE_OPTIONS.find((p) => p.id === String(b.selectedPlanId))
-      : undefined;
+    const plan = findStarlinkPackageOption(b.selectedPlanId ? String(b.selectedPlanId) : undefined);
     const now = new Date().toISOString();
 
+    const listMinor = Math.round((prod?.price || 0) * 100);
+    const subMinor = plan ? plan.monthlyFeeBdt * 100 : 0;
     const totalMinor = Math.round(Number(b.totalAmount || prod?.price || 0) * 100);
     const order: RetailerDropshipOrder = {
       id: `cord_${crypto.randomBytes(6).toString('hex')}`,
       orderRef,
+      orderNumber: orderRef,
       orderSource: 'customer_checkout',
       retailerId: null,
       retailerBusinessName: 'DevSpark Link Direct',
       countryIso2: countryRec.iso2,
+      destinationCountryIso2: countryRec.iso2,
       countryName: countryRec.name,
       currency: countryIso2 === 'BD' ? 'BDT' : 'USD',
       productId,
       sku: media?.sku || productId.toUpperCase(),
       productName: prod?.name || String(b.productName || productId),
+      kitName: prod?.name || String(b.productName || productId),
+      quantity: 1,
       productImage: media?.primaryPhoto?.fallbackSrc || '',
       orderMode,
       selectedPlanId: plan?.id,
       selectedPlanName: plan?.name,
+      packageName: plan?.name,
       starlinkSetupEmail:
         orderMode !== 'kit_only' ? String(b.starlinkSetupEmail || b.customerEmail || '').trim().toLowerCase() : undefined,
       serviceAddress: orderMode !== 'kit_only' ? String(b.serviceAddress || b.deliveryAddress || '').trim() : undefined,
@@ -1723,16 +2267,25 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       paymentStatus: 'pending_verification',
       fulfillmentStatus: 'pending',
       activationStatus: orderMode === 'kit_only' ? 'not_applicable' : 'awaiting_review',
+      officialStarlinkEmailTriggered: false,
+      officialStarlinkEmailSent: false,
       pricing: {
         currency: countryIso2 === 'BD' ? 'BDT' : 'USD',
         orderMode,
-        hardwareListPriceMinor: Math.round((prod?.price || 0) * 100),
-        sellingPriceMinor: Math.round((prod?.price || 0) * 100),
-        firstMonthSubscriptionMinor: plan ? plan.monthlyFeeBdt * 100 : 0,
+        quantity: 1,
+        commissionRatePercent: 0,
+        qualifyingHardwareAmountMinor: listMinor,
+        hardwareListPriceMinor: listMinor,
+        listPriceMinor: listMinor,
+        sellingPriceMinor: listMinor,
+        firstMonthSubscriptionMinor: subMinor,
+        subscriptionMinor: subMinor,
         activationFeeMinor: orderMode === 'bd_rental' ? BD_RENTAL_ACTIVATION_BASE_BDT * 100 : 0,
         shippingMinor: Math.round(Number(b.shippingAmount || 0) * 100),
         taxMinor: Math.round(Number(b.taxAmount || 0) * 100),
         customerTotalMinor: totalMinor,
+        baseCommissionMinor: 0,
+        markupProfitMinor: 0,
         commissionMinor: 0,
         commissionRuleLabel: 'Direct storefront order (no retailer commission)',
       },
@@ -1760,6 +2313,6 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       );
     }
 
-    return res.status(201).json({ success: true, order });
+    return res.status(201).json({ success: true, order: normalizeRetailerOrderRecord(order) });
   });
 }

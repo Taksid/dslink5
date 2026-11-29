@@ -58,25 +58,51 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
   };
 
   const [cartNotice, setCartNotice] = useState<string | null>(null);
+  const [retryProductId, setRetryProductId] = useState<string | null>(null);
 
-  const handleAdd = (productId: string) => {
+  const handleAdd = async (productId: string) => {
     const product = pricing.products[productId];
     if (!product || product.active === false || product.stock <= 0) {
+      setRetryProductId(null);
       setCartNotice('এই অপশনটি বর্তমানে উপলভ্য নেই।');
       return;
     }
     try {
+      const res = await fetch('/api/storefront/validate-selection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          productId: product.id,
+          variantId: product.id,
+          variant: product.variantType === 'bd_residential' ? 'bd-residential' : 'global',
+          quantity: 1,
+        }),
+      });
+      if (res.status === 409) {
+        setRetryProductId(null);
+        setCartNotice('এই অপশনটি বর্তমানে উপলভ্য নেই।');
+        return;
+      }
+      if (!res.ok) {
+        setRetryProductId(productId);
+        setCartNotice('সার্ভারের সাথে সংযোগ করা যায়নি। আবার চেষ্টা করুন।');
+        return;
+      }
+      const data = await res.json();
+      const verified = data?.product || product;
       addItemToCart({
-        productId: product.id,
-        name: product.name,
+        productId: verified.id || product.id,
+        name: verified.name || product.name,
         category: product.category,
         image: product.image,
         quantity: 1,
       });
+      setRetryProductId(null);
       setAddedId(productId);
       setCartNotice('কার্টে যোগ হয়েছে');
       setTimeout(() => setAddedId((prev) => (prev === productId ? null : prev)), 2000);
     } catch {
+      setRetryProductId(productId);
       setCartNotice('কার্টে যোগ করা যায়নি। আবার চেষ্টা করুন।');
     }
   };
@@ -447,9 +473,18 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-5 right-5 z-50 rounded-xl border border-cyan-400/50 bg-[#0b0f17] px-4 py-3 text-sm font-semibold text-cyan-100 shadow-2xl font-bengali"
+            className="fixed bottom-5 right-5 z-50 rounded-xl border border-cyan-400/50 bg-[#0b0f17] px-4 py-3 text-sm font-semibold text-cyan-100 shadow-2xl font-bengali flex items-center gap-3"
           >
-            {cartNotice}
+            <span>{cartNotice}</span>
+            {retryProductId && (
+              <button
+                type="button"
+                onClick={() => handleAdd(retryProductId)}
+                className="px-2.5 py-1 rounded bg-cyan-400 text-[#04131a] text-xs font-bold cursor-pointer"
+              >
+                Retry
+              </button>
+            )}
           </div>
         )}
       </main>

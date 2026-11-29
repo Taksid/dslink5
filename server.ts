@@ -876,7 +876,7 @@ const loadLocalStore = () => {
                 }
                 if (
                   !rawImg ||
-                  !rawImg.startsWith("/assets/catalog/") ||
+                  (!rawImg.startsWith("/assets/catalog/") && !rawImg.startsWith("https://i.ibb.co.com/")) ||
                   rawImg.includes("/assets/products/") ||
                   rawImg.includes("starlink_rental_kit_showcase") ||
                   rawImg.includes("starlink_mini_rental_kit") ||
@@ -1249,8 +1249,9 @@ const buildAdminNotificationHtml = (opts: {
 const recentOrderEmailCache = new Map<string, number>();
 const recentActivityEmailCache = new Map<string, number>();
 
+export const app = express();
+
 async function startServer() {
-  const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
   app.get("/api/health", (_req, res) => {
@@ -1475,13 +1476,23 @@ async function startServer() {
     }
 
     const lowerNoTrail = req.path.toLowerCase().replace(/\/+$/, "") || "/";
+    if (lowerNoTrail === "/resell/authorized-retailer") {
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      const targetQs = qs ? qs : "?inquiry=authorized-retailer";
+      return res.redirect(308, `/retailer${targetQs}`);
+    }
+    if (lowerNoTrail === "/resell/business-partnership") {
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      const targetQs = qs ? qs : "?inquiry=business-partnership";
+      return res.redirect(308, `/retailer${targetQs}`);
+    }
     if (lowerNoTrail === "/resell" || lowerNoTrail.startsWith("/resell/")) {
       res.setHeader("Cache-Control", "public, max-age=3600");
-      return res.redirect(301, `/retailer${qs}`);
+      return res.redirect(308, `/retailer${qs}`);
     }
     if (lowerNoTrail === "/reseller") {
       res.setHeader("Cache-Control", "public, max-age=3600");
-      return res.redirect(301, `/retailer${qs}`);
+      return res.redirect(308, `/retailer${qs}`);
     }
     if (lowerNoTrail.startsWith("/reseller/")) {
       const sub = lowerNoTrail.slice("/reseller/".length);
@@ -1492,7 +1503,7 @@ async function startServer() {
           ? "/retailer/set-password"
           : "/retailer/portal";
       res.setHeader("Cache-Control", "public, max-age=3600");
-      return res.redirect(301, `${mapped}${qs}`);
+      return res.redirect(308, `${mapped}${qs}`);
     }
 
     const parsedRetailer = parsePublicRetailerRoute(req.path);
@@ -5788,13 +5799,41 @@ async function startServer() {
   // ============================================================================
   // DSLINK PAY — PUBLIC SCOPED PAYMENT LINK ENDPOINTS (ZERO PII, NO LOGIN NEEDED)
   // ============================================================================
-  // Storefront product/variant availability & authoritative server price check
-  app.post("/api/storefront/validate-selection", (req, res) => {
+  // Storefront product/variant availability & authoritative server price check (supports POST and GET)
+  const handleValidateSelection: express.RequestHandler = (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const productId = String(req.body?.variantId || req.body?.productId || "").trim();
-    const quantity = Math.max(1, Math.min(20, Math.floor(Number(req.body?.quantity) || 1)));
-    const prod = serverPricingCatalog.products[productId];
-    if (!prod) {
+    const rawId = String(
+      req.body?.variantId ||
+        req.body?.productId ||
+        req.query?.variantId ||
+        req.query?.productId ||
+        ""
+    ).trim();
+    const variantHint = String(req.body?.variant || req.query?.variant || "")
+      .trim()
+      .toLowerCase();
+    let productId = rawId;
+    if (
+      (rawId === "starlink-mini-kit" || rawId === "starlink-mini") &&
+      (variantHint === "bd-residential" || variantHint === "bangladesh-residential")
+    ) {
+      productId = "starlink-mini-bd-residential";
+    } else if (
+      rawId === "starlink-standard-4x" &&
+      (variantHint === "bd-residential" || variantHint === "bangladesh-residential")
+    ) {
+      productId = "starlink-standard-4x-bd-residential";
+    } else if (rawId === "starlink-standard-4x" && variantHint === "rental") {
+      productId = "starlink-rental-kit";
+    }
+    const quantity = Math.max(
+      1,
+      Math.min(20, Math.floor(Number(req.body?.quantity ?? req.query?.quantity) || 1))
+    );
+    const prod =
+      serverPricingCatalog.products[productId] ||
+      (productId ? resolveAuthoritativeProduct(productId, req.body?.productName) : undefined);
+    if (!prod || !productId || !serverPricingCatalog.products[prod.id]) {
       return res.status(404).json({
         success: false,
         error: DSLINK_PAY_MESSAGES_BN.optionUnavailable,
@@ -5822,7 +5861,9 @@ async function startServer() {
       quantity,
       lineTotal: Math.round(prod.price * quantity),
     });
-  });
+  };
+  app.post("/api/storefront/validate-selection", handleValidateSelection);
+  app.get("/api/storefront/validate-selection", handleValidateSelection);
 
   // Resolve short-lived checkout confirmation reference for the storefront Order Confirmed popup
   app.get("/api/pay/confirmation/:ref", (req, res) => {
@@ -9978,6 +10019,116 @@ async function startServer() {
       }
     },
     getLiveCatalogProducts: () => serverPricingCatalog.products,
+    onSyncOrderToMainQueue: (retailerOrder) => {
+      const mappedOrderId = retailerOrder.orderNumber || retailerOrder.orderRef;
+      const matchedRetailer = retailerSystemState.applications.find(
+        (r) => r.id === retailerOrder.retailerId
+      );
+      const totalMinor =
+        Number(
+          retailerOrder.pricing?.customerTotalMinor ??
+            retailerOrder.customerTotalMinor ??
+            0
+        ) || 0;
+      const totalBdt =
+        retailerOrder.currency === "BDT"
+          ? Math.round(totalMinor / 100)
+          : Math.round((totalMinor / 100) * 122);
+      const totalMajor = Math.round(totalMinor) / 100;
+      const fStatus = retailerOrder.fulfillmentStatus || retailerOrder.orderStatus || "pending";
+      const mappedStatus =
+        fStatus === "delivered"
+          ? "Delivered"
+          : fStatus === "shipped"
+          ? "Shipped"
+          : fStatus === "cancelled" || fStatus === "refunded"
+          ? "Cancelled"
+          : "Processing";
+      const mappedPaymentStatus =
+        retailerOrder.paymentStatus === "paid" || (retailerOrder.paymentStatus as string) === "verified"
+          ? "Verified Paid"
+          : retailerOrder.paymentStatus === "refunded"
+          ? "Refunded"
+          : String(retailerOrder.paymentMethod || "").toLowerCase().includes("cod")
+          ? "COD Pending Delivery"
+          : "Pending Verification";
+      const existingIdx = inMemoryOrders.findIndex(
+        (o) => o.orderId === mappedOrderId || o.retailerOrderId === retailerOrder.id
+      );
+      const syncedRecord = {
+        ...(existingIdx >= 0 ? inMemoryOrders[existingIdx] : {}),
+        orderId: mappedOrderId,
+        retailerOrderId: retailerOrder.id,
+        retailerId: retailerOrder.retailerId,
+        retailerReferenceNumber:
+          matchedRetailer?.reference || retailerOrder.retailerId,
+        retailerBusinessName: retailerOrder.retailerBusinessName,
+        retailerEmail: matchedRetailer?.email || "",
+        orderSource: "retailer_portal",
+        customerName: retailerOrder.customerName,
+        fullName: retailerOrder.customerName,
+        customerPhone: retailerOrder.customerPhone,
+        phone: retailerOrder.customerPhone,
+        customerEmail: retailerOrder.customerEmail,
+        email: retailerOrder.customerEmail,
+        address: retailerOrder.deliveryAddress,
+        serviceAddress: retailerOrder.serviceAddress,
+        starlinkSetupEmail: retailerOrder.starlinkSetupEmail,
+        countryCode: retailerOrder.countryIso2 || retailerOrder.destinationCountryIso2,
+        countryName: retailerOrder.countryName,
+        productId: retailerOrder.productId,
+        productName: retailerOrder.productName,
+        kitName: retailerOrder.kitName || retailerOrder.productName,
+        packagePlanId: retailerOrder.selectedPlanId,
+        packagePlanName: retailerOrder.selectedPlanName,
+        orderMode: retailerOrder.orderMode,
+        quantity: retailerOrder.quantity,
+        currency: retailerOrder.currency,
+        totalAmount: totalMajor,
+        orderTotalAmount: totalMajor,
+        orderTotalBdt: totalBdt,
+        paymentMethod: retailerOrder.paymentMethod,
+        paymentStatus: mappedPaymentStatus,
+        status: mappedStatus,
+        fulfillmentStatus: mappedStatus,
+        activationStatus: retailerOrder.activationStatus,
+        courierName: retailerOrder.courierName,
+        trackingNumber: retailerOrder.trackingNumber,
+        commissionRatePercent:
+          retailerOrder.pricing?.commissionRatePercent ??
+          retailerOrder.commissionRatePercent ??
+          10,
+        commissionMinor:
+          retailerOrder.pricing?.commissionMinor ??
+          retailerOrder.commissionMinor ??
+          0,
+        commissionStatus: retailerOrder.commissionStatus,
+        createdAt: retailerOrder.createdAt,
+        updatedAt: retailerOrder.updatedAt,
+      };
+      if (existingIdx >= 0) {
+        inMemoryOrders[existingIdx] = syncedRecord;
+      } else {
+        inMemoryOrders.unshift(syncedRecord);
+      }
+    },
+    onAuditLog: (entry) => {
+      recordAuditLog(
+        entry.action,
+        entry.actor,
+        entry.target || "retailer_system",
+        entry.details || {}
+      );
+    },
+  });
+
+  // Authoritative JSON 404 handler for any unmatched /api/* route (never falls back to HTML)
+  app.all("/api/*", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(404).json({
+      success: false,
+      error: `API endpoint not found: ${req.method} ${req.originalUrl}`,
+    });
   });
 
   const distPath = path.join(process.cwd(), "dist");
@@ -10136,12 +10287,14 @@ export class ErrorOverlay extends HTMLElement {}
     }
   });
 
-  const httpServer = app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on port ${PORT}`);
-  });
-  httpServer.on("error", (err: any) => {
-    console.error("[DSLink Server] HTTP listener error:", err?.message || err);
-  });
+  if (!process.env.VERCEL) {
+    const httpServer = app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+    httpServer.on("error", (err: any) => {
+      console.error("[DSLink Server] HTTP listener error:", err?.message || err);
+    });
+  }
 }
 
 process.on("unhandledRejection", (reason) => {
@@ -10152,3 +10305,5 @@ startServer().catch((err) => {
   console.error("[DSLink Server] Fatal startup error:", err);
   process.exit(1);
 });
+
+export default app;

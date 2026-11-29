@@ -75,11 +75,11 @@ function resolveInitialVariantId(productId: string): string {
 }
 
 const STOREFRONT_MESSAGES_BN = {
-  addedToCart: 'কার্টে যোগ হয়েছে',
-  addToCartError: 'কার্টে যোগ করা যায়নি। আবার চেষ্টা করুন।',
-  optionUnavailable: 'এই অপশনটি বর্তমানে উপলভ্য নেই।',
-  openingCheckout: 'চেকআউট খোলা হচ্ছে…',
-  checkoutError: 'চেকআউট খোলা যায়নি। আবার চেষ্টা করুন।',
+  addedToCart: 'কার্টে যোগ হয়েছে (Added to cart)',
+  addToCartError: 'সার্ভারের সাথে সংযোগ করা যায়নি। আবার চেষ্টা করুন। (Could not verify pricing/availability. Please retry.)',
+  optionUnavailable: 'এই অপশনটি বর্তমানে উপলভ্য নেই। (This option is currently unavailable.)',
+  openingCheckout: 'চেকআউট খোলা হচ্ছে… (Opening checkout…)',
+  checkoutError: 'চেকআউট খোলা যায়নি। আবার চেষ্টা করুন। (Could not open checkout. Please retry.)',
 } as const;
 
 export const KitDetailPage: React.FC<KitDetailPageProps> = ({
@@ -95,6 +95,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
   const [feedback, setFeedback] = useState<{
     tone: 'success' | 'error' | 'info';
     message: string;
+    retryAction?: 'add_to_cart' | 'order_now';
   } | null>(null);
   const [orderingNow, setOrderingNow] = useState(false);
   const [addingToCart, setAddingToCart] = useState(false);
@@ -108,8 +109,37 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
   }, [productId]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncFromUrl = () => {
+      const resolved = resolveInitialVariantId(productId);
+      setSelectedId((prev) => (prev !== resolved ? resolved : prev));
+    };
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
+  }, [productId]);
+
+  useEffect(() => {
     setActivePhotoIndex(0);
   }, [selectedId]);
+
+  const handleSelectVariant = (variant: CentralProductPrice) => {
+    setSelectedId(variant.id);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (variant.variantType === 'bd_residential' || variant.id.endsWith('-bd-residential')) {
+        url.searchParams.set('variant', 'bd-residential');
+      } else {
+        url.searchParams.delete('variant');
+      }
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+    const optionUnavailable = variant.active === false || variant.stock <= 0;
+    setFeedback(
+      optionUnavailable
+        ? { tone: 'error', message: STOREFRONT_MESSAGES_BN.optionUnavailable }
+        : null
+    );
+  };
 
   const activeProduct: CentralProductPrice | undefined =
     pricing.products[selectedId] || getProduct(selectedId) || pricing.products['starlink-standard-4x'];
@@ -165,7 +195,8 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
   };
 
   const validateAndSyncCatalogSelection = async (
-    targetProduct: CentralProductPrice
+    targetProduct: CentralProductPrice,
+    retryAction: 'add_to_cart' | 'order_now'
   ): Promise<CentralProductPrice | null> => {
     try {
       const res = await fetch('/api/storefront/validate-selection', {
@@ -174,22 +205,24 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
         body: JSON.stringify({
           productId: targetProduct.id,
           variantId: targetProduct.id,
+          variant:
+            targetProduct.variantType === 'bd_residential' ? 'bd-residential' : 'global',
           quantity: 1,
         }),
       });
-      if (res.status === 404 || res.status === 409) {
+      if (res.status === 409) {
         setFeedback({ tone: 'error', message: STOREFRONT_MESSAGES_BN.optionUnavailable });
         return null;
       }
       if (res.ok) {
         const data = await res.json();
         if (data?.product) {
-          // Refresh live client pricing cache if server price changed
           if (Number(data.product.price) !== Number(targetProduct.price)) {
             await fetchCentralPricing(true);
           }
           return {
             ...targetProduct,
+            id: data.product.id || targetProduct.id,
             name: data.product.name || targetProduct.name,
             price: Number(data.product.price),
             stock: Number(data.product.stock ?? targetProduct.stock),
@@ -197,15 +230,18 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
           };
         }
       }
-      // Fallback to live pricing refresh if endpoint unavailable
-      const fresh = await fetchCentralPricing(true);
-      const serverProd = fresh.products[targetProduct.id];
-      if (!serverProd || serverProd.active === false || serverProd.stock <= 0) {
-        setFeedback({ tone: 'error', message: STOREFRONT_MESSAGES_BN.optionUnavailable });
-        return null;
-      }
-      return serverProd;
+      setFeedback({
+        tone: 'error',
+        message: STOREFRONT_MESSAGES_BN.addToCartError,
+        retryAction,
+      });
+      return null;
     } catch {
+      setFeedback({
+        tone: 'error',
+        message: STOREFRONT_MESSAGES_BN.addToCartError,
+        retryAction,
+      });
       return null;
     }
   };
@@ -218,10 +254,14 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
     setAddingToCart(true);
     setFeedback(null);
     try {
-      const validated = await validateAndSyncCatalogSelection(activeProduct);
+      const validated = await validateAndSyncCatalogSelection(activeProduct, 'add_to_cart');
       if (!validated) {
         setFeedback((prev) =>
-          prev || { tone: 'error', message: STOREFRONT_MESSAGES_BN.addToCartError }
+          prev || {
+            tone: 'error',
+            message: STOREFRONT_MESSAGES_BN.addToCartError,
+            retryAction: 'add_to_cart',
+          }
         );
         return;
       }
@@ -234,7 +274,11 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
       });
       setFeedback({ tone: 'success', message: STOREFRONT_MESSAGES_BN.addedToCart });
     } catch {
-      setFeedback({ tone: 'error', message: STOREFRONT_MESSAGES_BN.addToCartError });
+      setFeedback({
+        tone: 'error',
+        message: STOREFRONT_MESSAGES_BN.addToCartError,
+        retryAction: 'add_to_cart',
+      });
     } finally {
       setAddingToCart(false);
     }
@@ -248,12 +292,16 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
     setOrderingNow(true);
     setFeedback({ tone: 'info', message: STOREFRONT_MESSAGES_BN.openingCheckout });
     try {
-      const validated = await validateAndSyncCatalogSelection(activeProduct);
+      const validated = await validateAndSyncCatalogSelection(activeProduct, 'order_now');
       if (!validated) {
         setFeedback((prev) =>
           prev && prev.tone === 'error'
             ? prev
-            : { tone: 'error', message: STOREFRONT_MESSAGES_BN.checkoutError }
+            : {
+                tone: 'error',
+                message: STOREFRONT_MESSAGES_BN.checkoutError,
+                retryAction: 'order_now',
+              }
         );
         setOrderingNow(false);
         return;
@@ -271,7 +319,11 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
         window.location.href = hrefFor('/cart');
       }
     } catch {
-      setFeedback({ tone: 'error', message: STOREFRONT_MESSAGES_BN.checkoutError });
+      setFeedback({
+        tone: 'error',
+        message: STOREFRONT_MESSAGES_BN.checkoutError,
+        retryAction: 'order_now',
+      });
       setOrderingNow(false);
     }
   };
@@ -468,20 +520,12 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {familyVariants.map((variant) => {
                     const selected = variant.id === activeProduct.id;
-                    const optionUnavailable = variant.active === false || variant.stock <= 0;
                     return (
                       <button
                         key={variant.id}
                         type="button"
                         aria-pressed={selected}
-                        onClick={() => {
-                          setSelectedId(variant.id);
-                          setFeedback(
-                            optionUnavailable
-                              ? { tone: 'error', message: STOREFRONT_MESSAGES_BN.optionUnavailable }
-                              : null
-                          );
-                        }}
+                        onClick={() => handleSelectVariant(variant)}
                         className={`text-left rounded-xl border p-4 min-h-[44px] transition-colors cursor-pointer space-y-1.5 ${
                           selected
                             ? 'border-cyan-400 bg-[#0e1726] ring-1 ring-cyan-400/50'
@@ -551,6 +595,15 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                   ? 'One-time rental fee. Monthly Starlink subscription is billed separately.'
                   : 'Hardware kit price. Monthly Starlink subscription is billed separately.'}
               </p>
+
+              {!isRental && (
+                <div className="pt-2 border-t border-slate-800/80 text-xs text-emerald-300 flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    <strong>3-Month Starlink Service Credit Promo:</strong> Eligible on qualifying purchase-kit orders paid in advance via Bangla QR (excludes Rental and Cash on Delivery).
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Single Roaming Eligibility Note Placed Near the USA Kit · Roam Unlimited Option */}
@@ -622,7 +675,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                 <div
                   role="status"
                   aria-live="polite"
-                  className={`rounded-lg border px-3.5 py-2.5 text-sm font-medium font-bengali ${
+                  className={`rounded-lg border px-3.5 py-2.5 text-sm font-medium font-bengali flex flex-wrap items-center justify-between gap-2 ${
                     feedback.tone === 'success'
                       ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200'
                       : feedback.tone === 'error'
@@ -630,7 +683,23 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                       : 'border-cyan-500/40 bg-cyan-950/40 text-cyan-200'
                   }`}
                 >
-                  {feedback.message}
+                  <span>{feedback.message}</span>
+                  {feedback.retryAction && (
+                    <button
+                      type="button"
+                      data-testid="detail-retry-validation"
+                      onClick={() => {
+                        if (feedback.retryAction === 'order_now') {
+                          handleOrderNowAction();
+                        } else {
+                          handleAddToCartAction();
+                        }
+                      }}
+                      className="px-3 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-xs font-bold text-white cursor-pointer transition-colors"
+                    >
+                      Retry
+                    </button>
+                  )}
                 </div>
               )}
             </div>

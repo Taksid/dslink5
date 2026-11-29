@@ -118,33 +118,39 @@ export default function App() {
   const [currentPath, setCurrentPath] = useState(
     typeof window !== 'undefined' ? window.location.pathname : '/'
   );
+  const [, setCurrentSearch] = useState(
+    typeof window !== 'undefined' ? window.location.search : ''
+  );
 
   const retailerPublicRoute = parsePublicRetailerRoute(currentPath);
   const parsedRoute = parseLocalePath(currentPath);
 
-  // Normalize non-canonical prefixes like /en or /zh-cn or non-canonical retailer country slugs on client navigation
+  // Normalize non-canonical prefixes like /en or /zh-cn or legacy /resell /reseller slugs on client navigation
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const qs = window.location.search || '';
+    const hash = window.location.hash || '';
     if (retailerPublicRoute?.kind === 'redirect_to_canonical' && retailerPublicRoute.redirectTarget) {
-      const qs = window.location.search || '';
-      const target = `${retailerPublicRoute.redirectTarget}${qs}`;
+      const target = `${retailerPublicRoute.redirectTarget}${qs}${hash}`;
       window.history.replaceState({}, '', target);
       setCurrentPath(retailerPublicRoute.redirectTarget);
+      setCurrentSearch(qs);
       return;
     }
     if (parsedRoute.canonicalRedirectPath) {
-      const qs = window.location.search || '';
-      const target = `${parsedRoute.canonicalRedirectPath}${qs}`;
+      const target = `${parsedRoute.canonicalRedirectPath}${qs}${hash}`;
       window.history.replaceState({}, '', target);
       setCurrentPath(parsedRoute.canonicalRedirectPath);
+      setCurrentSearch(qs);
     }
   }, [parsedRoute.canonicalRedirectPath, retailerPublicRoute?.kind, retailerPublicRoute?.redirectTarget]);
 
   const navigateTo = (path: string) => {
+    const rawPathPart = path.split('#')[0].split('?')[0] || '/';
     const isDirectRetailerOrPortalPath =
-      path === '/retailer' ||
-      path.startsWith('/retailer/') ||
-      Boolean(parsePublicRetailerRoute(path));
+      rawPathPart === '/retailer' ||
+      rawPathPart.startsWith('/retailer/') ||
+      Boolean(parsePublicRetailerRoute(rawPathPart));
     const localized = isDirectRetailerOrPortalPath
       ? path
       : buildLocalePath(path, parsedRoute.locale);
@@ -153,12 +159,30 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       const countrySim = params.get('country');
       if (countrySim && !localized.includes('?')) {
-        targetUrl = `${localized}?country=${encodeURIComponent(countrySim)}`;
+        const [beforeHash, hashPart] = localized.split('#');
+        targetUrl = `${beforeHash}?country=${encodeURIComponent(countrySim)}${hashPart ? `#${hashPart}` : ''}`;
       }
     }
+    const cleanPathname = targetUrl.split('#')[0].split('?')[0] || '/';
+    const queryPartIndex = targetUrl.indexOf('?');
+    const hashPartIndex = targetUrl.indexOf('#');
+    const cleanSearch =
+      queryPartIndex >= 0
+        ? targetUrl.slice(queryPartIndex, hashPartIndex >= 0 && hashPartIndex > queryPartIndex ? hashPartIndex : undefined)
+        : '';
+
     window.history.pushState({}, '', targetUrl);
-    setCurrentPath(localized);
-    window.scrollTo(0, 0);
+    setCurrentPath(cleanPathname);
+    setCurrentSearch(cleanSearch);
+    if (hashPartIndex >= 0) {
+      const hashId = targetUrl.slice(hashPartIndex + 1);
+      setTimeout(() => {
+        const el = document.getElementById(hashId);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    } else {
+      window.scrollTo(0, 0);
+    }
   };
 
   const activeDomain: SupportedDomain =
@@ -172,13 +196,20 @@ export default function App() {
 
   useEffect(() => {
     let lastPath = window.location.pathname;
+    let lastSearch = window.location.search;
 
     const handleLocationChange = () => {
       const path = window.location.pathname;
-      if (path !== lastPath) {
+      const search = window.location.search;
+      if (path !== lastPath || search !== lastSearch) {
+        const pathChanged = path !== lastPath;
         lastPath = path;
+        lastSearch = search;
         setCurrentPath(path);
-        window.scrollTo(0, 0);
+        setCurrentSearch(search);
+        if (pathChanged) {
+          window.scrollTo(0, 0);
+        }
       }
     };
 

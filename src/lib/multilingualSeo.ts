@@ -727,6 +727,7 @@ export function getLocalizedRouteSeo(
       : parsed.basePath;
   const lowerPath = rawBasePath.toLowerCase();
   const isResellPublicRoute =
+    lowerPath === '/retailer' ||
     lowerPath === '/resell' ||
     lowerPath === '/resell/authorized-retailer' ||
     lowerPath === '/resell/business-partnership';
@@ -788,14 +789,14 @@ export function getLocalizedRouteSeo(
     let entryKey: keyof typeof ROUTE_SEO_CATALOG =
       domain === 'devsparksoft.com.bd' ? 'home_devsparksoft' : 'home_dslink';
 
-    if (lowerPath === '/resell') {
-      canonicalBasePath = '/resell';
+    if (lowerPath === '/retailer' || lowerPath === '/resell') {
+      canonicalBasePath = '/retailer';
       entryKey = 'resell';
     } else if (lowerPath === '/resell/authorized-retailer') {
-      canonicalBasePath = '/resell/authorized-retailer';
+      canonicalBasePath = '/retailer';
       entryKey = 'resell_authorized_retailer';
     } else if (lowerPath === '/resell/business-partnership') {
-      canonicalBasePath = '/resell/business-partnership';
+      canonicalBasePath = '/retailer';
       entryKey = 'resell_business_partnership';
     } else if (lowerPath === '/starlink-bangladesh') {
       canonicalBasePath = '/starlink-bangladesh';

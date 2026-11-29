@@ -824,18 +824,18 @@ export function generateServerRenderedBodyHtml(
       <div class="min-h-screen bg-white text-slate-900 px-6 py-10 max-w-5xl mx-auto space-y-6">
         <nav aria-label="Breadcrumb" class="text-xs text-slate-600">
           <a href="${locLink('/')}">Home</a> /
-          <a href="${locLink('/resell')}">Resell</a>
+          <a href="${locLink('/retailer')}">Retailer</a>
           ${isRetailer ? ' / <span>Authorized Retailer</span>' : isPartner ? ' / <span>Business Partnership</span>' : ''}
         </nav>
         <h1 class="text-3xl font-bold text-slate-900">${escapeHtmlAttr(h1Text)}</h1>
         <p class="text-base text-slate-700">${escapeHtmlAttr(bodyParagraph)}</p>
         <div>
-          <a href="/reseller/portal?type=${portalType}" class="inline-block px-5 py-3 rounded-xl bg-emerald-600 text-white font-semibold">${escapeHtmlAttr(primaryBtnLabel)}</a>
+          <a href="/retailer/portal?type=${portalType}" class="inline-block px-5 py-3 rounded-xl bg-emerald-600 text-white font-semibold">${escapeHtmlAttr(primaryBtnLabel)}</a>
         </div>
         <nav aria-label="Application Hub Cross-Links" class="text-sm space-x-4">
-          <a href="${locLink('/resell')}">Starlink Reseller Application</a> ·
-          <a href="${locLink('/resell/authorized-retailer')}">Authorized Retailer Inquiry</a> ·
-          <a href="${locLink('/resell/business-partnership')}">Business Partnership Inquiry</a>
+          <a href="${locLink('/retailer#retailer-apply-form')}">Starlink Reseller Application</a> ·
+          <a href="${locLink('/retailer?inquiry=authorized-retailer#retailer-apply-form')}">Authorized Retailer Inquiry</a> ·
+          <a href="${locLink('/retailer?inquiry=business-partnership#retailer-apply-form')}">Business Partnership Inquiry</a>
         </nav>
         <nav aria-label="Language switcher">${languageNavLinks}</nav>
         ${socialFooterHtml}
@@ -1054,7 +1054,7 @@ export function generateServerRenderedBodyHtml(
           <a href="${locLink('/')}">Home</a> ·
           <a href="${locLink('/kits')}">Starlink Kits</a> ·
           <a href="${locLink('/rental')}">Starlink Rental Kit</a> ·
-          <a href="${locLink('/resell')}">Resell &amp; Partner</a> ·
+          <a href="${locLink('/retailer')}">Retailer &amp; Partner</a> ·
           <a href="${locLink('/worldwide-delivery')}">Worldwide Delivery</a> ·
           <a href="${locLink('/Legal')}">${escapeHtmlAttr(heroCopy.legalLabel)}</a> ·
           <a href="${locLink('/support')}">${escapeHtmlAttr(heroCopy.supportLabel)}</a>

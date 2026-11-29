@@ -23,7 +23,7 @@
       ]
     },
     {
-      "source": "/(admin|cart|checkout|account|track|promos)(.*)",
+      "source": "/(admin|cart|checkout|account|track|promos|pay|retailer/portal|retailer/login|retailer/set-password)(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -32,7 +32,7 @@
       ]
     },
     {
-      "source": "/(bn|my|zh-hans)/(admin|cart|checkout|account|track|promos)(.*)",
+      "source": "/(bn|my|zh-hans)/(admin|cart|checkout|account|track|promos|pay|retailer/portal|retailer/login|retailer/set-password)(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -61,9 +61,68 @@
       "source": "/zh-cn/:path*",
       "destination": "/zh-hans/:path*",
       "permanent": true
+    },
+    {
+      "source": "/resell/authorized-retailer",
+      "destination": "/retailer?inquiry=authorized-retailer",
+      "permanent": true
+    },
+    {
+      "source": "/resell/business-partnership",
+      "destination": "/retailer?inquiry=business-partnership",
+      "permanent": true
+    },
+    {
+      "source": "/resell",
+      "destination": "/retailer",
+      "permanent": true
+    },
+    {
+      "source": "/resell/:path*",
+      "destination": "/retailer",
+      "permanent": true
+    },
+    {
+      "source": "/reseller",
+      "destination": "/retailer",
+      "permanent": true
+    },
+    {
+      "source": "/reseller/portal",
+      "destination": "/retailer/portal",
+      "permanent": true
+    },
+    {
+      "source": "/reseller/login",
+      "destination": "/retailer/login",
+      "permanent": true
+    },
+    {
+      "source": "/reseller/set-password",
+      "destination": "/retailer/set-password",
+      "permanent": true
+    },
+    {
+      "source": "/(bn|my|zh-hans)/resell",
+      "destination": "/$1/retailer",
+      "permanent": true
+    },
+    {
+      "source": "/(bn|my|zh-hans)/resell/:path*",
+      "destination": "/$1/retailer",
+      "permanent": true
+    },
+    {
+      "source": "/(bn|my|zh-hans)/reseller",
+      "destination": "/$1/retailer",
+      "permanent": true
     }
   ],
   "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    },
     {
       "source": "/robots.txt",
       "has": [
@@ -111,10 +170,6 @@
     {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
-    },
-    {
-      "source": "/api/(.*)",
-      "destination": "/api/$1"
     },
     {
       "source": "/((?!api/|assets/|bn$|bn/|my$|my/|zh-hans$|zh-hans/|favicon|apple-touch-icon|logo|dslink-logo|brand-logo|og-image|manifest\\.json|robots|sitemap|google2d34e96e89254a29).*)",

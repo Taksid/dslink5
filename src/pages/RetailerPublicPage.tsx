@@ -416,6 +416,47 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
     }
   };
 
+  const [lookupRef, setLookupRef] = useState('');
+  const [lookupEmail, setLookupEmail] = useState('');
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupError, setLookupError] = useState('');
+  const [lookupResult, setLookupResult] = useState<{
+    referenceNumber: string;
+    businessName: string;
+    countryName: string;
+    status: 'pending' | 'needs_info' | 'approved' | 'declined';
+    statusLabel: string;
+    adminNote?: string;
+    updatedAt: string;
+  } | null>(null);
+
+  const handleLookupApplicationStatus = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    setLookupError('');
+    setLookupResult(null);
+    if (!lookupRef.trim() && !lookupEmail.trim()) {
+      setLookupError('Enter your Reference Number (e.g. RET-APP-21679) or registered email.');
+      return;
+    }
+    setLookupLoading(true);
+    try {
+      const qs = new URLSearchParams();
+      if (lookupRef.trim()) qs.set('reference', lookupRef.trim());
+      if (lookupEmail.trim()) qs.set('email', lookupEmail.trim());
+      const res = await fetch(`/api/retailer/applications/status?${qs.toString()}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.application) {
+        setLookupError(data?.error || 'No application found with that reference or email.');
+        return;
+      }
+      setLookupResult(data.application);
+    } catch {
+      setLookupError('Could not check application status right now. Please try again.');
+    } finally {
+      setLookupLoading(false);
+    }
+  };
+
   return (
     <div
       dir={langMeta.dir}
@@ -888,7 +929,7 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
                 <div className="rounded-lg border border-emerald-500/30 bg-[#04070c] p-3">
                   <div className="text-slate-400">Account Status</div>
                   <div className="text-amber-300 font-bold text-sm mt-1">
-                    {pack.receiptStatusPending}
+                    Pending Review ({pack.receiptStatusPending})
                   </div>
                 </div>
                 <div className="rounded-lg border border-emerald-500/30 bg-[#04070c] p-3">
@@ -898,10 +939,23 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
                   </div>
                 </div>
               </div>
-              <p className="text-xs text-slate-400">
-                Your portal remains locked until DSLink verifies your business and sends your
-                single-use &ldquo;Set your DevSpark Link password&rdquo; link.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <p className="text-xs text-slate-300">
+                  Your portal remains locked until DSLink verifies your business and sends your
+                  single-use &ldquo;Set your DevSpark Link password&rdquo; link.
+                </p>
+                <a
+                  href={`https://wa.me/8801326370218?text=${encodeURIComponent(
+                    `Hello DSLink Retailer Desk, I submitted retailer application ${submissionReceipt.referenceNumber} (${submissionReceipt.businessName}).`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 text-xs font-bold"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>WhatsApp Support (+880 1326-370218)</span>
+                </a>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleSubmitApplication} className="space-y-5">
@@ -1133,6 +1187,115 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
               </button>
             </form>
           )}
+
+          {/* Application Status Lookup Card (Pending Review / Needs Info / Approved / Declined) */}
+          <div className="pt-6 border-t border-slate-800 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  Track Your Application Status
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Already applied? Enter your Reference Number (e.g. RET-APP-21679) or email to view your status (Pending Review, Needs Information, Approved, or Declined).
+                </p>
+              </div>
+              <a
+                href="/retailer/portal"
+                onClick={(e) => navigateLink(e, '/retailer/portal')}
+                className="text-xs font-semibold text-cyan-300 hover:text-cyan-200 underline underline-offset-4"
+              >
+                Approved Retailer Login →
+              </a>
+            </div>
+
+            <form
+              onSubmit={handleLookupApplicationStatus}
+              className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
+            >
+              <label className="space-y-1 text-xs">
+                <span className="text-slate-300 font-medium">Reference Number</span>
+                <input
+                  type="text"
+                  value={lookupRef}
+                  onChange={(e) => setLookupRef(e.target.value)}
+                  placeholder="RET-APP-21679"
+                  className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-xs sm:text-sm text-white font-mono placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span className="text-slate-300 font-medium">Or Registered Email</span>
+                <input
+                  type="email"
+                  value={lookupEmail}
+                  onChange={(e) => setLookupEmail(e.target.value)}
+                  placeholder="partner@shop.com"
+                  className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={lookupLoading}
+                className="min-h-[40px] px-4 py-2 rounded-lg border border-cyan-400/50 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 text-xs sm:text-sm font-bold cursor-pointer transition-colors"
+              >
+                {lookupLoading ? 'Checking…' : 'Check Application Status'}
+              </button>
+            </form>
+
+            {lookupError && (
+              <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-3.5 py-2.5 text-xs text-rose-200">
+                {lookupError}
+              </div>
+            )}
+
+            {lookupResult && (
+              <div className="rounded-xl border border-slate-700 bg-[#04070c] p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <div className="text-slate-400 font-mono">Reference</div>
+                  <div className="text-cyan-300 font-mono font-bold mt-0.5">
+                    {lookupResult.referenceNumber}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-400 font-mono">Business</div>
+                  <div className="text-white font-semibold mt-0.5">
+                    {lookupResult.businessName} ({lookupResult.countryName})
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-400 font-mono">Status</div>
+                  <div
+                    className={`font-bold mt-0.5 ${
+                      lookupResult.status === 'approved'
+                        ? 'text-emerald-300'
+                        : lookupResult.status === 'declined'
+                        ? 'text-rose-300'
+                        : 'text-amber-300'
+                    }`}
+                  >
+                    {lookupResult.statusLabel}
+                  </div>
+                </div>
+                <div className="flex items-center sm:justify-end">
+                  <a
+                    href={`https://wa.me/8801326370218?text=${encodeURIComponent(
+                      `Hello DSLink Retailer Desk, checking status for ${lookupResult.referenceNumber} (${lookupResult.businessName}).`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-emerald-300 hover:text-emerald-200 font-semibold"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>WhatsApp Support</span>
+                  </a>
+                </div>
+                {lookupResult.adminNote && (
+                  <div className="sm:col-span-4 pt-2 border-t border-slate-800 text-amber-200">
+                    <strong>DSLink Verification Note:</strong> {lookupResult.adminNote}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </section>
 
         {/* Crawlable 249-Country Directory */}

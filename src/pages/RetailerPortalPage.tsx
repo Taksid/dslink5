@@ -40,6 +40,7 @@ type PortalTab =
   | 'activation'
   | 'commission'
   | 'payouts'
+  | 'profile_kyc'
   | 'support';
 
 const PACKAGE_OPTIONS = [
@@ -128,6 +129,20 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
     null
   );
 
+  // Profile & KYC update state
+  const [profileContactName, setProfileContactName] = useState('');
+  const [profileBusinessName, setProfileBusinessName] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
+  const [profileWhatsapp, setProfileWhatsapp] = useState('');
+  const [profileDistrictCity, setProfileDistrictCity] = useState('');
+  const [profileBusinessAddress, setProfileBusinessAddress] = useState('');
+  const [profileWebsite, setProfileWebsite] = useState('');
+  const [profileKycDataUrl, setProfileKycDataUrl] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileFeedback, setProfileFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(
+    null
+  );
+
   // Enforce noindex, nofollow on private retailer portal
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -181,6 +196,15 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
       const data = await res.json();
       if (res.ok) {
         setOverviewData(data);
+        if (data?.retailer) {
+          setProfileContactName(data.retailer.contactName || '');
+          setProfileBusinessName(data.retailer.businessName || '');
+          setProfilePhone(data.retailer.phone || '');
+          setProfileWhatsapp(data.retailer.whatsapp || '');
+          setProfileDistrictCity(data.retailer.districtOrCity || '');
+          setProfileBusinessAddress(data.retailer.businessAddress || '');
+          setProfileWebsite(data.retailer.websiteOrPageUrl || '');
+        }
       }
     } finally {
       setLoadingOverview(false);
@@ -620,8 +644,8 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
   // --- SCREEN 3: Authenticated 8-Tab Retailer Dashboard ---
   const profile = overviewData?.retailer;
   const balances = overviewData?.balances || {
-    BDT: { pendingMinor: 0, availableMinor: 0, reservedMinor: 0, paidMinor: 0 },
-    USD: { pendingMinor: 0, availableMinor: 0, reservedMinor: 0, paidMinor: 0 },
+    BDT: { pendingMinor: 0, availableMinor: 0, reservedMinor: 0, paidMinor: 0, reversedMinor: 0 },
+    USD: { pendingMinor: 0, availableMinor: 0, reservedMinor: 0, paidMinor: 0, reversedMinor: 0 },
   };
   const orders: any[] = overviewData?.orders || [];
   const ledger: any[] = overviewData?.ledger || [];
@@ -631,12 +655,13 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
 
   const tabs: Array<{ id: PortalTab; label: string; icon: any }> = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'catalog', label: 'Catalog', icon: ShoppingBag },
-    { id: 'create_order', label: 'Create Order', icon: PlusCircle },
-    { id: 'my_orders', label: `My Orders (${orders.length})`, icon: Package },
+    { id: 'catalog', label: 'Catalog and Pricing', icon: ShoppingBag },
+    { id: 'create_order', label: 'New Order', icon: PlusCircle },
+    { id: 'my_orders', label: `Orders and Tracking (${orders.length})`, icon: Package },
     { id: 'activation', label: `Activation Status (${activationOrders.length})`, icon: Activity },
-    { id: 'commission', label: 'Commission', icon: Wallet },
+    { id: 'commission', label: 'Commissions and Payouts', icon: Wallet },
     { id: 'payouts', label: 'Payouts', icon: Banknote },
+    { id: 'profile_kyc', label: 'Profile and KYC', icon: ShieldCheck },
     { id: 'support', label: 'Support', icon: MessageCircle },
   ];
 
@@ -1261,7 +1286,54 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
         {/* TAB 6: COMMISSION LEDGER */}
         {activeTab === 'commission' && (
           <div className="space-y-4">
-            <h2 className="text-lg font-bold text-white">Commission Ledger (Minor-Unit Audit)</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-white">
+                  Commissions and Payouts Ledger (Minor-Unit Audit)
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Partner Tier Commission Rate:{' '}
+                  <strong className="text-cyan-300 font-mono">
+                    {profile?.commissionRatePercent || 10}%
+                  </strong>{' '}
+                  (10%–15% by tier/agreement) + 100% of any markup above DSLink list price
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('payouts')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#04131a] font-bold text-xs cursor-pointer"
+              >
+                <Banknote className="w-3.5 h-3.5" />
+                <span>Request Payout</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-amber-500/30 bg-[#0b0f17] p-3.5">
+                <div className="text-[11px] text-slate-400">Pending Balance</div>
+                <div className="text-base font-mono font-bold text-amber-300 mt-0.5">
+                  {formatMinor(balances.BDT?.pendingMinor || 0, 'BDT')}
+                </div>
+              </div>
+              <div className="rounded-xl border border-emerald-500/30 bg-[#0b0f17] p-3.5">
+                <div className="text-[11px] text-slate-400">Available Balance</div>
+                <div className="text-base font-mono font-bold text-emerald-300 mt-0.5">
+                  {formatMinor(balances.BDT?.availableMinor || 0, 'BDT')}
+                </div>
+              </div>
+              <div className="rounded-xl border border-cyan-500/30 bg-[#0b0f17] p-3.5">
+                <div className="text-[11px] text-slate-400">Paid Out</div>
+                <div className="text-base font-mono font-bold text-cyan-300 mt-0.5">
+                  {formatMinor(balances.BDT?.paidMinor || 0, 'BDT')}
+                </div>
+              </div>
+              <div className="rounded-xl border border-rose-500/30 bg-[#0b0f17] p-3.5">
+                <div className="text-[11px] text-slate-400">Reversed / Adjusted</div>
+                <div className="text-base font-mono font-bold text-rose-300 mt-0.5">
+                  {formatMinor(balances.BDT?.reversedMinor || 0, 'BDT')}
+                </div>
+              </div>
+            </div>
             <div className="rounded-xl border border-slate-800 bg-[#0b0f17] overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 text-slate-400 font-mono uppercase">
@@ -1449,7 +1521,206 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
           </div>
         )}
 
-        {/* TAB 8: SUPPORT */}
+        {/* TAB 8: PROFILE AND KYC */}
+        {activeTab === 'profile_kyc' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!authToken) return;
+                setProfileSaving(true);
+                setProfileFeedback(null);
+                try {
+                  const res = await fetch('/api/retailer/me/profile', {
+                    method: 'PUT',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      Authorization: `Bearer ${authToken}`,
+                    },
+                    body: JSON.stringify({
+                      contactName: profileContactName,
+                      businessName: profileBusinessName,
+                      phone: profilePhone,
+                      whatsapp: profileWhatsapp,
+                      districtOrCity: profileDistrictCity,
+                      businessAddress: profileBusinessAddress,
+                      websiteOrPageUrl: profileWebsite,
+                      ...(profileKycDataUrl ? { kycVerificationDataUrl: profileKycDataUrl } : {}),
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    setProfileFeedback({
+                      tone: 'err',
+                      text: data.error || 'Could not update profile.',
+                    });
+                    return;
+                  }
+                  setProfileFeedback({
+                    tone: 'ok',
+                    text: 'Partner profile & KYC records updated.',
+                  });
+                  setProfileKycDataUrl('');
+                  fetchOverview(authToken);
+                } catch {
+                  setProfileFeedback({ tone: 'err', text: 'Network error updating profile.' });
+                } finally {
+                  setProfileSaving(false);
+                }
+              }}
+              className="lg:col-span-7 rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-bold text-white">Partner Profile &amp; KYC Verification</h2>
+                  <p className="text-xs text-slate-400">
+                    Reference: <span className="font-mono text-cyan-300">{profile?.referenceNumber}</span> ·
+                    Commission Tier:{' '}
+                    <span className="font-mono text-emerald-300">
+                      {profile?.commissionRatePercent || 10}%
+                    </span>
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-mono font-bold">
+                  APPROVED RETAILER
+                </span>
+              </div>
+
+              {profileFeedback && (
+                <div
+                  className={`rounded-lg border p-3 text-xs ${
+                    profileFeedback.tone === 'ok'
+                      ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
+                      : 'border-rose-500/40 bg-rose-950/40 text-rose-200'
+                  }`}
+                >
+                  {profileFeedback.text}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <label className="space-y-1">
+                  <span className="font-semibold text-slate-200">Contact Name</span>
+                  <input
+                    type="text"
+                    required
+                    value={profileContactName}
+                    onChange={(e) => setProfileContactName(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-sm text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="font-semibold text-slate-200">Business / Store Name</span>
+                  <input
+                    type="text"
+                    required
+                    value={profileBusinessName}
+                    onChange={(e) => setProfileBusinessName(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-sm text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="font-semibold text-slate-200">Phone Number</span>
+                  <input
+                    type="text"
+                    required
+                    value={profilePhone}
+                    onChange={(e) => setProfilePhone(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-sm text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="font-semibold text-slate-200">WhatsApp Number</span>
+                  <input
+                    type="text"
+                    value={profileWhatsapp}
+                    onChange={(e) => setProfileWhatsapp(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-sm text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="font-semibold text-slate-200">District / City</span>
+                  <input
+                    type="text"
+                    required
+                    value={profileDistrictCity}
+                    onChange={(e) => setProfileDistrictCity(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-sm text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="font-semibold text-slate-200">Website / Page URL</span>
+                  <input
+                    type="text"
+                    value={profileWebsite}
+                    onChange={(e) => setProfileWebsite(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-sm text-white"
+                  />
+                </label>
+              </div>
+              <label className="block space-y-1 text-xs">
+                <span className="font-semibold text-slate-200">Business Address</span>
+                <input
+                  type="text"
+                  required
+                  value={profileBusinessAddress}
+                  onChange={(e) => setProfileBusinessAddress(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-sm text-white"
+                />
+              </label>
+              <label className="block space-y-1 text-xs">
+                <span className="font-semibold text-slate-200">
+                  Update Private Verification / KYC Document (Trade License, NID, or Storefront Photo)
+                </span>
+                <input
+                  type="file"
+                  accept="image/*,application/pdf"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === 'string') {
+                        setProfileKycDataUrl(reader.result);
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                  className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-xs text-slate-300"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={profileSaving}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-60 text-[#04131a] font-bold text-sm cursor-pointer"
+              >
+                {profileSaving ? 'Saving Profile & KYC...' : 'Save Profile & KYC'}
+              </button>
+            </form>
+
+            <div className="lg:col-span-5 rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 space-y-3 text-xs text-slate-300">
+              <h3 className="text-base font-bold text-white">KYC &amp; Data Privacy Status</h3>
+              <p>
+                Registered Email: <strong className="text-white">{profile?.email}</strong>
+              </p>
+              <p>
+                Country: <strong className="text-white">{profile?.countryName} ({profile?.countryIso2})</strong>
+              </p>
+              <p>
+                KYC Document on File:{' '}
+                <strong className="text-emerald-300">
+                  {profile?.hasKycVerification ? 'Verified & Stored Privately' : 'On File'}
+                </strong>
+              </p>
+              <p className="text-slate-400 leading-relaxed">
+                All uploaded trade licenses, national IDs, and storefront verification photos are
+                isolated to your account and accessible only to DSLink Partner Compliance admins.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 9: SUPPORT */}
         {activeTab === 'support' && (
           <div className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 max-w-2xl space-y-4">
             <img

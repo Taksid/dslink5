@@ -117,38 +117,76 @@ export function parseLocalePath(pathnameInput?: string | null): ParsedLocalePath
   const parts = withoutTrailing.split('/').filter(Boolean);
   const firstSegmentRaw = parts[0] || '';
   const firstSegment = firstSegmentRaw.toLowerCase();
-  const restPath = parts.length > 1 ? `/${parts.slice(1).join('/')}` : '/';
+  let restPath = parts.length > 1 ? `/${parts.slice(1).join('/')}` : '/';
+
+  const canonicalizeLegacyRetailerRest = (p: string): { path: string; redirected: boolean } => {
+    const low = p.toLowerCase();
+    if (
+      low === '/resell' ||
+      low === '/resell/authorized-retailer' ||
+      low === '/resell/business-partnership' ||
+      low.startsWith('/resell/') ||
+      low === '/reseller'
+    ) {
+      return { path: '/retailer', redirected: true };
+    }
+    if (low === '/reseller/login') {
+      return { path: '/retailer/login', redirected: true };
+    }
+    if (low === '/reseller/set-password' || low === '/reseller/reset-password') {
+      return { path: '/retailer/set-password', redirected: true };
+    }
+    if (low.startsWith('/reseller/')) {
+      return { path: '/retailer/portal', redirected: true };
+    }
+    return { path: p, redirected: false };
+  };
 
   if (firstSegment === 'bn') {
     const config = PUBLISHED_LOCALE_BY_CODE.bn;
-    const canonical = restPath === '/' ? '/bn' : `/bn${restPath}`;
+    const legacy = canonicalizeLegacyRetailerRest(restPath);
+    restPath = legacy.path;
+    const isPrivateTarget = restPath.toLowerCase().startsWith('/retailer/portal') ||
+      restPath.toLowerCase().startsWith('/retailer/login') ||
+      restPath.toLowerCase().startsWith('/retailer/set-password');
+    const canonical = isPrivateTarget ? restPath : restPath === '/' ? '/bn' : `/bn${restPath}`;
     return {
       locale: 'bn',
       localeConfig: config,
       prefix: '/bn',
       basePath: restPath,
       hasExplicitPrefix: true,
-      ...(firstSegmentRaw !== 'bn' ? { canonicalRedirectPath: canonical } : {}),
+      ...(firstSegmentRaw !== 'bn' || legacy.redirected ? { canonicalRedirectPath: canonical } : {}),
     };
   }
 
   if (firstSegment === 'my') {
     const config = PUBLISHED_LOCALE_BY_CODE.my;
-    const canonical = restPath === '/' ? '/my' : `/my${restPath}`;
+    const legacy = canonicalizeLegacyRetailerRest(restPath);
+    restPath = legacy.path;
+    const isPrivateTarget = restPath.toLowerCase().startsWith('/retailer/portal') ||
+      restPath.toLowerCase().startsWith('/retailer/login') ||
+      restPath.toLowerCase().startsWith('/retailer/set-password');
+    const canonical = isPrivateTarget ? restPath : restPath === '/' ? '/my' : `/my${restPath}`;
     return {
       locale: 'my',
       localeConfig: config,
       prefix: '/my',
       basePath: restPath,
       hasExplicitPrefix: true,
-      ...(firstSegmentRaw !== 'my' ? { canonicalRedirectPath: canonical } : {}),
+      ...(firstSegmentRaw !== 'my' || legacy.redirected ? { canonicalRedirectPath: canonical } : {}),
     };
   }
 
   if (firstSegment === 'zh-hans' || firstSegment === 'zh-cn' || firstSegment === 'zh') {
     const config = PUBLISHED_LOCALE_BY_CODE['zh-CN'];
-    const canonical = restPath === '/' ? '/zh-hans' : `/zh-hans${restPath}`;
-    const needsRedirect = firstSegmentRaw !== 'zh-hans';
+    const legacy = canonicalizeLegacyRetailerRest(restPath);
+    restPath = legacy.path;
+    const isPrivateTarget = restPath.toLowerCase().startsWith('/retailer/portal') ||
+      restPath.toLowerCase().startsWith('/retailer/login') ||
+      restPath.toLowerCase().startsWith('/retailer/set-password');
+    const canonical = isPrivateTarget ? restPath : restPath === '/' ? '/zh-hans' : `/zh-hans${restPath}`;
+    const needsRedirect = firstSegmentRaw !== 'zh-hans' || legacy.redirected;
     return {
       locale: 'zh-CN',
       localeConfig: config,
@@ -161,6 +199,8 @@ export function parseLocalePath(pathnameInput?: string | null): ParsedLocalePath
 
   if (firstSegment === 'en') {
     const config = PUBLISHED_LOCALE_BY_CODE.en;
+    const legacy = canonicalizeLegacyRetailerRest(restPath);
+    restPath = legacy.path;
     return {
       locale: 'en',
       localeConfig: config,
@@ -171,37 +211,62 @@ export function parseLocalePath(pathnameInput?: string | null): ParsedLocalePath
     };
   }
 
+  const rootLegacy = canonicalizeLegacyRetailerRest(withoutTrailing);
   return {
     locale: 'en',
     localeConfig: PUBLISHED_LOCALE_BY_CODE.en,
     prefix: '',
-    basePath: withoutTrailing,
+    basePath: rootLegacy.path,
     hasExplicitPrefix: false,
+    ...(rootLegacy.redirected ? { canonicalRedirectPath: rootLegacy.path } : {}),
   };
 }
 
 /**
- * Strips any locale prefix from a path and returns the canonical route path for the target language.
+ * Strips any locale prefix from a path and returns the canonical route path for the target language,
+ * while preserving any query string (?variant=bd-residential) and hash fragment (#retailer-apply-form).
  * Private/admin/API routes are never locale-prefixed.
  */
 export function buildLocalePath(pathInput: string, targetLang: AppLanguage | string): string {
-  const { basePath } = parseLocalePath(pathInput);
+  const raw = String(pathInput || '/');
+  const hashIdx = raw.indexOf('#');
+  const hashPart = hashIdx >= 0 ? raw.slice(hashIdx) : '';
+  const withoutHash = hashIdx >= 0 ? raw.slice(0, hashIdx) : raw;
+  const queryIdx = withoutHash.indexOf('?');
+  let queryPart = queryIdx >= 0 ? withoutHash.slice(queryIdx) : '';
+  const pathnameOnly = queryIdx >= 0 ? withoutHash.slice(0, queryIdx) : withoutHash;
+
+  const lowerPathOnly = pathnameOnly.toLowerCase().replace(/\/+$/, '');
+  if (lowerPathOnly.endsWith('/resell/authorized-retailer') && !queryPart.includes('inquiry=')) {
+    queryPart = queryPart ? `${queryPart}&inquiry=authorized-retailer` : '?inquiry=authorized-retailer';
+  } else if (lowerPathOnly.endsWith('/resell/business-partnership') && !queryPart.includes('inquiry=')) {
+    queryPart = queryPart ? `${queryPart}&inquiry=business-partnership` : '?inquiry=business-partnership';
+  }
+
+  const { basePath } = parseLocalePath(pathnameOnly || '/');
   const lower = basePath.toLowerCase();
 
+  let localizedBase: string;
   if (
     lower.startsWith('/admin') ||
     lower.startsWith('/pay') ||
     lower.startsWith('/api/') ||
-    lower.startsWith('/assets/')
+    lower.startsWith('/assets/') ||
+    lower.startsWith('/retailer/portal') ||
+    lower.startsWith('/retailer/login') ||
+    lower.startsWith('/retailer/set-password')
   ) {
-    return basePath;
+    localizedBase = basePath;
+  } else {
+    const config = getPublishedLocaleConfig(targetLang);
+    if (!config.prefix) {
+      localizedBase = basePath === '' ? '/' : basePath;
+    } else {
+      localizedBase = basePath === '/' ? config.prefix : `${config.prefix}${basePath}`;
+    }
   }
 
-  const config = getPublishedLocaleConfig(targetLang);
-  if (!config.prefix) {
-    return basePath === '' ? '/' : basePath;
-  }
-  return basePath === '/' ? config.prefix : `${config.prefix}${basePath}`;
+  return `${localizedBase}${queryPart}${hashPart}`;
 }
 
 /**

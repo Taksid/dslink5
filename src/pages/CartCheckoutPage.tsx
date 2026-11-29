@@ -343,10 +343,51 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
     }
   };
 
-  const handleCheckoutSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const [retryQuickAddProductId, setRetryQuickAddProductId] = useState<string | null>(null);
+
+  const handleQuickAdd = async (p: (typeof featuredProducts)[number]) => {
+    setError(null);
+    setRetryQuickAddProductId(null);
+    try {
+      const res = await fetch('/api/storefront/validate-selection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          productId: p.id,
+          variantId: p.id,
+          variant: p.variantType === 'bd_residential' ? 'bd-residential' : 'global',
+          quantity: 1,
+        }),
+      });
+      if (res.status === 409) {
+        setError('এই অপশনটি বর্তমানে উপলভ্য নেই। (This option is currently unavailable.)');
+        return;
+      }
+      if (!res.ok) {
+        setRetryQuickAddProductId(p.id);
+        setError('সার্ভারের সাথে সংযোগ করা যায়নি। আবার চেষ্টা করুন। (Could not verify pricing/availability. Please retry.)');
+        return;
+      }
+      const data = await res.json();
+      const verified = data?.product || p;
+      addItem({
+        productId: verified.id || p.id,
+        name: verified.name || p.name,
+        category: p.category,
+        image: p.image,
+        quantity: 1,
+      });
+    } catch {
+      setRetryQuickAddProductId(p.id);
+      setError('সার্ভারের সাথে সংযোগ করা যায়নি। আবার চেষ্টা করুন। (Could not verify pricing/availability. Please retry.)');
+    }
+  };
+
+  const handleCheckoutSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (submitting) return;
     setError(null);
+    setRetryQuickAddProductId(null);
 
     if (items.length === 0) {
       setError('আপনার কার্ট খালি। আগে একটি Starlink কিট যোগ করুন। (Your cart is empty.)');
@@ -713,15 +754,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         </div>
                         <button
                           type="button"
-                          onClick={() =>
-                            addItem({
-                              productId: p.id,
-                              name: p.name,
-                              category: p.category,
-                              image: p.image,
-                              quantity: 1,
-                            })
-                          }
+                          onClick={() => handleQuickAdd(p)}
                           className="w-full min-h-[44px] py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs sm:text-sm cursor-pointer transition-colors"
                         >
                           Add to Cart
@@ -844,15 +877,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() =>
-                        addItem({
-                          productId: p.id,
-                          name: p.name,
-                          category: p.category,
-                          image: p.image,
-                          quantity: 1,
-                        })
-                      }
+                      onClick={() => handleQuickAdd(p)}
                       className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-600 bg-[#0b0f17] hover:border-cyan-400 text-slate-100 cursor-pointer text-left"
                     >
                       + {p.shortName || p.name} ({formatPrice(p.price)})
@@ -1344,6 +1369,11 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         ? `Eligible on DSLink Pay (BDT): MFS / Bangla QR, Bank Transfer, Cash on Delivery (COD)${stripeConfigured ? ', or Card' : ''}.`
                         : `Prepaid on DSLink Pay (BDT): MFS / Bangla QR or Bank Transfer${stripeConfigured ? ' or Card' : ''}.`}
                     </div>
+                    {!checkoutEval.hasRental && (
+                      <div className="rounded-md border border-emerald-500/40 bg-emerald-950/30 p-2.5 text-emerald-200 font-sans text-xs leading-relaxed">
+                        <strong>3-Month Starlink Service Credit Promo:</strong> Qualifying purchase-kit orders paid in advance via Bangla QR receive a 3-month Starlink service credit promo. Excludes Rental kits and Cash on Delivery (COD).
+                      </div>
+                    )}
                     {currency !== 'BDT' && (
                       <div className="text-xs text-slate-400 text-right">
                         Display reference ({currency}):{' '}
@@ -1399,10 +1429,27 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
               {error && (
                 <div
                   role="alert"
-                  className="rounded-lg border border-red-400/50 bg-red-950/40 p-3 text-red-100 flex items-start gap-2 text-xs sm:text-sm"
+                  className="rounded-lg border border-red-400/50 bg-red-950/40 p-3 text-red-100 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm"
                 >
-                  <AlertCircle className="w-4 h-4 text-red-300 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{error}</span>
+                  <div className="flex items-start gap-2 min-w-0 flex-1">
+                    <AlertCircle className="w-4 h-4 text-red-300 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{error}</span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="cart-retry-action"
+                    onClick={() => {
+                      if (retryQuickAddProductId) {
+                        const target = featuredProducts.find((fp) => fp.id === retryQuickAddProductId);
+                        if (target) handleQuickAdd(target);
+                      } else {
+                        handleCheckoutSubmit();
+                      }
+                    }}
+                    className="px-3 py-1 rounded bg-red-500/25 hover:bg-red-500/40 border border-red-400/50 text-xs font-bold text-white cursor-pointer shrink-0"
+                  >
+                    Retry
+                  </button>
                 </div>
               )}
 
