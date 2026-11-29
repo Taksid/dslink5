@@ -25,65 +25,92 @@ export default defineConfig(({ command }) => {
             'apple-touch-icon.png',
             'devspark-header-logo.svg',
             'manifest.json',
+            'retailer-manifest.json',
             'offline.html',
+            'assets/brand/dslink-mark.png',
+            'assets/brand/dslink-mark.webp',
+            'assets/pwa/retailer-icon-192.png',
+            'assets/pwa/retailer-icon-512.png',
+            'assets/pwa/retailer-icon-maskable-512.png',
+            'assets/pwa/retailer-apple-touch-icon.png',
           ],
           workbox: {
             maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
-            globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
+            globPatterns: ['**/*.{js,css,html,ico,png,jpg,webp,svg,woff,woff2}'],
+            globIgnores: ['**/assets/aistudio/**'],
             cleanupOutdatedCaches: true,
             clientsClaim: true,
             skipWaiting: true,
-            navigateFallback: '/index.html',
+            navigateFallback: '/offline.html',
             navigateFallbackDenylist: [
-              /^\/api\//,
+              /^\/api\//i,
               /^\/pay(\/|$)/i,
+              /^\/admin(\/|$)/i,
+              /^\/cart(\/|$)/i,
+              /^\/checkout(\/|$)/i,
+              /^\/account(\/|$)/i,
+              /^\/track(\/|$)/i,
+              /^\/retailer\/(portal|login|set-password)(\/|$)/i,
               /^\/robots\.txt$/i,
               /^\/sitemap\.xml$/i,
               /^\/manifest\.json$/i,
+              /^\/retailer-manifest\.json$/i,
               /^\/(bn|my|zh-hans)(\/|$)/i,
             ],
             runtimeCaching: [
               {
-                // DSLink Pay routes & payment APIs must NEVER be served from offline caches
+                // STRICT PRIVACY & FRESHNESS: Never cache APIs (orders, KYC, pricing, checkout, payment links, courier/Steadfast)
+                // or authenticated/transactional app routes in service worker caches.
                 urlPattern: ({ url }) =>
-                  /^\/pay(\/|$)/i.test(url.pathname) || /^\/api\/pay(\/|$)/i.test(url.pathname),
+                  /^\/api\//i.test(url.pathname) ||
+                  /^\/pay(\/|$)/i.test(url.pathname) ||
+                  /^\/admin(\/|$)/i.test(url.pathname) ||
+                  /^\/cart(\/|$)/i.test(url.pathname) ||
+                  /^\/checkout(\/|$)/i.test(url.pathname) ||
+                  /^\/account(\/|$)/i.test(url.pathname) ||
+                  /^\/track(\/|$)/i.test(url.pathname) ||
+                  /^\/retailer\/(portal|login|set-password)(\/|$)/i.test(url.pathname),
                 handler: 'NetworkOnly',
               },
               {
-                // Localized & public pages: fast network-first with 3s fallback to cache on unstable connections
+                // Public informational storefront & public retailer landing pages: network-first with 3s timeout
                 urlPattern: ({ request, url }) =>
                   request.mode === 'navigate' &&
-                  /^\/($|bn|my|zh-hans|rental|promos|legal|rental-policy|kits|packages)/i.test(
+                  (/^\/($|bn|my|zh-hans|rental|promos|legal|rental-policy|kits|packages|retailer$)/i.test(
                     url.pathname
-                  ),
+                  ) ||
+                    /^\/BD(\/(en|bn))?\/?$/i.test(url.pathname)),
                 handler: 'NetworkFirst',
                 options: {
-                  cacheName: 'dslink-pages-cache',
+                  cacheName: 'dslink-public-pages-v2',
                   networkTimeoutSeconds: 3,
                   expiration: {
-                    maxEntries: 30,
-                    maxAgeSeconds: 60 * 60 * 24 * 7, // 7 days
+                    maxEntries: 25,
+                    maxAgeSeconds: 60 * 60 * 24 * 3, // 3 days
                   },
                   cacheableResponse: {
-                    statuses: [0, 200],
+                    statuses: [200],
                   },
                 },
               },
               {
-                // Starlink hardware images & local media assets
+                // Public static media & brand assets only (never private KYC or API URLs)
                 urlPattern: ({ request, url }) =>
-                  request.destination === 'image' ||
-                  url.hostname === 'starlink.com' ||
-                  url.pathname.startsWith('/assets/'),
+                  (request.destination === 'image' ||
+                    url.pathname.startsWith('/assets/brand/') ||
+                    url.pathname.startsWith('/assets/pwa/') ||
+                    url.pathname.startsWith('/assets/retailer/') ||
+                    url.pathname.startsWith('/assets/catalog/')) &&
+                  !url.pathname.startsWith('/api/'),
                 handler: 'StaleWhileRevalidate',
                 options: {
-                  cacheName: 'dslink-images-cache',
+                  cacheName: 'dslink-public-media-v2',
                   expiration: {
                     maxEntries: 60,
                     maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
                   },
                   cacheableResponse: {
-                    statuses: [0, 200],
+                    statuses: [200],
                   },
                 },
               },
@@ -94,7 +121,7 @@ export default defineConfig(({ command }) => {
                   cacheName: 'google-fonts-cache',
                   expiration: {
                     maxEntries: 10,
-                    maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
+                    maxAgeSeconds: 60 * 60 * 24 * 365,
                   },
                   cacheableResponse: {
                     statuses: [0, 200],
@@ -108,7 +135,7 @@ export default defineConfig(({ command }) => {
                   cacheName: 'gstatic-fonts-cache',
                   expiration: {
                     maxEntries: 20,
-                    maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
+                    maxAgeSeconds: 60 * 60 * 24 * 365,
                   },
                   cacheableResponse: {
                     statuses: [0, 200],

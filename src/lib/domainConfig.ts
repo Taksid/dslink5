@@ -38,6 +38,8 @@ import {
   OFFICIAL_FAVICON_32,
   OFFICIAL_FAVICON_VERSION,
   PRODUCT_MEDIA_REGISTRY,
+  RETAILER_APPLE_TOUCH_ICON,
+  RETAILER_PWA_VERSION,
 } from './productMedia';
 
 function buildCountryRetailerHreflang(
@@ -1107,18 +1109,24 @@ export interface ServerVisitorCountry {
   source: string;
 }
 
-function buildOfficialFaviconTags(): string {
-  const v = OFFICIAL_FAVICON_VERSION;
+function buildOfficialFaviconTags(isRetailerApp = false): string {
+  const v = isRetailerApp ? RETAILER_PWA_VERSION : OFFICIAL_FAVICON_VERSION;
+  const manifestHref = isRetailerApp
+    ? `/retailer-manifest.json?v=${v}`
+    : `/manifest.json?v=${v}`;
+  const appleIconHref = isRetailerApp ? RETAILER_APPLE_TOUCH_ICON : `/apple-touch-icon.png?v=${v}`;
+  const icon192 = isRetailerApp ? `/assets/pwa/retailer-icon-192.png?v=${v}` : `/favicon-192x192.png?v=${v}`;
+  const icon512 = isRetailerApp ? `/assets/pwa/retailer-icon-512.png?v=${v}` : `/favicon-512x512.png?v=${v}`;
   return `<!-- Official DSLink Favicon & App Icons -->
-    <link rel="manifest" href="/manifest.json?v=${v}" />
+    <link rel="manifest" href="${manifestHref}" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico?v=${v}" />
     <link rel="shortcut icon" href="/favicon.ico?v=${v}" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=${v}" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=${v}" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=${v}" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=${v}" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png?v=${v}" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/favicon-512x512.png?v=${v}" />`;
+    <link rel="apple-touch-icon" sizes="180x180" href="${appleIconHref}" />
+    <link rel="icon" type="image/png" sizes="192x192" href="${icon192}" />
+    <link rel="icon" type="image/png" sizes="512x512" href="${icon512}" />`;
 }
 
 function buildPublicRetailerSsrHtml(
@@ -1312,11 +1320,13 @@ export function buildDomainHtmlDocument(
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="google-site-verification" content="${config.gscVerificationToken}" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#04070c" />
+    <meta name="application-name" content="DSLink Retailer" />
+    <meta name="apple-mobile-web-app-title" content="DSLink Retailer" />
     <link rel="canonical" href="${safeCanonical}" />
     ${hreflangTags}
 
-    ${buildOfficialFaviconTags()}
+    ${buildOfficialFaviconTags(true)}
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="DEVSPARK LINK — DEV SPARK SOFT LIMITED" />
@@ -1584,12 +1594,16 @@ export function buildDomainHtmlDocument(
     <meta name="googlebot" content="${robotsValue}" />
     <meta name="google-site-verification" content="${config.gscVerificationToken}" />
     <meta name="theme-color" content="${config.themeColor}" />
-    <meta name="application-name" content="${escapeHtmlAttr(config.brandName)}" />
-    <meta name="apple-mobile-web-app-title" content="${escapeHtmlAttr(config.brandName)}" />
+    ${(() => {
+      const isPrivateRetailerApp = /^\/retailer(\/|$)/i.test(normalizedBasePath);
+      const appTitle = isPrivateRetailerApp ? 'DSLink Retailer' : config.brandName;
+      return `<meta name="application-name" content="${escapeHtmlAttr(appTitle)}" />
+    <meta name="apple-mobile-web-app-title" content="${escapeHtmlAttr(appTitle)}" />
     ${isNotFound ? '' : `<link rel="canonical" href="${safeCanonical}" />`}
     ${hreflangTags}
 
-    ${buildOfficialFaviconTags()}
+    ${buildOfficialFaviconTags(isPrivateRetailerApp)}`;
+    })()}
 
     <!-- OpenGraph / Facebook / WhatsApp Meta Tags -->
     <meta property="og:type" content="${isArticleRoute ? 'article' : 'website'}" />

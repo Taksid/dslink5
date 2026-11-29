@@ -77,6 +77,19 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
   const [photoModal, setPhotoModal] = useState<{ fileName: string; dataUrl: string } | null>(null);
   const [labelModalHtml, setLabelModalHtml] = useState<string | null>(null);
 
+  // Steadfast Courier booking & pickup workflow state (Bangladesh orders only)
+  const [steadfastBusyId, setSteadfastBusyId] = useState<string | null>(null);
+  const [steadfastModal, setSteadfastModal] = useState<{
+    orderId: string;
+    orderRef: string;
+    configured: boolean;
+    preview: any;
+    recipientName: string;
+    recipientPhone: string;
+    recipientAddress: string;
+    note: string;
+  } | null>(null);
+
   // Ledger filters
   const [ledgerCurrencyFilter, setLedgerCurrencyFilter] = useState<'ALL' | 'BDT' | 'USD'>('ALL');
   const [ledgerTypeFilter, setLedgerTypeFilter] = useState<string>('ALL');
@@ -223,6 +236,112 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
       setLabelModalHtml(html);
     } catch {
       setError('Network error loading parcel label.');
+    }
+  };
+
+  const handleOpenSteadfastPreview = async (orderId: string, orderRef: string) => {
+    setError(null);
+    setStatusMsg(null);
+    setSteadfastBusyId(orderId);
+    try {
+      const res = await fetch(`/api/admin/steadfast/orders/${encodeURIComponent(orderId)}/preview`, {
+        headers: { 'x-admin-email': adminEmail.trim() },
+        cache: 'no-store',
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        setError(json?.error || 'Could not load Steadfast booking preview.');
+        return;
+      }
+      setSteadfastModal({
+        orderId,
+        orderRef,
+        configured: Boolean(json.configured),
+        preview: json.preview,
+        recipientName: json.preview?.recipientName || '',
+        recipientPhone: json.preview?.normalizedPhone || '',
+        recipientAddress: json.preview?.recipientAddress || '',
+        note: `DSLink Order ${orderRef}`,
+      });
+    } catch {
+      setError('Network error loading Steadfast booking preview.');
+    } finally {
+      setSteadfastBusyId(null);
+    }
+  };
+
+  const handleBookSteadfast = async () => {
+    if (!steadfastModal) return;
+    setError(null);
+    setStatusMsg(null);
+    setSteadfastBusyId(steadfastModal.orderId);
+    try {
+      const res = await fetch(
+        `/api/admin/steadfast/orders/${encodeURIComponent(steadfastModal.orderId)}/book`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-admin-email': adminEmail.trim(),
+          },
+          body: JSON.stringify({
+            recipientName: steadfastModal.recipientName,
+            recipientPhone: steadfastModal.recipientPhone,
+            recipientAddress: steadfastModal.recipientAddress,
+            note: steadfastModal.note,
+          }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        setError(json?.error || 'Steadfast consignment booking failed.');
+      } else {
+        setStatusMsg(
+          `Steadfast booked: CID #${json.shipment?.consignmentId || 'N/A'} · Tracking: ${json.shipment?.trackingCode || 'pending'} · COD: ৳${json.shipment?.codAmountBdt ?? 0}`
+        );
+        setSteadfastModal(null);
+        await loadData();
+      }
+    } catch {
+      setError('Network error booking Steadfast consignment.');
+    } finally {
+      setSteadfastBusyId(null);
+    }
+  };
+
+  const handleSteadfastAction = async (
+    orderId: string,
+    endpoint: 'sync-status' | 'reconcile' | 'pickup',
+    payload?: Record<string, any>
+  ) => {
+    setError(null);
+    setStatusMsg(null);
+    setSteadfastBusyId(orderId);
+    try {
+      const res = await fetch(
+        `/api/admin/steadfast/orders/${encodeURIComponent(orderId)}/${endpoint}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-admin-email': adminEmail.trim(),
+          },
+          body: JSON.stringify(payload || {}),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        setError(json?.error || `Steadfast ${endpoint} failed.`);
+      } else {
+        setStatusMsg(
+          `Steadfast updated (${json.shipment?.milestone || 'ok'}) · Tracking: ${json.shipment?.trackingCode || 'N/A'}`
+        );
+        await loadData();
+      }
+    } catch {
+      setError(`Network error running Steadfast ${endpoint}.`);
+    } finally {
+      setSteadfastBusyId(null);
     }
   };
 
@@ -676,6 +795,97 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
                       Save Tracking
                     </button>
                   </div>
+
+                  {/* Bangladesh Steadfast Courier Integration vs International DHL/FedEx */}
+                  {String(ord.countryIso2 || '').toUpperCase() === 'BD' ? (
+                    <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 p-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="space-y-0.5 text-[11px]">
+                        <div className="font-bold text-sky-200">
+                          Steadfast Courier (Bangladesh Local Delivery)
+                          {ord.steadfast?.milestone ? ` · ${ord.steadfast.milestone}` : ''}
+                        </div>
+                        {ord.steadfast ? (
+                          <div className="font-mono text-slate-300">
+                            CID #{ord.steadfast.consignmentId || 'pending'} · Code:{' '}
+                            {ord.steadfast.trackingCode || 'pending'} · COD: ৳
+                            {ord.steadfast.codAmountBdt ?? 0} · Ref: {ord.steadfast.merchantInvoice}
+                          </div>
+                        ) : (
+                          <div className="text-slate-400">
+                            Not booked yet. Review recipient &amp; server-derived COD before booking.
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {!ord.steadfast || ord.steadfast.bookingState === 'timeout_pending_reconcile' ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={steadfastBusyId === ord.id}
+                              onClick={() => handleOpenSteadfastPreview(ord.id, ord.orderRef)}
+                              className="px-2.5 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-[#04131a] font-extrabold cursor-pointer disabled:opacity-50"
+                            >
+                              {ord.steadfast?.bookingState === 'timeout_pending_reconcile'
+                                ? 'Review & Retry Book'
+                                : 'Book Steadfast'}
+                            </button>
+                            {ord.steadfast?.bookingState === 'timeout_pending_reconcile' && (
+                              <button
+                                type="button"
+                                disabled={steadfastBusyId === ord.id}
+                                onClick={() => handleSteadfastAction(ord.id, 'reconcile')}
+                                className="px-2.5 py-1.5 rounded-lg border border-amber-400/50 bg-amber-950/40 text-amber-200 font-bold cursor-pointer"
+                              >
+                                Reconcile Invoice
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={steadfastBusyId === ord.id}
+                              onClick={() => handleSteadfastAction(ord.id, 'sync-status')}
+                              className="px-2.5 py-1.5 rounded-lg border border-sky-400/50 bg-sky-950/40 text-sky-200 font-bold cursor-pointer"
+                            >
+                              Sync Status
+                            </button>
+                            <button
+                              type="button"
+                              disabled={steadfastBusyId === ord.id}
+                              onClick={() =>
+                                handleSteadfastAction(ord.id, 'pickup', {
+                                  stage: 'Pickup Requested',
+                                  note: 'Pickup scheduled in Steadfast Merchant Portal (portal.packzy.com)',
+                                })
+                              }
+                              className="px-2.5 py-1.5 rounded-lg border border-cyan-400/40 bg-cyan-950/40 text-cyan-200 font-bold cursor-pointer"
+                            >
+                              Mark Pickup Requested
+                            </button>
+                            <button
+                              type="button"
+                              disabled={steadfastBusyId === ord.id}
+                              onClick={() =>
+                                handleSteadfastAction(ord.id, 'pickup', {
+                                  stage: 'Picked Up',
+                                  note: 'Confirmed handed over to Steadfast rider',
+                                })
+                              }
+                              className="px-2.5 py-1.5 rounded-lg border border-emerald-400/40 bg-emerald-950/40 text-emerald-200 font-bold cursor-pointer"
+                            >
+                              Confirm Picked Up
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-slate-400">
+                      International destination ({ord.countryName}) — fulfill via DHL Express / FedEx.
+                    </div>
+                  )}
                 </div>
               );
             })
@@ -957,6 +1167,128 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
               srcDoc={labelModalHtml}
               className="flex-1 w-full bg-white"
             />
+          </div>
+        </div>
+      )}
+      {/* Steadfast Booking Review Modal (Server-Derived COD & Recipient Check) */}
+      {steadfastModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setSteadfastModal(null)}
+        >
+          <div
+            className="max-w-lg w-full rounded-2xl border border-slate-700 bg-[#0b0f17] p-5 space-y-4 text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-bold text-white text-sm">
+                Book Steadfast Consignment — {steadfastModal.orderRef}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSteadfastModal(null)}
+                className="p-1.5 rounded-lg border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {!steadfastModal.configured && (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-amber-200">
+                Server env vars <code>STEADFAST_API_KEY</code> and <code>STEADFAST_API_SECRET</code> must be set before live booking.
+              </div>
+            )}
+
+            {!steadfastModal.preview?.eligible && (
+              <div className="rounded-lg border border-rose-500/40 bg-rose-950/40 p-3 text-rose-200">
+                {steadfastModal.preview?.reason || 'Order is not eligible for Steadfast booking.'}
+              </div>
+            )}
+
+            <div className="rounded-lg border border-slate-800 bg-[#04070c] p-3 space-y-1 font-mono">
+              <div>
+                Merchant Invoice: <strong className="text-cyan-300">{steadfastModal.preview?.merchantInvoice}</strong>
+              </div>
+              <div>
+                Server-Derived COD Amount:{' '}
+                <strong className="text-emerald-300">
+                  ৳{Number(steadfastModal.preview?.codAmountBdt || 0).toLocaleString('en-US')}
+                </strong>{' '}
+                ({steadfastModal.preview?.codAmountBdt === 0 ? 'Fully Prepaid' : 'Collect on Delivery'})
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Pickup workflow: Arrange pickup in Steadfast Merchant Portal (portal.packzy.com) and confirm in DSLink Admin.
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <label className="block space-y-1">
+                <span className="text-slate-300 font-semibold">Recipient Name</span>
+                <input
+                  type="text"
+                  value={steadfastModal.recipientName}
+                  onChange={(e) =>
+                    setSteadfastModal((m) => (m ? { ...m, recipientName: e.target.value } : m))
+                  }
+                  className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-slate-300 font-semibold">11-Digit BD Phone (01XXXXXXXXX)</span>
+                <input
+                  type="text"
+                  value={steadfastModal.recipientPhone}
+                  onChange={(e) =>
+                    setSteadfastModal((m) => (m ? { ...m, recipientPhone: e.target.value } : m))
+                  }
+                  className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-white font-mono"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-slate-300 font-semibold">Delivery Address</span>
+                <textarea
+                  rows={2}
+                  value={steadfastModal.recipientAddress}
+                  onChange={(e) =>
+                    setSteadfastModal((m) => (m ? { ...m, recipientAddress: e.target.value } : m))
+                  }
+                  className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-white"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-slate-300 font-semibold">Courier Note</span>
+                <input
+                  type="text"
+                  value={steadfastModal.note}
+                  onChange={(e) =>
+                    setSteadfastModal((m) => (m ? { ...m, note: e.target.value } : m))
+                  }
+                  className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-white"
+                />
+              </label>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setSteadfastModal(null)}
+                className="px-4 py-2 rounded-lg border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  !steadfastModal.preview?.eligible ||
+                  !steadfastModal.configured ||
+                  steadfastBusyId === steadfastModal.orderId
+                }
+                onClick={handleBookSteadfast}
+                className="px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-[#04131a] font-extrabold cursor-pointer"
+              >
+                {steadfastBusyId === steadfastModal.orderId ? 'Booking...' : 'Confirm & Book Steadfast'}
+              </button>
+            </div>
           </div>
         </div>
       )}

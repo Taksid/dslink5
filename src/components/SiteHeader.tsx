@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Menu, ShoppingBag, X } from 'lucide-react';
-import { OFFICIAL_HEADER_LOGO_URL } from '../lib/domainConfig';
+import { DSLinkLogo } from './DSLinkLogo';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import { useCart } from '../lib/cartStore';
 import { buildLocalePath, parseLocalePath } from '../lib/localeRouting';
@@ -86,14 +86,15 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
             <a
               href={hrefFor('/')}
               onClick={(e) => navigateTo(e, '/')}
+              aria-label="DEVSPARK LINK — DSLink Home"
               className="flex items-center min-h-[44px] py-1 shrink min-w-0 rounded focus-visible:outline-cyan-400"
             >
-              <img
-                src={OFFICIAL_HEADER_LOGO_URL}
-                alt="DEVSPARK LINK — DSLINK | DEV SPARK SOFT LIMITED"
-                width={308}
-                height={74}
-                className="w-[132px] min-[375px]:w-[152px] sm:w-[172px] lg:w-[180px] max-w-full h-auto aspect-[308/74] object-contain object-left block"
+              <DSLinkLogo
+                variant="wordmark"
+                label="DEVSPARK LINK"
+                subtitle="DSLink"
+                theme="dark"
+                size="sm"
               />
             </a>
             {sectionLabel && (

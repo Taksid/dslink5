@@ -17,6 +17,7 @@ import {
   buildTrackingUpdateEmail,
   buildVerificationRequestEmail,
 } from './retailerEmailTemplates';
+import type { SteadfastShipmentRecord } from './steadfastCourierServer';
 
 export type RetailerAccountStatus =
   | 'pending_activation'
@@ -180,6 +181,7 @@ export interface RetailerDropshipOrder {
   activationNote?: string;
   courierName?: string;
   trackingNumber?: string;
+  steadfast?: SteadfastShipmentRecord;
   pricing: RetailerOrderPricingSnapshot;
   commissionStatus: 'pending' | 'available' | 'reversed' | 'none';
   commissionReleasedAt?: string;
@@ -617,9 +619,19 @@ export function buildRetailerParcelLabelHtml(order: RetailerDropshipOrder): stri
       <div style="font-size:12px;color:#334155;margin-top:2px;">Order Mode: ${esc(modeLabel)}</div>
       <div style="font-size:12px;color:#334155;margin-top:2px;">Payment Method: ${esc(order.paymentMethod)} · Customer Payable: <strong>${esc(formatMinorCurrency(order.pricing.customerTotalMinor, order.currency))}</strong></div>
     </div>
-    <div style="display:flex;justify-content:space-between;font-size:11px;color:#475569;">
-      <span>Courier: ${esc(order.courierName || (order.countryIso2 === 'BD' ? 'Steadfast / Pathao' : 'DHL Express / FedEx'))}</span>
-      <span class="mono">Tracking: ${esc(order.trackingNumber || 'Pending Dispatch')}</span>
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:11px;color:#475569;">
+      <span>Courier: <strong>${esc(order.courierName || (order.countryIso2 === 'BD' ? 'Steadfast Courier' : 'DHL Express / FedEx'))}</strong></span>
+      <span class="mono">Tracking: <strong>${esc(order.steadfast?.trackingCode || order.trackingNumber || 'Pending Dispatch')}</strong></span>
+      ${
+        order.steadfast?.consignmentId
+          ? `<span class="mono">Steadfast CID: <strong>#${esc(order.steadfast.consignmentId)}</strong></span>`
+          : ''
+      }
+      ${
+        order.steadfast?.milestone
+          ? `<span>Status: <strong>${esc(order.steadfast.milestone)}</strong></span>`
+          : ''
+      }
     </div>
   </div>
   <div class="no-print" style="text-align:center;margin-top:16px;">

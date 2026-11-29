@@ -35,6 +35,7 @@ import {
 } from '../lib/dslinkPayConfig';
 import { RENTAL_SHIPPING_EXCLUSION_NOTICE_BN } from '../lib/dslinkPayRules';
 import { StripeInlineCardForm } from '../components/StripeInlineCardForm';
+import { DSLinkLogo } from '../components/DSLinkLogo';
 
 interface DSLinkPayPageProps {
   token: string;
@@ -42,8 +43,6 @@ interface DSLinkPayPageProps {
 }
 
 type PaymentTabId = 'mfs' | 'bank' | 'card' | 'cod';
-
-const LIGHT_HEADER_LOGO_URL = '/assets/brand/devspark-logo.jpg';
 
 const ProviderLogoFrame: React.FC<{ provider: DSLinkPayProvider; compact?: boolean }> = ({
   provider,
@@ -660,25 +659,21 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
       data-dslink-pay-theme="light"
       className="min-h-[100dvh] bg-white text-slate-900 font-sans flex flex-col overflow-x-clip pb-[max(1.25rem,env(safe-area-inset-bottom))]"
     >
-      {/* Compact Pure-White Header with DEVSPARK LINK Logo + DSLink Pay */}
+      {/* Compact Pure-White Header with Circular DSLink Mark + DSLink Pay */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
-        <div className="max-w-4xl mx-auto px-3.5 sm:px-6 h-14 flex items-center justify-between gap-2">
+        <div className="max-w-4xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => (onNavigate ? onNavigate('/') : window.location.assign('/'))}
-            className="flex items-center gap-2 min-h-[44px] text-left cursor-pointer rounded-md min-w-0"
+            aria-label="DSLink Pay — Return to DEVSPARK LINK"
+            className="flex items-center min-h-[44px] text-left cursor-pointer rounded-md min-w-0"
           >
-            <img
-              src={LIGHT_HEADER_LOGO_URL}
-              alt="DEVSPARK LINK"
-              width={126}
-              height={28}
-              className="h-6 sm:h-7 w-auto object-contain shrink-0"
+            <DSLinkLogo
+              variant="compact"
+              label="DSLink Pay"
+              theme="light"
+              size="sm"
             />
-            <span className="h-4 w-px bg-slate-300 shrink-0" aria-hidden="true" />
-            <span className="text-sm font-extrabold tracking-tight text-slate-900 truncate">
-              DSLink Pay
-            </span>
           </button>
 
           <div className="flex items-center gap-2 text-xs shrink-0">
@@ -1926,19 +1921,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
               {/* 1. DSLink Header, Selected Provider & Close Button (Remains Visible at Top) */}
               <div className="shrink-0 bg-white border-b border-slate-200 px-3.5 py-2.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <img
-                      src={LIGHT_HEADER_LOGO_URL}
-                      alt="DEVSPARK LINK"
-                      width={112}
-                      height={24}
-                      className="h-5 w-auto object-contain shrink-0"
-                    />
-                    <span className="h-3.5 w-px bg-slate-300 shrink-0" aria-hidden="true" />
-                    <span className="text-xs font-extrabold tracking-tight text-slate-900 truncate">
-                      DSLink Pay
-                    </span>
-                  </div>
+                  <DSLinkLogo variant="compact" label="DSLink Pay" theme="light" size="sm" />
                   <button
                     type="button"
                     disabled={submitting}
@@ -2153,19 +2136,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
               {/* Header */}
               <div className="shrink-0 bg-white border-b border-slate-200 px-3.5 py-2.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <img
-                      src={LIGHT_HEADER_LOGO_URL}
-                      alt="DEVSPARK LINK"
-                      width={112}
-                      height={24}
-                      className="h-5 w-auto object-contain shrink-0"
-                    />
-                    <span className="h-3.5 w-px bg-slate-300 shrink-0" aria-hidden="true" />
-                    <span className="text-xs font-extrabold tracking-tight text-slate-900 truncate">
-                      DSLink Pay
-                    </span>
-                  </div>
+                  <DSLinkLogo variant="compact" label="DSLink Pay" theme="light" size="sm" />
                   <button
                     type="button"
                     disabled={submitting}

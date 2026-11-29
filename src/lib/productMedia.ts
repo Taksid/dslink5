@@ -30,7 +30,14 @@ export interface ProductMediaRecord {
 export const OFFICIAL_BRAND_LOGO_JPG = '/assets/brand/devspark-logo.jpg';
 export const OFFICIAL_BRAND_LOGO_WEBP = '/assets/brand/devspark-logo.webp';
 export const OFFICIAL_BRAND_LOGO_PNG = '/assets/brand/devspark-logo.png';
-export const OFFICIAL_FAVICON_VERSION = '20261128';
+export const RETAILER_PWA_VERSION = '20261129';
+export const OFFICIAL_DSLINK_MARK_PNG = `/assets/brand/dslink-mark.png?v=${RETAILER_PWA_VERSION}`;
+export const OFFICIAL_DSLINK_MARK_WEBP = `/assets/brand/dslink-mark.webp?v=${RETAILER_PWA_VERSION}`;
+export const RETAILER_APPLE_TOUCH_ICON = `/assets/pwa/retailer-apple-touch-icon.png?v=${RETAILER_PWA_VERSION}`;
+export const RETAILER_HERO_COVER_PNG = `/assets/retailer/retailer-hero-cover.png?v=${RETAILER_PWA_VERSION}`;
+export const RETAILER_HERO_COVER_WEBP_800 = `/assets/retailer/retailer-hero-cover-800.webp?v=${RETAILER_PWA_VERSION}`;
+export const RETAILER_HERO_COVER_WEBP_1400 = `/assets/retailer/retailer-hero-cover-1400.webp?v=${RETAILER_PWA_VERSION}`;
+export const OFFICIAL_FAVICON_VERSION = '20261129';
 export const OFFICIAL_FAVICON_ICO = `/favicon.ico?v=${OFFICIAL_FAVICON_VERSION}`;
 export const OFFICIAL_FAVICON_32 = `/favicon-32x32.png?v=${OFFICIAL_FAVICON_VERSION}`;
 export const OFFICIAL_FAVICON_192 = `/favicon-192x192.png?v=${OFFICIAL_FAVICON_VERSION}`;

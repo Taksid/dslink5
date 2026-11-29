@@ -32,7 +32,19 @@ import {
   formatBdt,
   useCentralPricing,
 } from '../lib/pricingConfig';
-import { OFFICIAL_BRAND_LOGO_JPG } from '../lib/productMedia';
+import {
+  OFFICIAL_BRAND_LOGO_JPG,
+  RETAILER_HERO_COVER_PNG,
+  RETAILER_HERO_COVER_WEBP_1400,
+  RETAILER_HERO_COVER_WEBP_800,
+} from '../lib/productMedia';
+import {
+  loadRetailerPreferences,
+  saveRetailerPreferences,
+  useRetailerPwaManifest,
+} from '../lib/retailerPreferences';
+import { DSLinkLogo } from '../components/DSLinkLogo';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ProductImageFrame } from '../components/ProductImageFrame';
 import { Footer } from '../components/Footer';
 
@@ -42,9 +54,6 @@ export interface RetailerPublicPageProps {
   lang?: string;
   onNavigate?: (path: string) => void;
 }
-
-const PREF_COUNTRY_KEY = 'dslink_retailer_country_pref_v1';
-const PREF_LANG_KEY = 'dslink_retailer_lang_pref_v1';
 
 const REGIONS_ORDER: IsoCountryRecord['region'][] = [
   'South Asia',
@@ -68,6 +77,14 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
 }) => {
   const { pricing } = useCentralPricing();
 
+  const [savedPrefs, setSavedPrefs] = useState(() => loadRetailerPreferences());
+
+  // Activate DSLink Retailer PWA manifest while on retailer public pages
+  useEffect(() => {
+    useRetailerPwaManifest(true);
+    return () => useRetailerPwaManifest(false);
+  }, []);
+
   const resolvedCountry: IsoCountryRecord | null = useMemo(() => {
     if (mode === 'country' && countrySlug) {
       return getCountryBySlug(countrySlug) || getCountryByIso2(countrySlug) || null;
@@ -75,27 +92,63 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
     return null;
   }, [mode, countrySlug]);
 
+  const isBangladeshView = useMemo(() => {
+    if (resolvedCountry) return resolvedCountry.iso2 === 'BD';
+    if (typeof window !== 'undefined') {
+      const regionParam = new URLSearchParams(window.location.search).get('region');
+      if (regionParam === 'international') return false;
+      if (regionParam === 'bangladesh') return true;
+    }
+    return savedPrefs.regionMode === 'bangladesh';
+  }, [resolvedCountry, savedPrefs.regionMode]);
+
+  const [worldwideLang, setWorldwideLang] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const qLang = new URLSearchParams(window.location.search).get('lang')?.toLowerCase();
+      if (qLang === 'bn' || qLang === 'en') return qLang;
+    }
+    const prefs = loadRetailerPreferences();
+    return prefs.lang === 'bn' || prefs.lang === 'en' ? prefs.lang : 'en';
+  });
+
   const activeLang = useMemo(() => {
     if (lang && resolvedCountry?.supportedLangs.includes(lang.toLowerCase())) {
       return lang.toLowerCase();
     }
     if (resolvedCountry) return resolvedCountry.defaultLang;
-    return 'en';
-  }, [lang, resolvedCountry]);
+    return worldwideLang;
+  }, [lang, resolvedCountry, worldwideLang]);
 
   const langMeta = useMemo(() => getRetailerLanguageMeta(activeLang), [activeLang]);
   const pack = useMemo(() => getRetailerTranslations(activeLang), [activeLang]);
 
   const hero = useMemo(() => {
-    if (resolvedCountry) {
-      return formatRetailerHero(pack, resolvedCountry.iso2, resolvedCountry.name);
+    if (activeLang === 'bn') {
+      return {
+        title: 'DSLink-এর রিটেইলার হিসেবে Starlink বিক্রি করুন',
+        subtitle:
+          'রিটেইলার প্যানেল থেকে কিট বেছে গ্রাহকের অর্ডার দিন। DSLink ডেলিভারি পরিচালনা করবে। অর্ডার, ট্র্যাকিং ও কমিশনের হিসাব প্যানেলেই দেখুন।',
+        primaryCta: 'রিটেইলার হিসেবে আবেদন করুন',
+        secondaryCta: 'রিটেইলার লগইন',
+      };
     }
+    if (activeLang === 'en' || !resolvedCountry) {
+      return {
+        title: 'Sell Starlink as a DSLink retailer',
+        subtitle:
+          'Choose a kit and place an order for your customer. DSLink handles delivery, and you can track orders and commissions in your retailer panel.',
+        primaryCta: 'Apply as a retailer',
+        secondaryCta: 'Retailer login',
+      };
+    }
+    const localized = formatRetailerHero(pack, resolvedCountry.iso2, resolvedCountry.name);
     return {
-      title: 'Become a DSLink Starlink Retailer Worldwide (249 Countries)',
-      subtitle:
-        'Sell genuine Starlink kits with zero inventory risk across Bangladesh, the USA, Myanmar, Europe, the Middle East, and 249 countries & territories. Select your country to view local shipping, commission rules, and apply free.',
+      title: localized.title,
+      subtitle: localized.subtitle,
+      primaryCta: pack.ctaApplyNow,
+      secondaryCta: pack.navRetailerLogin,
     };
-  }, [pack, resolvedCountry]);
+  }, [activeLang, pack, resolvedCountry]);
 
   const [detectedCountry, setDetectedCountry] = useState<IsoCountryRecord | null>(null);
   const [countryMenuOpen, setCountryMenuOpen] = useState(false);
@@ -137,16 +190,23 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
     email: string;
   } | null>(null);
 
-  // Sync form country when route country changes
+  // Sync form country & persisted country/language preferences independently
   useEffect(() => {
     if (resolvedCountry) {
       setSelectedFormCountryIso(resolvedCountry.iso2);
-      try {
-        window.localStorage.setItem(PREF_COUNTRY_KEY, resolvedCountry.slug);
-        window.localStorage.setItem(PREF_LANG_KEY, activeLang);
-      } catch {
-        // ignore storage restrictions
-      }
+      const nextRegion = resolvedCountry.iso2 === 'BD' ? 'bangladesh' : 'international';
+      saveRetailerPreferences({
+        regionMode: nextRegion,
+        countrySlug: resolvedCountry.slug,
+        lang: activeLang,
+      });
+      setSavedPrefs({
+        regionMode: nextRegion,
+        countrySlug: resolvedCountry.slug,
+        lang: activeLang,
+      });
+    } else {
+      saveRetailerPreferences({ lang: activeLang });
     }
   }, [resolvedCountry, activeLang]);
 
@@ -157,7 +217,7 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
     document.documentElement.dir = langMeta.dir;
     document.title = resolvedCountry
       ? `${hero.title} | DSLink (${resolvedCountry.name})`
-      : 'DSLink Worldwide Starlink Retailer Program (249 Countries) | DEVSPARK LINK';
+      : `${hero.title} | DSLink Retailer`;
     return () => {
       document.documentElement.dir = 'ltr';
     };
@@ -180,16 +240,11 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
           setDetectedCountry(matched);
           setSelectedFormCountryIso(matched.iso2);
         }
-        // Only offer a banner on /retailer (never break crawler/user direct access to directory)
         if (!forceDirectory) {
-          try {
-            const savedSlug = window.localStorage.getItem(PREF_COUNTRY_KEY);
-            if (savedSlug && !matched) {
-              const savedCountry = getCountryBySlug(savedSlug);
-              if (savedCountry) setDetectedCountry(savedCountry);
-            }
-          } catch {
-            // ignore
+          const prefs = loadRetailerPreferences();
+          if (prefs.countrySlug && !matched) {
+            const savedCountry = getCountryBySlug(prefs.countrySlug);
+            if (savedCountry) setDetectedCountry(savedCountry);
           }
         }
       })
@@ -462,53 +517,106 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
       dir={langMeta.dir}
       className="min-h-[100dvh] bg-[#04070c] text-slate-100 font-sans flex flex-col"
     >
-      {/* SECTION 1: Top Navigation with Approved Logo, Independent Country & Language Selectors, Retailer Login */}
+      {/* SECTION 1: Compact Header with Circular DSLink Logo, Country Switcher, Language Switcher, Install App & Retailer Login */}
       <header className="sticky top-0 z-40 border-b border-slate-800/90 bg-[#04070c]/95 backdrop-blur-md">
-        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 min-h-[68px] py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-[1240px] mx-auto px-3 sm:px-6 min-h-[60px] py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <a
               href="/"
               onClick={(e) => navigateLink(e, '/')}
-              className="flex items-center shrink-0 rounded focus-visible:outline-cyan-400"
+              aria-label="DSLink Retailer — Return to DEVSPARK LINK"
+              className="flex items-center min-h-[44px] shrink-0 rounded focus-visible:outline-cyan-400"
             >
-              <img
-                src={OFFICIAL_BRAND_LOGO_JPG}
-                alt="DEVSPARK LINK (DSLink) Official Logo"
-                width={308}
-                height={74}
-                className="h-9 sm:h-10 w-auto rounded object-contain"
+              <DSLinkLogo
+                variant="compact"
+                label="DSLink Retailer"
+                theme="dark"
+                size="sm"
               />
-            </a>
-            <a
-              href="/retailer?directory=1"
-              onClick={(e) => navigateLink(e, '/retailer?directory=1')}
-              className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-cyan-300 border-l border-slate-800 pl-3"
-            >
-              <Globe className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{pack.navWorldwideDirectory}</span>
             </a>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            {/* Independent Country Selector with Real Crawlable Links */}
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+            {/* Independent Country Selector (Bangladesh / International + 249 Countries) */}
             <div className="relative" ref={dropdownRef}>
               <button
                 type="button"
                 onClick={() => setCountryMenuOpen((v) => !v)}
                 aria-expanded={countryMenuOpen}
-                className="inline-flex items-center gap-2 min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0b0f17] hover:border-cyan-400/60 text-xs sm:text-sm font-medium text-white cursor-pointer"
+                aria-label="Select country or market"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0b0f17] hover:border-cyan-400/60 text-xs font-semibold text-white cursor-pointer"
               >
-                <Globe className="w-4 h-4 text-cyan-300 shrink-0" />
-                <span className="max-w-[140px] truncate">
+                <Globe className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                <span className="max-w-[116px] sm:max-w-[156px] truncate">
                   {resolvedCountry
-                    ? `${resolvedCountry.name} (${resolvedCountry.slug})`
-                    : `${pack.navCountryLabel}: Worldwide`}
+                    ? resolvedCountry.iso2 === 'BD'
+                      ? activeLang === 'bn'
+                        ? 'বাংলাদেশ (BD)'
+                        : 'Bangladesh (BD)'
+                      : `${resolvedCountry.name} (${resolvedCountry.slug})`
+                    : isBangladeshView
+                    ? activeLang === 'bn'
+                      ? 'বাংলাদেশ (BD)'
+                      : 'Bangladesh (BD)'
+                    : activeLang === 'bn'
+                    ? 'আন্তর্জাতিক (Global)'
+                    : 'International'}
                 </span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>
 
               {countryMenuOpen && (
                 <div className="absolute right-0 mt-2 w-72 sm:w-80 rounded-xl border border-slate-700 bg-[#0b0f17] shadow-2xl p-3 z-50">
+                  <div className="grid grid-cols-2 gap-1.5 mb-2.5">
+                    <a
+                      href={buildCountryRetailerPath('BD', activeLang === 'en' ? 'en' : 'bn')}
+                      onClick={(e) => {
+                        saveRetailerPreferences({
+                          regionMode: 'bangladesh',
+                          countrySlug: 'BD',
+                          lang: activeLang === 'en' ? 'en' : 'bn',
+                        });
+                        navigateLink(
+                          e,
+                          buildCountryRetailerPath('BD', activeLang === 'en' ? 'en' : 'bn')
+                        );
+                      }}
+                      className={`min-h-[40px] flex items-center justify-center rounded-lg px-2 text-xs font-bold border transition-colors ${
+                        isBangladeshView
+                          ? 'bg-cyan-400 text-[#04131a] border-cyan-300'
+                          : 'bg-[#04070c] text-slate-200 border-slate-700 hover:border-cyan-400/50'
+                      }`}
+                    >
+                      {activeLang === 'bn' ? 'বাংলাদেশ' : 'Bangladesh'}
+                    </a>
+                    <a
+                      href={`/retailer?region=international&lang=${activeLang === 'bn' ? 'bn' : 'en'}`}
+                      onClick={(e) => {
+                        saveRetailerPreferences({
+                          regionMode: 'international',
+                          countrySlug: 'INTL',
+                          lang: activeLang === 'bn' ? 'bn' : 'en',
+                        });
+                        setSavedPrefs((prev) => ({
+                          ...prev,
+                          regionMode: 'international',
+                          countrySlug: 'INTL',
+                        }));
+                        navigateLink(
+                          e,
+                          `/retailer?region=international&lang=${activeLang === 'bn' ? 'bn' : 'en'}`
+                        );
+                      }}
+                      className={`min-h-[40px] flex items-center justify-center rounded-lg px-2 text-xs font-bold border transition-colors ${
+                        !isBangladeshView
+                          ? 'bg-cyan-400 text-[#04131a] border-cyan-300'
+                          : 'bg-[#04070c] text-slate-200 border-slate-700 hover:border-cyan-400/50'
+                      }`}
+                    >
+                      {activeLang === 'bn' ? 'আন্তর্জাতিক' : 'International'}
+                    </a>
+                  </div>
+
                   <div className="relative mb-2">
                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
@@ -519,23 +627,25 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
                       className="w-full rounded-lg border border-slate-700 bg-[#04070c] pl-8 pr-3 py-2 text-xs text-white placeholder-slate-400 focus:border-cyan-400 focus:outline-none"
                     />
                   </div>
-                  <div className="max-h-64 overflow-y-auto space-y-1">
-                    <a
-                      href="/retailer?directory=1"
-                      onClick={(e) => navigateLink(e, '/retailer?directory=1')}
-                      className="flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold text-cyan-300 hover:bg-slate-800/80"
-                    >
-                      <span>Worldwide Directory (All 249 Countries)</span>
-                      <span className="font-mono text-[11px]">GLOBAL</span>
-                    </a>
+                  <div className="max-h-60 overflow-y-auto space-y-1">
                     {filteredDropdownCountries.map((c) => {
-                      const targetPath = buildCountryRetailerPath(c.slug, c.defaultLang);
+                      const targetLang = c.supportedLangs.includes(activeLang)
+                        ? activeLang
+                        : c.defaultLang;
+                      const targetPath = buildCountryRetailerPath(c.slug, targetLang);
                       const isCurrent = resolvedCountry?.iso2 === c.iso2;
                       return (
                         <a
                           key={c.iso2}
                           href={targetPath}
-                          onClick={(e) => navigateLink(e, targetPath)}
+                          onClick={(e) => {
+                            saveRetailerPreferences({
+                              regionMode: c.iso2 === 'BD' ? 'bangladesh' : 'international',
+                              countrySlug: c.slug,
+                              lang: targetLang,
+                            });
+                            navigateLink(e, targetPath);
+                          }}
                           className={`flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors ${
                             isCurrent
                               ? 'bg-cyan-500/15 text-cyan-200 font-semibold'
@@ -554,144 +664,245 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
               )}
             </div>
 
-            {/* Independent Language Selector with Real Crawlable Links */}
-            {resolvedCountry && resolvedCountry.supportedLangs.length > 1 && (
-              <nav
-                aria-label={pack.navLanguageLabel}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0b0f17] p-1"
-              >
-                {resolvedCountry.supportedLangs.map((code) => {
-                  const meta = getRetailerLanguageMeta(code);
-                  const href = buildCountryRetailerPath(resolvedCountry.slug, code);
-                  const active = code === activeLang;
-                  return (
-                    <a
-                      key={code}
-                      href={href}
-                      hrefLang={meta.hreflang}
-                      onClick={(e) => navigateLink(e, href)}
-                      className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
-                        active
-                          ? 'bg-cyan-400 text-[#04131a]'
-                          : 'text-slate-300 hover:text-white hover:bg-slate-800'
-                      }`}
-                    >
-                      {meta.nativeLabel}
-                    </a>
-                  );
-                })}
-              </nav>
-            )}
+            {/* Independent Language Selector (always reachable on Bangladesh & International views) */}
+            <nav
+              aria-label={pack.navLanguageLabel}
+              className="inline-flex items-center gap-0.5 rounded-lg border border-slate-700 bg-[#0b0f17] p-1"
+            >
+              {(resolvedCountry && resolvedCountry.supportedLangs.length > 1
+                ? resolvedCountry.supportedLangs
+                : ['bn', 'en']
+              ).map((code) => {
+                const meta = getRetailerLanguageMeta(code);
+                const active = code === activeLang;
+                const href = resolvedCountry
+                  ? buildCountryRetailerPath(resolvedCountry.slug, code)
+                  : `/retailer?region=${isBangladeshView ? 'bangladesh' : 'international'}&lang=${code}`;
+                return (
+                  <a
+                    key={code}
+                    href={href}
+                    hrefLang={meta.hreflang}
+                    onClick={(e) => {
+                      saveRetailerPreferences({ lang: code });
+                      if (!resolvedCountry) {
+                        e.preventDefault();
+                        setWorldwideLang(code);
+                        if (typeof window !== 'undefined') {
+                          window.history.replaceState({}, '', href);
+                        }
+                        return;
+                      }
+                      navigateLink(e, href);
+                    }}
+                    className={`min-h-[36px] inline-flex items-center px-2.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-cyan-400 text-[#04131a]'
+                        : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    {meta.nativeLabel}
+                  </a>
+                );
+              })}
+            </nav>
+
+            {/* Install DSLink Retailer App (PWA) */}
+            <PWAInstallButton
+              variant="inline"
+              appName="DSLink Retailer"
+              langOverride={activeLang}
+              alwaysShow
+              className="hidden sm:inline-flex"
+            />
 
             {/* Retailer Login CTA */}
             <a
               href="/retailer/portal"
               onClick={(e) => navigateLink(e, '/retailer/portal')}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs sm:text-sm font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs font-bold transition-colors whitespace-nowrap"
             >
               <Lock className="w-3.5 h-3.5 shrink-0" />
-              <span>{pack.navRetailerLogin}</span>
+              <span>{hero.secondaryCta}</span>
             </a>
           </div>
         </div>
       </header>
 
-      <main id="main-content" className="flex-1 w-full max-w-[1240px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-16">
-        {/* Detected Country Quick Switcher Banner on Worldwide Directory */}
-        {mode === 'worldwide' && detectedCountry && (
-          <div className="rounded-xl border border-cyan-500/35 bg-cyan-950/25 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
-            <div className="text-slate-200">
-              Detected region: <strong className="text-white">{detectedCountry.name}</strong> ({detectedCountry.currency} · {detectedCountry.shippingPolicy})
+      <main id="main-content" className="flex-1 w-full max-w-[1240px] mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-14">
+        {/* SECTION 2: Clean Split Hero — Separate Cover Visual + Focused Copy & 2 Actions */}
+        <section className="rounded-2xl border border-slate-800 bg-[#090e18] overflow-hidden">
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+            {/* Cover Image Block (Separated cleanly from text on mobile; full-bleed right on desktop) */}
+            <div className="lg:col-span-6 lg:order-2 bg-[#04070c] border-b lg:border-b-0 lg:border-l border-slate-800 flex items-center justify-center">
+              <picture className="w-full h-full block">
+                <source
+                  type="image/webp"
+                  srcSet={`${RETAILER_HERO_COVER_WEBP_800} 800w, ${RETAILER_HERO_COVER_WEBP_1400} 1400w`}
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                />
+                <img
+                  src={RETAILER_HERO_COVER_PNG}
+                  alt={
+                    activeLang === 'bn'
+                      ? 'DSLink Starlink রিটেইলার ও রিসেলার পার্টনার কভার — DEV SPARK SOFT LIMITED'
+                      : 'DSLink Starlink Retailer and Reseller Partner Program by DEV SPARK SOFT LIMITED'
+                  }
+                  width={1400}
+                  height={788}
+                  loading="eager"
+                  className="w-full h-auto lg:h-full object-cover block"
+                />
+              </picture>
             </div>
-            <a
-              href={buildCountryRetailerPath(detectedCountry.slug, detectedCountry.defaultLang)}
-              onClick={(e) =>
-                navigateLink(
-                  e,
-                  buildCountryRetailerPath(detectedCountry.slug, detectedCountry.defaultLang)
-                )
-              }
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs"
-            >
-              <span>Open {detectedCountry.name} Page (/{detectedCountry.slug}/)</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </a>
-          </div>
-        )}
 
-        {/* SECTION 2: Full-Width Localized Hero */}
-        <section className="rounded-2xl border border-slate-800 bg-gradient-to-br from-[#0a1220] via-[#070b12] to-[#04070c] p-6 sm:p-10 space-y-6">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border border-emerald-400/40 bg-emerald-500/10 text-emerald-200">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{pack.badgeFreeVerification}</span>
-            </span>
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${marketStatusBadge.cls}`}
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>{marketStatusBadge.label}</span>
-            </span>
-          </div>
-
-          <div className="space-y-4 max-w-4xl">
-            {resolvedCountry && (
-              <p className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300">
-                DSLINK RETAILER PROGRAM · {resolvedCountry.name} ({resolvedCountry.iso2}) · {resolvedCountry.region}
-              </p>
-            )}
-            <h1 className="text-2xl sm:text-4xl lg:text-[42px] font-extrabold text-white tracking-tight leading-[1.2]">
-              {hero.title}
-            </h1>
-            <p className="text-sm sm:text-lg text-slate-300 leading-relaxed max-w-3xl">
-              {hero.subtitle}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <a
-              href="#retailer-apply-form"
-              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-sm font-bold transition-colors"
-            >
-              <span>{pack.ctaApplyNow}</span>
-              <ArrowRight className="w-4 h-4" />
-            </a>
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-xl border border-emerald-400/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-200 text-sm font-semibold transition-colors"
-            >
-              <MessageCircle className="w-4 h-4 shrink-0" />
-              <span>{pack.ctaWhatsapp}</span>
-            </a>
-          </div>
-
-          {/* Country-Specific Commercial Rules Strip */}
-          {resolvedCountry && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-slate-800/80 text-xs">
-              <div className="rounded-xl border border-slate-800 bg-[#04070c]/80 p-3.5">
-                <div className="text-slate-400 font-mono uppercase text-[10px]">Shipping</div>
-                <div className="text-slate-100 font-semibold mt-1">{resolvedCountry.shippingPolicy}</div>
+            {/* Hero Copy Block: 1 Clear Heading, 1 Short Description, 2 Primary Actions */}
+            <div className="lg:col-span-6 lg:order-1 p-5 sm:p-8 lg:p-10 flex flex-col justify-center space-y-5">
+              {/* Explicit Bangladesh vs International Market Selector inside Hero for fast mobile switching */}
+              <div className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-800 bg-[#04070c] p-1 text-xs">
+                <a
+                  href={buildCountryRetailerPath('BD', activeLang === 'en' ? 'en' : 'bn')}
+                  onClick={(e) => {
+                    saveRetailerPreferences({
+                      regionMode: 'bangladesh',
+                      countrySlug: 'BD',
+                      lang: activeLang === 'en' ? 'en' : 'bn',
+                    });
+                    navigateLink(
+                      e,
+                      buildCountryRetailerPath('BD', activeLang === 'en' ? 'en' : 'bn')
+                    );
+                  }}
+                  className={`min-h-[36px] inline-flex items-center px-3 rounded-md font-semibold transition-colors ${
+                    isBangladeshView
+                      ? 'bg-cyan-400/20 text-cyan-200 border border-cyan-400/40'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {activeLang === 'bn' ? 'বাংলাদেশ মার্কেট' : 'Bangladesh'}
+                </a>
+                <a
+                  href={`/retailer?region=international&lang=${activeLang === 'bn' ? 'bn' : 'en'}`}
+                  onClick={(e) => {
+                    saveRetailerPreferences({
+                      regionMode: 'international',
+                      countrySlug: 'INTL',
+                      lang: activeLang === 'bn' ? 'bn' : 'en',
+                    });
+                    setSavedPrefs((prev) => ({
+                      ...prev,
+                      regionMode: 'international',
+                      countrySlug: 'INTL',
+                    }));
+                    navigateLink(
+                      e,
+                      `/retailer?region=international&lang=${activeLang === 'bn' ? 'bn' : 'en'}`
+                    );
+                  }}
+                  className={`min-h-[36px] inline-flex items-center px-3 rounded-md font-semibold transition-colors ${
+                    !isBangladeshView
+                      ? 'bg-cyan-400/20 text-cyan-200 border border-cyan-400/40'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {activeLang === 'bn' ? 'আন্তর্জাতিক (২৪৯ দেশ)' : 'International (249 Countries)'}
+                </a>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#04070c]/80 p-3.5">
-                <div className="text-slate-400 font-mono uppercase text-[10px]">Tax &amp; Customs</div>
-                <div className="text-slate-100 font-semibold mt-1">{resolvedCountry.taxNote}</div>
+
+              <div className="space-y-3">
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white tracking-tight leading-[1.3] break-words">
+                  {hero.title}
+                </h1>
+                <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl break-words">
+                  {hero.subtitle}
+                </p>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#04070c]/80 p-3.5">
-                <div className="text-slate-400 font-mono uppercase text-[10px]">Payout Channels</div>
-                <div className="text-slate-100 font-semibold mt-1">
-                  {resolvedCountry.payoutMethods.join(' · ')}
-                </div>
+
+              <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-1">
+                <a
+                  href="#retailer-apply-form"
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-sm font-bold transition-colors text-center"
+                >
+                  <span>{hero.primaryCta}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </a>
+                <a
+                  href="/retailer/portal"
+                  onClick={(e) => navigateLink(e, '/retailer/portal')}
+                  className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-xl border border-slate-600 bg-[#04070c] hover:border-cyan-400/70 hover:text-cyan-200 text-white text-sm font-semibold transition-colors text-center"
+                >
+                  <Lock className="w-4 h-4 shrink-0 text-cyan-300" />
+                  <span>{hero.secondaryCta}</span>
+                </a>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#04070c]/80 p-3.5">
-                <div className="text-slate-400 font-mono uppercase text-[10px]">Eligible Plans</div>
-                <div className="text-slate-100 font-semibold mt-1">
-                  {resolvedCountry.planEligibility.join(', ')}
-                </div>
+
+              {/* Mobile-visible PWA install button */}
+              <div className="sm:hidden pt-1">
+                <PWAInstallButton
+                  variant="inline"
+                  appName="DSLink Retailer"
+                  langOverride={activeLang}
+                  alwaysShow
+                  className="w-full"
+                />
+              </div>
+
+              {/* Market-Specific Commercial Terms Strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3 border-t border-slate-800/80 text-xs leading-relaxed">
+                {isBangladeshView ? (
+                  <>
+                    <div className="rounded-xl border border-slate-800 bg-[#04070c]/80 p-3">
+                      <div className="text-slate-400 font-semibold">
+                        {activeLang === 'bn' ? 'ডেলিভারি ও পেমেন্ট' : 'Bangladesh Delivery & COD'}
+                      </div>
+                      <div className="text-slate-100 mt-1">
+                        {activeLang === 'bn'
+                          ? 'Steadfast কুরিয়ারে ফ্রি ডেলিভারি। যোগ্য পারচেজ কিটে COD ও বাংলা QR প্রিপেইড সুবিধা।'
+                          : 'Free Steadfast courier delivery across Bangladesh. Eligible purchase-kit COD and Bangla QR prepaid.'}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-800 bg-[#04070c]/80 p-3">
+                      <div className="text-slate-400 font-semibold">
+                        {activeLang === 'bn' ? 'কমিশন ও পেআউট' : 'Commission & Payouts'}
+                      </div>
+                      <div className="text-slate-100 mt-1">
+                        {activeLang === 'bn'
+                          ? '১০%–১৫% রিটেইলার কমিশন + নিজস্ব মার্জিন। bKash, Nagad ও ব্যাংক ট্রান্সফার পেআউট।'
+                          : '10%–15% retailer commission plus your selling margin. Payout via bKash, Nagad, or Bank Transfer.'}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="rounded-xl border border-slate-800 bg-[#04070c]/80 p-3">
+                      <div className="text-slate-400 font-semibold">
+                        {activeLang === 'bn' ? 'আন্তর্জাতিক শিপিং' : 'Worldwide Delivery'}
+                      </div>
+                      <div className="text-slate-100 mt-1">
+                        {resolvedCountry
+                          ? `${resolvedCountry.shippingPolicy} · ${resolvedCountry.taxNote}`
+                          : activeLang === 'bn'
+                          ? 'DHL Express ও FedEx-এর মাধ্যমে ২৪৯ দেশে প্রিপেইড শিপিং (আন্তর্জাতিক কার্ড / ওয়্যার)।'
+                          : 'Prepaid worldwide delivery via DHL Express & FedEx to 249 countries (International Card / Wire).'}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-800 bg-[#04070c]/80 p-3">
+                      <div className="text-slate-400 font-semibold">
+                        {activeLang === 'bn' ? 'গ্লোবাল পেআউট ও মুদ্রা' : 'Currency & Payouts'}
+                      </div>
+                      <div className="text-slate-100 mt-1">
+                        {resolvedCountry
+                          ? `${resolvedCountry.currency} · ${resolvedCountry.payoutMethods.join(' · ')}`
+                          : activeLang === 'bn'
+                          ? 'USD / স্থানীয় মুদ্রা সাপোর্ট · ব্যাংক ওয়্যার ও আন্তর্জাতিক পেআউট চ্যানেল।'
+                          : 'USD & local settlement options · International Wire & Wise payout channels.'}
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
-          )}
+          </div>
         </section>
 
         {/* SECTION 3: How DSLink Dropshipping Works */}

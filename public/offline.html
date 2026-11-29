@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>অফলাইন — DEVSPARK LINK (DSLINK)</title>
-  <meta name="theme-color" content="#000000" />
+  <title>অফলাইন — DSLink | DEVSPARK LINK</title>
+  <meta name="theme-color" content="#04070c" />
+  <link rel="icon" type="image/png" href="/assets/pwa/retailer-icon-192.png?v=20261129" />
   <style>
     * {
       box-sizing: border-box;
@@ -13,8 +14,8 @@
     }
     body {
       min-height: 100dvh;
-      background-color: #000000;
-      color: #e5e5e5;
+      background-color: #04070c;
+      color: #f1f5f9;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali", Helvetica, Arial, sans-serif;
       display: flex;
       align-items: center;
@@ -24,74 +25,111 @@
     .card {
       max-width: 28rem;
       width: 100%;
-      background: #0b0b0e;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 6px;
+      background: #0b0f17;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 16px;
       padding: 1.75rem;
       text-align: center;
     }
-    .brand {
-      font-size: 0.7rem;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
-      color: #a3a3a3;
-      margin-bottom: 1rem;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    .brand-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      margin-bottom: 1.15rem;
+    }
+    .brand-mark {
+      width: 40px;
+      height: 40px;
+      border-radius: 9999px;
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      background: #060b14;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .brand-mark img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .brand-name {
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: -0.01em;
     }
     h1 {
-      font-size: 1.25rem;
+      font-size: 1.2rem;
       font-weight: 700;
       margin-bottom: 0.65rem;
       color: #ffffff;
+      line-height: 1.35;
     }
     p {
       font-size: 0.875rem;
+      line-height: 1.65;
+      color: #cbd5e1;
+      margin-bottom: 1rem;
+    }
+    .note {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      margin-bottom: 1.35rem;
       line-height: 1.6;
-      color: #a3a3a3;
-      margin-bottom: 1.25rem;
     }
     .actions {
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
+      gap: 0.65rem;
     }
     .btn {
       display: block;
       width: 100%;
+      min-height: 44px;
       padding: 0.75rem 1rem;
-      border-radius: 4px;
-      background: #ffffff;
-      color: #000000;
-      font-weight: 600;
-      font-size: 0.85rem;
+      border-radius: 10px;
+      background: #22d3ee;
+      color: #04131a;
+      font-weight: 700;
+      font-size: 0.875rem;
       text-decoration: none;
       border: none;
       cursor: pointer;
     }
     .btn-secondary {
-      background: rgba(255, 255, 255, 0.06);
-      color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.28);
     }
     .links {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 0.6rem;
+      gap: 0.65rem;
     }
   </style>
 </head>
 <body>
   <div class="card">
-    <div class="brand">DEVSPARK LINK · DSLINK</div>
-    <h1>ইন্টারনেট সংযোগ বিচ্ছিন্ন রয়েছে</h1>
+    <div class="brand-row">
+      <span class="brand-mark">
+        <img src="/assets/brand/dslink-mark.png?v=20261129" alt="DSLink" width="40" height="40" />
+      </span>
+      <span class="brand-name">DSLink · DEVSPARK LINK</span>
+    </div>
+    <h1>ইন্টারনেট সংযোগ নেই · You are offline</h1>
     <p>
-      আপনি বর্তমানে অফলাইনে আছেন। সংযোগ ফিরে এলে পেজটি স্বয়ংক্রিয়ভাবে রিলোড হবে, অথবা ক্যাশ করা রেন্টাল চেকআউট ও নীতিমালা পেজগুলো দেখতে পারেন।
+      রিটেইলার প্যানেল, অর্ডার, পেমেন্ট লিংক ও লাইভ মূল্য দেখার জন্য ইন্টারনেট সংযোগ প্রয়োজন। সংযোগ ফিরে এলে পুনরায় চেষ্টা করুন।
+    </p>
+    <p class="note">
+      An active internet connection is required for retailer portal sign-in, orders, KYC, live pricing, and payment links.
     </p>
     <div class="actions">
-      <button class="btn" onclick="window.location.reload()">পুনরায় চেষ্টা করুন (Retry)</button>
+      <button class="btn" onclick="window.location.reload()">পুনরায় চেষ্টা করুন · Retry</button>
       <div class="links">
-        <a class="btn btn-secondary" href="/rental">রেন্টাল চেকআউট</a>
-        <a class="btn btn-secondary" href="/Legal">নীতিমালা (/Legal)</a>
+        <a class="btn btn-secondary" href="/retailer">রিটেইলার হোম</a>
+        <a class="btn btn-secondary" href="/">স্টোরফ্রন্ট</a>
       </div>
     </div>
   </div>

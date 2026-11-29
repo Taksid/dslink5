@@ -60,6 +60,10 @@ import {
   type RetailerSystemState,
 } from "./src/lib/retailerSystemServer";
 import {
+  registerSteadfastCourierRoutes,
+  type SteadfastOrderLike,
+} from "./src/lib/steadfastCourierServer";
+import {
   createStripeCheckoutSessionForOrder,
   createStripeCheckoutSessionForPaymentRequest,
   createStripePaymentIntentForPaymentRequest,
@@ -10094,6 +10098,7 @@ async function startServer() {
         activationStatus: retailerOrder.activationStatus,
         courierName: retailerOrder.courierName,
         trackingNumber: retailerOrder.trackingNumber,
+        steadfast: retailerOrder.steadfast,
         commissionRatePercent:
           retailerOrder.pricing?.commissionRatePercent ??
           retailerOrder.commissionRatePercent ??
@@ -10122,6 +10127,147 @@ async function startServer() {
     },
   });
 
+  // Steadfast Courier Booking & Tracking (Bangladesh Local Delivery — Server-Side Env Credentials Only)
+  const mapRetailerOrderToSteadfastLike = (
+    o: (typeof retailerSystemState.orders)[number]
+  ): SteadfastOrderLike => {
+    const totalBdt = Math.round((o.pricing?.customerTotalMinor || 0) / 100);
+    const isPaid = o.paymentStatus === "paid";
+    return {
+      id: o.id,
+      orderRef: o.orderRef,
+      source: "retailer",
+      countryIso2: (o.countryIso2 || o.destinationCountryIso2 || "BD").toUpperCase(),
+      isRental: o.orderMode === "bd_rental",
+      customerName: o.customerName,
+      customerPhone: o.customerPhone,
+      customerEmail: o.customerEmail,
+      deliveryAddress: o.deliveryAddress,
+      productName: o.productName || o.kitName || "Starlink Kit",
+      paymentMethod: o.paymentMethod || "",
+      paymentStatus: o.paymentStatus || "unpaid",
+      fulfillmentStatus: o.fulfillmentStatus || "pending",
+      orderTotalBdt: totalBdt,
+      paidBdt: isPaid ? totalBdt : 0,
+      steadfast: o.steadfast,
+    };
+  };
+
+  const mapMainOrderToSteadfastLike = (o: any): SteadfastOrderLike => {
+    const totalBdt = Math.round(
+      Number(o.orderTotalBdt ?? o.orderTotalAmount ?? o.totalAmount ?? 0)
+    );
+    const paidBdt = Math.round(Number(o.paidAmountBdt ?? o.paidAmount ?? 0));
+    const remainingCod =
+      typeof o.remainingCodBdt === "number"
+        ? o.remainingCodBdt
+        : typeof o.codRemainingOnDeliveryAmount === "number"
+        ? o.codRemainingOnDeliveryAmount
+        : undefined;
+    return {
+      id: String(o.orderId || o.id || ""),
+      orderRef: String(o.orderId || o.orderRef || o.id || ""),
+      source: "main",
+      countryIso2: String(o.countryCode || o.destinationCountryIso2 || "BD").toUpperCase(),
+      isRental: Boolean(
+        o.isRentalOrder ||
+          o.orderMode === "bd_rental" ||
+          String(o.productId || "").toLowerCase().includes("rental")
+      ),
+      customerName: String(o.customerName || o.fullName || ""),
+      customerPhone: String(o.customerPhone || o.phone || ""),
+      customerEmail: String(o.customerEmail || o.email || ""),
+      deliveryAddress: String(o.address || o.deliveryAddress || ""),
+      productName: String(o.productName || o.kitName || "Starlink Kit"),
+      paymentMethod: String(o.paymentMethod || ""),
+      paymentStatus: String(o.paymentStatus || ""),
+      fulfillmentStatus: String(o.fulfillmentStatus || o.status || "pending"),
+      orderTotalBdt: totalBdt,
+      paidBdt,
+      remainingCodBdt: remainingCod,
+      steadfast: o.steadfast,
+    };
+  };
+
+  registerSteadfastCourierRoutes({
+    app,
+    isAdminRequest: isAuthorizedAdminRequest,
+    findOrderById: (orderIdOrRef) => {
+      const rOrd = retailerSystemState.orders.find(
+        (o) => o.id === orderIdOrRef || o.orderRef === orderIdOrRef || o.orderNumber === orderIdOrRef
+      );
+      if (rOrd) return mapRetailerOrderToSteadfastLike(rOrd);
+      const mOrd = inMemoryOrders.find(
+        (o) =>
+          o.orderId === orderIdOrRef ||
+          o.id === orderIdOrRef ||
+          o.retailerOrderId === orderIdOrRef
+      );
+      if (mOrd) return mapMainOrderToSteadfastLike(mOrd);
+      return null;
+    },
+    findOrderBySteadfastKey: ({ consignmentId, invoice, trackingCode }) => {
+      const matches = (sf: any) =>
+        Boolean(
+          sf &&
+            ((consignmentId && sf.consignmentId === consignmentId) ||
+              (invoice && sf.merchantInvoice === invoice) ||
+              (trackingCode && sf.trackingCode === trackingCode))
+        );
+      const rOrd = retailerSystemState.orders.find((o) => matches(o.steadfast));
+      if (rOrd) return mapRetailerOrderToSteadfastLike(rOrd);
+      const mOrd = inMemoryOrders.find((o) => matches(o.steadfast));
+      if (mOrd) return mapMainOrderToSteadfastLike(mOrd);
+      return null;
+    },
+    saveOrderShipment: (orderLike, shipment) => {
+      const now = new Date().toISOString();
+      const mappedFulfillment =
+        shipment.milestone === "Delivered"
+          ? "delivered"
+          : shipment.milestone === "Returned"
+          ? "refunded"
+          : shipment.milestone === "Picked Up" || shipment.milestone === "In Transit"
+          ? "shipped"
+          : "packed";
+
+      const rOrd = retailerSystemState.orders.find(
+        (o) => o.id === orderLike.id || o.orderRef === orderLike.orderRef
+      );
+      if (rOrd) {
+        rOrd.steadfast = shipment;
+        rOrd.courierName = "Steadfast Courier";
+        if (shipment.trackingCode) {
+          rOrd.trackingNumber = shipment.trackingCode;
+        }
+        if (rOrd.fulfillmentStatus === "pending" || mappedFulfillment !== "packed") {
+          rOrd.fulfillmentStatus = mappedFulfillment;
+        }
+        rOrd.updatedAt = now;
+        persistRetailerSystemState();
+      }
+
+      const mOrd = inMemoryOrders.find(
+        (o) =>
+          o.orderId === orderLike.orderRef ||
+          o.orderId === orderLike.id ||
+          o.retailerOrderId === orderLike.id
+      );
+      if (mOrd) {
+        mOrd.steadfast = shipment;
+        mOrd.courierName = "Steadfast Courier";
+        if (shipment.trackingCode) {
+          mOrd.trackingNumber = shipment.trackingCode;
+        }
+        mOrd.fulfillmentStatus = shipment.milestone;
+        mOrd.updatedAt = now;
+      }
+    },
+    onAuditLog: (action, target, details) => {
+      recordAuditLog(action, "admin", target, details);
+    },
+  });
+
   // Authoritative JSON 404 handler for any unmatched /api/* route (never falls back to HTML)
   app.all("/api/*", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -10139,7 +10285,11 @@ async function startServer() {
       express.static(distPath, {
         index: false,
         setHeaders(res, filePath) {
-          if (filePath.endsWith("sw.js") || filePath.endsWith("manifest.json")) {
+          if (
+            filePath.endsWith("sw.js") ||
+            filePath.endsWith("manifest.json") ||
+            filePath.endsWith("retailer-manifest.json")
+          ) {
             res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
           }
         },

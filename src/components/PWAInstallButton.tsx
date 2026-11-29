@@ -6,34 +6,51 @@ import { useGeoLanguage } from '../lib/geoLanguage';
 
 interface PWAInstallButtonProps {
   variant?: 'inline' | 'floating';
+  /** Brand display name for install button & iOS guide (e.g. "DSLink Retailer" or "DEVSPARK LINK") */
+  appName?: string;
+  /** Optional explicit locale override (e.g. 'bn' or 'en' inside retailer screens) */
+  langOverride?: string;
+  /** When true, always render a compact button (falling back to install instructions modal if browser prompt isn't fired yet) */
+  alwaysShow?: boolean;
   className?: string;
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   variant = 'inline',
+  appName = 'DEVSPARK LINK',
+  langOverride,
+  alwaysShow = false,
   className = '',
 }) => {
   const { isInstallable, isInstalled, isIOS, isInstalling, install } = usePWAInstall();
   const isOnline = useOnlineStatus();
-  const { t3 } = useGeoLanguage();
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const { language, t3 } = useGeoLanguage();
+  const [showGuide, setShowGuide] = useState(false);
 
-  // Never render when the browser detects the app is already installed on the device
+  // Never render when the browser detects the app is already installed in standalone mode
   if (isInstalled) return null;
 
-  // Only display when native Chromium install prompt is available or on iOS Safari
-  if (!isInstallable && !isIOS) return null;
+  // Unless alwaysShow is enabled (e.g. retailer app install button), only show when Chromium install prompt or iOS Safari is available
+  if (!alwaysShow && !isInstallable && !isIOS) return null;
+
+  const isBn = langOverride ? langOverride === 'bn' : language === 'bn';
 
   const handleInstallClick = () => {
     if (isInstallable) {
       void install();
-    } else if (isIOS) {
-      setShowIOSGuide(true);
+    } else {
+      setShowGuide(true);
     }
   };
 
   const buttonLabel = isInstalling
-    ? t3('ইনস্টল হচ্ছে...', 'ထည့်သွင်းနေသည်...', 'Installing...')
+    ? isBn
+      ? 'ইনস্টল হচ্ছে...'
+      : t3('ইনস্টল হচ্ছে...', 'ထည့်သွင်းနေသည်...', 'Installing...')
+    : appName === 'DSLink Retailer'
+    ? isBn
+      ? 'অ্যাপ ইনস্টল'
+      : 'Install App'
     : t3('অ্যাপ ইনস্টল করুন', 'အက်ပ် ထည့်သွင်းရန်', 'Install App');
 
   const buttonNode =
@@ -47,7 +64,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           type="button"
           onClick={handleInstallClick}
           disabled={isInstalling}
-          aria-label={buttonLabel}
+          aria-label={`${buttonLabel} — ${appName}`}
           className="group inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2.5 rounded-lg bg-[#0b0f17]/95 hover:bg-cyan-400 text-white hover:text-[#04131a] border border-cyan-400/45 hover:border-cyan-300 shadow-2xl backdrop-blur-md text-xs font-semibold tracking-wide transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
         >
           <span className="w-6 h-6 rounded bg-cyan-400/15 group-hover:bg-black/15 flex items-center justify-center shrink-0">
@@ -56,7 +73,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           <span className="flex flex-col text-left leading-tight">
             <span>{buttonLabel}</span>
             <span className="text-xs font-normal text-slate-300 group-hover:text-slate-900 hidden sm:inline">
-              DEVSPARK LINK PWA
+              {appName}
             </span>
           </span>
         </button>
@@ -66,7 +83,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         type="button"
         onClick={handleInstallClick}
         disabled={isInstalling}
-        className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-cyan-400/40 text-cyan-200 hover:text-cyan-100 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0 ${className}`}
+        aria-label={`${buttonLabel} — ${appName}`}
+        className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-cyan-400/40 text-cyan-200 hover:text-cyan-100 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0 ${className}`}
       >
         <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         <span>{buttonLabel}</span>
@@ -77,64 +95,73 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     <>
       {buttonNode}
 
-      {showIOSGuide && (
+      {showGuide && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="ios-pwa-guide-title"
+          aria-labelledby="pwa-install-guide-title"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setShowIOSGuide(false);
+            if (e.target === e.currentTarget) setShowGuide(false);
           }}
         >
-          <div className="w-full max-w-sm rounded-[6px] bg-[#0b0b0e] border border-white/20 p-5 space-y-4 text-left shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl bg-[#0b0f17] border border-slate-700 p-5 space-y-4 text-left shadow-2xl">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-white">
-                <Smartphone className="w-4 h-4 shrink-0" />
-                <h3 id="ios-pwa-guide-title" className="text-sm font-bold">
-                  {t3(
-                    'iPhone / iPad-এ অ্যাপ ইনস্টল করুন',
-                    'iPhone / iPad တွင် ထည့်သွင်းရန်',
-                    'Install DEVSPARK LINK on iOS'
-                  )}
+                <Smartphone className="w-4 h-4 text-cyan-300 shrink-0" />
+                <h3 id="pwa-install-guide-title" className="text-sm font-bold">
+                  {isBn
+                    ? `${appName} হোম স্ক্রিনে যোগ করুন`
+                    : `Install ${appName}`}
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setShowIOSGuide(false)}
+                onClick={() => setShowGuide(false)}
                 aria-label="Close"
-                className="p-1.5 rounded-[4px] text-neutral-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <ol className="space-y-2.5 text-xs text-neutral-300 leading-relaxed list-decimal pl-4">
-              <li>
-                <span className="inline-flex items-center gap-1">
-                  {t3(
-                    'Safari ব্রাউজারের নিচে থাকা Share বাটনে ট্যাপ করুন',
-                    'Safari ရှိ Share ခလုတ်ကို နှိပ်ပါ',
-                    'Tap the Share button in Safari'
-                  )}
-                  <Share className="w-3.5 h-3.5 inline text-white shrink-0" />
-                </span>
-              </li>
-              <li>
-                {t3(
-                  'নিচে স্ক্রল করে "Add to Home Screen" সিলেক্ট করুন এবং উপরে "Add" ট্যাপ করুন।',
-                  '"Add to Home Screen" ကို ရွေးချယ်၍ "Add" နှိပ်ပါ।',
-                  'Scroll down, select "Add to Home Screen", and tap "Add".'
-                )}
-              </li>
-            </ol>
+            {isIOS ? (
+              <ol className="space-y-2.5 text-xs text-slate-300 leading-relaxed list-decimal pl-4">
+                <li>
+                  <span className="inline-flex items-center gap-1 flex-wrap">
+                    {isBn
+                      ? 'Safari ব্রাউজারের নিচে থাকা Share বাটনে ট্যাপ করুন'
+                      : 'Tap the Share button in Safari'}
+                    <Share className="w-3.5 h-3.5 inline text-cyan-300 shrink-0" />
+                  </span>
+                </li>
+                <li>
+                  {isBn
+                    ? 'নিচে স্ক্রল করে "Add to Home Screen" সিলেক্ট করুন এবং উপরে "Add" ট্যাপ করুন।'
+                    : 'Scroll down, select "Add to Home Screen", and tap "Add".'}
+                </li>
+              </ol>
+            ) : (
+              <ol className="space-y-2.5 text-xs text-slate-300 leading-relaxed list-decimal pl-4">
+                <li>
+                  {isBn
+                    ? 'আপনার ব্রাউজারের মেনু (⋮) বা অ্যাড্রেস বারের ইনস্টল আইকনে ট্যাপ করুন।'
+                    : 'Open your browser menu (⋮) or click the install icon in the address bar.'}
+                </li>
+                <li>
+                  {isBn
+                    ? `"Install ${appName}" বা "Add to Home screen" সিলেক্ট করুন।`
+                    : `Select "Install ${appName}" or "Add to Home screen".`}
+                </li>
+              </ol>
+            )}
 
             <button
               type="button"
-              onClick={() => setShowIOSGuide(false)}
-              className="w-full py-2.5 rounded-[4px] bg-white text-black font-semibold text-xs hover:bg-neutral-200 transition-colors cursor-pointer"
+              onClick={() => setShowGuide(false)}
+              className="w-full min-h-[44px] py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs transition-colors cursor-pointer"
             >
-              {t3('বুঝেছি', 'ပိတ်မည်', 'Close')}
+              {isBn ? 'বুঝেছি' : 'Got it'}
             </button>
           </div>
         </div>

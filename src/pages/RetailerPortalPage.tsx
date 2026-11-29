@@ -23,9 +23,19 @@ import {
   formatBdt,
   useCentralPricing,
 } from '../lib/pricingConfig';
-import { OFFICIAL_BRAND_LOGO_JPG } from '../lib/productMedia';
+import { DSLinkLogo } from '../components/DSLinkLogo';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ProductImageFrame } from '../components/ProductImageFrame';
 import { ISO_COUNTRIES } from '../data/isoCountries';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import {
+  clearPrivateBrowserCachesOnLogout,
+  consumePendingRetailerReturnUrl,
+  loadRetailerPreferences,
+  saveRetailerPreferences,
+  setPendingRetailerReturnUrl,
+  useRetailerPwaManifest,
+} from '../lib/retailerPreferences';
 
 export interface RetailerPortalPageProps {
   initialView?: 'portal' | 'login' | 'set_password';
@@ -63,12 +73,21 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
   onNavigate,
 }) => {
   const { pricing } = useCentralPricing();
+  const isOnline = useOnlineStatus();
+  const [retailerPrefs, setRetailerPrefs] = useState(() => loadRetailerPreferences());
 
   // Security: Bearer token stored strictly in React memory (never localStorage)
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [overviewData, setOverviewData] = useState<any>(null);
   const [loadingOverview, setLoadingOverview] = useState(false);
-  const [activeTab, setActiveTab] = useState<PortalTab>('overview');
+  const [overviewError, setOverviewError] = useState('');
+  const [activeTab, setActiveTab] = useState<PortalTab>(() => {
+    if (typeof window !== 'undefined') {
+      const t = new URLSearchParams(window.location.search).get('tab') as PortalTab | null;
+      if (t) return t;
+    }
+    return 'overview';
+  });
 
   // Set-password single-use token state
   const urlToken = useMemo(() => {
@@ -143,9 +162,10 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
     null
   );
 
-  // Enforce noindex, nofollow on private retailer portal
+  // Enforce noindex, nofollow + DSLink Retailer PWA manifest + preserve return URL when signed out
   useEffect(() => {
     if (typeof document === 'undefined') return;
+    useRetailerPwaManifest(true);
     document.title = 'DSLink Retailer Portal | DEVSPARK LINK';
     let robots = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
     if (!robots) {
@@ -154,7 +174,21 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
       document.head.appendChild(robots);
     }
     robots.content = 'noindex, nofollow';
-  }, []);
+
+    if (typeof window !== 'undefined' && !authToken) {
+      const currentPath = `${window.location.pathname}${window.location.search}`;
+      const params = new URLSearchParams(window.location.search);
+      const nextParam = params.get('next');
+      if (nextParam && nextParam.startsWith('/retailer')) {
+        setPendingRetailerReturnUrl(nextParam);
+      } else if (window.location.pathname.startsWith('/retailer/portal')) {
+        setPendingRetailerReturnUrl(currentPath);
+      }
+    }
+    return () => {
+      useRetailerPwaManifest(false);
+    };
+  }, [authToken]);
 
   // Verify single-use password setup token if present
   useEffect(() => {
@@ -181,12 +215,14 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
 
   const fetchOverview = useCallback(async (token: string) => {
     setLoadingOverview(true);
+    setOverviewError('');
     try {
       const res = await fetch('/api/retailer/me/overview', {
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: 'application/json',
         },
+        cache: 'no-store',
       });
       if (res.status === 401 || res.status === 403) {
         setAuthToken(null);
@@ -194,18 +230,22 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
         return;
       }
       const data = await res.json();
-      if (res.ok) {
-        setOverviewData(data);
-        if (data?.retailer) {
-          setProfileContactName(data.retailer.contactName || '');
-          setProfileBusinessName(data.retailer.businessName || '');
-          setProfilePhone(data.retailer.phone || '');
-          setProfileWhatsapp(data.retailer.whatsapp || '');
-          setProfileDistrictCity(data.retailer.districtOrCity || '');
-          setProfileBusinessAddress(data.retailer.businessAddress || '');
-          setProfileWebsite(data.retailer.websiteOrPageUrl || '');
-        }
+      if (!res.ok) {
+        setOverviewError(data?.error || 'Could not load retailer portal data.');
+        return;
       }
+      setOverviewData(data);
+      if (data?.retailer) {
+        setProfileContactName(data.retailer.contactName || '');
+        setProfileBusinessName(data.retailer.businessName || '');
+        setProfilePhone(data.retailer.phone || '');
+        setProfileWhatsapp(data.retailer.whatsapp || '');
+        setProfileDistrictCity(data.retailer.districtOrCity || '');
+        setProfileBusinessAddress(data.retailer.businessAddress || '');
+        setProfileWebsite(data.retailer.websiteOrPageUrl || '');
+      }
+    } catch {
+      setOverviewError('Network error while loading retailer portal. Check your connection and retry.');
     } finally {
       setLoadingOverview(false);
     }
@@ -329,6 +369,12 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
       }
       setAuthToken(data.token);
       setLoginPassword('');
+      if (typeof window !== 'undefined') {
+        const returnTo = consumePendingRetailerReturnUrl() || '/retailer/portal';
+        window.history.replaceState({}, '', returnTo);
+        const tabFromReturn = new URLSearchParams(returnTo.split('?')[1] || '').get('tab') as PortalTab | null;
+        if (tabFromReturn) setActiveTab(tabFromReturn);
+      }
     } catch {
       setLoginError('Unable to reach server. Please try again.');
     } finally {
@@ -478,11 +524,7 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
       <div className="min-h-[100dvh] bg-[#04070c] text-slate-100 flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 sm:p-8 space-y-6 shadow-2xl">
           <div className="flex flex-col items-center text-center space-y-3">
-            <img
-              src={OFFICIAL_BRAND_LOGO_JPG}
-              alt="DEVSPARK LINK (DSLink)"
-              className="h-10 w-auto rounded object-contain"
-            />
+            <DSLinkLogo variant="compact" label="DSLink Retailer" theme="dark" size="md" />
             <div className="inline-flex items-center gap-1.5 text-xs font-mono text-cyan-300">
               <KeyRound className="w-3.5 h-3.5" />
               <span>RETAILER ACCOUNT ACTIVATION</span>
@@ -563,75 +605,118 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
         <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 sm:p-8 space-y-6 shadow-2xl">
           <div className="flex flex-col items-center text-center space-y-3">
             <a
-              href="/"
+              href={retailerPrefs.regionMode === 'bangladesh' ? '/BD/' : '/retailer'}
               onClick={(e) => {
                 if (onNavigate) {
                   e.preventDefault();
-                  onNavigate('/');
+                  onNavigate(retailerPrefs.regionMode === 'bangladesh' ? '/BD/' : '/retailer');
                 }
               }}
+              aria-label="DSLink Retailer Home"
+              className="inline-flex items-center min-h-[44px]"
             >
-              <img
-                src={OFFICIAL_BRAND_LOGO_JPG}
-                alt="DEVSPARK LINK (DSLink)"
-                className="h-10 w-auto rounded object-contain"
-              />
+              <DSLinkLogo variant="compact" label="DSLink Retailer" theme="dark" size="md" />
             </a>
-            <div className="inline-flex items-center gap-1.5 text-xs font-mono text-cyan-300">
-              <Lock className="w-3.5 h-3.5" />
-              <span>RETAILER PARTNER PORTAL</span>
-            </div>
-            <h1 className="text-xl font-bold text-white">Sign in to DSLink Retailer Portal</h1>
-            <p className="text-xs text-slate-400">
-              Approved retailers only. New applicants receive a password setup link after free
-              verification.
+            <h1 className="text-xl font-bold text-white leading-snug">
+              {retailerPrefs.lang === 'bn' ? 'রিটেইলার প্যানেলে লগইন করুন' : 'Sign in to DSLink Retailer'}
+            </h1>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              {retailerPrefs.lang === 'bn'
+                ? 'অনুমোদিত রিটেইলারদের জন্য। নতুন আবেদনকারীরা অনুমোদনের পর পাসওয়ার্ড সেটআপ লিংক পাবেন।'
+                : 'Approved retailers only. New applicants receive a password setup link after review.'}
             </p>
+            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#04070c] p-1 text-xs">
+              {(['bn', 'en'] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => {
+                    saveRetailerPreferences({ lang: code });
+                    setRetailerPrefs((p) => ({ ...p, lang: code }));
+                  }}
+                  className={`min-h-[32px] px-2.5 rounded-md font-semibold cursor-pointer ${
+                    retailerPrefs.lang === code
+                      ? 'bg-cyan-400 text-[#04131a]'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {code === 'bn' ? 'বাংলা' : 'English'}
+                </button>
+              ))}
+            </div>
           </div>
+
+          {!isOnline && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-200 leading-relaxed">
+              {retailerPrefs.lang === 'bn'
+                ? 'আপনি বর্তমানে অফলাইনে আছেন। রিটেইলার প্যানেলে লগইন করতে ইন্টারনেট সংযোগ প্রয়োজন।'
+                : 'You are offline. Reconnect to the internet to sign in to the Retailer Portal.'}
+            </div>
+          )}
 
           <form onSubmit={handleLogin} className="space-y-4">
             {loginError && (
-              <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 p-3 text-xs text-rose-200">
+              <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 p-3 text-xs text-rose-200 leading-relaxed">
                 {loginError}
               </div>
             )}
             <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-slate-200">Registered Business Email</span>
+              <span className="font-semibold text-slate-200">
+                {retailerPrefs.lang === 'bn' ? 'নিবন্ধিত ইমেইল' : 'Registered Business Email'}
+              </span>
               <input
                 type="email"
                 required
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3.5 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-[#04070c] px-3.5 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
               />
             </label>
             <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-slate-200">Password</span>
+              <span className="font-semibold text-slate-200">
+                {retailerPrefs.lang === 'bn' ? 'পাসওয়ার্ড' : 'Password'}
+              </span>
               <input
                 type="password"
                 required
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3.5 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-[#04070c] px-3.5 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
               />
             </label>
             <button
               type="submit"
-              disabled={loginLoading}
+              disabled={loginLoading || !isOnline}
               className="w-full min-h-[46px] rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-60 text-[#04131a] font-bold text-sm cursor-pointer"
             >
-              {loginLoading ? 'Signing in...' : 'Sign In to Retailer Portal'}
+              {loginLoading
+                ? retailerPrefs.lang === 'bn'
+                  ? 'লগইন হচ্ছে...'
+                  : 'Signing in...'
+                : retailerPrefs.lang === 'bn'
+                ? 'রিটেইলার লগইন'
+                : 'Sign In to Retailer Portal'}
             </button>
           </form>
 
-          <div className="pt-4 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
-            <a href="/retailer" className="text-cyan-300 hover:underline">
-              Apply as a New Retailer (Free)
+          <div className="pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+            <a
+              href={retailerPrefs.regionMode === 'bangladesh' ? '/BD/#retailer-apply-form' : '/retailer#retailer-apply-form'}
+              className="text-cyan-300 hover:underline py-1"
+            >
+              {retailerPrefs.lang === 'bn' ? 'রিটেইলার হিসেবে আবেদন করুন' : 'Apply as a retailer'}
             </a>
+            <PWAInstallButton
+              variant="inline"
+              appName="DSLink Retailer"
+              langOverride={retailerPrefs.lang}
+              alwaysShow
+            />
             <a
               href="https://wa.me/8801326370218"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-emerald-300 hover:underline"
+              className="text-emerald-300 hover:underline py-1"
             >
               WhatsApp Support
             </a>
@@ -669,28 +754,33 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
     <div className="min-h-[100dvh] bg-[#04070c] text-slate-100 flex flex-col">
       {/* Top Bar */}
       <header className="sticky top-0 z-40 border-b border-slate-800 bg-[#04070c]/95 backdrop-blur-md">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 min-h-[64px] py-2 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <img
-              src={OFFICIAL_BRAND_LOGO_JPG}
-              alt="DEVSPARK LINK (DSLink)"
-              className="h-9 w-auto rounded object-contain"
+        <div className="max-w-[1320px] mx-auto px-3 sm:px-6 min-h-[60px] py-2 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <DSLinkLogo
+              variant="compact"
+              label="DSLink Retailer"
+              subtitle={profile?.businessName || 'Verified Retailer'}
+              theme="dark"
+              size="sm"
             />
-            <div className="border-l border-slate-800 pl-3">
-              <div className="text-xs font-bold text-white">
-                {profile?.businessName || 'Verified Retailer'}
-              </div>
-              <div className="text-[11px] font-mono text-emerald-300">
-                {profile?.referenceNumber || 'ACTIVE'} · {profile?.countryName || 'Global'}
-              </div>
+            <div className="hidden sm:block border-l border-slate-800 pl-3 text-[11px] font-mono text-emerald-300 truncate max-w-[200px]">
+              {profile?.referenceNumber || 'ACTIVE'} · {profile?.countryName || 'Global'}
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <PWAInstallButton
+              variant="inline"
+              appName="DSLink Retailer"
+              langOverride={retailerPrefs.lang}
+              alwaysShow
+              className="hidden md:inline-flex"
+            />
             <button
               type="button"
               onClick={() => authToken && fetchOverview(authToken)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0b0f17] hover:border-cyan-400/60 text-xs text-slate-200 cursor-pointer"
+              disabled={!isOnline || loadingOverview}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0b0f17] hover:border-cyan-400/60 text-xs text-slate-200 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -700,8 +790,10 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
               onClick={() => {
                 setAuthToken(null);
                 setOverviewData(null);
+                setOverviewError('');
+                void clearPrivateBrowserCachesOnLogout();
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/40 bg-rose-950/30 hover:bg-rose-950/60 text-xs text-rose-200 cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-lg border border-rose-500/40 bg-rose-950/30 hover:bg-rose-950/60 text-xs text-rose-200 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign Out</span>
@@ -709,8 +801,8 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
           </div>
         </div>
 
-        {/* 8-Tab Navigation Bar */}
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 pb-2 flex items-center gap-1.5 overflow-x-auto">
+        {/* Navigation Bar */}
+        <div className="max-w-[1320px] mx-auto px-3 sm:px-6 pb-2 flex items-center gap-1.5 overflow-x-auto">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -719,7 +811,7 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                   active
                     ? 'bg-cyan-400 text-[#04131a]'
                     : 'bg-[#0b0f17] text-slate-300 border border-slate-800 hover:border-slate-600 hover:text-white'
@@ -734,6 +826,23 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
       </header>
 
       <main className="flex-1 max-w-[1320px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        {!isOnline && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-xs sm:text-sm text-amber-200 leading-relaxed">
+            You are offline. Placing orders, updating KYC, checking live courier tracking, and requesting payouts require an active internet connection.
+          </div>
+        )}
+        {overviewError && (
+          <div className="rounded-xl border border-rose-500/40 bg-rose-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-rose-200">
+            <span>{overviewError}</span>
+            <button
+              type="button"
+              onClick={() => authToken && fetchOverview(authToken)}
+              className="min-h-[36px] px-3 rounded-lg bg-rose-500/20 border border-rose-400/40 text-white font-semibold cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {/* TAB 1: OVERVIEW */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
@@ -1205,10 +1314,28 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
                       <div className="text-sm font-semibold text-white">
                         {ord.kitName} × {ord.quantity} — {ord.customerName} ({ord.customerPhone})
                       </div>
-                      <div className="text-xs text-slate-400">
+                      <div className="text-xs text-slate-400 leading-relaxed">
                         {ord.deliveryAddress} ({ord.destinationCountryIso2})
+                        {ord.courierName ? ` · Courier: ${ord.courierName}` : ''}
                         {ord.trackingNumber ? ` · Tracking: ${ord.trackingNumber}` : ''}
                       </div>
+                      {ord.steadfast && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono">
+                          <span className="px-2 py-0.5 rounded bg-sky-950/70 border border-sky-500/35 text-sky-200">
+                            Steadfast: {ord.steadfast.milestone || 'Parcel Booked'}
+                          </span>
+                          {ord.steadfast.consignmentId && (
+                            <span className="text-slate-300">
+                              CID #{ord.steadfast.consignmentId}
+                            </span>
+                          )}
+                          {ord.steadfast.trackingCode && (
+                            <span className="text-cyan-300">
+                              Code: {ord.steadfast.trackingCode}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-4">
@@ -1723,11 +1850,7 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
         {/* TAB 9: SUPPORT */}
         {activeTab === 'support' && (
           <div className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 max-w-2xl space-y-4">
-            <img
-              src={OFFICIAL_BRAND_LOGO_JPG}
-              alt="DEVSPARK LINK (DSLink)"
-              className="h-9 w-auto rounded object-contain"
-            />
+            <DSLinkLogo variant="compact" label="DSLink Retailer" subtitle="DEV SPARK SOFT LIMITED" theme="dark" size="md" />
             <h2 className="text-lg font-bold text-white">DSLink Partner Support Desk</h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
               Need help with international courier quotes, activation handoffs, branded parcel

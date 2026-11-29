@@ -7,7 +7,7 @@ import {
   buildLocalePath,
 } from '../lib/localeRouting';
 import { buildCountryRetailerPath, parsePublicRetailerRoute } from '../data/isoCountries';
-import { OFFICIAL_BRAND_LOGO_JPG } from '../lib/productMedia';
+import { DSLinkLogo } from './DSLinkLogo';
 
 const FOCUS_RING =
   'focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2';
@@ -113,14 +113,14 @@ export function Footer() {
             <a
               href={hrefFor('/')}
               aria-label="DEVSPARK LINK Home"
-              className={`inline-block rounded ${FOCUS_RING}`}
+              className={`inline-flex items-center rounded ${FOCUS_RING}`}
             >
-              <img
-                src={OFFICIAL_BRAND_LOGO_JPG}
-                alt="DEVSPARK LINK — DEV SPARK SOFT LIMITED"
-                width={308}
-                height={74}
-                className="w-[164px] sm:w-[178px] max-w-full h-auto aspect-[308/74] object-contain object-left block rounded"
+              <DSLinkLogo
+                variant="wordmark"
+                label="DEVSPARK LINK"
+                subtitle="DEV SPARK SOFT LIMITED"
+                theme="dark"
+                size="md"
               />
             </a>
 
