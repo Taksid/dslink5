@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
-import { ResponsiveMarketingImage } from '../components/ResponsiveMarketingImage';
+import { PromotionalCoverHero } from '../components/ResponsiveMarketingImage';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import { useGlobalCurrency } from '../lib/currencyConfig';
 import { useCentralPricing } from '../lib/pricingConfig';
@@ -189,31 +189,25 @@ export const RoamingGuaranteePage: React.FC<RoamingGuaranteePageProps> = ({
       />
 
       <main className="flex-1 w-full max-w-[1150px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-10">
-        {/* Hero */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch border-b border-white/15 pb-7">
-          <div className="lg:col-span-7 space-y-3 flex flex-col justify-center">
-            <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-neutral-400">
-              STARLINK ROAMING PACKAGES · 90-DAY MONEY-BACK GUARANTEE
-            </p>
-            <h1 className="text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight text-balance">
-              {initialSection === 'refund'
-                ? t('refund.title', '90-Day Roaming Money-Back Guarantee')
-                : 'Starlink Roaming Packages & 90-Day Money-Back Guarantee'}
-            </h1>
-            <p className="text-sm sm:text-base text-neutral-300 max-w-3xl leading-relaxed">
-              Pair a purchased Starlink Standard Kit 4X ({formatPrice(standard4xPrice)}) or Starlink Mini Kit (
-              {formatPrice(miniKitPrice)}) with an eligible DSLink roaming package. Monthly Starlink subscriptions are charged separately.
-            </p>
-          </div>
-          <div className="lg:col-span-5 relative aspect-[16/9] rounded-[4px] overflow-hidden border border-white/15 bg-neutral-950">
-            <ResponsiveMarketingImage
-              mediaKey="maritime-ocean-roaming"
-              priority
-              sizes="(max-width: 1024px) 100vw, 480px"
-              imgClassName="lg:h-full"
-            />
-          </div>
-        </section>
+        {/* Merged Promotional Cover Hero */}
+        <PromotionalCoverHero
+          mediaKey="maritime-ocean-roaming"
+          mobileObjectPositionClass="object-[76%_24%]"
+          desktopObjectPositionClass="md:object-[54%_38%]"
+          desktopScrimBackground="linear-gradient(106deg, rgba(4,7,12,0.90) 0%, rgba(4,7,12,0.68) 40%, rgba(4,7,12,0.18) 62%, rgba(4,7,12,0.03) 80%)"
+          heading={
+            initialSection === 'refund'
+              ? t('refund.title', '90-Day Roaming Money-Back Guarantee')
+              : 'Starlink Roaming Packages & 90-Day Money-Back Guarantee'
+          }
+          description={
+            <>
+              Pair a purchased Starlink Standard Kit 4X ({formatPrice(standard4xPrice)}) or Starlink
+              Mini Kit ({formatPrice(miniKitPrice)}) with an eligible DSLink roaming package.
+              Monthly Starlink subscriptions are charged separately.
+            </>
+          }
+        />
 
         {/* Roaming Packages Grid */}
         <section className="space-y-4">

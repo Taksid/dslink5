@@ -143,8 +143,8 @@ const InnerStripeElementsForm: React.FC<InnerPaymentFormProps> = ({
   const payButtonLabel = `${formatPayAmount(requestedAmount, currency)} কার্ডে পরিশোধ করুন`;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4">
+    <form onSubmit={handleSubmit} className="space-y-3.5 min-w-0 overflow-x-hidden">
+      <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
         <PaymentElement
           onReady={() => setElementReady(true)}
           options={{
@@ -153,8 +153,8 @@ const InnerStripeElementsForm: React.FC<InnerPaymentFormProps> = ({
         />
         {!elementReady && (
           <div className="py-4 flex items-center justify-center gap-2 text-xs text-slate-600">
-            <RefreshCw className="w-4 h-4 animate-spin text-sky-700" aria-hidden="true" />
-            <span>{DSLINK_PAY_MESSAGES_BN.loadingCardForm}</span>
+            <RefreshCw className="w-4 h-4 animate-spin text-sky-700 shrink-0" aria-hidden="true" />
+            <span className="break-words">{DSLINK_PAY_MESSAGES_BN.loadingCardForm}</span>
           </div>
         )}
       </div>
@@ -162,20 +162,20 @@ const InnerStripeElementsForm: React.FC<InnerPaymentFormProps> = ({
       {phaseMessage && (
         <div
           role="status"
-          className="rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs font-medium text-sky-900 flex items-center gap-2"
+          className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5 text-xs font-medium text-sky-900 flex items-start gap-2"
         >
-          <RefreshCw className="w-4 h-4 animate-spin text-sky-700 shrink-0" aria-hidden="true" />
-          <span>{phaseMessage}</span>
+          <RefreshCw className="w-4 h-4 animate-spin text-sky-700 shrink-0 mt-0.5" aria-hidden="true" />
+          <span className="min-w-0 break-words">{phaseMessage}</span>
         </div>
       )}
 
       {errorMsg && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 flex items-start gap-2"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-800 flex items-start gap-2"
         >
           <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
-          <span>{errorMsg}</span>
+          <span className="min-w-0 break-words">{errorMsg}</span>
         </div>
       )}
 
@@ -183,19 +183,19 @@ const InnerStripeElementsForm: React.FC<InnerPaymentFormProps> = ({
         type="submit"
         disabled={!stripe || !elements || !elementReady || submitting}
         data-testid="stripe-inline-pay-button"
-        className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm cursor-pointer transition-colors"
+        className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm leading-snug whitespace-normal text-center cursor-pointer transition-colors"
       >
         <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
         <span>{submitting ? DSLINK_PAY_MESSAGES_BN.verifyingCardPayment : payButtonLabel}</span>
       </button>
 
-      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-500">
         <span className="inline-flex items-center gap-1">
-          <Lock className="w-3.5 h-3.5 text-sky-700" aria-hidden="true" />
+          <Lock className="w-3.5 h-3.5 text-sky-700 shrink-0" aria-hidden="true" />
           <span>Stripe 3D Secure Encrypted</span>
         </span>
         <span className="inline-flex items-center gap-1">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
           <span>Visa · Mastercard · Amex</span>
         </span>
       </div>
@@ -305,18 +305,18 @@ export const StripeInlineCardForm: React.FC<StripeInlineCardFormProps> = ({
 
   // Graceful fallback when STRIPE_PUBLISHABLE_KEY is not yet configured in runtime secrets
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-3.5">
+    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-5 space-y-3 min-w-0">
       {initError && (
         <div
           role="alert"
           className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 flex items-start gap-2"
         >
           <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
-          <span>{initError}</span>
+          <span className="min-w-0 break-words">{initError}</span>
         </div>
       )}
 
-      <div className="text-xs text-slate-700 leading-relaxed">
+      <div className="text-xs text-slate-700 leading-relaxed break-words">
         নিরাপদ Stripe কার্ড গেটওয়ে (Visa, Mastercard, Amex — 3D Secure সমর্থিত)।
       </div>
 
@@ -334,7 +334,7 @@ export const StripeInlineCardForm: React.FC<StripeInlineCardFormProps> = ({
               setHostedBusy(false);
             }
           }}
-          className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 text-white font-bold text-sm cursor-pointer transition-colors"
+          className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 text-white font-bold text-sm leading-snug whitespace-normal text-center cursor-pointer transition-colors"
         >
           <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{hostedBusy ? DSLINK_PAY_MESSAGES_BN.loadingCardForm : payButtonLabel}</span>

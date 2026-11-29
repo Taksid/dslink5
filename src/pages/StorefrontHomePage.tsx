@@ -3,7 +3,7 @@ import { ArrowRight, Globe, RefreshCw, ShieldCheck, Truck } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { ProductImageFrame } from '../components/ProductImageFrame';
-import { HeroCoverSlider } from '../components/ResponsiveMarketingImage';
+import { StorefrontHeroOverlaySlider } from '../components/ResponsiveMarketingImage';
 import {
   CORE_FEATURED_VARIANT_IDS,
   formatBdt,
@@ -71,55 +71,15 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
   ];
 
   return (
-    <div className="min-h-[100dvh] bg-[#04070c] text-slate-100 font-sans flex flex-col">
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-100 font-sans flex flex-col overflow-x-clip">
       <SiteHeader onNavigate={onNavigate} onBackToMainSite={onBackToMainSite} />
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-[1240px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-12"
+        className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-10 sm:space-y-12"
       >
-        {/* Focused Compact Hero */}
-        <section
-          aria-labelledby="home-hero-heading"
-          className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center border-b border-slate-800/80 pb-10"
-        >
-          <div className="lg:col-span-6 space-y-4">
-            <p className="text-xs font-mono uppercase tracking-[0.18em] text-cyan-300">
-              DEVSPARK LINK · OFFICIAL STARLINK HARDWARE STORE
-            </p>
-            <h1
-              id="home-hero-heading"
-              className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white tracking-tight leading-[1.12]"
-            >
-              High-Speed Starlink Kits for Bangladesh &amp; Global Travel
-            </h1>
-            <p className="text-sm sm:text-base text-slate-300 max-w-xl leading-relaxed">
-              Genuine Starlink Standard 4X, Starlink Mini, and Bangladesh Residential rental kits
-              with transparent server-validated pricing and nationwide delivery.
-            </p>
-            <div className="pt-2 flex flex-wrap items-center gap-3">
-              <a
-                href={hrefFor('/kits')}
-                onClick={(e) => handleLinkClick(e, '/kits')}
-                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-sm transition-colors"
-              >
-                <span>View Starlink Kits</span>
-                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-              </a>
-              <a
-                href={hrefFor('/rental')}
-                onClick={(e) => handleLinkClick(e, '/rental')}
-                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 py-3 rounded-lg border border-slate-700 bg-[#0b0f17] hover:border-cyan-400/60 hover:bg-slate-900 text-slate-100 font-semibold text-sm transition-colors"
-              >
-                <span>Explore Rental</span>
-              </a>
-            </div>
-          </div>
-
-          <div className="lg:col-span-6">
-            <HeroCoverSlider />
-          </div>
-        </section>
+        {/* Single Merged Hero with Live HTML Overlay over Active Carousel Image */}
+        <StorefrontHeroOverlaySlider onNavigate={onNavigate} />
 
         {/* Single Focused Product Grid */}
         <section aria-labelledby="home-products-heading" className="space-y-6">

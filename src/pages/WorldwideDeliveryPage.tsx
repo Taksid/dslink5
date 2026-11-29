@@ -11,7 +11,7 @@ import {
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { CompactShippingNotice } from '../components/CompactShippingNotice';
-import { ResponsiveMarketingImage } from '../components/ResponsiveMarketingImage';
+import { PromotionalCoverHero } from '../components/ResponsiveMarketingImage';
 import {
   SHIPPING_COUNTRIES,
   useSelectedShippingCountry,
@@ -132,29 +132,16 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
       />
 
       <main className="flex-1 w-full max-w-[1150px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-10">
-        {/* Hero */}
+        {/* Merged Promotional Cover Hero */}
         <section className="space-y-5 border-b border-white/15 pb-7">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            <div className="lg:col-span-7 space-y-3 flex flex-col justify-center">
-              <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-neutral-400">
-                DSLINK LOGISTICS · STEADFAST · PATHAO · DHL EXPRESS · FEDEX
-              </p>
-              <h1 className="text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight text-balance">
-                {heading}
-              </h1>
-              <p className="text-sm sm:text-base text-neutral-300 max-w-3xl leading-relaxed">
-                {subtitle}
-              </p>
-            </div>
-            <div className="lg:col-span-5 relative aspect-[16/9] rounded-[4px] overflow-hidden border border-white/15 bg-neutral-950">
-              <ResponsiveMarketingImage
-                mediaKey="sundarbans-remote-deployment"
-                priority
-                sizes="(max-width: 1024px) 100vw, 480px"
-                imgClassName="lg:h-full"
-              />
-            </div>
-          </div>
+          <PromotionalCoverHero
+            mediaKey="sundarbans-remote-deployment"
+            mobileObjectPositionClass="object-[76%_28%]"
+            desktopObjectPositionClass="md:object-[55%_42%]"
+            desktopScrimBackground="linear-gradient(106deg, rgba(4,7,12,0.92) 0%, rgba(4,7,12,0.74) 38%, rgba(4,7,12,0.22) 60%, rgba(4,7,12,0.04) 80%)"
+            heading={heading}
+            description={subtitle}
+          />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             <div className="rounded-[4px] border border-white/20 bg-[#0b0b0e] p-4 space-y-1.5">
               <div className="flex items-center justify-between">

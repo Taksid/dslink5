@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
-import { ResponsiveMarketingImage } from '../components/ResponsiveMarketingImage';
+import { PromotionalCoverHero } from '../components/ResponsiveMarketingImage';
 import { useGeoLanguage } from '../lib/geoLanguage';
 
 interface WarrantyPortalProps {
@@ -226,38 +226,27 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
       />
 
       <main className="flex-1 w-full max-w-[1100px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch border-b border-white/15 pb-7">
-          <div className="lg:col-span-7 space-y-3 flex flex-col justify-center">
-            <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-neutral-400">
-              DSLINK HARDWARE PROTECTION · PURCHASE &amp; RENTAL KITS
-            </p>
-            <h1 className="text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight text-balance">
-              {t('warranty.title', '24-Month DSLink Replacement Warranty — Purchase & Rental Kits')}
-            </h1>
-            <p className="text-sm sm:text-base text-neutral-300 max-w-3xl leading-relaxed">
-              {t3(
-                'DSLink থেকে ক্রয়কৃত Starlink Standard Kit 4X, Starlink Mini Kit এবং সক্রিয় রেন্টাল চুক্তির আওতাধীন Starlink Rental Kit-এ ২৪ মাসের DSLink রিপ্লেসমেন্ট ওয়ারেন্টি প্রযোজ্য।',
-                'DSLink မှ ဝယ်ယူထားသော Standard 4X၊ Mini နှင့် ငှားရမ်းစက် (Active Rental Agreement) များအတွက် ၂၄ လ အစားထိုးအာမခံ ရရှိနိုင်ပါသည်။',
-                'Applies to purchased Starlink Standard Kit 4X, purchased Starlink Mini Kit, and Starlink Rental Kits maintained under an active DSLink rental agreement.'
-              )}
-            </p>
-            <div className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-3.5 text-xs text-neutral-300 leading-relaxed max-w-3xl">
-              <strong className="text-white">Independent DSLink Warranty Disclosure:</strong>{' '}
-              {t(
-                'warranty.disclaimer',
-                'Provided directly by DSLink (DEV SPARK SOFT LIMITED) under DSLink warranty terms — separate from official SpaceX/Starlink manufacturer warranty.'
-              )}
-            </div>
+        <div className="space-y-4">
+          <PromotionalCoverHero
+            mediaKey="coastal-community-support"
+            mobileObjectPositionClass="object-[76%_36%]"
+            desktopObjectPositionClass="md:object-[54%_42%]"
+            desktopScrimBackground="linear-gradient(116deg, rgba(4,7,12,0.92) 0%, rgba(4,7,12,0.72) 34%, rgba(4,7,12,0.22) 56%, rgba(4,7,12,0.04) 76%)"
+            heading={t('warranty.title', '24-Month DSLink Replacement Warranty — Purchase & Rental Kits')}
+            description={t3(
+              'DSLink থেকে ক্রয়কৃত Starlink Standard Kit 4X, Starlink Mini Kit এবং সক্রিয় রেন্টাল চুক্তির আওতাধীন Starlink Rental Kit-এ ২৪ মাসের DSLink রিপ্লেসমেন্ট ওয়ারেন্টি প্রযোজ্য।',
+              'DSLink မှ ဝယ်ယူထားသော Standard 4X၊ Mini နှင့် ငှားရမ်းစက် (Active Rental Agreement) များအတွက် ၂၄ လ အစားထိုးအာမခံ ရရှိနိုင်ပါသည်။',
+              'Applies to purchased Starlink Standard Kit 4X, purchased Starlink Mini Kit, and Starlink Rental Kits maintained under an active DSLink rental agreement.'
+            )}
+          />
+          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-3.5 text-xs text-neutral-300 leading-relaxed">
+            <strong className="text-white">Independent DSLink Warranty Disclosure:</strong>{' '}
+            {t(
+              'warranty.disclaimer',
+              'Provided directly by DSLink (DEV SPARK SOFT LIMITED) under DSLink warranty terms — separate from official SpaceX/Starlink manufacturer warranty.'
+            )}
           </div>
-          <div className="lg:col-span-5 relative aspect-[16/9] rounded-[4px] overflow-hidden border border-white/15 bg-neutral-950">
-            <ResponsiveMarketingImage
-              mediaKey="coastal-community-support"
-              priority
-              sizes="(max-width: 1024px) 100vw, 460px"
-              imgClassName="lg:h-full"
-            />
-          </div>
-        </section>
+        </div>
 
         {/* Coverage Summary Grid */}
         <section className="grid grid-cols-1 md:grid-cols-3 gap-4">

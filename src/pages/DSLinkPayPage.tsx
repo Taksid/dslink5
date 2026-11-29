@@ -625,7 +625,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
     enabledTabs.length >= 4
       ? 'grid-cols-2 sm:grid-cols-4'
       : enabledTabs.length === 3
-      ? 'grid-cols-3'
+      ? 'grid-cols-2 min-[375px]:grid-cols-3'
       : enabledTabs.length === 2
       ? 'grid-cols-2'
       : 'grid-cols-1';
@@ -659,14 +659,14 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
       data-dslink-pay-theme="light"
       className="min-h-[100dvh] bg-white text-slate-900 font-sans flex flex-col overflow-x-clip pb-[max(1.25rem,env(safe-area-inset-bottom))]"
     >
-      {/* Compact Pure-White Header with Circular DSLink Mark + DSLink Pay */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
-        <div className="max-w-4xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
+      {/* Compact Pure-White Header with Circular DSLink Mark, DSLink Pay & Refresh */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+        <div className="max-w-4xl mx-auto px-3 sm:px-6 h-[52px] sm:h-14 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => (onNavigate ? onNavigate('/') : window.location.assign('/'))}
             aria-label="DSLink Pay — Return to DEVSPARK LINK"
-            className="flex items-center min-h-[44px] text-left cursor-pointer rounded-md min-w-0"
+            className="flex items-center min-h-[44px] text-left cursor-pointer rounded-md min-w-0 shrink"
           >
             <DSLinkLogo
               variant="compact"
@@ -686,6 +686,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
               onClick={() => fetchPaymentRequest(false)}
               disabled={loading || submitting}
               aria-label="স্ট্যাটাস রিফ্রেশ করুন"
+              data-testid="dslink-pay-refresh-button"
               className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
@@ -700,7 +701,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-6 py-3 sm:py-6 flex flex-col justify-start lg:justify-center bg-white"
+        className="flex-1 w-full max-w-4xl mx-auto px-2.5 sm:px-6 py-2.5 sm:py-5 pb-[max(1.75rem,env(safe-area-inset-bottom))] flex flex-col justify-start lg:justify-center bg-white"
       >
         {loading && !paymentRequest ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-8 text-center space-y-3">
@@ -740,31 +741,47 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
           </section>
         ) : (
           /* COMPACT CENTERED WHITE CHECKOUT CONTAINER */
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-            {/* MOBILE & PWA COMPACT TOP BAR (Keeps Amount + Methods Visible in First View!) */}
+          <div className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+            <h1 className="sr-only">
+              DSLink Pay — Order #{paymentRequest.requestRef} ({fmt(paymentRequest.requestedAmount)}{' '}
+              {paymentRequest.currency})
+            </h1>
+
+            {/* MOBILE & PWA COMPACT TOP SUMMARY (Amount Due, Order Reference & Payment Status Immediately Below Header) */}
             <section
               aria-label="Payment amount summary"
-              className="lg:hidden border-b border-slate-200 bg-slate-50/70 px-3.5 py-3 space-y-2.5"
+              data-testid="mobile-payment-summary"
+              className="lg:hidden border-b border-slate-200 bg-slate-50/80 px-3 py-2.5 space-y-2"
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                    <span>রেফারেন্স #{paymentRequest.requestRef}</span>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-600 leading-snug">
+                    <span className="font-mono font-semibold text-slate-700 break-all">
+                      #{paymentRequest.requestRef}
+                    </span>
                     <button
                       type="button"
                       onClick={() => handleCopy('ref-m', paymentRequest.requestRef)}
                       aria-label="রেফারেন্স কপি করুন"
-                      className="p-1 rounded text-slate-500 hover:text-slate-900 cursor-pointer"
+                      className="inline-flex items-center justify-center min-w-[28px] min-h-[28px] rounded text-slate-500 hover:text-slate-900 cursor-pointer"
                     >
                       {copiedKey === 'ref-m' ? (
-                        <Check className="w-3 h-3 text-emerald-600" aria-hidden="true" />
+                        <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
                       ) : (
-                        <Copy className="w-3 h-3" aria-hidden="true" />
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                       )}
                     </button>
                   </div>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-2xl font-mono font-extrabold text-slate-900 tabular-nums">
+                  <div className="text-[11px] font-semibold text-slate-600 leading-tight">
+                    {paymentRequest.paymentPlanMode === 'advance_30'
+                      ? `${paymentRequest.advancePercent || 30}% অগ্রিম · এখন পরিশোধযোগ্য`
+                      : paymentTypeLabelBn}
+                  </div>
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                    <span
+                      data-testid="mobile-amount-due"
+                      className="text-2xl font-mono font-extrabold text-slate-900 tabular-nums leading-tight"
+                    >
                       {fmt(paymentRequest.requestedAmount)}
                     </span>
                     <span className="text-xs font-bold text-sky-700">
@@ -775,7 +792,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
 
                 <span
                   data-testid="payment-status-badge-mobile"
-                  className={`shrink-0 px-2.5 py-1 rounded-md border text-[11px] font-bold ${statusToneClasses(
+                  className={`max-w-full px-2 py-1 rounded-md border text-[11px] font-bold leading-snug break-words text-right ${statusToneClasses(
                     activeStatusDisplay.tone
                   )}`}
                 >
@@ -783,14 +800,34 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                 </span>
               </div>
 
+              {showRemainingLater && (
+                <div
+                  data-testid="mobile-advance-balance-strip"
+                  className="rounded-lg border border-sky-200 bg-sky-50/80 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] tabular-nums"
+                >
+                  <span className="text-slate-700 font-medium">
+                    সর্বমোট অর্ডার:{' '}
+                    <strong className="font-mono text-slate-900">
+                      {fmt(paymentRequest.orderTotalAmount)}
+                    </strong>
+                  </span>
+                  <span className="text-amber-900 font-semibold">
+                    বাকি ব্যালেন্স:{' '}
+                    <strong className="font-mono">
+                      {fmt(paymentRequest.remainingAfterThisPaymentAmount)} {paymentRequest.currency}
+                    </strong>
+                  </span>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => setMobileDetailsOpen((prev) => !prev)}
                 aria-expanded={mobileDetailsOpen}
-                className="w-full min-h-[36px] flex items-center justify-between text-xs font-medium text-slate-600 hover:text-slate-900 pt-1.5 border-t border-slate-200 cursor-pointer"
+                className="w-full min-h-[38px] flex items-center justify-between gap-2 text-xs font-medium text-slate-700 hover:text-slate-900 pt-1.5 border-t border-slate-200 text-left cursor-pointer"
               >
-                <span className="truncate pr-2">
-                  বিবরণ দেখুন · {paymentRequest.items.length} আইটেম ({paymentRequest.countryCode})
+                <span className="min-w-0 break-words leading-snug">
+                  অর্ডারের বিবরণ · {paymentRequest.items.length} আইটেম ({paymentRequest.countryCode})
                 </span>
                 {mobileDetailsOpen ? (
                   <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
@@ -807,8 +844,10 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                         key={`${item.productId}-m-${idx}`}
                         className="py-1.5 flex items-start justify-between gap-2"
                       >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-slate-900 break-words">{item.name}</div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold text-slate-900 break-words leading-snug">
+                            {item.name}
+                          </div>
                           <div className="text-slate-500 tabular-nums">
                             {fmt(item.unitPrice)} × {item.quantity}
                           </div>
@@ -820,25 +859,52 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                     ))}
                   </ul>
                   <dl className="space-y-1 pt-1.5 border-t border-slate-200 tabular-nums">
-                    <div className="flex justify-between text-slate-600">
-                      <dt>সাবটোটাল</dt>
-                      <dd className="font-mono text-slate-900">{fmt(paymentRequest.subtotalAmount)}</dd>
+                    <div className="flex items-start justify-between gap-2 text-slate-600">
+                      <dt className="break-words">সাবটোটাল</dt>
+                      <dd className="font-mono text-slate-900 shrink-0">
+                        {fmt(paymentRequest.subtotalAmount)}
+                      </dd>
                     </div>
-                    <div className="flex justify-between text-slate-600">
-                      <dt>শিপিং ({paymentRequest.countryCode})</dt>
-                      <dd className="font-mono text-slate-900">
+                    <div className="flex items-start justify-between gap-2 text-slate-600">
+                      <dt className="break-words">শিপিং ({paymentRequest.countryCode})</dt>
+                      <dd className="font-mono text-slate-900 shrink-0">
                         {paymentRequest.shippingFeeAmount === 0
                           ? `ফ্রি (${fmt(0)})`
                           : fmt(paymentRequest.shippingFeeAmount)}
                       </dd>
                     </div>
-                    <div className="flex justify-between font-bold text-slate-900 pt-1 border-t border-slate-200">
-                      <dt>সর্বমোট</dt>
-                      <dd className="font-mono">
+                    <div className="flex items-start justify-between gap-2 font-bold text-slate-900 pt-1 border-t border-slate-200">
+                      <dt className="break-words">সর্বমোট</dt>
+                      <dd className="font-mono shrink-0">
                         {fmt(paymentRequest.orderTotalAmount)} {paymentRequest.currency}
                       </dd>
                     </div>
+                    {showRemainingLater && (
+                      <div className="flex items-start justify-between gap-2 text-amber-900 font-semibold">
+                        <dt className="break-words">বাকি ব্যালেন্স</dt>
+                        <dd className="font-mono shrink-0">
+                          {fmt(paymentRequest.remainingAfterThisPaymentAmount)}{' '}
+                          {paymentRequest.currency}
+                        </dd>
+                      </div>
+                    )}
                   </dl>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200 text-[11px]">
+                    <a
+                      href={paymentRequest.billingPolicyUrl || '/billing-policy'}
+                      className="font-semibold text-slate-700 underline hover:text-slate-900"
+                    >
+                      Public Billing Policy
+                    </a>
+                    <a
+                      href="https://wa.me/8801326370218"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-sky-700 hover:text-sky-900"
+                    >
+                      WhatsApp সহায়তা
+                    </a>
+                  </div>
                 </div>
               )}
             </section>
@@ -854,9 +920,9 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                         {paymentRequest.orderId ? 'অর্ডার নম্বর' : 'পেমেন্ট রেফারেন্স'}
                       </p>
                       <div className="flex items-center gap-1.5 mt-0.5">
-                        <h1 className="font-mono text-base font-extrabold text-slate-900 break-all">
+                        <div className="font-mono text-base font-extrabold text-slate-900 break-all">
                           #{paymentRequest.requestRef}
-                        </h1>
+                        </div>
                         <button
                           type="button"
                           onClick={() => handleCopy('ref-d', paymentRequest.requestRef)}
@@ -1073,7 +1139,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
               </aside>
 
               {/* RIGHT PANE: PAYMENT STATUS OR SERVER-APPROVED METHOD SELECTOR */}
-              <div className="lg:col-span-7 p-4 sm:p-6 space-y-4 min-w-0 bg-white">
+              <div className="lg:col-span-7 p-3 sm:p-5 space-y-3.5 min-w-0 bg-white">
                 {/* RENTAL SUBSCRIPTION EXCLUSION NOTICE (Verbatim Bangla) */}
                 {paymentRequest.isRentalOrder &&
                   paymentRequest.paymentType !== 'subscription' && (
@@ -1523,75 +1589,113 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                           paymentRequest.advanceAmount > 0 && (
                             <div
                               data-testid="payment-plan-selector"
-                              className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2"
+                              className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 sm:p-3 space-y-2"
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-bold text-slate-900">
-                                  পেমেন্ট অপশন বেছে নিন (Full / {paymentRequest.advancePercent || 30}% Advance)
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <span className="text-xs font-bold text-slate-900 leading-snug break-words">
+                                  পেমেন্ট অপশন (Full / {paymentRequest.advancePercent || 30}% Advance)
                                 </span>
                                 {planUpdating && (
-                                  <span className="text-[11px] font-semibold text-sky-700">
+                                  <span className="text-[11px] font-semibold text-sky-700 shrink-0">
                                     আপডেট হচ্ছে…
                                   </span>
                                 )}
                               </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
                                 <button
                                   type="button"
                                   disabled={planUpdating || submitting}
+                                  aria-pressed={(paymentRequest.paymentPlanMode || 'full') === 'full'}
                                   data-testid="plan-full-button"
                                   onClick={() => handleSelectPaymentPlan('full')}
-                                  className={`rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer disabled:opacity-50 ${
+                                  className={`min-h-[74px] rounded-lg border px-2.5 py-2 sm:px-3 sm:py-2.5 text-left transition-colors cursor-pointer disabled:opacity-50 min-w-0 flex flex-col justify-between ${
                                     (paymentRequest.paymentPlanMode || 'full') === 'full'
                                       ? 'border-[#0284c7] bg-sky-50 text-slate-900 ring-1 ring-[#0284c7]'
                                       : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
                                   }`}
                                 >
-                                  <div className="text-xs font-extrabold">সম্পূর্ণ পেমেন্ট (100%)</div>
-                                  <div className="text-sm font-mono font-extrabold text-slate-900 tabular-nums mt-0.5">
-                                    {fmt(paymentRequest.remainingBalanceAmount)}{' '}
-                                    <span className="text-[11px] font-semibold text-slate-500">
-                                      {paymentRequest.currency}
+                                  <div className="flex items-start justify-between gap-1.5">
+                                    <span className="text-xs font-extrabold leading-snug break-words">
+                                      সম্পূর্ণ পেমেন্ট (100%)
                                     </span>
+                                    {(paymentRequest.paymentPlanMode || 'full') === 'full' && (
+                                      <CheckCircle2
+                                        className="w-4 h-4 text-[#0284c7] shrink-0 mt-0.5"
+                                        aria-hidden="true"
+                                      />
+                                    )}
                                   </div>
-                                  <div className="text-[11px] text-slate-500 mt-0.5">
-                                    বাকি ব্যালেন্স: {fmt(0)}
+                                  <div className="mt-1">
+                                    <div className="text-sm sm:text-base font-mono font-extrabold text-slate-900 tabular-nums leading-tight">
+                                      {fmt(paymentRequest.remainingBalanceAmount)}
+                                    </div>
+                                    <div className="text-[11px] text-slate-600 mt-0.5 leading-snug break-words">
+                                      এখন প্রদেয় · বাকি: {fmt(0)}
+                                    </div>
                                   </div>
                                 </button>
 
                                 <button
                                   type="button"
                                   disabled={planUpdating || submitting}
+                                  aria-pressed={paymentRequest.paymentPlanMode === 'advance_30'}
                                   data-testid="plan-advance-30-button"
                                   onClick={() => handleSelectPaymentPlan('advance_30')}
-                                  className={`rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer disabled:opacity-50 ${
+                                  className={`min-h-[74px] rounded-lg border px-2.5 py-2 sm:px-3 sm:py-2.5 text-left transition-colors cursor-pointer disabled:opacity-50 min-w-0 flex flex-col justify-between ${
                                     paymentRequest.paymentPlanMode === 'advance_30'
                                       ? 'border-[#0284c7] bg-sky-50 text-slate-900 ring-1 ring-[#0284c7]'
                                       : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
                                   }`}
                                 >
-                                  <div className="text-xs font-extrabold">
-                                    {paymentRequest.advancePercent || 30}% অগ্রিম পেমেন্ট
-                                  </div>
-                                  <div className="text-sm font-mono font-extrabold text-sky-800 tabular-nums mt-0.5">
-                                    {fmt(paymentRequest.advanceAmount)}{' '}
-                                    <span className="text-[11px] font-semibold text-slate-500">
-                                      এখন প্রদেয়
+                                  <div className="flex items-start justify-between gap-1.5">
+                                    <span className="text-xs font-extrabold leading-snug break-words">
+                                      {paymentRequest.advancePercent || 30}% অগ্রিম (Advance)
                                     </span>
+                                    {paymentRequest.paymentPlanMode === 'advance_30' && (
+                                      <CheckCircle2
+                                        className="w-4 h-4 text-[#0284c7] shrink-0 mt-0.5"
+                                        aria-hidden="true"
+                                      />
+                                    )}
                                   </div>
-                                  <div className="text-[11px] text-slate-500 mt-0.5">
-                                    বাকি:{' '}
-                                    {fmt(paymentRequest.remainingAfterAdvanceAmount || 0)}{' '}
-                                    {paymentRequest.currency}
+                                  <div className="mt-1">
+                                    <div className="text-sm sm:text-base font-mono font-extrabold text-sky-800 tabular-nums leading-tight">
+                                      {fmt(paymentRequest.advanceAmount)}
+                                    </div>
+                                    <div className="text-[11px] text-slate-600 mt-0.5 leading-snug break-words">
+                                      এখন প্রদেয় · বাকি:{' '}
+                                      {fmt(paymentRequest.remainingAfterAdvanceAmount || 0)}
+                                    </div>
                                   </div>
                                 </button>
                               </div>
+
+                              {paymentRequest.paymentPlanMode === 'advance_30' && (
+                                <div
+                                  data-testid="advance-breakdown-callout"
+                                  className="rounded-lg border border-sky-200 bg-white px-2.5 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs tabular-nums"
+                                >
+                                  <span className="text-slate-700 leading-snug">
+                                    এখন পরিশোধযোগ্য (Pay now):{' '}
+                                    <strong className="font-mono text-sky-800">
+                                      {fmt(paymentRequest.requestedAmount)} {paymentRequest.currency}
+                                    </strong>
+                                  </span>
+                                  <span className="text-amber-900 leading-snug">
+                                    বাকি ব্যালেন্স (Remaining):{' '}
+                                    <strong className="font-mono">
+                                      {fmt(paymentRequest.remainingAfterThisPaymentAmount)}{' '}
+                                      {paymentRequest.currency}
+                                    </strong>
+                                  </span>
+                                </div>
+                              )}
                             </div>
                           )}
 
                         {/* SERVER-APPROVED PAYMENT METHOD TABS */}
                         <div className="space-y-2">
-                          <h2 className="text-sm font-bold text-slate-900">
+                          <h2 className="text-sm font-bold text-slate-900 leading-snug">
                             পেমেন্ট মাধ্যম নির্বাচন করুন
                           </h2>
                           <div
@@ -1608,14 +1712,14 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                                   setActiveTab('mfs');
                                   setSubmitError(null);
                                 }}
-                                className={`min-h-[54px] px-2.5 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer ${
+                                className={`min-h-[48px] px-2 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer min-w-0 ${
                                   activeTab === 'mfs'
                                     ? 'border-[#0284c7] bg-[#0284c7] text-white shadow-xs'
                                     : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
                                 }`}
                               >
                                 <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                <span className="text-[11px] sm:text-xs font-bold leading-tight">
+                                <span className="text-[11px] sm:text-xs font-bold leading-tight whitespace-normal break-words">
                                   মোবাইল ব্যাংকিং
                                 </span>
                               </button>
@@ -1630,14 +1734,14 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                                   setActiveTab('bank');
                                   setSubmitError(null);
                                 }}
-                                className={`min-h-[54px] px-2.5 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer ${
+                                className={`min-h-[48px] px-2 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer min-w-0 ${
                                   activeTab === 'bank'
                                     ? 'border-[#0284c7] bg-[#0284c7] text-white shadow-xs'
                                     : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
                                 }`}
                               >
                                 <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                <span className="text-[11px] sm:text-xs font-bold leading-tight">
+                                <span className="text-[11px] sm:text-xs font-bold leading-tight whitespace-normal break-words">
                                   ব্যাংক
                                 </span>
                               </button>
@@ -1652,14 +1756,14 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                                   setActiveTab('card');
                                   setSubmitError(null);
                                 }}
-                                className={`min-h-[54px] px-2.5 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer ${
+                                className={`min-h-[48px] px-2 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer min-w-0 ${
                                   activeTab === 'card'
                                     ? 'border-[#0284c7] bg-[#0284c7] text-white shadow-xs'
                                     : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
                                 }`}
                               >
                                 <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                <span className="text-[11px] sm:text-xs font-bold leading-tight">
+                                <span className="text-[11px] sm:text-xs font-bold leading-tight whitespace-normal break-words">
                                   কার্ড
                                 </span>
                               </button>
@@ -1674,14 +1778,14 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                                   setActiveTab('cod');
                                   setSubmitError(null);
                                 }}
-                                className={`min-h-[54px] px-2.5 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer ${
+                                className={`min-h-[48px] px-2 py-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition-colors cursor-pointer min-w-0 ${
                                   activeTab === 'cod'
                                     ? 'border-[#0284c7] bg-[#0284c7] text-white shadow-xs'
                                     : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
                                 }`}
                               >
                                 <Banknote className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                <span className="text-[11px] sm:text-xs font-bold leading-tight">
+                                <span className="text-[11px] sm:text-xs font-bold leading-tight whitespace-normal break-words">
                                   ক্যাশ অন ডেলিভারি
                                 </span>
                               </button>
@@ -1858,7 +1962,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                                 type="button"
                                 disabled={submitting}
                                 onClick={handleStartCodAdvance}
-                                className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 text-white font-bold text-sm cursor-pointer transition-colors"
+                                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 text-white font-bold text-sm leading-snug whitespace-normal text-center cursor-pointer transition-colors"
                               >
                                 {submitting
                                   ? 'অগ্রিম পেমেন্ট তৈরি হচ্ছে...'
@@ -1869,7 +1973,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                                 type="button"
                                 disabled={submitting}
                                 onClick={handleSelectCod}
-                                className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm cursor-pointer transition-colors"
+                                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm leading-snug whitespace-normal text-center cursor-pointer transition-colors"
                               >
                                 {submitting
                                   ? 'নিশ্চিত করা হচ্ছে...'
@@ -1938,12 +2042,12 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                   <div className="min-w-0 flex-1">
                     <h2
                       id="dslink-qr-overlay-title"
-                      className="text-xs sm:text-sm font-extrabold text-slate-900 truncate"
+                      className="text-xs sm:text-sm font-extrabold text-slate-900 break-words leading-snug"
                     >
                       {selectedQrProvider.nameBn}
                     </h2>
                     <p
-                      className={`text-[11px] font-semibold truncate ${providerAccent.amountBadgeClass}`}
+                      className={`text-[11px] font-semibold break-words leading-snug ${providerAccent.amountBadgeClass}`}
                     >
                       {MANUAL_BANGLA_QR_PROVIDER_LABEL_BN}
                     </p>
@@ -1952,7 +2056,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
               </div>
 
               {/* Single Scrollable Content Area (Safe-Area Padding & Keyboard-Reachable Input) */}
-              <div className="flex-1 overflow-y-auto overscroll-contain px-3.5 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-2.5">
+              <div className="flex-1 overflow-y-auto overscroll-contain px-3.5 py-3 pb-[max(1.75rem,env(safe-area-inset-bottom))] space-y-2.5">
                 {paymentRequest.status === 'under_review' ? (
                   /* After successful submission, replace the form with "পেমেন্ট যাচাই চলছে" */
                   <div
@@ -1963,9 +2067,9 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                     <h3 className="text-base font-extrabold text-slate-900">
                       পেমেন্ট যাচাই চলছে
                     </h3>
-                    <p className="text-xs text-slate-700 leading-relaxed">
+                    <p className="text-xs text-slate-700 leading-relaxed break-words">
                       আপনার ট্রানজেকশন আইডি{' '}
-                      <strong className="font-mono text-slate-900">
+                      <strong className="font-mono text-slate-900 break-all">
                         {paymentRequest.submittedTrxId}
                       </strong>{' '}
                       জমা হয়েছে। DSLink টিম যাচাই সম্পন্ন করলে অর্ডার নিশ্চিত করা হবে।
@@ -1973,7 +2077,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                     <button
                       type="button"
                       onClick={handleCloseActiveOverlay}
-                      className={`w-full min-h-[42px] px-4 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer transition-colors ${providerAccent.primaryButtonClass}`}
+                      className={`w-full min-h-[44px] px-4 py-2 rounded-xl font-bold text-xs sm:text-sm cursor-pointer transition-colors ${providerAccent.primaryButtonClass}`}
                     >
                       পেমেন্ট স্ট্যাটাস দেখুন
                     </button>
@@ -1982,13 +2086,13 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                   <>
                     {/* 2. Exact Payable Amount and Merchant Name, with "পরিমাণ কপি" */}
                     <div
-                      className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${providerAccent.amountBoxClass}`}
+                      className={`rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 ${providerAccent.amountBoxClass}`}
                     >
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-medium text-slate-600 truncate">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] font-medium text-slate-600 break-words leading-snug">
                           {paymentRequest.merchant.name}
                         </div>
-                        <div className="flex items-baseline gap-1">
+                        <div className="flex flex-wrap items-baseline gap-1">
                           <span className="text-xl sm:text-2xl font-mono font-extrabold text-slate-900 tabular-nums">
                             {fmt(paymentRequest.requestedAmount)}
                           </span>
@@ -2004,7 +2108,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                         onClick={() =>
                           handleCopy('overlay-amt', String(paymentRequest.requestedAmount))
                         }
-                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer"
+                        className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer"
                       >
                         {copiedKey === 'overlay-amt' ? (
                           <>
@@ -2028,12 +2132,12 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                       <img
                         src={paymentRequest.merchant.banglaQrImageUrl}
                         alt="DEV SPARK SOFT LIMITED Official Bangla QR"
-                        className="w-44 sm:w-48 h-auto object-contain rounded-lg border border-slate-200 bg-white p-1.5"
+                        className="w-36 sm:w-44 h-auto object-contain rounded-lg border border-slate-200 bg-white p-1.5"
                       />
                       <a
                         href={paymentRequest.merchant.banglaQrImageUrl}
                         download="DSLink-Bangla-QR.jpg"
-                        className="min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800"
+                        className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800"
                       >
                         <Download
                           className={`w-3.5 h-3.5 ${providerAccent.amountBadgeClass}`}
@@ -2046,7 +2150,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                     {/* 4. Short Scan-and-Pay Instructions */}
                     <p
                       data-testid="manual-bangla-qr-instructions"
-                      className="text-xs text-slate-700 leading-snug bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                      className="text-xs text-slate-700 leading-snug break-words bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
                     >
                       {MANUAL_BANGLA_QR_INSTRUCTIONS_BN}
                     </p>
@@ -2056,7 +2160,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                       <div>
                         <label
                           htmlFor="dslink-trx-id-input"
-                          className="block text-xs font-bold text-slate-900 mb-1"
+                          className="block text-xs font-bold text-slate-900 mb-1 leading-snug break-words"
                         >
                           ট্রানজেকশন আইডি (TrxID)
                         </label>
@@ -2074,24 +2178,24 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                           }}
                           onChange={(e) => setTrxId(e.target.value)}
                           placeholder="যেমন: BKA9X2M7Q4"
-                          className={`w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono text-slate-900 placeholder:text-slate-400 outline-none ${providerAccent.inputFocusClass}`}
+                          className={`w-full min-h-[44px] scroll-mb-28 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono text-slate-900 placeholder:text-slate-400 outline-none ${providerAccent.inputFocusClass}`}
                         />
                       </div>
 
                       {submitError && (
                         <div
                           role="alert"
-                          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 flex items-start gap-2"
+                          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 flex items-start gap-2 break-words"
                         >
                           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                          <span>{submitError}</span>
+                          <span className="min-w-0 break-words">{submitError}</span>
                         </div>
                       )}
 
                       <button
                         type="submit"
                         disabled={submitting}
-                        className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl disabled:opacity-50 font-extrabold text-sm cursor-pointer transition-colors ${providerAccent.primaryButtonClass}`}
+                        className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl disabled:opacity-50 font-extrabold text-sm leading-snug whitespace-normal text-center cursor-pointer transition-colors ${providerAccent.primaryButtonClass}`}
                       >
                         {submitting
                           ? DSLINK_PAY_MESSAGES_BN.submittingPayment
@@ -2153,11 +2257,11 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                   <div className="min-w-0 flex-1">
                     <h2
                       id="dslink-npsb-overlay-title"
-                      className="text-xs sm:text-sm font-extrabold text-slate-900 truncate"
+                      className="text-xs sm:text-sm font-extrabold text-slate-900 break-words leading-snug"
                     >
                       NPSB — City Bank Transfer
                     </h2>
-                    <p className={`text-[11px] font-semibold truncate ${providerAccent.amountBadgeClass}`}>
+                    <p className={`text-[11px] font-semibold break-words leading-snug ${providerAccent.amountBadgeClass}`}>
                       সরাসরি ব্যাংক ট্রান্সফার (NPSB)
                     </p>
                   </div>
@@ -2165,7 +2269,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
               </div>
 
               {/* Scrollable Body */}
-              <div className="flex-1 overflow-y-auto overscroll-contain px-3.5 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3">
+              <div className="flex-1 overflow-y-auto overscroll-contain px-3.5 py-3 pb-[max(1.75rem,env(safe-area-inset-bottom))] space-y-3">
                 {!npsbCfg || !npsbCfg.available ? (
                   <div
                     role="alert"
@@ -2176,7 +2280,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                     <button
                       type="button"
                       onClick={handleCloseActiveOverlay}
-                      className="min-h-[38px] px-4 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-bold cursor-pointer"
+                      className="min-h-[40px] px-4 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-bold cursor-pointer"
                     >
                       বন্ধ করুন
                     </button>
@@ -2185,13 +2289,13 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                   <>
                     {/* Exact Payable Amount */}
                     <div
-                      className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${providerAccent.amountBoxClass}`}
+                      className={`rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 ${providerAccent.amountBoxClass}`}
                     >
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-medium text-slate-600">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] font-medium text-slate-600 break-words">
                           নির্ধারিত পরিমাণ (Exact Amount)
                         </div>
-                        <div className="flex items-baseline gap-1">
+                        <div className="flex flex-wrap items-baseline gap-1">
                           <span className="text-xl sm:text-2xl font-mono font-extrabold text-slate-900 tabular-nums">
                             {fmt(paymentRequest.requestedAmount)}
                           </span>
@@ -2205,7 +2309,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                         onClick={() =>
                           handleCopy('npsb-amt', String(paymentRequest.requestedAmount))
                         }
-                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer"
+                        className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer"
                       >
                         {copiedKey === 'npsb-amt' ? (
                           <>
@@ -2226,25 +2330,29 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                       data-testid="npsb-city-bank-details"
                       className="rounded-xl border border-slate-200 bg-slate-50/70 divide-y divide-slate-200 text-xs"
                     >
-                      <div className="px-3 py-2 flex items-center justify-between gap-2">
+                      <div className="px-3 py-2 flex flex-wrap items-start justify-between gap-2">
                         <dt className="text-slate-500">ব্যাংকের নাম</dt>
-                        <dd className="font-bold text-slate-900 text-right">{npsbCfg.bankName}</dd>
+                        <dd className="font-bold text-slate-900 text-right break-words min-w-0">
+                          {npsbCfg.bankName}
+                        </dd>
                       </div>
-                      <div className="px-3 py-2 flex items-center justify-between gap-2">
+                      <div className="px-3 py-2 flex flex-wrap items-start justify-between gap-2">
                         <dt className="text-slate-500">অ্যাকাউন্টের নাম</dt>
-                        <dd className="font-bold text-slate-900 text-right">{npsbCfg.accountName}</dd>
+                        <dd className="font-bold text-slate-900 text-right break-words min-w-0">
+                          {npsbCfg.accountName}
+                        </dd>
                       </div>
-                      <div className="px-3 py-2 flex items-center justify-between gap-2">
-                        <div>
+                      <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
                           <dt className="text-slate-500">অ্যাকাউন্ট নম্বর</dt>
-                          <dd className="font-mono font-extrabold text-slate-900 text-sm">
+                          <dd className="font-mono font-extrabold text-slate-900 text-sm break-all">
                             {npsbCfg.accountNumber}
                           </dd>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleCopy('npsb-acct', npsbCfg.accountNumber)}
-                          className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-800 cursor-pointer shrink-0"
+                          className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-800 cursor-pointer shrink-0"
                         >
                           {copiedKey === 'npsb-acct' ? (
                             <>
@@ -2260,30 +2368,32 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                         </button>
                       </div>
                       {npsbCfg.branchName && (
-                        <div className="px-3 py-2 flex items-center justify-between gap-2">
+                        <div className="px-3 py-2 flex flex-wrap items-start justify-between gap-2">
                           <dt className="text-slate-500">শাখা (Branch)</dt>
-                          <dd className="font-semibold text-slate-900 text-right">{npsbCfg.branchName}</dd>
+                          <dd className="font-semibold text-slate-900 text-right break-words min-w-0">
+                            {npsbCfg.branchName}
+                          </dd>
                         </div>
                       )}
                       {npsbCfg.routingNumber && (
-                        <div className="px-3 py-2 flex items-center justify-between gap-2">
+                        <div className="px-3 py-2 flex flex-wrap items-start justify-between gap-2">
                           <dt className="text-slate-500">রাউটিং নম্বর</dt>
-                          <dd className="font-mono font-semibold text-slate-900 text-right">
+                          <dd className="font-mono font-semibold text-slate-900 text-right break-all">
                             {npsbCfg.routingNumber}
                           </dd>
                         </div>
                       )}
-                      <div className="px-3 py-2 flex items-center justify-between gap-2">
-                        <div>
+                      <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
                           <dt className="text-slate-500">DSLink Pay রেফারেন্স</dt>
-                          <dd className="font-mono font-bold text-slate-900">
+                          <dd className="font-mono font-bold text-slate-900 break-all">
                             {paymentRequest.requestRef}
                           </dd>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleCopy('npsb-ref', paymentRequest.requestRef)}
-                          className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-800 cursor-pointer shrink-0"
+                          className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-800 cursor-pointer shrink-0"
                         >
                           {copiedKey === 'npsb-ref' ? (
                             <>
@@ -2303,7 +2413,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                     {/* Exact NPSB Instruction */}
                     <p
                       data-testid="npsb-instructions"
-                      className="text-xs text-slate-700 leading-snug bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                      className="text-xs text-slate-700 leading-snug break-words bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
                     >
                       {NPSB_CITY_BANK_INSTRUCTIONS_BN}
                     </p>
@@ -2313,7 +2423,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                       <div>
                         <label
                           htmlFor="dslink-npsb-ref-input"
-                          className="block text-xs font-bold text-slate-900 mb-1"
+                          className="block text-xs font-bold text-slate-900 mb-1 leading-snug break-words"
                         >
                           ব্যাংক ট্রান্সফার রেফারেন্স *
                         </label>
@@ -2325,14 +2435,14 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                           value={bankTransferRef}
                           onChange={(e) => setBankTransferRef(e.target.value)}
                           placeholder="যেমন: NPSB2026112800491"
-                          className={`w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono text-slate-900 placeholder:text-slate-400 outline-none ${providerAccent.inputFocusClass}`}
+                          className={`w-full min-h-[44px] scroll-mb-28 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono text-slate-900 placeholder:text-slate-400 outline-none ${providerAccent.inputFocusClass}`}
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor="dslink-npsb-sender-bank-input"
-                          className="block text-xs font-semibold text-slate-700 mb-1"
+                          className="block text-xs font-semibold text-slate-700 mb-1 leading-snug break-words"
                         >
                           প্রেরক ব্যাংকের নাম (ঐচ্ছিক)
                         </label>
@@ -2343,24 +2453,24 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                           value={senderBankName}
                           onChange={(e) => setSenderBankName(e.target.value)}
                           placeholder="যেমন: BRAC Bank / Dutch-Bangla Bank"
-                          className={`w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none ${providerAccent.inputFocusClass}`}
+                          className={`w-full min-h-[44px] scroll-mb-28 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none ${providerAccent.inputFocusClass}`}
                         />
                       </div>
 
                       {submitError && (
                         <div
                           role="alert"
-                          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 flex items-start gap-2"
+                          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 flex items-start gap-2 break-words"
                         >
                           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                          <span>{submitError}</span>
+                          <span className="min-w-0 break-words">{submitError}</span>
                         </div>
                       )}
 
                       <button
                         type="submit"
                         disabled={submitting}
-                        className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl disabled:opacity-50 font-extrabold text-sm cursor-pointer transition-colors ${providerAccent.primaryButtonClass}`}
+                        className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl disabled:opacity-50 font-extrabold text-sm leading-snug whitespace-normal text-center cursor-pointer transition-colors ${providerAccent.primaryButtonClass}`}
                       >
                         {submitting
                           ? DSLINK_PAY_MESSAGES_BN.submittingPayment
