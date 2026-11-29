@@ -1411,7 +1411,13 @@ export default function AdminSubscriberBillingPanel({
                             <a
                               href={`/api/billing/invoices/${encodeURIComponent(
                                 inv.id
-                              )}/pdf`}
+                              )}/pdf${
+                                inv.publicAccessToken || inv.viewToken
+                                  ? `?token=${encodeURIComponent(
+                                      inv.publicAccessToken || inv.viewToken
+                                    )}`
+                                  : ''
+                              }`}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100"

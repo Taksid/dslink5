@@ -23,7 +23,7 @@
       ]
     },
     {
-      "source": "/(admin|cart|checkout|account|track|promos|pay|retailer/portal|retailer/login|retailer/set-password)(.*)",
+      "source": "/(admin|cart|checkout|account|track|promos|pay|invoice|invoices|retailer/portal|retailer/login|retailer/set-password)(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -32,7 +32,7 @@
       ]
     },
     {
-      "source": "/(bn|my|zh-hans)/(admin|cart|checkout|account|track|promos|pay|retailer/portal|retailer/login|retailer/set-password)(.*)",
+      "source": "/(bn|my|zh-hans)/(admin|cart|checkout|account|track|promos|pay|invoice|invoices|retailer/portal|retailer/login|retailer/set-password)(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -41,6 +41,12 @@
       ]
     }
   ],
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 30,
+      "includeFiles": "{firebase-applet-config.json,public/assets/brand/**}"
+    }
+  },
   "redirects": [
     {
       "source": "/en",

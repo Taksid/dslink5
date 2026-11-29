@@ -20,6 +20,7 @@ import { DSLinkPayPage } from './pages/DSLinkPayPage';
 import { StorefrontHomePage } from './pages/StorefrontHomePage';
 import BillingPolicyPage from './pages/BillingPolicyPage';
 import SubscriberInvoiceViewPage from './pages/SubscriberInvoiceViewPage';
+import TopUpStarlinkPage from './pages/TopUpStarlinkPage';
 import {
   getRetailerLanguageMeta,
   parsePublicRetailerRoute,
@@ -402,6 +403,7 @@ export default function App() {
     normalizedPath === '/billing-policy' ||
     normalizedPath === '/terms/billing-policy' ||
     normalizedPath === '/legal/billing-policy';
+  const isTopUpStarlinkRoute = normalizedPath === '/top-up-starlink';
   const subscriberInvoiceId = normalizedPath.startsWith('/invoice/')
     ? parsedRoute.basePath.replace(/\/+$/, '').slice('/invoice/'.length).split('/')[0] || null
     : null;
@@ -575,6 +577,8 @@ export default function App() {
         <RedPolicyAlertPage
           onBackToMainSite={() => navigateTo('/')}
         />
+      ) : isTopUpStarlinkRoute ? (
+        <TopUpStarlinkPage />
       ) : isBillingPolicyRoute ? (
         <BillingPolicyPage />
       ) : subscriberInvoiceId ? (

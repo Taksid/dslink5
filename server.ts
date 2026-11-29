@@ -1,6 +1,5 @@
 import express from "express";
 import path from "path";
-import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { Resend } from "resend";
 import fs from "fs";
@@ -20,7 +19,28 @@ import {
   terminate,
   type Firestore,
 } from "firebase/firestore";
-import firebaseConfig from "./firebase-applet-config.json" with { type: "json" };
+
+const loadFirebaseConfigSafe = (): Record<string, any> => {
+  const candidates = [
+    path.join(process.cwd(), "firebase-applet-config.json"),
+    path.join(process.cwd(), "..", "firebase-applet-config.json"),
+  ];
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) {
+        return JSON.parse(fs.readFileSync(p, "utf-8"));
+      }
+    } catch {
+      // ignore malformed or unreadable config and try fallback
+    }
+  }
+  return {
+    apiKey: process.env.VITE_FIREBASE_API_KEY || process.env.FIREBASE_API_KEY || "",
+    projectId: process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || "",
+    firestoreDatabaseId: process.env.FIREBASE_DATABASE_ID || "(default)",
+  };
+};
+const firebaseConfig = loadFirebaseConfigSafe();
 import {
   GSC_VERIFICATION_CODE,
   buildDomainHtmlDocument,
@@ -74,6 +94,16 @@ import {
   isStripeEnabled,
   resolvePublicAppOrigin,
 } from "./src/lib/stripeServer";
+import {
+  TOP_UP_PAYMENT_METHOD_IDS,
+  buildTopUpWhatsAppSupportUrl,
+  createDefaultTopUpAdminConfig,
+  getSupportChatAvailability,
+  type StarlinkTopUpFulfillmentStatus,
+  type SupportChatThread,
+  type TopUpAdminConfig,
+  type TopUpPaymentMethodId,
+} from "./src/lib/topUpConfig";
 import {
   DSLINK_PAY_MESSAGES_BN,
   EXACT_BANGLA_QR_IMAGE_URL,
@@ -165,9 +195,16 @@ import { buildWhiteEmailTemplate } from "./src/lib/whiteEmailTemplates";
 // Suppress internal @firebase/firestore gRPC retry chatter in Node.js
 setLogLevel("silent");
 
-const firebaseApp = initializeApp(firebaseConfig);
+let firebaseApp: ReturnType<typeof initializeApp> | null = null;
+try {
+  if (firebaseConfig && (firebaseConfig.projectId || firebaseConfig.apiKey)) {
+    firebaseApp = initializeApp(firebaseConfig);
+  }
+} catch (err: any) {
+  console.warn("[Firestore] Firebase app init skipped:", err?.message || err);
+}
 const configuredFirestoreDatabaseId =
-  typeof (firebaseConfig as any).firestoreDatabaseId === "string" &&
+  typeof (firebaseConfig as any)?.firestoreDatabaseId === "string" &&
   (firebaseConfig as any).firestoreDatabaseId.trim()
     ? (firebaseConfig as any).firestoreDatabaseId.trim()
     : "(default)";
@@ -214,8 +251,8 @@ const getActiveFirestoreDb = async (): Promise<Firestore | null> => {
     try {
       const projectId = (firebaseConfig as any)?.projectId;
       const apiKey = (firebaseConfig as any)?.apiKey;
-      if (!projectId || !apiKey) {
-        disableFirestoreGracefully("missing projectId/apiKey");
+      if (!firebaseApp || !projectId || !apiKey) {
+        disableFirestoreGracefully("missing firebaseApp/projectId/apiKey");
         return null;
       }
 
@@ -479,6 +516,8 @@ const inMemoryEmailJobs: DSLinkPayEmailJob[] = [];
 const processedStripeEventIds = new Set<string>();
 const subscriberBillingStore: SubscriberBillingStoreState =
   createInitialSubscriberBillingStore();
+let topUpConfig: TopUpAdminConfig = createDefaultTopUpAdminConfig();
+const supportChatThreads: SupportChatThread[] = [];
 const serverAuditLogs: Array<{
   id: string;
   action: string;
@@ -935,6 +974,25 @@ const loadLocalStore = () => {
         subscriberBillingStore.schedulerLogs = sb.schedulerLogs;
       }
     }
+    if (parsed?.topUpConfig && typeof parsed.topUpConfig === "object") {
+      const defaults = createDefaultTopUpAdminConfig();
+      topUpConfig = {
+        ...defaults,
+        ...parsed.topUpConfig,
+        paymentMethods: {
+          ...defaults.paymentMethods,
+          ...(parsed.topUpConfig.paymentMethods || {}),
+        },
+        supportChat: {
+          ...defaults.supportChat,
+          ...(parsed.topUpConfig.supportChat || {}),
+        },
+      };
+    }
+    if (Array.isArray(parsed?.supportChatThreads)) {
+      supportChatThreads.length = 0;
+      supportChatThreads.push(...parsed.supportChatThreads.slice(0, 500));
+    }
     if (typeof parsed?.orderSequenceCounter === "number" && parsed.orderSequenceCounter > orderSequenceCounter) {
       orderSequenceCounter = parsed.orderSequenceCounter;
     }
@@ -1000,6 +1058,8 @@ const persistLocalStore = () => {
         tenPercentConfig: subscriberBillingStore.tenPercentConfig,
         schedulerLogs: subscriberBillingStore.schedulerLogs.slice(0, 50),
       },
+      topUpConfig,
+      supportChatThreads: supportChatThreads.slice(0, 500),
       retailerSystem: {
         nextSeq: retailerSystemState.nextSeq,
         applications: retailerSystemState.applications.slice(0, 500),
@@ -3145,20 +3205,42 @@ async function startServer() {
       persistLocalStore();
     },
     getAppOrigin: () => {
-      const envOrigin = String(
-        process.env.PUBLIC_APP_URL || process.env.APP_URL || CANONICAL_PAY_ORIGIN
-      ).trim();
-      return (reqOriginOverride || envOrigin || CANONICAL_PAY_ORIGIN).replace(/\/+$/, "");
+      // Always emit canonical production HTTPS origin in transactional emails & links (never localhost)
+      const candidates = [
+        process.env.PUBLIC_APP_URL,
+        process.env.APP_URL,
+        reqOriginOverride,
+        CANONICAL_PAY_ORIGIN,
+      ];
+      for (const candidate of candidates) {
+        const clean = String(candidate || "").trim().replace(/\/+$/, "");
+        if (!clean) continue;
+        if (/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(clean)) {
+          continue;
+        }
+        if (/^https:\/\//i.test(clean)) {
+          return clean;
+        }
+      }
+      return CANONICAL_PAY_ORIGIN.replace(/\/+$/, "");
     },
     ensureDSLinkPayCheckoutRequest: (
       invoice: SubscriberBillingInvoice,
       tenPercentConfig: DSLinkPayTenPercentConfig
     ) => {
-      const tenRule = computeDSLinkPayTenPercentRule(
-        invoice.remainingBalanceAmount,
-        invoice.invoiceKind,
-        tenPercentConfig
-      );
+      const tenRule = invoice.topUpTenPercentApplied
+        ? computeDSLinkPayTenPercentRule({
+            currentInvoiceBalance: invoice.remainingBalanceAmount,
+            currency: invoice.currency,
+            invoiceKind: invoice.invoiceKind,
+            config: { ...tenPercentConfig, enabled: false, mode: "inactive" },
+          })
+        : computeDSLinkPayTenPercentRule(
+            invoice.remainingBalanceAmount,
+            invoice.invoiceKind,
+            tenPercentConfig,
+            invoice.currency
+          );
       const payableNow = roundCurrencyAmount(
         Math.max(
           0,
@@ -3169,20 +3251,37 @@ async function startServer() {
         invoice.currency
       );
       const payableMinor = toMinorUnits(payableNow, invoice.currency);
+      const rulesRate = Number(getDSLinkRulesConfig().bdtToUsdRate) || 122;
       const payableBdt =
         invoice.currency === "BDT"
           ? Math.round(payableNow)
-          : Math.round(payableNow / getDSLinkRulesConfig().bdtToUsdRate);
+          : Math.round(rulesRate > 1 ? payableNow * rulesRate : payableNow / rulesRate);
 
-      const eligibleMethods = computeEligibleMethodsForPaymentRequest({
-        countryCode: invoice.currency === "USD" ? "US" : "BD",
+      const stripeLiveAndEnabled =
+        isStripeConfiguredAndEnabled() &&
+        Boolean(topUpConfig.paymentMethods.card?.enabled);
+      const anyWalletEnabled = (["bkash", "nagad", "upay", "rocket"] as const).some(
+        (id) => Boolean(topUpConfig.paymentMethods[id]?.enabled)
+      );
+      const bankEnabled =
+        Boolean(topUpConfig.paymentMethods.bank_transfer?.enabled) &&
+        Boolean(getNpsbCityBankConfig().available || getBankTransferConfig().directAccountConfigured);
+
+      const rawMethods = computeEligibleMethodsForPaymentRequest({
+        countryCode: invoice.countryCode || (invoice.currency === "USD" ? "US" : "BD"),
         currency: invoice.currency,
         isRentalOrder: true,
         paymentType: "subscription",
         codAvailable: false,
         requestedAmount: payableNow,
         remainingBalanceAmount: invoice.remainingBalanceAmount,
-        stripeCardEnabled: isStripeConfiguredAndEnabled(),
+        stripeCardEnabled: stripeLiveAndEnabled,
+      });
+      const eligibleMethods = rawMethods.filter((m) => {
+        if (m === "bangla_qr") return anyWalletEnabled;
+        if (m === "bank_transfer") return bankEnabled;
+        if (m === "card") return stripeLiveAndEnabled;
+        return true;
       });
 
       let existing = inMemoryPaymentRequests.find(
@@ -4667,10 +4766,15 @@ async function startServer() {
   ): { eligibleMethods: DSLinkPayMethod[]; stripeCardEnabled: boolean; cardUnavailableForDestination: boolean } => {
     const countryCode = normalizeCountryCode(entity?.countryCode || "BD");
     const isBangladesh = countryCode === "BD";
-    const stripeFlagDisabled =
-      String(process.env.STRIPE_ENABLED || "").trim().toLowerCase() === "false" ||
-      String(process.env.STRIPE_ENABLED || "").trim() === "0";
-    const stripeActive = isStripeConfiguredAndEnabled();
+    const stripeActive =
+      isStripeConfiguredAndEnabled() &&
+      Boolean(topUpConfig.paymentMethods.card?.enabled);
+    const anyWalletEnabled = (["bkash", "nagad", "upay", "rocket"] as const).some(
+      (id) => Boolean(topUpConfig.paymentMethods[id]?.enabled)
+    );
+    const bankEnabled =
+      Boolean(topUpConfig.paymentMethods.bank_transfer?.enabled) &&
+      Boolean(getNpsbCityBankConfig().available || getBankTransferConfig().directAccountConfigured);
     const acceptsNow = reqRec.status === "pending" || reqRec.status === "rejected";
     const stripeCardEnabled = stripeActive && acceptsNow;
 
@@ -4683,7 +4787,7 @@ async function startServer() {
         ? entity.remainingBalanceAmount
         : orderTotal;
 
-    const methods = computeEligibleMethodsForPaymentRequest({
+    const rawMethods = computeEligibleMethodsForPaymentRequest({
       countryCode,
       currency: reqRec.currency,
       isRentalOrder: isOrderRental(entity),
@@ -4691,7 +4795,13 @@ async function startServer() {
       codAvailable: Boolean(entity?.codAvailable) && !isOrderRental(entity),
       requestedAmount: reqRec.requestedAmount,
       remainingBalanceAmount: remaining,
-      stripeCardEnabled: !stripeFlagDisabled,
+      stripeCardEnabled: stripeActive,
+    });
+    const methods = rawMethods.filter((m) => {
+      if (m === "bangla_qr") return anyWalletEnabled;
+      if (m === "bank_transfer") return bankEnabled;
+      if (m === "card") return stripeActive;
+      return true;
     });
 
     return {
@@ -4806,13 +4916,17 @@ async function startServer() {
       subtotalAmount = subscriberInv.subtotalAmount;
     }
 
-    const tenRule = subscriberInv
-      ? computeDSLinkPayTenPercentRule(
-          subscriberInv.remainingBalanceAmount,
-          subscriberInv.invoiceKind,
-          subscriberBillingStore.tenPercentConfig
-        )
-      : undefined;
+    const tenRule =
+      subscriberInv &&
+      !subscriberInv.topUpTenPercentApplied &&
+      subscriberInv.status !== "paid"
+        ? computeDSLinkPayTenPercentRule(
+            subscriberInv.remainingBalanceAmount,
+            subscriberInv.invoiceKind,
+            subscriberBillingStore.tenPercentConfig,
+            subscriberInv.currency
+          )
+        : undefined;
 
     const advancePercent = reqRec.advancePercent || getAdvancePercentConfig();
     const isRental = isOrderRental(entity);
@@ -4920,6 +5034,24 @@ async function startServer() {
             ? EXACT_BANGLA_QR_IMAGE_URL
             : "",
         supportPhone: VERIFIED_BANGLA_QR_PHONE,
+        enabledWalletIds: (["bkash", "nagad", "upay", "rocket"] as const).filter((id) =>
+          Boolean(topUpConfig.paymentMethods[id]?.enabled)
+        ),
+        methodConfig: Object.fromEntries(
+          TOP_UP_PAYMENT_METHOD_IDS.map((id) => [
+            id,
+            {
+              id,
+              enabled: Boolean(topUpConfig.paymentMethods[id]?.enabled),
+              labelEn: topUpConfig.paymentMethods[id]?.labelEn,
+              labelBn: topUpConfig.paymentMethods[id]?.labelBn,
+              displayLabel: topUpConfig.paymentMethods[id]?.displayLabel,
+              accountDetails: topUpConfig.paymentMethods[id]?.accountDetails,
+              instructionsEn: topUpConfig.paymentMethods[id]?.instructionsEn,
+              instructionsBn: topUpConfig.paymentMethods[id]?.instructionsBn,
+            },
+          ])
+        ),
         ...(currency === "BDT" && eligibleMethods.includes("bank_transfer")
           ? {
               bankTransfer: getBankTransferConfig(),
@@ -4934,6 +5066,9 @@ async function startServer() {
       ...(reqRec.verifiedAt ? { verifiedAt: reqRec.verifiedAt } : {}),
       ...(reqRec.revokedReason ? { revokedReason: reqRec.revokedReason } : {}),
       billingPolicyUrl: "/billing-policy",
+      whatsappSupportUrl: buildTopUpWhatsAppSupportUrl(
+        reqRec.invoiceNumber || reqRec.orderId || reqRec.requestRef || reqRec.id
+      ),
       ...(subscriberInv
         ? {
             subscriberInvoiceId: subscriberInv.id,
@@ -4942,7 +5077,12 @@ async function startServer() {
                 ? `?token=${encodeURIComponent(subscriberInv.publicAccessToken)}`
                 : ""
             }`,
-            ...(tenRule && tenRule.ruleApplied
+            orderCategory: subscriberInv.orderCategory || "subscription",
+            starlinkTopUpStatus: subscriberInv.starlinkTopUpStatus || "not_applicable",
+            discountAmount: Number(subscriberInv.discountCreditAmount) || 0,
+            serviceFeeAmount: Number(subscriberInv.serviceFeeAmount) || 0,
+            topUpTenPercentApplied: Boolean(subscriberInv.topUpTenPercentApplied),
+            ...(tenRule && tenRule.ruleApplied && subscriberInv.status !== "paid"
               ? {
                   tenPercentBreakdown: {
                     mode: tenRule.mode,
@@ -9067,9 +9207,10 @@ async function startServer() {
     });
   });
 
-  // Public / Customer Scoped Subscriber Invoice View (Strictly excludes privateStaffNotes)
+  // Public / Customer Scoped Subscriber Invoice View (Strictly excludes privateStaffNotes & validates opaque token)
   app.get("/api/billing/invoices/:id/public", (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
     const idOrNum = String(req.params.id || "").trim();
     const invoice = subscriberBillingStore.invoices.find(
       (i) => i.id === idOrNum || i.invoiceNumber === idOrNum
@@ -9078,6 +9219,15 @@ async function startServer() {
       return res.status(404).json({
         success: false,
         error: "Subscriber invoice not found.",
+      });
+    }
+
+    const isAdmin = isAuthorizedAdminRequest(req);
+    const providedToken = String(req.query.token || "").trim();
+    if (!isAdmin && invoice.publicAccessToken && providedToken !== invoice.publicAccessToken) {
+      return res.status(403).json({
+        success: false,
+        error: "Valid invoice access token is required to view this invoice.",
       });
     }
 
@@ -9103,17 +9253,31 @@ async function startServer() {
       invoice.dslinkPayRequestId = link.requestId;
     }
 
-    const tenRule = computeDSLinkPayTenPercentRule(
-      invoice.remainingBalanceAmount,
-      invoice.invoiceKind,
-      subscriberBillingStore.tenPercentConfig
-    );
+    const tenRule =
+      invoice.topUpTenPercentApplied || invoice.status === "paid"
+        ? computeDSLinkPayTenPercentRule({
+            currentInvoiceBalance: invoice.remainingBalanceAmount,
+            currency: invoice.currency,
+            invoiceKind: invoice.invoiceKind,
+            config: {
+              ...subscriberBillingStore.tenPercentConfig,
+              enabled: false,
+              mode: "inactive",
+            },
+          })
+        : computeDSLinkPayTenPercentRule(
+            invoice.remainingBalanceAmount,
+            invoice.invoiceKind,
+            subscriberBillingStore.tenPercentConfig,
+            invoice.currency
+          );
 
     const dslinkPayUrl =
       invoice.dslinkPayToken &&
       invoice.remainingBalanceAmount > 0 &&
       invoice.status !== "paid" &&
-      invoice.status !== "waived"
+      invoice.status !== "waived" &&
+      invoice.status !== "cancelled"
         ? `/pay/${encodeURIComponent(invoice.dslinkPayToken)}`
         : null;
 
@@ -9136,6 +9300,7 @@ async function startServer() {
         starlinkHelperText:
           "Pay directly in your Starlink account. If you already paid, submit your payment confirmation to DevSpark Link for review.",
         billingPolicyUrl: "/billing-policy",
+        whatsappSupportUrl: buildTopUpWhatsAppSupportUrl(invoice.invoiceNumber),
         pdfDownloadUrl: `/api/billing/invoices/${encodeURIComponent(invoice.id)}/pdf${
           invoice.publicAccessToken
             ? `?token=${encodeURIComponent(invoice.publicAccessToken)}`
@@ -9222,15 +9387,15 @@ async function startServer() {
 
       const isAdmin = isAuthorizedAdminRequest(req);
       const token = String(req.query.token || "").trim();
+      const expectedToken = invoice.publicAccessToken || invoice.viewToken;
       if (
         !isAdmin &&
-        invoice.publicAccessToken &&
-        token &&
-        token !== invoice.publicAccessToken
+        expectedToken &&
+        (!token || token !== expectedToken)
       ) {
         return res.status(403).json({
           success: false,
-          error: "Invalid invoice access token.",
+          error: "Invalid or missing invoice access token.",
         });
       }
 
@@ -9253,6 +9418,994 @@ async function startServer() {
         error: err?.message || "Failed to render subscriber PDF invoice.",
       });
     }
+  });
+
+  // =========================================================================
+  // TOP UP STARLINK WITH 10% OFF & LOCAL PAYMENTS + 15-MIN CHAT SUPPORT APIs
+  // =========================================================================
+
+  const getTopUpPaymentMethodStatuses = (countryCodeRaw: string) => {
+    const countryCode = normalizeCountryCode(countryCodeRaw || "BD");
+    const isBD = countryCode === "BD";
+    const stripeLive = isStripeConfiguredAndEnabled();
+    const bankLive = Boolean(
+      getNpsbCityBankConfig().available || getBankTransferConfig().directAccountConfigured
+    );
+
+    return TOP_UP_PAYMENT_METHOD_IDS.map((id) => {
+      const cfg = topUpConfig.paymentMethods[id];
+      const isConfigured =
+        id === "card"
+          ? stripeLive
+          : id === "bank_transfer"
+          ? bankLive
+          : true;
+      const countryEligible = isBD
+        ? cfg.supportedCountries.includes("BD") || cfg.supportedCountries.includes("*")
+        : cfg.supportedCountries.includes("*") || cfg.supportedCountries.includes(countryCode);
+      const available = Boolean(cfg.enabled) && isConfigured && countryEligible;
+
+      return {
+        ...cfg,
+        isConfigured,
+        countryEligible,
+        available,
+        configNote:
+          id === "card" && !stripeLive
+            ? "Needs Stripe configuration (STRIPE_ENABLED, STRIPE_SECRET_KEY, STRIPE_PUBLISHABLE_KEY, STRIPE_WEBHOOK_SECRET)"
+            : id === "bank_transfer" && !bankLive
+            ? "Bank transfer channel disabled in server environment"
+            : "Live & configured",
+      };
+    });
+  };
+
+  const convertTopUpBdtToUsd = (bdtAmount: number): number => {
+    const rate = Number(getDSLinkRulesConfig().bdtToUsdRate) || 122;
+    const usd = rate > 1 ? bdtAmount / rate : bdtAmount * rate;
+    return roundCurrencyAmount(usd, "USD");
+  };
+
+  const calculateServerTopUpQuote = (params: {
+    countryCode: string;
+    packageId: string;
+    packageVariantId?: string;
+    billingMode?: "one_time" | "monthly";
+  }) => {
+    const countryCode = normalizeCountryCode(params.countryCode || "BD");
+    const isBD = countryCode === "BD";
+    const currency: "BDT" | "USD" = isBD ? "BDT" : "USD";
+
+    const pkg = subscriberBillingStore.packages.find(
+      (p) => p.id === params.packageId && p.active
+    );
+    if (!pkg) {
+      return {
+        eligible: false,
+        error: "Selected Starlink package is not available.",
+      };
+    }
+
+    // Destination eligibility: Bangladesh supports all active packages; outside BD only roaming & priority packages
+    const isBdOnlyPackage =
+      pkg.id === "pkg-residential-lite" || pkg.id === "pkg-residential";
+    if (!isBD && isBdOnlyPackage) {
+      return {
+        eligible: false,
+        error:
+          "Bangladesh Residential plans are only eligible for kits operating in Bangladesh. Please select Roam or Global Priority for international destinations.",
+      };
+    }
+
+    const activeVariants = (pkg.variants || []).filter((v) => v.active);
+    const selectedVariant =
+      activeVariants.find((v) => v.id === params.packageVariantId) ||
+      activeVariants[0];
+
+    const baseBdt = Number(selectedVariant?.monthlyFee ?? pkg.monthlyFee) || 0;
+    const originalAmount =
+      currency === "USD" ? convertTopUpBdtToUsd(baseBdt) : Math.round(baseBdt);
+
+    const discountEligible =
+      Boolean(topUpConfig.tenPercentOfferEnabled) &&
+      Array.isArray(topUpConfig.eligiblePackageIds) &&
+      topUpConfig.eligiblePackageIds.includes(pkg.id);
+
+    const discountPercent = discountEligible
+      ? Math.max(0, Math.min(50, Number(topUpConfig.tenPercentDiscountRate) || 10))
+      : 0;
+
+    const discountAmount = discountEligible
+      ? currency === "USD"
+        ? roundCurrencyAmount((originalAmount * discountPercent) / 100, "USD")
+        : Math.round((originalAmount * discountPercent) / 100)
+      : 0;
+
+    const serviceFeeAmount =
+      currency === "USD"
+        ? roundCurrencyAmount(Number(topUpConfig.serviceFeeUsd) || 0, "USD")
+        : Math.round(Number(topUpConfig.serviceFeeBdt) || 0);
+
+    const finalPayableAmount = roundCurrencyAmount(
+      Math.max(0, originalAmount - discountAmount + serviceFeeAmount),
+      currency
+    );
+
+    const methodStatuses = getTopUpPaymentMethodStatuses(countryCode);
+    const eligiblePaymentMethods = methodStatuses.filter((m) => m.available);
+
+    return {
+      eligible: true,
+      countryCode,
+      currency,
+      packageId: pkg.id,
+      packageName: pkg.name,
+      packageVariantId: selectedVariant?.id || "",
+      packageVariantLabel: selectedVariant?.name || pkg.dataAllowance,
+      dataAllowance: selectedVariant?.dataAllowance || pkg.dataAllowance,
+      billingMode: params.billingMode === "monthly" ? "monthly" : "one_time",
+      discountEligible,
+      discountPercent,
+      discountReason: discountEligible
+        ? "Eligible for DSLink 10% Starlink Top-Up discount"
+        : "Standard catalog rate (not included in 10% promotional list)",
+      applyTenPercentToFutureMonthly: Boolean(
+        discountEligible && topUpConfig.applyTenPercentToFutureMonthly
+      ),
+      originalAmount,
+      discountAmount,
+      serviceFeeAmount,
+      finalPayableAmount,
+      eligiblePaymentMethods,
+      noConfiguredPaymentMethods: eligiblePaymentMethods.length === 0,
+    };
+  };
+
+  // Public Top-Up Catalog, Destination Eligibility, Live Payment Methods & Chat Availability
+  app.get("/api/top-up/catalog", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const countryCode = normalizeCountryCode(String(req.query.country || "BD"));
+    const isBD = countryCode === "BD";
+    const currency: "BDT" | "USD" = isBD ? "BDT" : "USD";
+
+    const eligiblePackages = subscriberBillingStore.packages
+      .filter((pkg) => {
+        if (!pkg.active) return false;
+        if (!isBD && (pkg.id === "pkg-residential-lite" || pkg.id === "pkg-residential")) {
+          return false;
+        }
+        return true;
+      })
+      .map((pkg) => {
+        const discountEligible =
+          Boolean(topUpConfig.tenPercentOfferEnabled) &&
+          topUpConfig.eligiblePackageIds.includes(pkg.id);
+        const discountPercent = discountEligible
+          ? Math.max(0, Math.min(50, Number(topUpConfig.tenPercentDiscountRate) || 10))
+          : 0;
+
+        const variants = (pkg.variants || [])
+          .filter((v) => v.active)
+          .map((v) => {
+            const orig =
+              currency === "USD" ? convertTopUpBdtToUsd(v.monthlyFee) : Math.round(v.monthlyFee);
+            const disc = discountEligible
+              ? currency === "USD"
+                ? roundCurrencyAmount((orig * discountPercent) / 100, "USD")
+                : Math.round((orig * discountPercent) / 100)
+              : 0;
+            const fee =
+              currency === "USD"
+                ? roundCurrencyAmount(Number(topUpConfig.serviceFeeUsd) || 0, "USD")
+                : Math.round(Number(topUpConfig.serviceFeeBdt) || 0);
+            return {
+              id: v.id,
+              name: v.name,
+              dataAllowance: v.dataAllowance,
+              currency,
+              originalAmount: orig,
+              discountPercent,
+              discountAmount: disc,
+              serviceFeeAmount: fee,
+              finalPayableAmount: roundCurrencyAmount(Math.max(0, orig - disc + fee), currency),
+            };
+          });
+
+        const primary = variants[0];
+        const origFallback =
+          currency === "USD" ? convertTopUpBdtToUsd(pkg.monthlyFee) : Math.round(pkg.monthlyFee);
+        const discFallback = discountEligible
+          ? currency === "USD"
+            ? roundCurrencyAmount((origFallback * discountPercent) / 100, "USD")
+            : Math.round((origFallback * discountPercent) / 100)
+          : 0;
+
+        return {
+          id: pkg.id,
+          name: pkg.name,
+          code: pkg.code,
+          dataAllowance: pkg.dataAllowance,
+          tierConfigurable: pkg.tierConfigurable,
+          discountEligible,
+          discountPercent,
+          currency,
+          originalAmount: primary?.originalAmount ?? origFallback,
+          discountAmount: primary?.discountAmount ?? discFallback,
+          serviceFeeAmount:
+            primary?.serviceFeeAmount ??
+            (currency === "USD"
+              ? roundCurrencyAmount(Number(topUpConfig.serviceFeeUsd) || 0, "USD")
+              : Math.round(Number(topUpConfig.serviceFeeBdt) || 0)),
+          finalPayableAmount:
+            primary?.finalPayableAmount ??
+            roundCurrencyAmount(Math.max(0, origFallback - discFallback), currency),
+          variants,
+        };
+      });
+
+    const allMethods = getTopUpPaymentMethodStatuses(countryCode);
+    const eligiblePaymentMethods = allMethods.filter((m) => m.available);
+
+    return res.json({
+      success: true,
+      countryCode,
+      currency,
+      tenPercentOfferEnabled: Boolean(topUpConfig.tenPercentOfferEnabled),
+      tenPercentDiscountRate: Number(topUpConfig.tenPercentDiscountRate) || 10,
+      applyTenPercentToFutureMonthly: Boolean(topUpConfig.applyTenPercentToFutureMonthly),
+      packages: eligiblePackages,
+      paymentMethods: eligiblePaymentMethods,
+      supportChat: getSupportChatAvailability(topUpConfig.supportChat),
+      countries: [
+        { code: "BD", name: "Bangladesh", nameBn: "বাংলাদেশ" },
+        { code: "US", name: "United States", nameBn: "যুক্তরাষ্ট্র" },
+        { code: "GB", name: "United Kingdom", nameBn: "যুক্তরাজ্য" },
+        { code: "AE", name: "United Arab Emirates", nameBn: "সংযুক্ত আরব আমিরাত" },
+        { code: "SG", name: "Singapore", nameBn: "সিঙ্গাপুর" },
+        { code: "MY", name: "Malaysia", nameBn: "মালয়েশিয়া" },
+        { code: "AU", name: "Australia", nameBn: "অস্ট্রেলিয়া" },
+        { code: "CA", name: "Canada", nameBn: "কানাডা" },
+        { code: "DE", name: "Germany", nameBn: "জার্মানি" },
+        { code: "MM", name: "Myanmar", nameBn: "মিয়ানমার" },
+      ],
+    });
+  });
+
+  // Server-Side Top-Up Price Breakdown Quote
+  app.post("/api/top-up/quote", rateLimitMutation(60), (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const { countryCode = "BD", packageId = "", packageVariantId = "", billingMode = "one_time" } =
+      req.body || {};
+    const quote = calculateServerTopUpQuote({
+      countryCode: String(countryCode),
+      packageId: String(packageId),
+      packageVariantId: String(packageVariantId || ""),
+      billingMode: billingMode === "monthly" ? "monthly" : "one_time",
+    });
+    if (!quote.eligible) {
+      return res.status(400).json({ success: false, ...quote });
+    }
+    return res.json({ success: true, quote });
+  });
+
+  // Create Public Top-Up Starlink Order + Pending Invoice + Email + DSLink Pay Link
+  app.post("/api/top-up/orders", rateLimitMutation(20), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const body = req.body || {};
+      // Security safeguard: explicitly reject Starlink credentials/passwords if ever submitted
+      if (body.starlinkPassword || body.password || body.starlinkAccountPassword) {
+        return res.status(400).json({
+          success: false,
+          error:
+            "Never share your Starlink password. Keep any Starlink sign-in strictly on starlink.com.",
+        });
+      }
+
+      const customerName = String(body.customerName || "").trim();
+      const starlinkAccountEmail = String(body.starlinkAccountEmail || "").trim().toLowerCase();
+      const invoiceEmail = String(body.invoiceEmail || "").trim().toLowerCase();
+      const whatsappNumber = String(body.whatsappNumber || "").trim();
+      const kitOrServiceLineId = String(body.kitOrServiceLineId || "").trim().toUpperCase();
+      const kitOrigin: "dslink" | "external" =
+        body.kitOrigin === "dslink" ? "dslink" : "external";
+      const countryCode = normalizeCountryCode(String(body.countryCode || "BD"));
+      const packageId = String(body.packageId || "").trim();
+      const packageVariantId = String(body.packageVariantId || "").trim();
+      const billingMode: "one_time" | "monthly" =
+        body.billingMode === "monthly" ? "monthly" : "one_time";
+      const idempotencyKey = String(body.idempotencyKey || "").trim().slice(0, 80);
+
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (customerName.length < 2 || customerName.length > 120) {
+        return res.status(400).json({ success: false, error: "Please enter a valid customer name." });
+      }
+      if (!emailRegex.test(starlinkAccountEmail)) {
+        return res.status(400).json({
+          success: false,
+          error: "Please enter a valid Starlink account email address.",
+        });
+      }
+      if (!emailRegex.test(invoiceEmail)) {
+        return res.status(400).json({
+          success: false,
+          error: "Please enter a valid invoice email address.",
+        });
+      }
+      if (whatsappNumber.replace(/[^\d+]/g, "").length < 8) {
+        return res.status(400).json({
+          success: false,
+          error: "Please enter a valid WhatsApp number with country code.",
+        });
+      }
+      if (kitOrServiceLineId.length < 4 || kitOrServiceLineId.length > 64) {
+        return res.status(400).json({
+          success: false,
+          error: "Please enter a valid Starlink Kit ID or Service Line ID.",
+        });
+      }
+
+      // Idempotency guard: avoid duplicate invoices/emails on retry
+      if (idempotencyKey) {
+        const existingInv = subscriberBillingStore.invoices.find(
+          (i) => i.idempotencyKey === idempotencyKey
+        );
+        if (existingInv) {
+          const origin = getSubscriberBillingCallbacks().getAppOrigin();
+          const viewPath = `/invoice/${encodeURIComponent(existingInv.id)}?token=${encodeURIComponent(
+            existingInv.publicAccessToken || ""
+          )}`;
+          const payPath = existingInv.dslinkPayToken
+            ? `/pay/${encodeURIComponent(existingInv.dslinkPayToken)}`
+            : null;
+          return res.json({
+            success: true,
+            idempotentReplay: true,
+            orderRef: existingInv.invoiceNumber,
+            invoiceId: existingInv.id,
+            invoiceNumber: existingInv.invoiceNumber,
+            status: existingInv.status,
+            starlinkTopUpStatus: existingInv.starlinkTopUpStatus || "awaiting_payment",
+            currency: existingInv.currency,
+            originalAmount: existingInv.subtotalAmount,
+            discountAmount: existingInv.discountCreditAmount,
+            serviceFeeAmount: existingInv.serviceFeeAmount || 0,
+            finalPayableAmount: existingInv.totalAmount,
+            viewInvoicePath: viewPath,
+            viewInvoiceUrl: `${origin}${viewPath}`,
+            dslinkPayPath: payPath,
+            dslinkPayUrl: payPath ? `${origin}${payPath}` : null,
+            whatsappSupportUrl: buildTopUpWhatsAppSupportUrl(existingInv.invoiceNumber),
+          });
+        }
+      }
+
+      const quote = calculateServerTopUpQuote({
+        countryCode,
+        packageId,
+        packageVariantId,
+        billingMode,
+      });
+      if (!quote.eligible) {
+        return res.status(400).json({ success: false, error: quote.error });
+      }
+      if (quote.noConfiguredPaymentMethods) {
+        return res.status(503).json({
+          success: false,
+          error:
+            "No payment method is currently live for the selected destination. Please contact DSLink support in chat.",
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      const todayDhaka = getDhakaDateParts().dateStr;
+      const dhakaParts = getDhakaDateParts();
+      const currentCycleYm = `${dhakaParts.year}-${String(dhakaParts.month).padStart(2, "0")}`;
+
+      // Keep separate kits separate under the same customerId
+      const existingSameCustomer = subscriberBillingStore.subscribers.find(
+        (s) => s.customerEmail.trim().toLowerCase() === invoiceEmail
+      );
+      const customerId =
+        existingSameCustomer?.customerId ||
+        `cust_${crypto.randomBytes(5).toString("hex")}`;
+
+      let subscriber = subscriberBillingStore.subscribers.find(
+        (s) =>
+          s.customerEmail.trim().toLowerCase() === invoiceEmail &&
+          String(s.starlinkKitNumber || s.kitNumber || "").trim().toUpperCase() ===
+            kitOrServiceLineId
+      );
+
+      const defaultCategoryId =
+        countryCode === "BD" ? "cat-bd-purchase" : "cat-global-roaming-purchase";
+      const catObj =
+        subscriberBillingStore.kitCategories.find((c) => c.id === defaultCategoryId) ||
+        subscriberBillingStore.kitCategories[0];
+      const modelObj = subscriberBillingStore.kitModels[0];
+
+      const qCurrency: "BDT" | "USD" = quote.currency || "BDT";
+      const qPackageId = String(quote.packageId || packageId);
+      const qPackageName = String(quote.packageName || "Starlink Package");
+      const qPackageVariantId = quote.packageVariantId || undefined;
+      const qPackageVariantLabel = quote.packageVariantLabel || "";
+      const qDataAllowance = String(quote.dataAllowance || "Unlimited");
+      const qOriginalAmount = Number(quote.originalAmount || 0);
+      const qDiscountAmount = Number(quote.discountAmount || 0);
+      const qServiceFeeAmount = Number(quote.serviceFeeAmount || 0);
+      const qFinalPayableAmount = Number(quote.finalPayableAmount || 0);
+
+      let activeSubscriber: SubscriberRecord;
+      if (!subscriber) {
+        activeSubscriber = {
+          id: `sub_${crypto.randomBytes(6).toString("hex")}`,
+          customerId,
+          customerName,
+          customerEmail: invoiceEmail,
+          customerWhatsapp: whatsappNumber,
+          languagePreference: "bilingual",
+          kitNumber: kitOrServiceLineId,
+          starlinkKitNumber: kitOrServiceLineId,
+          kitModelId: modelObj?.id || "model-starlink-mini",
+          kitModelName:
+            kitOrigin === "external"
+              ? "Customer-Owned Starlink Kit (External)"
+              : modelObj?.name || "Starlink Kit",
+          kitCategoryId: catObj?.id || defaultCategoryId,
+          kitCategoryName:
+            kitOrigin === "external"
+              ? "External / Third-Party Starlink Kit"
+              : catObj?.name || "Bangladesh Purchase",
+          packageId: qPackageId,
+          packageName: qPackageName,
+          packageVariantId: qPackageVariantId,
+          packageVariantLabel: qPackageVariantLabel,
+          dataAllowance: qDataAllowance,
+          currency: qCurrency,
+          agreedMonthlyFee: qOriginalAmount,
+          agreedActivationFee: 0,
+          priceConfirmed: true,
+          priceConfirmedBy: "top_up_starlink_checkout",
+          priceConfirmedAt: nowIso,
+          priceOverrideHistory: [],
+          serviceStartDate: todayDhaka,
+          actualServiceStartDate: todayDhaka,
+          firstBillingCycle: currentCycleYm,
+          firstEligibleBillingCycle: currentCycleYm,
+          isExistingSubscriberNoHistory: kitOrigin === "external",
+          prorationPolicy: "none",
+          proratedPartialMonthAmount: 0,
+          activationCount: 0,
+          activationFeeStatus: "waived",
+          starlinkAccountEmail,
+          kitOrigin,
+          countryCode,
+          billingMode,
+          pendingMonthlyActivation: billingMode === "monthly",
+          applyTopUpTenPercentToFutureMonthly: Boolean(
+            quote.applyTenPercentToFutureMonthly
+          ),
+          // Stay Draft until first payment is verified; one-time records never emit recurring monthly invoices
+          status: "Draft",
+          flaggedForSuspensionReview: false,
+          allowPayWithStarlink: true,
+          eligibleForStarlinkDirectPay: true,
+          openingBalance: 0,
+          adjustments: [],
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        subscriberBillingStore.subscribers.unshift(activeSubscriber);
+      } else {
+        activeSubscriber = subscriber;
+        activeSubscriber.customerName = customerName;
+        activeSubscriber.customerWhatsapp = whatsappNumber;
+        activeSubscriber.starlinkAccountEmail = starlinkAccountEmail;
+        activeSubscriber.kitOrigin = kitOrigin;
+        activeSubscriber.countryCode = countryCode;
+        activeSubscriber.packageId = qPackageId;
+        activeSubscriber.packageName = qPackageName;
+        activeSubscriber.packageVariantId = qPackageVariantId;
+        activeSubscriber.packageVariantLabel = qPackageVariantLabel;
+        activeSubscriber.dataAllowance = qDataAllowance;
+        activeSubscriber.currency = qCurrency;
+        activeSubscriber.agreedMonthlyFee = qOriginalAmount;
+        if (billingMode === "monthly") {
+          activeSubscriber.billingMode = "monthly";
+          if (activeSubscriber.status !== "Active") {
+            activeSubscriber.pendingMonthlyActivation = true;
+          }
+          activeSubscriber.applyTopUpTenPercentToFutureMonthly = Boolean(
+            quote.applyTenPercentToFutureMonthly
+          );
+        }
+        activeSubscriber.updatedAt = nowIso;
+      }
+
+      const invoiceId = `inv_topup_${crypto.randomBytes(6).toString("hex")}`;
+      const dateCompact = todayDhaka.replace(/-/g, "");
+      const usedNums = new Set(subscriberBillingStore.invoices.map((i) => i.invoiceNumber));
+      let invoiceNumber = `DSL-TOP-${dateCompact}-${crypto.randomInt(100000, 999999)}`;
+      while (usedNums.has(invoiceNumber)) {
+        invoiceNumber = `DSL-TOP-${dateCompact}-${crypto.randomInt(100000, 999999)}`;
+      }
+      const publicAccessToken = crypto.randomBytes(16).toString("hex");
+
+      const invoice: SubscriberBillingInvoice = {
+        id: invoiceId,
+        uniquenessKey: idempotencyKey
+          ? `TOPUP:${idempotencyKey}`
+          : `TOPUP:${activeSubscriber.id}:${nowIso}:${crypto.randomBytes(3).toString("hex")}`,
+        invoiceNumber,
+        viewToken: publicAccessToken,
+        publicAccessToken,
+        invoiceKind: "manual",
+        documentTitle: "Monthly Subscription Invoice",
+        subscriptionId: activeSubscriber.id,
+        customerId: activeSubscriber.customerId,
+        customerName,
+        customerEmail: invoiceEmail,
+        customerWhatsapp: whatsappNumber,
+        kitNumber: kitOrServiceLineId,
+        starlinkKitNumber: kitOrServiceLineId,
+        kitModelName: activeSubscriber.kitModelName,
+        kitCategoryName: activeSubscriber.kitCategoryName,
+        packageName: qPackageName,
+        packageVariantLabel: qPackageVariantLabel,
+        dataAllowance: qDataAllowance,
+        billingCycle: currentCycleYm,
+        billingPeriodLabel:
+          billingMode === "monthly"
+            ? `${currentCycleYm} (Initial Top-Up + Future Monthly 29th)`
+            : `${currentCycleYm} (One-Time Starlink Top-Up)`,
+        billingPeriodStart: todayDhaka,
+        billingPeriodEnd: getMonthlyCycleDueDateDhaka(dhakaParts.year, dhakaParts.month),
+        issueDate: todayDhaka,
+        dueDate: todayDhaka,
+        currency: qCurrency,
+        lineItems: [
+          {
+            id: "line_topup_pkg",
+            label: `Starlink Top-Up — ${qPackageName}`,
+            description: `${qPackageName}${
+              qPackageVariantLabel ? ` (${qPackageVariantLabel})` : ""
+            } · Kit/Service Line: ${kitOrServiceLineId}`,
+            quantity: 1,
+            unitAmount: qOriginalAmount,
+            lineTotal: qOriginalAmount,
+            kind: "subscription",
+          },
+        ],
+        subtotalAmount: qOriginalAmount,
+        surchargeAmount: 0,
+        serviceFeeAmount: qServiceFeeAmount,
+        discountCreditAmount: qDiscountAmount,
+        appliedCreditAmount: 0,
+        totalAmount: qFinalPayableAmount,
+        paidAmount: 0,
+        remainingBalanceAmount: qFinalPayableAmount,
+        tenPercentModeApplied: quote.discountEligible ? "discount" : "inactive",
+        topUpTenPercentApplied: Boolean(quote.discountEligible),
+        orderCategory: "starlink_topup",
+        billingMode,
+        kitOrigin,
+        starlinkAccountEmail,
+        countryCode,
+        idempotencyKey: idempotencyKey || undefined,
+        starlinkTopUpStatus: "awaiting_payment",
+        status: "unpaid",
+        eligibleForStarlinkDirectPay: false,
+        appliedPayments: [],
+        appliedCredits: [],
+        paymentConfirmations: [],
+        priorUnpaidInvoices: computePriorUnpaidInvoicesForSubscription(
+          subscriberBillingStore,
+          activeSubscriber,
+          invoiceId
+        ),
+        remindersSent: {},
+        createdBy: "public_top_up_starlink",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      const callbacks = getSubscriberBillingCallbacks();
+      const payLink = callbacks.ensureDSLinkPayCheckoutRequest(
+        invoice,
+        subscriberBillingStore.tenPercentConfig
+      );
+      invoice.dslinkPayToken = payLink.token;
+      invoice.dslinkPayRequestId = payLink.requestId;
+
+      subscriberBillingStore.invoices.unshift(invoice);
+      persistLocalStore();
+
+      const emailRes = await dispatchSubscriberBillingEmailPair({
+        state: subscriberBillingStore,
+        callbacks,
+        templateKey: "topup_pending_invoice",
+        uniquenessPrefix: `TOPUP_PENDING:${invoice.id}`,
+        subscriber: activeSubscriber,
+        invoice,
+        attachInvoicePdf: true,
+        extraSummaryRows: [
+          { label: "Starlink Account Email", value: starlinkAccountEmail },
+          {
+            label: "Kit Origin",
+            value:
+              kitOrigin === "dslink"
+                ? "Purchased / Activated via DSLink"
+                : "Purchased / Activated Elsewhere",
+          },
+          {
+            label: "Billing Mode",
+            value:
+              billingMode === "monthly"
+                ? "Monthly Recurring (29th Asia/Dhaka — activates after verified payment)"
+                : "One-Time Starlink Top-Up",
+          },
+          { label: "Starlink Top-Up Status", value: "Awaiting Payment" },
+        ],
+      });
+
+      const canonicalOrigin = callbacks.getAppOrigin();
+      const viewInvoicePath = `/invoice/${encodeURIComponent(invoice.id)}?token=${encodeURIComponent(
+        publicAccessToken
+      )}`;
+      const dslinkPayPath = `/pay/${encodeURIComponent(payLink.token)}`;
+
+      return res.status(201).json({
+        success: true,
+        orderRef: invoice.invoiceNumber,
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        subscriberId: activeSubscriber.id,
+        customerId: activeSubscriber.customerId,
+        status: invoice.status,
+        starlinkTopUpStatus: invoice.starlinkTopUpStatus,
+        currency: invoice.currency,
+        originalAmount: invoice.subtotalAmount,
+        discountEligible: quote.discountEligible,
+        discountPercent: quote.discountPercent,
+        discountAmount: invoice.discountCreditAmount,
+        serviceFeeAmount: invoice.serviceFeeAmount || 0,
+        finalPayableAmount: invoice.totalAmount,
+        viewInvoicePath,
+        viewInvoiceUrl: `${canonicalOrigin}${viewInvoicePath}`,
+        dslinkPayPath,
+        dslinkPayUrl: `${canonicalOrigin}${dslinkPayPath}`,
+        whatsappSupportUrl: buildTopUpWhatsAppSupportUrl(invoice.invoiceNumber),
+        emailStatus: {
+          customerJobId: emailRes.customerJob?.id || null,
+          customerStatus: emailRes.customerJob?.status || "skipped",
+          internalJobId: emailRes.internalJob?.id || null,
+          internalStatus: emailRes.internalJob?.status || "skipped",
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Failed to create Starlink top-up order.",
+      });
+    }
+  });
+
+  // Public 15-Minute Customer Support Chat APIs
+  app.get("/api/support-chat/status", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({
+      success: true,
+      supportChat: getSupportChatAvailability(topUpConfig.supportChat),
+    });
+  });
+
+  app.post("/api/support-chat/messages", rateLimitMutation(25), (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const body = req.body || {};
+    const text = String(body.text || "").trim().slice(0, 1200);
+    if (!text) {
+      return res.status(400).json({ success: false, error: "Please enter a message." });
+    }
+    const nowIso = new Date().toISOString();
+    const existingThreadId = String(body.threadId || "").trim();
+    const existingToken = String(body.accessToken || "").trim();
+
+    let thread = existingThreadId
+      ? supportChatThreads.find(
+          (t) => t.id === existingThreadId && t.accessToken === existingToken
+        )
+      : undefined;
+
+    if (!thread) {
+      const customerName = String(body.customerName || "Customer").trim().slice(0, 100);
+      const customerContact = String(body.customerContact || "").trim().slice(0, 120);
+      const orderRef = String(body.orderRef || "").trim().slice(0, 64) || undefined;
+      const availability = getSupportChatAvailability(topUpConfig.supportChat);
+      thread = {
+        id: `chat_${crypto.randomBytes(6).toString("hex")}`,
+        accessToken: crypto.randomBytes(16).toString("hex"),
+        customerName: customerName || "Customer",
+        customerContact,
+        orderRef,
+        pageSource: "/top-up-starlink",
+        status: "open",
+        messages: [
+          {
+            id: `cmsg_${crypto.randomBytes(5).toString("hex")}`,
+            sender: "system",
+            senderName: "DSLink Support",
+            text: availability.activeMessageBn,
+            createdAt: nowIso,
+          },
+        ],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      supportChatThreads.unshift(thread);
+    }
+
+    thread.messages.push({
+      id: `cmsg_${crypto.randomBytes(5).toString("hex")}`,
+      sender: "customer",
+      senderName: thread.customerName,
+      text,
+      createdAt: nowIso,
+    });
+    thread.status = "open";
+    thread.updatedAt = nowIso;
+    persistLocalStore();
+
+    return res.status(201).json({
+      success: true,
+      thread: {
+        id: thread.id,
+        accessToken: thread.accessToken,
+        customerName: thread.customerName,
+        orderRef: thread.orderRef,
+        status: thread.status,
+        messages: thread.messages,
+        updatedAt: thread.updatedAt,
+      },
+      supportChat: getSupportChatAvailability(topUpConfig.supportChat),
+    });
+  });
+
+  app.get("/api/support-chat/threads/:threadId", (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const threadId = String(req.params.threadId || "").trim();
+    const token = String(req.query.token || "").trim();
+    const isAdmin = isAuthorizedAdminRequest(req);
+    const thread = supportChatThreads.find((t) => t.id === threadId);
+    if (!thread) {
+      return res.status(404).json({ success: false, error: "Chat thread not found." });
+    }
+    if (!isAdmin && thread.accessToken !== token) {
+      return res.status(403).json({ success: false, error: "Unauthorized chat thread access." });
+    }
+    return res.json({
+      success: true,
+      thread: {
+        id: thread.id,
+        customerName: thread.customerName,
+        orderRef: thread.orderRef,
+        status: thread.status,
+        messages: thread.messages,
+        updatedAt: thread.updatedAt,
+      },
+      supportChat: getSupportChatAvailability(topUpConfig.supportChat),
+    });
+  });
+
+  // Admin: Top-Up Config, Live Method Diagnostics, Fulfillment Queue & Chat Threads
+  app.get("/api/admin/top-up/overview", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Unauthorized admin access." });
+    }
+    res.setHeader("Cache-Control", "no-store, private");
+    const topUpInvoices = subscriberBillingStore.invoices
+      .filter((inv) => inv.orderCategory === "starlink_topup")
+      .map((inv) => {
+        const reqRec = inMemoryPaymentRequests.find(
+          (r) => r.subscriberInvoiceId === inv.id || r.token === inv.dslinkPayToken
+        );
+        return {
+          ...inv,
+          dslinkPayStatus: reqRec?.status || inv.status,
+          submittedMethod: reqRec?.submittedMethod || null,
+          submittedTrxId: reqRec?.submittedTrxId || null,
+          paymentRequestId: reqRec?.id || inv.dslinkPayRequestId || null,
+        };
+      });
+
+    return res.json({
+      success: true,
+      topUpConfig,
+      methodDiagnostics: getTopUpPaymentMethodStatuses("BD"),
+      internationalMethodDiagnostics: getTopUpPaymentMethodStatuses("US"),
+      supportChatStatus: getSupportChatAvailability(topUpConfig.supportChat),
+      packages: subscriberBillingStore.packages,
+      topUpOrders: topUpInvoices,
+      chatThreads: supportChatThreads.slice(0, 100),
+    });
+  });
+
+  app.put("/api/admin/top-up/config", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Unauthorized admin access." });
+    }
+    const body = req.body || {};
+    const nowIso = new Date().toISOString();
+
+    if (typeof body.tenPercentOfferEnabled === "boolean") {
+      topUpConfig.tenPercentOfferEnabled = body.tenPercentOfferEnabled;
+    }
+    if (typeof body.tenPercentDiscountRate === "number") {
+      topUpConfig.tenPercentDiscountRate = Math.max(0, Math.min(50, body.tenPercentDiscountRate));
+    }
+    if (typeof body.applyTenPercentToFutureMonthly === "boolean") {
+      topUpConfig.applyTenPercentToFutureMonthly = body.applyTenPercentToFutureMonthly;
+    }
+    if (Array.isArray(body.eligiblePackageIds)) {
+      topUpConfig.eligiblePackageIds = body.eligiblePackageIds.map((x: any) => String(x));
+    }
+    if (typeof body.serviceFeeBdt === "number") {
+      topUpConfig.serviceFeeBdt = Math.max(0, Math.round(body.serviceFeeBdt));
+    }
+    if (typeof body.serviceFeeUsd === "number") {
+      topUpConfig.serviceFeeUsd = Math.max(0, Number(body.serviceFeeUsd.toFixed(2)));
+    }
+    if (body.paymentMethods && typeof body.paymentMethods === "object") {
+      for (const id of TOP_UP_PAYMENT_METHOD_IDS) {
+        const patch = body.paymentMethods[id];
+        if (patch && typeof patch === "object") {
+          topUpConfig.paymentMethods[id] = {
+            ...topUpConfig.paymentMethods[id],
+            enabled:
+              typeof patch.enabled === "boolean"
+                ? patch.enabled
+                : topUpConfig.paymentMethods[id].enabled,
+            accountDetails:
+              typeof patch.accountDetails === "string"
+                ? patch.accountDetails.trim().slice(0, 240)
+                : topUpConfig.paymentMethods[id].accountDetails,
+            instructionsEn:
+              typeof patch.instructionsEn === "string"
+                ? patch.instructionsEn.trim().slice(0, 500)
+                : topUpConfig.paymentMethods[id].instructionsEn,
+            instructionsBn:
+              typeof patch.instructionsBn === "string"
+                ? patch.instructionsBn.trim().slice(0, 500)
+                : topUpConfig.paymentMethods[id].instructionsBn,
+          };
+        }
+      }
+    }
+    if (body.supportChat && typeof body.supportChat === "object") {
+      const sc = body.supportChat;
+      topUpConfig.supportChat = {
+        ...topUpConfig.supportChat,
+        enabled: typeof sc.enabled === "boolean" ? sc.enabled : topUpConfig.supportChat.enabled,
+        forceAway:
+          typeof sc.forceAway === "boolean" ? sc.forceAway : topUpConfig.supportChat.forceAway,
+        openHourDhaka:
+          typeof sc.openHourDhaka === "number"
+            ? Math.max(0, Math.min(23, Math.floor(sc.openHourDhaka)))
+            : topUpConfig.supportChat.openHourDhaka,
+        closeHourDhaka:
+          typeof sc.closeHourDhaka === "number"
+            ? Math.max(1, Math.min(24, Math.floor(sc.closeHourDhaka)))
+            : topUpConfig.supportChat.closeHourDhaka,
+        onlineMessageBn:
+          typeof sc.onlineMessageBn === "string" && sc.onlineMessageBn.trim()
+            ? sc.onlineMessageBn.trim().slice(0, 400)
+            : topUpConfig.supportChat.onlineMessageBn,
+        awayMessageBn:
+          typeof sc.awayMessageBn === "string" && sc.awayMessageBn.trim()
+            ? sc.awayMessageBn.trim().slice(0, 400)
+            : topUpConfig.supportChat.awayMessageBn,
+        onlineMessageEn:
+          typeof sc.onlineMessageEn === "string" && sc.onlineMessageEn.trim()
+            ? sc.onlineMessageEn.trim().slice(0, 400)
+            : topUpConfig.supportChat.onlineMessageEn,
+        awayMessageEn:
+          typeof sc.awayMessageEn === "string" && sc.awayMessageEn.trim()
+            ? sc.awayMessageEn.trim().slice(0, 400)
+            : topUpConfig.supportChat.awayMessageEn,
+      };
+    }
+
+    topUpConfig.updatedAt = nowIso;
+    topUpConfig.updatedBy = String(req.headers["x-admin-email"] || "admin");
+    persistLocalStore();
+
+    return res.json({
+      success: true,
+      topUpConfig,
+      methodDiagnostics: getTopUpPaymentMethodStatuses("BD"),
+      supportChatStatus: getSupportChatAvailability(topUpConfig.supportChat),
+    });
+  });
+
+  // Admin: Update Independent Starlink Top-Up Fulfillment Queue Status (queued -> processing -> completed)
+  app.post("/api/admin/top-up/fulfillment/:invoiceId", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Unauthorized admin access." });
+    }
+    const invoiceId = String(req.params.invoiceId || "").trim();
+    const invoice = subscriberBillingStore.invoices.find(
+      (i) => i.id === invoiceId || i.invoiceNumber === invoiceId
+    );
+    if (!invoice) {
+      return res.status(404).json({ success: false, error: "Top-up invoice not found." });
+    }
+    const nextStatus = String(req.body?.status || "").trim() as StarlinkTopUpFulfillmentStatus;
+    const allowed: StarlinkTopUpFulfillmentStatus[] = [
+      "awaiting_payment",
+      "queued",
+      "processing",
+      "completed",
+    ];
+    if (!allowed.includes(nextStatus)) {
+      return res.status(400).json({ success: false, error: "Invalid fulfillment status." });
+    }
+    // Enforce independent payment check: cannot process or complete before DSLink payment is verified!
+    if (
+      (nextStatus === "queued" || nextStatus === "processing" || nextStatus === "completed") &&
+      invoice.status !== "paid"
+    ) {
+      return res.status(409).json({
+        success: false,
+        error:
+          "Cannot queue, process, or complete Starlink top-up fulfillment until DSLink payment is verified/paid.",
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    invoice.starlinkTopUpStatus = nextStatus;
+    if (typeof req.body?.notes === "string") {
+      invoice.starlinkFulfillmentNotes = req.body.notes.trim().slice(0, 400);
+    }
+    if (nextStatus === "completed") {
+      invoice.starlinkFulfilledAt = nowIso;
+      invoice.starlinkFulfilledBy = String(req.headers["x-admin-email"] || "admin");
+    }
+    invoice.updatedAt = nowIso;
+    persistLocalStore();
+
+    return res.json({
+      success: true,
+      invoice,
+    });
+  });
+
+  // Admin: Reply to Customer Support Chat Thread
+  app.post("/api/admin/support-chat/threads/:threadId/reply", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Unauthorized admin access." });
+    }
+    const threadId = String(req.params.threadId || "").trim();
+    const thread = supportChatThreads.find((t) => t.id === threadId);
+    if (!thread) {
+      return res.status(404).json({ success: false, error: "Chat thread not found." });
+    }
+    const text = String(req.body?.text || "").trim().slice(0, 1200);
+    if (!text) {
+      return res.status(400).json({ success: false, error: "Reply message cannot be empty." });
+    }
+    const nowIso = new Date().toISOString();
+    thread.messages.push({
+      id: `cmsg_${crypto.randomBytes(5).toString("hex")}`,
+      sender: "support",
+      text,
+      createdAt: nowIso,
+    });
+    if (req.body?.closeThread === true) {
+      thread.status = "resolved";
+    }
+    thread.updatedAt = nowIso;
+    persistLocalStore();
+
+    return res.json({ success: true, thread });
   });
 
   // Admin Overview: Catalogs, Subscribers, Combined Customer Balances, Invoices, Dashboard Metrics, 10% Config, Email Outbox
@@ -9986,24 +11139,27 @@ async function startServer() {
     }
   });
 
-  // Periodic background scheduler check in Asia/Dhaka timezone (runs every 15 minutes; idempotent per day/stage)
+  // Periodic background scheduler check in Asia/Dhaka timezone (runs every 15 minutes in long-running Node; skipped on Vercel serverless)
   let lastAutoSchedulerDateDhaka = "";
-  setInterval(() => {
-    const todayDhaka = getDhakaDateParts().dateStr;
-    if (
-      subscriberBillingStore.subscribers.some((s) => s.status === "Active") &&
-      lastAutoSchedulerDateDhaka !== todayDhaka
-    ) {
-      lastAutoSchedulerDateDhaka = todayDhaka;
-      runSubscriberBillingScheduler({
-        state: subscriberBillingStore,
-        callbacks: getSubscriberBillingCallbacks(),
-        targetDateDhaka: todayDhaka,
-      }).catch((err) =>
-        console.error("[SubscriberBilling] Auto scheduler error:", err)
-      );
-    }
-  }, 15 * 60 * 1000);
+  if (!process.env.VERCEL) {
+    const schedulerTimer = setInterval(() => {
+      const todayDhaka = getDhakaDateParts().dateStr;
+      if (
+        subscriberBillingStore.subscribers.some((s) => s.status === "Active") &&
+        lastAutoSchedulerDateDhaka !== todayDhaka
+      ) {
+        lastAutoSchedulerDateDhaka = todayDhaka;
+        runSubscriberBillingScheduler({
+          state: subscriberBillingStore,
+          callbacks: getSubscriberBillingCallbacks(),
+          targetDateDhaka: todayDhaka,
+        }).catch((err) =>
+          console.error("[SubscriberBilling] Auto scheduler error:", err)
+        );
+      }
+    }, 15 * 60 * 1000);
+    schedulerTimer.unref?.();
+  }
 
   // Register complete Retailer Onboarding, Portal, Dropshipping, Activation Queue, Commissions & Payout APIs
   registerRetailerSystemRoutes({
@@ -10278,9 +11434,13 @@ async function startServer() {
   });
 
   const distPath = path.join(process.cwd(), "dist");
+  const isVercel = Boolean(process.env.VERCEL);
   const isProduction = process.env.NODE_ENV === "production";
 
-  if (isProduction && fs.existsSync(distPath)) {
+  if (isVercel) {
+    // On Vercel serverless (/api/index), Vercel's CDN serves dist/* static files.
+    // Never start Vite dev middleware or attempt to bind a TCP port inside a serverless function.
+  } else if (isProduction && fs.existsSync(distPath)) {
     app.use(
       express.static(distPath, {
         index: false,
@@ -10325,11 +11485,13 @@ async function startServer() {
       }
     });
   } else {
-    // Start Vite middleware initialization immediately without blocking port 3000 binding.
-    const vitePromise = createViteServer({
-      server: { middlewareMode: true, allowedHosts: true, hmr: false, ws: false },
-      appType: "custom",
-    });
+    // Start Vite middleware initialization dynamically only in local development.
+    const vitePromise = import("vite").then(({ createServer: createViteServer }) =>
+      createViteServer({
+        server: { middlewareMode: true, allowedHosts: true, hmr: false, ws: false },
+        appType: "custom",
+      })
+    );
     vitePromise.catch((err) => {
       console.error("[DSLink Server] Vite initialization error:", err?.message || err);
     });
@@ -10451,9 +11613,11 @@ process.on("unhandledRejection", (reason) => {
   console.error("[DSLink Server] Unhandled promise rejection:", reason);
 });
 
-startServer().catch((err) => {
+export const serverReady = startServer().catch((err) => {
   console.error("[DSLink Server] Fatal startup error:", err);
-  process.exit(1);
+  if (!process.env.VERCEL) {
+    process.exit(1);
+  }
 });
 
 export default app;

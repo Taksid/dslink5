@@ -66,13 +66,16 @@ export async function renderSubscriberBillingInvoicePdfBuffer(
 
       let y = 34;
 
-      // Logo + company identity
-      const logoFile = path.join(process.cwd(), "public", "assets", "brand", "devspark-logo.png");
+      // Logo + company identity (approved circular DSLink mark)
+      const logoFile = path.join(process.cwd(), "public", "assets", "brand", "dslink-mark.png");
       let logoOffset = 0;
       if (fs.existsSync(logoFile)) {
         try {
-          doc.image(logoFile, 40, y, { width: 120, height: 29 });
-          logoOffset = 130;
+          doc.save();
+          doc.circle(40 + 18, y + 18, 18).clip();
+          doc.image(logoFile, 40, y, { width: 36, height: 36 });
+          doc.restore();
+          logoOffset = 46;
         } catch {
           logoOffset = 0;
         }
@@ -300,12 +303,24 @@ export async function renderSubscriberBillingInvoicePdfBuffer(
         y += 6;
       }
 
-      // Totals and 10% DSLink Pay rule calculation
-      const tenRule = computeDSLinkPayTenPercentRule(
-        invoice.remainingBalanceAmount,
-        invoice.invoiceKind,
-        tenPercentConfig
-      );
+      // Totals and 10% DSLink Pay rule calculation (skip dynamic rule if top-up 10% discount is already saved on the invoice)
+      const tenRule = invoice.topUpTenPercentApplied
+        ? computeDSLinkPayTenPercentRule({
+            currentInvoiceBalance: invoice.remainingBalanceAmount,
+            currency: invoice.currency,
+            invoiceKind: invoice.invoiceKind,
+            config: {
+              ...tenPercentConfig,
+              enabled: false,
+              mode: "inactive",
+            },
+          })
+        : computeDSLinkPayTenPercentRule({
+            currentInvoiceBalance: invoice.remainingBalanceAmount,
+            currency: invoice.currency,
+            invoiceKind: invoice.invoiceKind,
+            config: tenPercentConfig,
+          });
 
       const totalsX = 310;
       const totalsWidth = pageWidth - 40 - totalsX;
@@ -335,6 +350,12 @@ export async function renderSubscriberBillingInvoicePdfBuffer(
         "Subtotal:",
         formatSubscriberMoney(invoice.subtotalAmount, invoice.currency)
       );
+      if ((Number(invoice.serviceFeeAmount) || 0) > 0) {
+        drawSummaryLine(
+          "Service / Processing Fee:",
+          `+ ${formatSubscriberMoney(Number(invoice.serviceFeeAmount) || 0, invoice.currency)}`
+        );
+      }
       if (invoice.surchargeAmount > 0) {
         drawSummaryLine(
           "DSLink Pay 10% Surcharge:",
@@ -343,7 +364,9 @@ export async function renderSubscriberBillingInvoicePdfBuffer(
       }
       if (invoice.discountCreditAmount > 0) {
         drawSummaryLine(
-          "DSLink Pay 10% Discount Credit:",
+          invoice.topUpTenPercentApplied
+            ? "Starlink Top-Up 10% Discount:"
+            : "DSLink Pay 10% Discount Credit:",
           `- ${formatSubscriberMoney(invoice.discountCreditAmount, invoice.currency)}`,
           { color: "#065f46" }
         );

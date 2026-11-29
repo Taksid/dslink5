@@ -520,6 +520,26 @@ const ROUTE_SEO_CATALOG: Record<string, MultilingualSeoEntry> = {
       'zh-CN': 'Starlink 优惠活动, DSLink 促销',
     },
   },
+  top_up_starlink: {
+    title: {
+      en: 'Starlink Top-Up with 10% Off — Local Payments via DSLink Pay | DSLink',
+      bn: 'Starlink টপ-আপে ১০% ছাড় — বিকাশ, নগদ, উপায়, রকেট ও ব্যাংক পেমেন্ট | DSLink',
+      my: 'Starlink Top-Up 10% လျှော့စျေး — DSLink Pay ဖြင့် လွယ်ကူစွာ ငွေပေးချေပါ | DSLink',
+      'zh-CN': 'Starlink 套餐充值享 10% 折扣 — DSLink Pay 本地支付 | DSLink',
+    },
+    description: {
+      en: 'Save 10% on eligible Starlink packages and top-ups with bKash, Nagad, Upay, Rocket, Bank Transfer, or Card via DSLink Pay. Supports kits purchased from DSLink or elsewhere with automatic 29th monthly billing.',
+      bn: 'যোগ্য Starlink প্যাকেজ বা টপ-আপে ১০% ছাড় পান। বিকাশ, নগদ, উপায়, রকেট, ব্যাংক ট্রান্সফার বা কার্ড দিয়ে DSLink Pay-তে পেমেন্ট করুন। DSLink বা অন্য কোথাও থেকে কেনা যোগ্য কিটেও সাপোর্ট রয়েছে।',
+      my: 'အကျုံးဝင်သော Starlink ပက်ကေ့ချ်နှင့် Top-Up များတွင် 10% လျှော့စျေးဖြင့် bKash၊ Nagad၊ Upay၊ Rocket၊ Bank Transfer သို့မဟုတ် Card ဖြင့် DSLink Pay မှတစ်ဆင့် ငွေပေးချေပါ။',
+      'zh-CN': '符合条件的 Starlink 套餐与充值享 10% 折扣，支持通过 DSLink Pay 使用 bKash、Nagad、Upay、Rocket、银行转账或银行卡支付，支持自有或 DSLink 购买的套件。',
+    },
+    keywords: {
+      en: 'Starlink top up Bangladesh, Starlink 10% discount, pay Starlink with bKash Nagad Upay Rocket, DSLink Pay Starlink recharge, Starlink monthly billing Bangladesh',
+      bn: 'Starlink টপ-আপ, Starlink ১০% ছাড়, বিকাশ নগদ দিয়ে Starlink পেমেন্ট, DSLink Pay, স্টারলিংক মাসিক বিল বাংলাদেশ',
+      my: 'Starlink top up, Starlink 10% discount, DSLink Pay Starlink',
+      'zh-CN': 'Starlink 充值, Starlink 10% 折扣, DSLink Pay Starlink',
+    },
+  },
   image_gallery: {
     title: {
       en: 'Starlink Installation Gallery — Standard 4X & Mini Setups | DSLink',
@@ -810,6 +830,9 @@ export function getLocalizedRouteSeo(
     } else if (lowerPath === '/roaming-packages') {
       canonicalBasePath = '/roaming-packages';
       entryKey = 'roaming_packages';
+    } else if (lowerPath === '/top-up-starlink') {
+      canonicalBasePath = '/top-up-starlink';
+      entryKey = 'top_up_starlink';
     } else if (
       lowerPath === '/money-back' ||
       lowerPath === '/refund-claim' ||

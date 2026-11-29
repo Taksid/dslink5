@@ -26,9 +26,17 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const isOnline = useOnlineStatus();
   const { language, t3 } = useGeoLanguage();
   const [showGuide, setShowGuide] = useState(false);
+  const [dismissedFloating, setDismissedFloating] = useState(() => {
+    try {
+      return sessionStorage.getItem('dslink_pwa_floating_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   // Never render when the browser detects the app is already installed in standalone mode
   if (isInstalled) return null;
+  if (variant === 'floating' && dismissedFloating) return null;
 
   // Unless alwaysShow is enabled (e.g. retailer app install button), only show when Chromium install prompt or iOS Safari is available
   if (!alwaysShow && !isInstallable && !isIOS) return null;
@@ -40,6 +48,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       void install();
     } else {
       setShowGuide(true);
+    }
+  };
+
+  const handleDismissFloating = () => {
+    setDismissedFloating(true);
+    try {
+      sessionStorage.setItem('dslink_pwa_floating_dismissed', '1');
+    } catch {
+      // ignore storage failure
     }
   };
 
@@ -57,26 +74,36 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     variant === 'floating' ? (
       <div
         className={`fixed left-3 sm:left-5 z-30 transition-all duration-200 safe-bottom ${
-          isOnline ? 'bottom-20 lg:bottom-5' : 'bottom-36 lg:bottom-20'
+          isOnline ? 'bottom-4 lg:bottom-5' : 'bottom-20 lg:bottom-20'
         } ${className}`}
       >
-        <button
-          type="button"
-          onClick={handleInstallClick}
-          disabled={isInstalling}
-          aria-label={`${buttonLabel} — ${appName}`}
-          className="group inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2.5 rounded-lg bg-[#0b0f17]/95 hover:bg-cyan-400 text-white hover:text-[#04131a] border border-cyan-400/45 hover:border-cyan-300 shadow-2xl backdrop-blur-md text-xs font-semibold tracking-wide transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-        >
-          <span className="w-6 h-6 rounded bg-cyan-400/15 group-hover:bg-black/15 flex items-center justify-center shrink-0">
-            <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          </span>
-          <span className="flex flex-col text-left leading-tight">
-            <span>{buttonLabel}</span>
-            <span className="text-xs font-normal text-slate-300 group-hover:text-slate-900 hidden sm:inline">
-              {appName}
+        <div className="inline-flex items-center rounded-lg bg-[#0b0f17]/95 border border-cyan-400/45 shadow-2xl backdrop-blur-md overflow-hidden">
+          <button
+            type="button"
+            onClick={handleInstallClick}
+            disabled={isInstalling}
+            aria-label={`${buttonLabel} — ${appName}`}
+            className="group inline-flex items-center gap-2 min-h-[40px] px-3 py-2 hover:bg-cyan-400 text-white hover:text-[#04131a] text-xs font-semibold tracking-wide transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+          >
+            <span className="w-5 h-5 rounded bg-cyan-400/15 group-hover:bg-black/15 flex items-center justify-center shrink-0">
+              <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </span>
-          </span>
-        </button>
+            <span className="flex flex-col text-left leading-tight">
+              <span>{buttonLabel}</span>
+              <span className="text-[11px] font-normal text-slate-300 group-hover:text-slate-900 hidden sm:inline">
+                {appName}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDismissFloating}
+            aria-label={isBn ? 'বন্ধ করুন' : 'Dismiss'}
+            className="min-w-[32px] min-h-[40px] inline-flex items-center justify-center border-l border-white/10 text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     ) : (
       <button

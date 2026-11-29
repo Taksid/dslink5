@@ -41,6 +41,8 @@ import {
   RETAILER_APPLE_TOUCH_ICON,
   RETAILER_PWA_VERSION,
 } from './productMedia';
+import { createDefaultBillingPackages } from './subscriberBillingTypes';
+import { TOP_UP_FAQ_ITEMS } from './topUpConfig';
 
 function buildCountryRetailerHreflang(
   origin: string,
@@ -514,6 +516,8 @@ export function generateRobotsTxt(domain: SupportedDomain): string {
     'Disallow: /invoice/',
     'Disallow: /invoices',
     'Disallow: /invoices/',
+    'Disallow: /pay',
+    'Disallow: /pay/',
     '',
     'User-agent: Googlebot',
     'Allow: /',
@@ -596,6 +600,7 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
   if (domain === 'devsparksoft.com.bd') {
     return [
       ...catalogEntries,
+      { path: '/top-up-starlink', priority: '0.92', changefreq: 'weekly' },
       { path: '/starlink-bangladesh', priority: '0.9', changefreq: 'weekly' },
       { path: '/starlink-myanmar', priority: '0.9', changefreq: 'weekly' },
       { path: '/worldwide-delivery', priority: '0.9', changefreq: 'weekly' },
@@ -614,6 +619,7 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
 
   return [
     ...catalogEntries,
+    { path: '/top-up-starlink', priority: '0.92', changefreq: 'weekly' },
     { path: '/packages', priority: '0.9', changefreq: 'weekly' },
     { path: '/starlink-bangladesh', priority: '0.9', changefreq: 'weekly' },
     { path: '/starlink-myanmar', priority: '0.9', changefreq: 'weekly' },
@@ -1044,6 +1050,53 @@ export function generateServerRenderedBodyHtml(
     `.trim();
   }
 
+  if (normalizedPath === '/top-up-starlink') {
+    const activePackages = createDefaultBillingPackages().filter((pkg) => pkg.active);
+    const packageListHtml = activePackages
+      .map((pkg) => {
+        const eligible = pkg.id !== 'pkg-global-priority';
+        const discounted = eligible ? Math.round(pkg.monthlyFee * 0.9) : pkg.monthlyFee;
+        return `<article class="p-4 border border-white/15 rounded-lg space-y-1">
+          <h2 class="text-lg font-semibold text-white">${escapeHtmlAttr(pkg.name)}</h2>
+          <p class="text-sm text-neutral-300">${escapeHtmlAttr(pkg.dataAllowance || pkg.notes || '')}</p>
+          <p class="text-sm font-mono text-white">${eligible ? `${formatBdt(discounted)} BDT (10% off from ${formatBdt(pkg.monthlyFee)} BDT)` : `${formatBdt(pkg.monthlyFee)} BDT`}</p>
+        </article>`;
+      })
+      .join('\n');
+    const faqListHtml = TOP_UP_FAQ_ITEMS.map(
+      (item) =>
+        `<div class="py-3 border-b border-white/10"><dt class="font-semibold text-white">${escapeHtmlAttr(item.questionBn)}</dt><dd class="text-sm text-neutral-300 mt-1">${escapeHtmlAttr(item.answerBn)}</dd></div>`
+    ).join('\n');
+
+    return `
+      <div class="min-h-screen bg-[#070b14] text-neutral-100 px-6 py-12 max-w-5xl mx-auto space-y-8">
+        <header class="space-y-4">
+          <h1 class="text-3xl font-bold text-white">Starlink টপ-আপে ১০% ছাড়</h1>
+          <p class="text-base text-neutral-300">যোগ্য Starlink প্যাকেজ বা টপ-আপ বেছে বিকাশ, নগদ, উপায়, রকেট, ব্যাংক ট্রান্সফার বা কার্ড দিয়ে পেমেন্ট করুন।</p>
+          <div class="flex flex-wrap gap-3">
+            <a href="#top-up-packages" class="inline-block px-4 py-2 bg-white text-black font-semibold rounded">প্যাকেজ ও মূল্য দেখুন</a>
+            <a href="#support-chat" class="inline-block px-4 py-2 border border-white/25 text-white rounded">চ্যাটে সাহায্য নিন</a>
+          </div>
+          <p class="text-sm text-neutral-400">DSLink বা অন্য কোথাও থেকে কেনা যোগ্য Starlink কিটের জন্য নিরাপদ টপ-আপ, পেন্ডিং ইনভয়েস ও স্বয়ংক্রিয় ২৯ তারিখের মাসিক বিলিং (Asia/Dhaka)।</p>
+        </header>
+        <section id="top-up-packages" class="space-y-4">
+          <h2 class="text-2xl font-semibold text-white">লাইভ Starlink প্যাকেজ ও মূল্য</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${packageListHtml}</div>
+        </section>
+        <section class="space-y-3">
+          <h2 class="text-xl font-semibold text-white">DSLink Pay পেমেন্ট মাধ্যম</h2>
+          <p class="text-sm text-neutral-300">bKash (বিকাশ), Nagad (নগদ), Upay (উপায়), Rocket (রকেট), Bank Transfer (ব্যাংক ট্রান্সফার) এবং Card (কার্ড — কনফিগার থাকলে)।</p>
+        </section>
+        <section class="space-y-3">
+          <h2 class="text-xl font-semibold text-white">সাধারণ প্রশ্নোত্তর (FAQ)</h2>
+          <dl>${faqListHtml}</dl>
+        </section>
+        <nav aria-label="Language switcher">${languageNavLinks}</nav>
+        ${socialFooterHtml}
+      </div>
+    `.trim();
+  }
+
   if (normalizedPath !== '/' && normalizedPath !== '/devsparksoft' && normalizedPath !== '/dslink') {
     return `
       <div class="min-h-screen bg-black text-neutral-100 px-6 py-12 max-w-4xl mx-auto space-y-6">
@@ -1413,6 +1466,54 @@ export function buildDomainHtmlDocument(
     normalizedBasePath === '/rental-plan' ||
     normalizedBasePath === '/rent';
   const isFaqPage = normalizedBasePath === '/faq';
+  const isTopUpPage = normalizedBasePath === '/top-up-starlink';
+
+  const topUpSchemas = isTopUpPage
+    ? [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'Service',
+          name: 'DSLink Starlink Top-Up with 10% Discount',
+          provider: {
+            '@type': 'Organization',
+            name: 'DEV SPARK SOFT LIMITED (DSLink)',
+            url: config.origin,
+          },
+          areaServed: ['Bangladesh', 'Worldwide'],
+          serviceType: 'Starlink Subscription Top-Up and Local Payment Billing',
+          description:
+            'Save 10% on eligible Starlink packages and top-ups with bKash, Nagad, Upay, Rocket, Bank Transfer, or Card via DSLink Pay.',
+          offers: createDefaultBillingPackages()
+            .filter((pkg) => pkg.active)
+            .map((pkg) => {
+              const eligible = pkg.id !== 'pkg-global-priority';
+              const discounted = eligible ? Math.round(pkg.monthlyFee * 0.9) : pkg.monthlyFee;
+              return {
+                '@type': 'Offer',
+                name: pkg.name,
+                priceCurrency: pkg.currency || 'BDT',
+                price: String(discounted),
+                availability: 'https://schema.org/InStock',
+                url: canonicalUrl,
+              };
+            }),
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          inLanguage: localizedSeo.inLanguage,
+          url: canonicalUrl,
+          mainEntity: TOP_UP_FAQ_ITEMS.map((item) => ({
+            '@type': 'Question',
+            name: localizedSeo.language === 'en' ? item.questionEn : item.questionBn,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: localizedSeo.language === 'en' ? item.answerEn : item.answerBn,
+            },
+          })),
+        },
+      ]
+    : [];
 
   const isArticleRoute =
     !isNotFound &&
@@ -1431,6 +1532,8 @@ export function buildDomainHtmlDocument(
   const pageSchemas =
     isNotFound || localizedSeo.noindex
       ? []
+      : isTopUpPage
+      ? [...config.jsonLd, ...topUpSchemas]
       : isFaqPage
       ? [
           ...config.jsonLd,

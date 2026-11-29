@@ -23,6 +23,7 @@ import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { AdminDSLinkPayPanel } from '../components/AdminDSLinkPayPanel';
 import AdminSubscriberBillingPanel from '../components/AdminSubscriberBillingPanel';
+import { AdminTopUpFulfillmentPanel } from '../components/AdminTopUpFulfillmentPanel';
 import { AdminRetailerHubPanel } from '../components/AdminRetailerHubPanel';
 import { syncAdminProductPriceToServer, useCentralPricing, formatBdt } from '../lib/pricingConfig';
 
@@ -73,6 +74,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     | 'subscriber-billing'
     | 'subscribers'
     | 'packages-catalogs'
+    | 'top-up-fulfillment'
     | 'dslink-pay'
     | 'reseller-management'
     | 'applications'
@@ -93,6 +95,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       if (tabParam === 'subscriber-billing' || tabParam === 'billing') return 'subscriber-billing';
       if (tabParam === 'subscribers') return 'subscribers';
       if (tabParam === 'packages' || tabParam === 'packages-catalogs') return 'packages-catalogs';
+      if (tabParam === 'top-up' || tabParam === 'top-up-fulfillment') return 'top-up-fulfillment';
       if (tabParam === 'print-labels') return 'print-labels';
       if (tabParam === 'pending-reseller-orders') return 'pending-reseller-orders';
       if (tabParam === 'reseller-management') return 'reseller-management';
@@ -461,6 +464,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
               { id: 'subscriber-billing', label: 'Billing Dashboard & Payments' },
               { id: 'subscribers', label: 'Subscribers' },
               { id: 'packages-catalogs', label: 'Packages & Kit Categories' },
+              { id: 'top-up-fulfillment', label: 'Starlink Top-Up & Chat' },
               { id: 'dslink-pay', label: 'DSLink Pay ও অর্ডার' },
               { id: 'global-operations', label: 'Storefront Pricing & Warranty' },
             ] as const
@@ -520,6 +524,11 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             key="sub-panel-catalogs"
             adminEmail={adminEmail}
             initialSubTab="catalogs"
+          />
+        )}
+        {activeSection === 'top-up-fulfillment' && (
+          <AdminTopUpFulfillmentPanel
+            adminHeaders={{ 'x-admin-email': adminEmail }}
           />
         )}
 

@@ -386,6 +386,7 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/billing-policy',
   '/terms/billing-policy',
   '/legal/billing-policy',
+  '/top-up-starlink',
 ]);
 
 const KNOWN_CATALOG_PRODUCT_IDS = new Set(

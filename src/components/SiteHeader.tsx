@@ -58,6 +58,10 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
   const navItems = [
     { path: '/kits', label: t('nav.kits', 'Starlink Kits') },
     { path: '/rental', label: t('nav.rental', 'Rental') },
+    {
+      path: '/top-up-starlink',
+      label: language === 'bn' ? 'Starlink টপ-আপ' : 'Top Up Starlink',
+    },
     { path: '/roaming-packages', label: t('nav.roaming', 'Roaming') },
     { path: '/worldwide-delivery', label: t('nav.delivery', 'Delivery') },
     { path: '/warranty', label: t('nav.warranty', 'Warranty') },

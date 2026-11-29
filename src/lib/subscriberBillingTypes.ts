@@ -65,21 +65,38 @@ export const DEFAULT_DSLINK_PAY_TEN_PERCENT_CONFIG: DSLinkPayTenPercentConfig = 
   updatedAt: new Date(0).toISOString(),
 };
 
+export type SubscriberCurrency = BillingCurrency;
+export type ActivationFeeStatus = "unencoded" | "unpaid" | "collected" | "paid" | "waived";
+export type BillingNotificationStage =
+  | "day1_issued"
+  | "day1_invoice"
+  | "day2_overdue"
+  | "day3_suspension_alert"
+  | "day4_final_warning";
+
+export type StarlinkTopUpFulfillmentStatus =
+  | "not_applicable"
+  | "awaiting_payment"
+  | "queued"
+  | "processing"
+  | "completed";
+
 export interface TenPercentCalculationResult {
   ruleActive: boolean;
-  ruleApplied?: boolean;
+  ruleApplied: boolean;
   mode: TenPercentRuleMode;
   currency: BillingCurrency;
   originalBalance: number;
+  originalAmount: number;
   tenPercentAmount: number;
   surchargeAmount: number;
   discountCreditAmount: number;
   amountPayableNow: number;
-  payableNowAmount?: number;
+  payableNowAmount: number;
   remainingBalanceAfterPayment: number;
-  remainingAfterPayableNowAmount?: number;
-  adjustmentLabel?: string;
-  adjustmentAmount?: number;
+  remainingAfterPayableNowAmount: number;
+  adjustmentLabel: string;
+  adjustmentAmount: number;
   summaryTitleEn: string;
   summaryTitleBn: string;
   explanationEn: string;
@@ -206,7 +223,15 @@ export interface SubscriberRecord {
   activatedBy?: string;
   activationRecordKey?: string;
   activationInvoiceId?: string;
-  activationFeeStatus?: "unencoded" | "unpaid" | "paid" | "waived";
+  activationFeeStatus?: ActivationFeeStatus;
+
+  // Top-Up Starlink & Kit Origin metadata (separate kits stay separate under same customerId)
+  starlinkAccountEmail?: string;
+  kitOrigin?: "dslink" | "external";
+  countryCode?: string;
+  billingMode?: "one_time" | "monthly";
+  pendingMonthlyActivation?: boolean;
+  applyTopUpTenPercentToFutureMonthly?: boolean;
 
   // Status & suspension review
   status: SubscriptionStatus;
@@ -318,15 +343,32 @@ export interface SubscriberBillingInvoice {
   lineItems: BillingInvoiceLineItem[];
   subtotalAmount: number;
   surchargeAmount: number;
-  creditsTotalAmount: number;
-  discountCreditAmount?: number;
-  appliedCreditAmount?: number;
-  paymentsTotalAmount: number;
-  paidAmount?: number;
+  serviceFeeAmount?: number;
+  creditsTotalAmount?: number;
+  discountCreditAmount: number;
+  appliedCreditAmount: number;
+  totalAmount: number;
+  paymentsTotalAmount?: number;
+  paidAmount: number;
   remainingBalanceAmount: number;
+  tenPercentModeApplied?: TenPercentRuleMode;
+  topUpTenPercentApplied?: boolean;
+  paidAt?: string;
+
+  // Top-Up Starlink & independent fulfillment tracking
+  orderCategory?: "subscription" | "starlink_topup";
+  billingMode?: "one_time" | "monthly";
+  kitOrigin?: "dslink" | "external";
+  starlinkAccountEmail?: string;
+  countryCode?: string;
+  idempotencyKey?: string;
+  starlinkTopUpStatus?: StarlinkTopUpFulfillmentStatus;
+  starlinkFulfillmentNotes?: string;
+  starlinkFulfilledAt?: string;
+  starlinkFulfilledBy?: string;
 
   status: BillingInvoiceStatus;
-  waived: boolean;
+  waived?: boolean;
 
   // Stable DSLink Pay link
   dslinkPayRequestId?: string;
@@ -339,12 +381,12 @@ export interface SubscriberBillingInvoice {
   // Applied payments, credits, and submitted confirmation evidence
   appliedPayments: BillingAppliedPaymentRecord[];
   appliedCredits: BillingAppliedCreditRecord[];
-  evidenceSubmissions: BillingEvidenceSubmission[];
-  paymentConfirmations?: any[];
+  evidenceSubmissions?: BillingEvidenceSubmission[];
+  paymentConfirmations: any[];
 
   // Prior unpaid invoices snapshot (kept separate from current invoice balance)
   priorUnpaidInvoices?: any[];
-  priorUnpaidInvoicesSummary: Array<{
+  priorUnpaidInvoicesSummary?: Array<{
     invoiceId: string;
     invoiceNumber: string;
     invoiceKind: BillingInvoiceKind;
@@ -354,15 +396,23 @@ export interface SubscriberBillingInvoice {
   }>;
 
   // Automated stage tracking
-  sentStages: Partial<Record<BillingReminderStage, string>>; // stage -> sentAt ISO
-  lastReminderStage?: BillingReminderStage;
+  sentStages?: Partial<Record<BillingReminderStage, string>>;
+  remindersSent?: Partial<Record<BillingNotificationStage, string>>;
+  lastReminderStage?: BillingNotificationStage;
   lastReminderSentAt?: string;
 
   pdfStorageFileName?: string;
-  createdBy: string;
+  createdBy?: string;
   createdAt: string;
   updatedAt: string;
 }
+
+export type SubscriberAppliedPayment = BillingAppliedPaymentRecord;
+export type SubscriberAppliedCredit = BillingAppliedCreditRecord & { issuedBy?: string };
+export type SubscriberBalanceAdjustment = SubscriberBalanceAdjustmentRecord;
+export type SubscriberPaymentConfirmationSubmission = any;
+export type BillingCycleOverrideEntry = SubscriberPriceOverrideRecord;
+export type SubscriberBillingDashboardMetrics = Record<string, any>;
 
 export interface SubscriberBillingEmailJob {
   id: string;
@@ -557,31 +607,66 @@ export function computeProratedPartialMonthAmount(params: {
 
 /**
  * Server-side & client-side deterministic calculation for the DSLink Pay 10% Setting.
+ * Supports BOTH:
+ *  - Object argument: computeDSLinkPayTenPercentRule({ currentInvoiceBalance, currency, invoiceKind, config })
+ *  - Positional arguments: computeDSLinkPayTenPercentRule(remainingBalance, invoiceKind, config, currency?)
  */
-export function computeDSLinkPayTenPercentRule(params: {
-  currentInvoiceBalance: number;
-  currency: BillingCurrency;
-  invoiceKind: BillingInvoiceKind;
-  config: DSLinkPayTenPercentConfig;
-}): TenPercentCalculationResult {
-  const { currentInvoiceBalance, currency, invoiceKind, config } = params;
+export function computeDSLinkPayTenPercentRule(
+  paramsOrBalance:
+    | {
+        currentInvoiceBalance: number;
+        currency?: BillingCurrency;
+        invoiceKind: BillingInvoiceKind;
+        config?: DSLinkPayTenPercentConfig;
+      }
+    | number,
+  legacyInvoiceKind?: BillingInvoiceKind,
+  legacyConfig?: DSLinkPayTenPercentConfig,
+  legacyCurrency: BillingCurrency = "BDT"
+): TenPercentCalculationResult {
+  const isObjectCall =
+    typeof paramsOrBalance === "object" && paramsOrBalance !== null;
+  const currentInvoiceBalance = isObjectCall
+    ? Number(paramsOrBalance.currentInvoiceBalance) || 0
+    : Number(paramsOrBalance) || 0;
+  const currency: BillingCurrency = isObjectCall
+    ? paramsOrBalance.currency || "BDT"
+    : legacyCurrency || "BDT";
+  const invoiceKind: BillingInvoiceKind = isObjectCall
+    ? paramsOrBalance.invoiceKind
+    : legacyInvoiceKind || "monthly";
+  const config: DSLinkPayTenPercentConfig =
+    (isObjectCall ? paramsOrBalance.config : legacyConfig) ||
+    DEFAULT_DSLINK_PAY_TEN_PERCENT_CONFIG;
+
   const originalBalance = roundBillingMoney(Math.max(0, currentInvoiceBalance), currency);
 
   const kindEligible =
     (invoiceKind === "monthly" && config.applyToMonthlyInvoices) ||
     (invoiceKind === "activation" && config.applyToActivationInvoices);
 
-  if (!config.enabled || config.mode === "inactive" || !kindEligible || originalBalance <= 0) {
+  const isEnabled =
+    typeof config.enabled === "boolean"
+      ? config.enabled && config.mode !== "inactive"
+      : config.mode !== "inactive";
+
+  if (!isEnabled || config.mode === "inactive" || !kindEligible || originalBalance <= 0) {
     return {
       ruleActive: false,
+      ruleApplied: false,
       mode: "inactive",
       currency,
       originalBalance,
+      originalAmount: originalBalance,
       tenPercentAmount: 0,
       surchargeAmount: 0,
       discountCreditAmount: 0,
       amountPayableNow: originalBalance,
+      payableNowAmount: originalBalance,
       remainingBalanceAfterPayment: 0,
+      remainingAfterPayableNowAmount: 0,
+      adjustmentLabel: "No 10% adjustment",
+      adjustmentAmount: 0,
       summaryTitleEn: "Standard Full Balance Payment",
       summaryTitleBn: "নিয়মিত সম্পূর্ণ ব্যালেন্স পেমেন্ট",
       explanationEn: "No 10% DSLink Pay rule is active for this invoice.",
@@ -595,14 +680,20 @@ export function computeDSLinkPayTenPercentRule(params: {
     const amountPayableNow = roundBillingMoney(originalBalance + tenPercentAmount, currency);
     return {
       ruleActive: true,
+      ruleApplied: true,
       mode: "surcharge",
       currency,
       originalBalance,
+      originalAmount: originalBalance,
       tenPercentAmount,
       surchargeAmount: tenPercentAmount,
       discountCreditAmount: 0,
       amountPayableNow,
+      payableNowAmount: amountPayableNow,
       remainingBalanceAfterPayment: 0,
+      remainingAfterPayableNowAmount: 0,
+      adjustmentLabel: "10% DSLink Pay Surcharge",
+      adjustmentAmount: tenPercentAmount,
       summaryTitleEn: "10% DSLink Pay Payment Surcharge",
       summaryTitleBn: "১০% DSLink Pay পেমেন্ট সারচার্জ",
       explanationEn: `A 10% DSLink Pay payment surcharge (${formatBillingMoney(
@@ -623,14 +714,20 @@ export function computeDSLinkPayTenPercentRule(params: {
     const amountPayableNow = roundBillingMoney(Math.max(0, originalBalance - tenPercentAmount), currency);
     return {
       ruleActive: true,
+      ruleApplied: true,
       mode: "discount",
       currency,
       originalBalance,
+      originalAmount: originalBalance,
       tenPercentAmount,
       surchargeAmount: 0,
       discountCreditAmount: tenPercentAmount,
       amountPayableNow,
+      payableNowAmount: amountPayableNow,
       remainingBalanceAfterPayment: 0,
+      remainingAfterPayableNowAmount: 0,
+      adjustmentLabel: "10% DSLink Pay Discount",
+      adjustmentAmount: tenPercentAmount,
       summaryTitleEn: "10% DSLink Pay Approved Discount Credit",
       summaryTitleBn: "১০% DSLink Pay অনুমোদিত ডিসকাউন্ট ক্রেডিট",
       explanationEn: `An approved 10% discount credit (${formatBillingMoney(
@@ -651,14 +748,20 @@ export function computeDSLinkPayTenPercentRule(params: {
   const remainingAfter = roundBillingMoney(Math.max(0, originalBalance - tenPercentAmount), currency);
   return {
     ruleActive: true,
+    ruleApplied: true,
     mode: "partial_10_percent_now",
     currency,
     originalBalance,
+    originalAmount: originalBalance,
     tenPercentAmount,
     surchargeAmount: 0,
     discountCreditAmount: 0,
     amountPayableNow: tenPercentAmount,
+    payableNowAmount: tenPercentAmount,
     remainingBalanceAfterPayment: remainingAfter,
+    remainingAfterPayableNowAmount: remainingAfter,
+    adjustmentLabel: "Pay 10% Now Installment",
+    adjustmentAmount: tenPercentAmount,
     summaryTitleEn: "Pay 10% Now (Partial Installment)",
     summaryTitleBn: "এখন ১০% পরিশোধ করুন (আংশিক কিস্তি)",
     explanationEn: `"Pay 10% now" partial payment is enabled. You pay ${formatBillingMoney(

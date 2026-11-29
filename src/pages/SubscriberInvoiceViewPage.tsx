@@ -3,6 +3,11 @@ import {
   formatSubscriberMoney,
   SubscriberBillingInvoice,
 } from "../lib/subscriberBillingTypes";
+import { DSLinkLogo } from "../components/DSLinkLogo";
+import {
+  buildTopUpWhatsAppSupportUrl,
+  getStarlinkFulfillmentStatusMeta,
+} from "../lib/topUpConfig";
 
 interface PublicSubscriberInvoicePayload extends SubscriberBillingInvoice {
   dslinkPayUrl: string | null;
@@ -11,6 +16,7 @@ interface PublicSubscriberInvoicePayload extends SubscriberBillingInvoice {
   starlinkHelperText: string;
   billingPolicyUrl: string;
   pdfDownloadUrl: string;
+  whatsappSupportUrl?: string;
   tenPercentBreakdown?: {
     mode: "inactive" | "surcharge" | "discount" | "partial_10_percent_now";
     ruleApplied: boolean;
@@ -44,12 +50,22 @@ export default function SubscriberInvoiceViewPage({
   const [submitMessage, setSubmitMessage] = useState("");
   const [submitError, setSubmitError] = useState("");
 
+  const getUrlToken = () => {
+    try {
+      return new URLSearchParams(window.location.search).get("token") || "";
+    } catch {
+      return "";
+    }
+  };
+
   const loadInvoice = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
+      const token = getUrlToken();
+      const qs = token ? `?token=${encodeURIComponent(token)}` : "";
       const resp = await fetch(
-        `/api/billing/invoices/${encodeURIComponent(invoiceId)}/public`
+        `/api/billing/invoices/${encodeURIComponent(invoiceId)}/public${qs}`
       );
       const data = await resp.json();
       if (!resp.ok || !data?.success || !data?.invoice) {
@@ -83,14 +99,17 @@ export default function SubscriberInvoiceViewPage({
     }
     setSubmitting(true);
     try {
+      const token = getUrlToken();
+      const qs = token ? `?token=${encodeURIComponent(token)}` : "";
       const resp = await fetch(
         `/api/billing/invoices/${encodeURIComponent(
           invoice.id
-        )}/submit-confirmation`,
+        )}/submit-confirmation${qs}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            token,
             paymentMethod,
             transactionReference: transactionReference.trim(),
             amountReported:
@@ -207,19 +226,13 @@ export default function SubscriberInvoiceViewPage({
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <a href="/" className="flex items-center gap-3">
-            <img
-              src="/assets/brand/devspark-logo.jpg"
-              alt="DevSpark Link"
-              className="h-9 w-auto rounded-md border border-slate-200 object-contain bg-black px-1"
+            <DSLinkLogo
+              variant="compact"
+              label="DevSpark Link"
+              subtitle="DEV SPARK SOFT LIMITED"
+              theme="light"
+              size="sm"
             />
-            <div>
-              <div className="text-base font-bold tracking-tight text-slate-900">
-                DevSpark Link
-              </div>
-              <div className="text-xs font-medium text-slate-500">
-                DEV SPARK SOFT LIMITED
-              </div>
-            </div>
           </a>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -282,6 +295,78 @@ export default function SubscriberInvoiceViewPage({
               </div>
             </div>
           </div>
+
+          {/* Paid Receipt & Independent Status Banner (never starts a new payment) */}
+          {invoice.status === "paid" && (
+            <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50/80 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="text-xs font-bold tracking-wider text-emerald-800 uppercase">
+                    Official Payment Receipt · Verified
+                  </div>
+                  <div className="mt-1 text-lg font-bold text-slate-900">
+                    Paid in Full —{" "}
+                    <span className="font-mono">
+                      {formatSubscriberMoney(
+                        invoice.paidAmount || invoice.totalAmount,
+                        invoice.currency
+                      )}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-xs text-slate-700">
+                    Reference:{" "}
+                    <strong className="font-mono text-slate-900">
+                      {invoice.invoiceNumber}
+                    </strong>{" "}
+                    · No further payment is required for this invoice.
+                  </div>
+                </div>
+                <a
+                  href={
+                    invoice.whatsappSupportUrl ||
+                    buildTopUpWhatsAppSupportUrl(invoice.invoiceNumber)
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center rounded-lg bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-800"
+                >
+                  WhatsApp-এ যোগাযোগ করুন
+                </a>
+              </div>
+
+              {invoice.orderCategory === "starlink_topup" && (
+                <div className="mt-4 grid gap-3 border-t border-emerald-200 pt-3 sm:grid-cols-2">
+                  <div className="rounded-lg border border-emerald-200 bg-white px-3.5 py-2.5">
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      DSLink Payment Status
+                    </div>
+                    <div className="mt-0.5 text-sm font-bold text-emerald-800">
+                      Verified / Paid
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5">
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      Starlink Top-Up Fulfillment Status
+                    </div>
+                    <div className="mt-0.5 text-sm font-bold text-slate-900">
+                      {
+                        getStarlinkFulfillmentStatusMeta(
+                          invoice.starlinkTopUpStatus || "queued"
+                        ).labelEn
+                      }{" "}
+                      (
+                      {
+                        getStarlinkFulfillmentStatusMeta(
+                          invoice.starlinkTopUpStatus || "queued"
+                        ).labelBn
+                      }
+                      )
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Primary Payment Box Directly Under Header when balance is open */}
           {hasOpenBalance && (
@@ -574,6 +659,18 @@ export default function SubscriberInvoiceViewPage({
                   )}
                 </span>
               </div>
+              {(Number(invoice.serviceFeeAmount) || 0) > 0 && (
+                <div className="flex justify-between text-slate-700">
+                  <span>Service / Processing Fee:</span>
+                  <span className="font-mono font-semibold">
+                    +{" "}
+                    {formatSubscriberMoney(
+                      Number(invoice.serviceFeeAmount) || 0,
+                      invoice.currency
+                    )}
+                  </span>
+                </div>
+              )}
               {invoice.surchargeAmount > 0 && (
                 <div className="flex justify-between text-slate-700">
                   <span>DSLink Pay 10% Surcharge:</span>
@@ -588,7 +685,11 @@ export default function SubscriberInvoiceViewPage({
               )}
               {invoice.discountCreditAmount > 0 && (
                 <div className="flex justify-between text-emerald-700">
-                  <span>DSLink Pay 10% Discount Credit:</span>
+                  <span>
+                    {invoice.topUpTenPercentApplied
+                      ? "Starlink Top-Up 10% Discount:"
+                      : "DSLink Pay 10% Discount Credit:"}
+                  </span>
                   <span className="font-mono font-semibold">
                     -{" "}
                     {formatSubscriberMoney(

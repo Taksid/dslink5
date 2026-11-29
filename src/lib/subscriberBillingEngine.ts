@@ -142,6 +142,7 @@ export function recalculateSubscriberInvoiceAmounts(
   const totalAmount = Math.max(
     0,
     subtotal +
+      (Number(invoice.serviceFeeAmount) || 0) +
       (Number(invoice.surchargeAmount) || 0) -
       (Number(invoice.discountCreditAmount) || 0) -
       appliedCreditsTotal
@@ -308,13 +309,15 @@ export async function dispatchSubscriberBillingEmailPair(params: {
     targetInvoice.status !== "waived" &&
     targetInvoice.status !== "cancelled";
 
-  const tenRule = targetInvoice
-    ? computeDSLinkPayTenPercentRule(
-        targetInvoice.remainingBalanceAmount,
-        targetInvoice.invoiceKind,
-        state.tenPercentConfig
-      )
-    : undefined;
+  const tenRule =
+    targetInvoice && !targetInvoice.topUpTenPercentApplied
+      ? computeDSLinkPayTenPercentRule(
+          targetInvoice.remainingBalanceAmount,
+          targetInvoice.invoiceKind,
+          state.tenPercentConfig,
+          targetInvoice.currency
+        )
+      : undefined;
 
   const dslinkPayUrl =
     hasOpenBalance && targetInvoice?.dslinkPayToken
@@ -337,7 +340,10 @@ export async function dispatchSubscriberBillingEmailPair(params: {
   );
 
   const rendered = buildWhiteEmailTemplate({
+    kind: templateKey,
     templateKey,
+    recipientRole: "customer",
+    invoiceNumber: targetInvoice?.invoiceNumber,
     subject,
     heading,
     leadText,
@@ -607,13 +613,15 @@ function buildEmailContentForTemplate(params: {
   const invNum = invoice?.invoiceNumber || "N/A";
   const currency: SubscriberCurrency =
     invoice?.currency || subscriber?.currency || "BDT";
-  const tenRule = invoice
-    ? computeDSLinkPayTenPercentRule(
-        invoice.remainingBalanceAmount,
-        invoice.invoiceKind,
-        tenPercentConfig
-      )
-    : undefined;
+  const tenRule =
+    invoice && !invoice.topUpTenPercentApplied
+      ? computeDSLinkPayTenPercentRule(
+          invoice.remainingBalanceAmount,
+          invoice.invoiceKind,
+          tenPercentConfig,
+          currency
+        )
+      : undefined;
   const amountDueStr = invoice
     ? formatSubscriberMoney(
         tenRule?.ruleApplied
@@ -672,8 +680,33 @@ function buildEmailContentForTemplate(params: {
       value: `${invoice.billingPeriodStart} to ${invoice.billingPeriodEnd}`,
     });
     summaryRows.push({
+      label: "Subtotal",
+      value: formatSubscriberMoney(invoice.subtotalAmount, invoice.currency),
+    });
+    if ((Number(invoice.discountCreditAmount) || 0) > 0) {
+      summaryRows.push({
+        label: invoice.topUpTenPercentApplied
+          ? "10% Top-Up Discount"
+          : "Discount Credit",
+        value: `- ${formatSubscriberMoney(
+          Number(invoice.discountCreditAmount) || 0,
+          invoice.currency
+        )}`,
+      });
+    }
+    if ((Number(invoice.serviceFeeAmount) || 0) > 0) {
+      summaryRows.push({
+        label: "Service / Processing Fee",
+        value: `+ ${formatSubscriberMoney(
+          Number(invoice.serviceFeeAmount) || 0,
+          invoice.currency
+        )}`,
+      });
+    }
+    summaryRows.push({
       label: "Total Invoice Amount",
       value: formatSubscriberMoney(invoice.totalAmount, invoice.currency),
+      highlight: true,
     });
     if (invoice.paidAmount > 0) {
       summaryRows.push({
@@ -703,6 +736,24 @@ function buildEmailContentForTemplate(params: {
   }
 
   switch (templateKey) {
+    case "topup_pending_invoice": {
+      return {
+        subject:
+          customSubject ||
+          `Pending Payment · Starlink Top-Up Invoice ${invNum} (${amountDueStr})`,
+        heading:
+          customHeading || `Starlink Top-Up Invoice ${invNum} — Pending Payment`,
+        leadText:
+          customLeadText ||
+          `Your Starlink Top-Up invoice ${invNum} is ready. Exact payable amount: ${amountDueStr}. Complete payment via DSLink Pay to queue your top-up for fulfillment.`,
+        statusBadge: { label: "PENDING PAYMENT · TOP-UP", tone: "warning" },
+        bodyLines: customBodyLines || [
+          "Once your payment is verified, your Starlink top-up will automatically enter our fulfillment queue and your official receipt will be issued.",
+        ],
+        summaryRows,
+      };
+    }
+
     case "subscription_activated": {
       const waived =
         invoice?.status === "waived" ||
@@ -1253,17 +1304,28 @@ export function issueMonthlyInvoiceForCycle(params: {
   }
 
   const subtotal = lineItems.reduce((s, li) => s + li.lineTotal, 0);
+  const applyTenPercentFuture = Boolean(
+    subscriber.applyTopUpTenPercentToFutureMonthly && subtotal > 0
+  );
+  const futureDiscount = applyTenPercentFuture
+    ? subscriber.currency === "USD"
+      ? Number((subtotal * 0.1).toFixed(2))
+      : Math.round(subtotal * 0.1)
+    : 0;
+  const authoritativeTotal = Math.max(0, Number((subtotal - futureDiscount).toFixed(2)));
 
   const invoice: SubscriberBillingInvoice = {
     id: invId,
     invoiceNumber,
     uniquenessKey,
+    viewToken: crypto.randomBytes(16).toString("hex"),
     subscriptionId: subscriber.id,
     customerId: subscriber.customerId,
     customerName: subscriber.customerName,
     customerEmail: subscriber.customerEmail,
     customerWhatsapp: subscriber.customerWhatsapp,
-    starlinkKitNumber: subscriber.starlinkKitNumber,
+    kitNumber: subscriber.starlinkKitNumber || subscriber.kitNumber,
+    starlinkKitNumber: subscriber.starlinkKitNumber || subscriber.kitNumber,
     kitModelName: subscriber.kitModelName,
     kitCategoryName: subscriber.kitCategoryName,
     packageName: subscriber.packageName,
@@ -1271,6 +1333,7 @@ export function issueMonthlyInvoiceForCycle(params: {
     invoiceKind: "monthly",
     documentTitle: "Monthly Subscription Invoice",
     billingCycle,
+    billingPeriodLabel: `${billingCycle}-01 to ${cycleDueDate}`,
     billingPeriodStart: `${billingCycle}-01`,
     billingPeriodEnd: cycleDueDate,
     issueDate,
@@ -1279,12 +1342,26 @@ export function issueMonthlyInvoiceForCycle(params: {
     lineItems,
     subtotalAmount: subtotal,
     surchargeAmount: 0,
-    discountCreditAmount: 0,
+    serviceFeeAmount: 0,
+    discountCreditAmount: futureDiscount,
     appliedCreditAmount: 0,
-    totalAmount: subtotal,
+    totalAmount: authoritativeTotal,
     paidAmount: 0,
-    remainingBalanceAmount: subtotal,
-    tenPercentModeApplied: "inactive",
+    remainingBalanceAmount: authoritativeTotal,
+    tenPercentModeApplied: applyTenPercentFuture ? "discount" : "inactive",
+    topUpTenPercentApplied: applyTenPercentFuture,
+    orderCategory:
+      subscriber.billingMode === "monthly" && subscriber.starlinkAccountEmail
+        ? "starlink_topup"
+        : "subscription",
+    billingMode: subscriber.billingMode || "monthly",
+    kitOrigin: subscriber.kitOrigin,
+    starlinkAccountEmail: subscriber.starlinkAccountEmail,
+    countryCode: subscriber.countryCode,
+    starlinkTopUpStatus:
+      subscriber.billingMode === "monthly" && subscriber.starlinkAccountEmail
+        ? "awaiting_payment"
+        : "not_applicable",
     status: "unpaid",
     publicAccessToken: crypto.randomBytes(16).toString("hex"),
     eligibleForStarlinkDirectPay: Boolean(
@@ -1360,8 +1437,8 @@ export async function runSubscriberBillingScheduler(params: {
 
   // Step 1: Issue monthly invoices for active subscriptions whose cycle due date has arrived
   for (const sub of state.subscribers) {
-    // Stop new recurring invoices for Paused, Suspended, Cancelled, or Draft subscriptions
-    if (sub.status !== "Active") {
+    // Stop new recurring invoices for Paused, Suspended, Cancelled, Draft, or One-Time Top-Up records
+    if (sub.status !== "Active" || sub.billingMode === "one_time") {
       continue;
     }
 
@@ -1575,6 +1652,11 @@ export async function applyPaymentToSubscriberInvoice(params: {
     return { invoice, duplicateIgnored: true };
   }
 
+  // Prevent double-crediting or duplicate receipts if the invoice is already paid in full
+  if (invoice.status === "paid" || invoice.remainingBalanceAmount <= 0) {
+    return { invoice, duplicateIgnored: true };
+  }
+
   const cleanAmount = Math.max(0, Number(amount) || 0);
   if (cleanAmount <= 0) {
     throw new Error("Payment amount must be greater than zero.");
@@ -1583,11 +1665,13 @@ export async function applyPaymentToSubscriberInvoice(params: {
   const nowIso = new Date().toISOString();
 
   // If payment came via DSLink Pay while the 10% rule is active, record surcharge, discount credit, or 10% partial installment cleanly
-  if (applyTenPercentRule) {
+  // Skip if top-up 10% discount is already saved on the invoice
+  if (applyTenPercentRule && !invoice.topUpTenPercentApplied) {
     const tenRule = computeDSLinkPayTenPercentRule(
       invoice.remainingBalanceAmount,
       invoice.invoiceKind,
-      state.tenPercentConfig
+      state.tenPercentConfig,
+      invoice.currency
     );
     if (tenRule.ruleApplied) {
       invoice.tenPercentModeApplied = tenRule.mode;
@@ -1604,27 +1688,55 @@ export async function applyPaymentToSubscriberInvoice(params: {
 
   const paymentEntry: SubscriberAppliedPayment = {
     id: `spay_${crypto.randomBytes(5).toString("hex")}`,
+    eventUniquenessKey: eventUniquenessKey || `evt_${crypto.randomBytes(6).toString("hex")}`,
     amount: cleanAmount,
     currency: invoice.currency,
-    method,
+    method: method as any,
+    reference: transactionReference || "",
     transactionReference,
     paidAt: nowIso,
     recordedBy,
-    notes,
-    eventUniquenessKey,
+    note: notes,
   };
   invoice.appliedPayments.push(paymentEntry);
 
   recalculateSubscriberInvoiceAmounts(invoice);
 
   const sub = state.subscribers.find((s) => s.id === invoice.subscriptionId);
-  if (sub && invoice.remainingBalanceAmount <= 0) {
-    if (sub.flaggedForSuspensionInvoiceId === invoice.id) {
-      sub.flaggedForSuspensionReview = false;
-      sub.flaggedForSuspensionInvoiceId = undefined;
+  if (invoice.remainingBalanceAmount <= 0) {
+    // Queue Starlink top-up fulfillment once payment is verified
+    if (
+      invoice.orderCategory === "starlink_topup" &&
+      (!invoice.starlinkTopUpStatus ||
+        invoice.starlinkTopUpStatus === "awaiting_payment" ||
+        invoice.starlinkTopUpStatus === "not_applicable")
+    ) {
+      invoice.starlinkTopUpStatus = "queued";
     }
-    if (invoice.invoiceKind === "activation") {
-      sub.activationFeeStatus = "collected";
+
+    if (sub) {
+      if (sub.flaggedForSuspensionInvoiceId === invoice.id) {
+        sub.flaggedForSuspensionReview = false;
+        sub.flaggedForSuspensionInvoiceId = undefined;
+      }
+      if (invoice.invoiceKind === "activation") {
+        sub.activationFeeStatus = "collected";
+      }
+      // Activate future monthly billing ONLY after first verified payment
+      if (invoice.billingMode === "monthly" && sub.pendingMonthlyActivation) {
+        const dhaka = getDhakaDateParts();
+        const nextMonth = dhaka.month === 12 ? 1 : dhaka.month + 1;
+        const nextYear = dhaka.month === 12 ? dhaka.year + 1 : dhaka.year;
+        const nextCycleYm = `${nextYear}-${String(nextMonth).padStart(2, "0")}`;
+        sub.status = "Active";
+        sub.pendingMonthlyActivation = false;
+        sub.activatedAt = sub.activatedAt || nowIso;
+        sub.activatedBy = sub.activatedBy || recordedBy;
+        sub.firstBillingCycle = nextCycleYm;
+        sub.firstEligibleBillingCycle = nextCycleYm;
+        sub.firstMonthlyInvoiceDate = getMonthlyCycleDueDateDhaka(nextYear, nextMonth);
+        sub.updatedAt = nowIso;
+      }
     }
   }
 

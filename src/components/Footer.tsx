@@ -64,6 +64,10 @@ export function Footer() {
       href: hrefFor('/rental'),
     },
     {
+      label: t3('Starlink টপ-আপ (১০% ছাড়)', 'Starlink Top Up (10% Off)', 'Top Up Starlink (10% Off)'),
+      href: hrefFor('/top-up-starlink'),
+    },
+    {
       label: t3('রোমিং প্যাকেজ', 'Roaming ပက်ကေ့ချ်များ', 'Roaming Packages'),
       href: hrefFor('/roaming-packages'),
     },

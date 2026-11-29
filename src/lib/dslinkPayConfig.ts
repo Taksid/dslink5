@@ -365,6 +365,20 @@ export interface DSLinkPayRequestPublic {
     banglaQrMerchantId: string;
     banglaQrImageUrl: string;
     supportPhone: string;
+    enabledWalletIds?: string[];
+    methodConfig?: Record<
+      string,
+      {
+        id: string;
+        enabled: boolean;
+        labelEn: string;
+        labelBn: string;
+        displayLabel: string;
+        accountDetails: string;
+        instructionsEn: string;
+        instructionsBn: string;
+      }
+    >;
     bankTransfer?: DSLinkPayBankTransferConfig;
     /** City Bank direct NPSB account details — displayed EXCLUSIVELY inside the NPSB modal */
     npsbCityBank?: DSLinkPayNpsbCityBankConfig;
@@ -378,6 +392,12 @@ export interface DSLinkPayRequestPublic {
   subscriberInvoiceId?: string;
   subscriberInvoiceUrl?: string;
   billingPolicyUrl?: string;
+  whatsappSupportUrl?: string;
+  orderCategory?: 'subscription' | 'starlink_topup';
+  starlinkTopUpStatus?: 'not_applicable' | 'awaiting_payment' | 'queued' | 'processing' | 'completed';
+  discountAmount?: number;
+  serviceFeeAmount?: number;
+  topUpTenPercentApplied?: boolean;
   tenPercentBreakdown?: {
     mode: 'inactive' | 'surcharge' | 'discount' | 'partial_10_percent_now';
     originalBalanceAmount: number;

@@ -11,6 +11,7 @@ import {
   Copy,
   CreditCard,
   Download,
+  FileText,
   Lock,
   MessageCircle,
   RefreshCw,
@@ -36,6 +37,10 @@ import {
 import { RENTAL_SHIPPING_EXCLUSION_NOTICE_BN } from '../lib/dslinkPayRules';
 import { StripeInlineCardForm } from '../components/StripeInlineCardForm';
 import { DSLinkLogo } from '../components/DSLinkLogo';
+import {
+  buildTopUpWhatsAppSupportUrl,
+  getStarlinkFulfillmentStatusMeta,
+} from '../lib/topUpConfig';
 
 interface DSLinkPayPageProps {
   token: string;
@@ -317,10 +322,16 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
   const searchResults = useMemo(() => searchPaymentProviders(providerQuery), [providerQuery]);
 
   const activeProviders = useMemo(() => {
-    if (activeTab === 'mfs') return searchResults.wallets;
+    if (activeTab === 'mfs') {
+      const allowed = paymentRequest?.merchant?.enabledWalletIds;
+      if (Array.isArray(allowed) && allowed.length > 0) {
+        return searchResults.wallets.filter((w) => allowed.includes(w.id));
+      }
+      return searchResults.wallets;
+    }
     if (activeTab === 'bank') return searchResults.banks;
     return [];
-  }, [activeTab, searchResults]);
+  }, [activeTab, searchResults, paymentRequest?.merchant?.enabledWalletIds]);
 
   const crossTabMatches = useMemo(() => {
     if (!providerQuery.trim()) return [];
@@ -1296,7 +1307,55 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                             : DSLINK_PAY_MESSAGES_BN.statusFullyPaid}
                         </dd>
                       </div>
+                      {paymentRequest.orderCategory === 'starlink_topup' && (
+                        <div>
+                          <dt className="text-slate-500">Starlink টপ-আপ স্ট্যাটাস</dt>
+                          <dd className="font-bold text-sky-800" data-testid="pay-receipt-fulfillment-status">
+                            {
+                              getStarlinkFulfillmentStatusMeta(
+                                paymentRequest.starlinkTopUpStatus || 'queued'
+                              ).labelBn
+                            }{' '}
+                            (
+                            {
+                              getStarlinkFulfillmentStatusMeta(
+                                paymentRequest.starlinkTopUpStatus || 'queued'
+                              ).labelEn
+                            }
+                            )
+                          </dd>
+                        </div>
+                      )}
                     </dl>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {paymentRequest.subscriberInvoiceUrl && (
+                        <a
+                          href={paymentRequest.subscriberInvoiceUrl}
+                          data-testid="pay-receipt-invoice-link"
+                          className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs sm:text-sm"
+                        >
+                          <FileText className="w-4 h-4 text-[#0284c7]" aria-hidden="true" />
+                          <span>ইনভয়েস ও রিসিপ্ট দেখুন</span>
+                        </a>
+                      )}
+                      <a
+                        href={
+                          paymentRequest.whatsappSupportUrl ||
+                          buildTopUpWhatsAppSupportUrl(
+                            paymentRequest.invoiceNumber ||
+                              paymentRequest.orderId ||
+                              paymentRequest.requestRef
+                          )
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="pay-receipt-whatsapp-link"
+                        className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm"
+                      >
+                        <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                        <span>WhatsApp-এ যোগাযোগ করুন</span>
+                      </a>
+                    </div>
                     {completionOutcome === 'card' && (
                       <div className="rounded-lg border border-emerald-200 bg-white p-3 space-y-2.5">
                         <p className="text-xs sm:text-sm font-semibold text-slate-800" data-testid="checkout-countdown-text">

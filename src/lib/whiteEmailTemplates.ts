@@ -34,8 +34,17 @@ export type WhiteEmailTemplateKind =
   | "partial_payment_receipt"
   | "full_payment_receipt"
   | "order_confirmation_pending_invoice"
+  | "topup_pending_invoice"
   | "support_ticket_opened"
   | "support_ticket_reply";
+
+export type WhiteEmailTemplateKey = WhiteEmailTemplateKind;
+
+export interface WhiteEmailSummaryRow {
+  label: string;
+  value: string;
+  highlight?: boolean;
+}
 
 export interface TenPercentEmailSummary {
   enabled: boolean;
@@ -102,6 +111,25 @@ export interface WhiteEmailTemplateInput {
   ticketMessage?: string;
   ticketReplyMessage?: string;
   orderNumber?: string;
+  /** Compatibility fields accepted from subscriberBillingEngine */
+  templateKey?: WhiteEmailTemplateKind;
+  subject?: string;
+  heading?: string;
+  leadText?: string;
+  statusBadgeLabel?: string;
+  statusBadgeTone?: "neutral" | "success" | "warning" | "danger" | "info";
+  amountDueDisplay?: string;
+  dueDateDisplay?: string;
+  bodyParagraphs?: string[];
+  starlinkBillingUrl?: string;
+  showStarlinkButton?: boolean;
+  tenPercentBlock?: {
+    originalBalanceDisplay: string;
+    adjustmentLabel: string;
+    adjustmentAmountDisplay: string;
+    payableNowDisplay: string;
+    remainingAfterPaymentDisplay: string;
+  };
 }
 
 export interface RenderedWhiteEmail {
@@ -122,20 +150,43 @@ export function escapeHtml(raw: unknown): string {
 }
 
 export function resolveConfiguredPublicOrigin(overrideOrigin?: string): string {
-  const raw = String(
-    overrideOrigin ||
-      process.env.PUBLIC_APP_URL ||
-      process.env.APP_URL ||
-      "https://devsparksoft.com.bd"
-  )
-    .trim()
-    .replace(/\/+$/, "");
-  return raw || "https://devsparksoft.com.bd";
+  const candidates = [
+    overrideOrigin,
+    process.env.PUBLIC_APP_URL,
+    process.env.APP_URL,
+    "https://devsparksoft.com.bd",
+  ];
+  for (const candidate of candidates) {
+    const clean = String(candidate || "").trim().replace(/\/+$/, "");
+    if (!clean) continue;
+    // Never emit localhost / loopback / http-only dev links in transactional emails
+    if (/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(clean)) {
+      continue;
+    }
+    if (/^https:\/\//i.test(clean)) {
+      return clean;
+    }
+  }
+  return "https://devsparksoft.com.bd";
 }
 
-export function buildWhiteEmailTemplate(input: WhiteEmailTemplateInput): RenderedWhiteEmail {
+export function buildWhiteEmailTemplate(
+  rawInput: Partial<WhiteEmailTemplateInput> & { customerName: string }
+): RenderedWhiteEmail {
+  const resolvedKind: WhiteEmailTemplateKind =
+    rawInput.kind || rawInput.templateKey || "monthly_invoice_day1";
+  const input: WhiteEmailTemplateInput = {
+    ...rawInput,
+    kind: resolvedKind,
+    recipientRole: rawInput.recipientRole || "customer",
+    amountDueFormatted: rawInput.amountDueFormatted || rawInput.amountDueDisplay,
+    dueDate: rawInput.dueDate || rawInput.dueDateDisplay,
+    eligibleForStarlinkDirectPay:
+      rawInput.eligibleForStarlinkDirectPay ?? rawInput.showStarlinkButton,
+  };
+
   const origin = resolveConfiguredPublicOrigin(input.appOrigin);
-  const logoUrl = `${origin}/assets/brand/devspark-logo.jpg`;
+  const logoUrl = `${origin}/assets/brand/dslink-mark.png?v=20261129`;
   const policyUrl = input.billingPolicyUrl || `${origin}/billing-policy`;
   const replyTo = String(process.env.SUPPORT_EMAIL || process.env.SENDER_EMAIL || BILLING_REPLY_TO_EMAIL).trim();
   const isAdmin = input.recipientRole === "admin";
@@ -361,6 +412,25 @@ export function buildWhiteEmailTemplate(input: WhiteEmailTemplateInput): Rendere
       break;
     }
 
+    case "topup_pending_invoice": {
+      subject = `Pending Payment · Starlink Top-Up Invoice ${invNo} (${amountDue})`;
+      preheader = `Your Starlink Top-Up invoice ${invNo} for ${amountDue} is ready. Pay with DSLink Pay to queue your top-up.`;
+      statusKicker = "DEVSPARK LINK · STARLINK TOP-UP INVOICE";
+      headingEn = `Starlink Top-Up Invoice ${invNo} — Pending Payment`;
+      headingBn = `Starlink টপ-আপ ইনভয়েস ${invNo} — পেমেন্ট অপেক্ষমাণ`;
+      bodyLeadEn =
+        input.customBodyTextEn ||
+        `Your Starlink Top-Up order (${invNo}) has been created with your exact payable total of ${amountDue}. Complete payment via DSLink Pay using bKash, Nagad, Upay, Rocket, Bank Transfer, or Card (when enabled). Your Starlink top-up will enter our fulfillment queue as soon as payment is verified.`;
+      bodyLeadBn =
+        input.customBodyTextBn ||
+        `আপনার Starlink টপ-আপ ইনভয়েস (${invNo}) তৈরি হয়েছে। প্রদেয় পরিমাণ ${amountDue}। বিকাশ, নগদ, উপায়, রকেট বা ব্যাংক ট্রান্সফার দিয়ে DSLink Pay-এর মাধ্যমে পেমেন্ট সম্পন্ন করুন। পেমেন্ট যাচাই হওয়ার পর আপনার টপ-আপ প্রসেসিং কিউতে যুক্ত হবে।`;
+      statusBadgeText = "PENDING PAYMENT · TOP-UP";
+      statusBadgeBg = "#fef3c7";
+      statusBadgeColor = "#b45309";
+      showPayButtons = Boolean(input.dslinkPayUrl);
+      break;
+    }
+
     case "support_ticket_opened": {
       const tId = input.ticketId || "TCK";
       subject = `Support ticket opened · #${tId} — ${input.ticketSubject || "DevSpark Link Support"}`;
@@ -392,6 +462,15 @@ export function buildWhiteEmailTemplate(input: WhiteEmailTemplateInput): Rendere
       showPayButtons = false;
       break;
     }
+  }
+
+  // Respect explicit caller overrides (from subscriberBillingEngine)
+  if (input.subject) subject = input.subject;
+  if (input.heading) headingEn = input.heading;
+  if (input.leadText) bodyLeadEn = input.leadText;
+  if (input.statusBadgeLabel) statusBadgeText = input.statusBadgeLabel;
+  if (input.bodyParagraphs && input.bodyParagraphs.length > 0 && !bodyLeadEn) {
+    bodyLeadEn = input.bodyParagraphs.join(" ");
   }
 
   if (isAdmin) {
@@ -592,7 +671,7 @@ export function buildWhiteEmailTemplate(input: WhiteEmailTemplateInput): Rendere
             ? `
         <div style="margin-top: 10px;">
           <a href="${escapeHtml(input.viewInvoiceUrl)}" target="_blank" rel="noopener noreferrer" style="color: #0284c7; font-size: 13px; font-weight: 600; text-decoration: underline;">
-            View Invoice &amp; Submit Payment Confirmation
+            View Invoice
           </a>
         </div>`
             : ""
@@ -638,7 +717,7 @@ export function buildWhiteEmailTemplate(input: WhiteEmailTemplateInput): Rendere
                     <table role="presentation" cellspacing="0" cellpadding="0">
                       <tr>
                         <td style="padding-right: 12px; vertical-align: middle;">
-                          <img src="${escapeHtml(logoUrl)}" alt="DevSpark Link" width="38" height="38" style="display: block; width: 38px; height: 38px; border-radius: 8px; border: 1px solid #e2e8f0;" />
+                          <img src="${escapeHtml(logoUrl)}" alt="DevSpark Link" width="40" height="40" style="display: block; width: 40px; height: 40px; border-radius: 9999px; object-fit: cover; border: 1px solid #cbd5e1;" />
                         </td>
                         <td style="vertical-align: middle;">
                           <div style="font-size: 17px; font-weight: 800; color: #0f172a; letter-spacing: -0.2px;">
