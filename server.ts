@@ -908,8 +908,8 @@ const loadLocalStore = () => {
             }
             const normalizedPrice =
               id === "starlink-standard-4x-bd-residential" &&
-              (Math.round(prod.price) === 12500 || Math.round(prod.price) === 18500)
-                ? 11500
+              (Math.round(prod.price) === 11500 || Math.round(prod.price) === 12500 || Math.round(prod.price) === 18500)
+                ? 26000
                 : Math.round(prod.price);
             serverPricingCatalog.products[id] = {
               ...canonical,
@@ -10910,6 +10910,150 @@ async function startServer() {
         success: false,
         error: err?.message || "Failed to save subscriber.",
       });
+    }
+  });
+
+  // Admin: Create Invoice with Automatic Customer Creation & Idempotency
+  app.post("/api/admin/invoices/create-with-customer", (req, res) => {
+    try {
+      const body = req.body || {};
+      const idempotencyKey = String(body.idempotencyKey || "").trim();
+      if (idempotencyKey) {
+        const existingInv = subscriberBillingStore.invoices.find((i: any) => i.idempotencyKey === idempotencyKey);
+        if (existingInv) {
+          return res.json({ success: true, reused: true, invoice: existingInv });
+        }
+      }
+
+      const customerMode = body.customerMode || "new";
+      let customerRecord: any = null;
+
+      if (customerMode === "existing" && body.customer?.customerId) {
+        customerRecord = subscriberBillingStore.subscribers.find((s: any) => s.customerId === body.customer.customerId);
+      }
+
+      if (!customerRecord) {
+        const custData = body.customer || {};
+        const custName = String(custData.name || custData.customerName || "Valued Customer").trim();
+        const custPhone = String(custData.phone || custData.customerWhatsapp || "+8801700000000").trim();
+        const custEmail = String(custData.email || custData.customerEmail || `${Math.random().toString(36).slice(2, 8)}@dslink.local`).trim();
+        const custAddress = String(custData.address || "Dhaka, Bangladesh").trim();
+        const custKit = String(custData.kitNumber || custData.starlinkKitNumber || `KIT${Math.floor(10000000 + Math.random() * 90000000)}`).trim();
+
+        const matched = subscriberBillingStore.subscribers.find(
+          (s: any) =>
+            (s.customerWhatsapp && s.customerWhatsapp.replace(/[^0-9+]/g, "") === custPhone.replace(/[^0-9+]/g, "")) ||
+            (s.customerEmail && s.customerEmail.toLowerCase() === custEmail.toLowerCase())
+        );
+
+        if (matched) {
+          customerRecord = matched;
+        } else {
+          const newCustId = `CUST-${Math.floor(1000 + Math.random() * 9000)}`;
+          customerRecord = {
+            id: `SUB-${Math.floor(1000 + Math.random() * 9000)}`,
+            customerId: newCustId,
+            customerName: custName,
+            customerEmail: custEmail,
+            customerWhatsapp: custPhone,
+            kitNumber: custKit,
+            starlinkKitNumber: custKit,
+            kitModelId: "model-starlink-mini",
+            kitModelName: "Starlink Standard 4X / Mini",
+            kitCategoryId: "cat-bd-purchase",
+            kitCategoryName: "Bangladesh Purchase",
+            packageId: "pkg-residential",
+            packageName: "Residential",
+            dataAllowance: "Unlimited",
+            currency: "BDT",
+            agreedMonthlyFee: 6000,
+            agreedActivationFee: 3000,
+            priceConfirmed: true,
+            serviceStartDate: new Date().toISOString().slice(0, 10),
+            firstBillingCycle: new Date().toISOString().slice(0, 7),
+            isExistingSubscriberNoHistory: false,
+            prorationPolicy: "none",
+            proratedPartialMonthAmount: 0,
+            activationCount: 1,
+            status: "Active",
+            flaggedForSuspensionReview: false,
+            allowPayWithStarlink: true,
+            openingBalance: 0,
+            adjustments: [],
+            address: custAddress,
+            deliveryAddress: custAddress,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
+          subscriberBillingStore.subscribers.unshift(customerRecord);
+        }
+      }
+
+      const invId = `INV-${Math.floor(10000 + Math.random() * 90000)}`;
+      const invNumber = allocateNextInvoiceNumber();
+      const items = Array.isArray(body.items) && body.items.length > 0 ? body.items : [{ name: "Starlink Kit", quantity: 1, unitPrice: 41500 }];
+      const subtotal = items.reduce((sum: number, it: any) => sum + (Number(it.unitPrice) || 0) * (Number(it.quantity) || 1), 0);
+      const shipping = Number(body.shippingFeeBdt) || 0;
+      const discount = Number(body.discountBdt) || 0;
+      const total = subtotal + shipping - discount;
+      const paid = Number(body.amountPaidBdt) || 0;
+
+      const newInvoice = {
+        id: invId,
+        uniquenessKey: `ADMIN-INV:${invId}`,
+        invoiceNumber: invNumber,
+        viewToken: crypto.randomBytes(16).toString("hex"),
+        invoiceKind: "manual",
+        documentTitle: "Monthly Subscription Invoice" as const,
+        subscriptionId: customerRecord.id,
+        customerId: customerRecord.customerId,
+        customerName: customerRecord.customerName,
+        customerEmail: customerRecord.customerEmail,
+        customerWhatsapp: customerRecord.customerWhatsapp,
+        kitNumber: customerRecord.kitNumber,
+        starlinkKitNumber: customerRecord.starlinkKitNumber,
+        kitModelName: customerRecord.kitModelName || "Starlink",
+        kitCategoryName: customerRecord.kitCategoryName || "Purchase",
+        packageName: customerRecord.packageName || "Residential",
+        billingCycle: new Date().toISOString().slice(0, 7),
+        billingPeriodLabel: "Thermal Admin Invoice",
+        issueDate: new Date().toISOString().slice(0, 10),
+        dueDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+        currency: "BDT" as const,
+        lineItems: items.map((it: any, idx: number) => ({
+          id: `LI-${idx}`,
+          description: it.name || "Item",
+          quantity: Number(it.quantity) || 1,
+          unitAmount: Number(it.unitPrice) || 0,
+          lineTotal: (Number(it.unitPrice) || 0) * (Number(it.quantity) || 1),
+          kind: "subscription" as const,
+        })),
+        subtotalAmount: subtotal,
+        surchargeAmount: 0,
+        discountCreditAmount: discount,
+        appliedCreditAmount: 0,
+        totalAmount: total,
+        paidAmount: paid,
+        remainingBalanceAmount: Math.max(0, total - paid),
+        status: paid >= total ? "paid" : "unpaid",
+        paymentStatus: body.paymentStatus || (paid >= total ? "Paid / Verified" : "Awaiting Payment"),
+        address: customerRecord.address || customerRecord.deliveryAddress || "Bangladesh",
+        deliveryAddress: customerRecord.address || customerRecord.deliveryAddress || "Bangladesh",
+        eligibleForStarlinkDirectPay: true,
+        appliedPayments: paid > 0 ? [{ id: `PAY-${Date.now()}`, eventUniquenessKey: `PAY-${Date.now()}`, amount: paid, currency: "BDT", method: "manual_admin", reference: "Admin POS", recordedBy: "Admin", paidAt: new Date().toISOString() }] : [],
+        appliedCredits: [],
+        paymentConfirmations: [],
+        idempotencyKey,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      subscriberBillingStore.invoices.unshift(newInvoice);
+      persistLocalStore();
+
+      return res.json({ success: true, invoice: newInvoice, customer: customerRecord });
+    } catch (err: any) {
+      return res.status(400).json({ success: false, error: err?.message || "Failed to create invoice." });
     }
   });
 

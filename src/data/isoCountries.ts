@@ -363,7 +363,7 @@ function buildCountryRecord(row: RawCountryTuple): IsoCountryRecord {
     ? [
         'Starlink Mini Global — Global Roaming (৳21,500)',
         'Starlink Standard 4X Global — Global Roaming — Roam Unlimited (৳41,500)',
-        'Starlink Standard 4X Bangladesh — Bangladesh Only (৳11,500)',
+        'Starlink Standard 4X Bangladesh — Bangladesh Only (৳26,000)',
         'Starlink Standard 4X Rental — One-time activation fee (৳3,000)',
       ]
     : fulfillmentStatus === 'live_dhl'

@@ -110,14 +110,14 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
     legalName: 'DEV SPARK SOFT LIMITED',
     title: 'DEV SPARK SOFT LIMITED | DEVSPARK LINK & DSLINK — Starlink Kits, Enterprise Software & Telecom Bangladesh',
     description:
-      'DEV SPARK SOFT LIMITED (devsparksoft.com.bd · Trade License DNCC/037306 · USA Alaska Entity #10237739) — Official operator of DEVSPARK LINK & DSLINK. Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 11,500), and Starlink Standard 4X Rental (BDT 3,000 one-time activation fee).',
+      'DEV SPARK SOFT LIMITED (devsparksoft.com.bd · Trade License DNCC/037306 · USA Alaska Entity #10237739) — Official operator of DEVSPARK LINK & DSLINK. Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 26,000), and Starlink Standard 4X Rental (BDT 3,000 one-time activation fee).',
     keywords:
       'DEV SPARK SOFT LIMITED, DSLINK, DEVSPARK LINK, devsparksoft.com.bd, dslink.cyou, Starlink Bangladesh, Starlink Standard 4X Global Roam Unlimited, Starlink Mini Global, Starlink Rental Kit Bangladesh, Global Starlink Delivery, Enterprise Software Development Dhaka, RED POLICY ALERT Starlink, DNCC/037306, Alaska Entity 10237739',
     h1En: 'DEV SPARK SOFT LIMITED — Enterprise Software, Starlink Hardware & Telecom Infrastructure',
     h1Bn: 'ডেভ স্পার্ক সফট লিমিটেড (DEV SPARK SOFT LIMITED) — স্টারলিংক কিট, সফটওয়্যার ও টেলিকম সলিউশন',
     ogTitle: 'DEV SPARK SOFT LIMITED | DEVSPARK LINK & DSLINK Bangladesh',
     ogDescription:
-      'Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 11,500), and Starlink Standard 4X Rental (BDT 3,000 one-time activation fee) by DEV SPARK SOFT LIMITED.',
+      'Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 26,000), and Starlink Standard 4X Rental (BDT 3,000 one-time activation fee) by DEV SPARK SOFT LIMITED.',
     ogImage: '/assets/catalog/starlink-standard-4x-bd-residential.jpg',
     ogSiteName: 'DEV SPARK SOFT LIMITED — DEVSPARK LINK',
     locale: 'en_US',
@@ -214,14 +214,14 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
     legalName: 'DEV SPARK SOFT LIMITED (DSLINK)',
     title: 'DSLINK (DEVSPARK LINK) — DEV SPARK SOFT LIMITED | Official Starlink Kit Sales & Satellite Internet BD',
     description:
-      'Global Delivery Available — Worldwide Starlink Kit Shipping from DSLINK (DEV SPARK SOFT LIMITED). Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 11,500), and Starlink Standard 4X Rental (BDT 3,000 one-time activation fee). Monthly Starlink subscription fees are separate.',
+      'Global Delivery Available — Worldwide Starlink Kit Shipping from DSLINK (DEV SPARK SOFT LIMITED). Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 26,000), and Starlink Standard 4X Rental (BDT 3,000 one-time activation fee). Monthly Starlink subscription fees are separate.',
     keywords:
       'DSLINK, DEVSPARK LINK, DEV SPARK SOFT LIMITED, dslink.cyou, devsparksoft.com.bd, Starlink Bangladesh, Starlink Standard 4X Global Roam Unlimited, Starlink Mini Global, Starlink Rental Kit Bangladesh, Global Starlink Delivery, Satellite Internet Bangladesh, Buy Starlink Kit Dhaka',
     h1En: 'SpaceX Starlink Satellite Kits, Pricing & Global Delivery — DSLink',
     h1Bn: 'বাংলাদেশসহ বিশ্বব্যাপী Starlink Kit ডেলিভারি, সাশ্রয়ী প্রাইসিং ও টেকনিক্যাল সাপোর্ট',
     ogTitle: 'DSLINK (DEVSPARK LINK) — DEV SPARK SOFT LIMITED | Official Starlink Standard 4X & Mini Kit',
     ogDescription:
-      'Order Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 11,500), or Starlink Standard 4X Rental (BDT 3,000 one-time activation fee) from DSLINK / DEVSPARK LINK.',
+      'Order Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 26,000), or Starlink Standard 4X Rental (BDT 3,000 one-time activation fee) from DSLINK / DEVSPARK LINK.',
     ogImage: '/assets/catalog/starlink-standard-4x-bd-residential.jpg',
     ogSiteName: 'DSLINK — DEVSPARK LINK (DEV SPARK SOFT LIMITED)',
     locale: 'en_US',
@@ -987,7 +987,7 @@ export function generateServerRenderedBodyHtml(
     return `
       <div class="min-h-screen bg-black text-neutral-100 px-6 py-12 max-w-4xl mx-auto space-y-6">
         <p class="text-xs font-mono text-neutral-400">DEVSPARK LINK (DSLINK) · GLOBAL ROAMING &amp; BANGLADESH ONLY</p>
-        <h1 class="text-3xl font-bold text-white">Starlink Standard 4X Global (BDT 41,500) &amp; Starlink Standard 4X Bangladesh (BDT 11,500)</h1>
+        <h1 class="text-3xl font-bold text-white">Starlink Standard 4X Global (BDT 41,500) &amp; Starlink Standard 4X Bangladesh (BDT 26,000)</h1>
         <p>${escapeHtmlAttr(seo.description)}</p>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <article class="p-4 border border-white/15 rounded-lg space-y-2">

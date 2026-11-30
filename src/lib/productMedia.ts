@@ -121,7 +121,7 @@ function makeApprovedPhoto(
 
 const PHOTO_STD4X_BD_RESIDENTIAL = makeApprovedPhoto(
   'std4x-bd-res-front',
-  'https://i.ibb.co.com/C3v0fRLK/23.jpg',
+  '/assets/catalog/starlink-standard-4x-bd-residential.jpg',
   'starlink-standard-4x-bd-residential',
   1,
   {
@@ -134,7 +134,7 @@ const PHOTO_STD4X_BD_RESIDENTIAL = makeApprovedPhoto(
 
 const PHOTO_STD4X_GLOBAL = makeApprovedPhoto(
   'std4x-global-front',
-  'https://i.ibb.co.com/tMJsMSyD/12.jpg',
+  '/assets/catalog/starlink-standard-4x-global.jpg',
   'starlink-standard-4x-global',
   1,
   {
@@ -147,7 +147,7 @@ const PHOTO_STD4X_GLOBAL = makeApprovedPhoto(
 
 const PHOTO_MINI_BD_RESIDENTIAL = makeApprovedPhoto(
   'mini-bd-res-box',
-  'https://i.ibb.co.com/LDSGL9VM/Whats-App-Image-2026-11-27-at-9-29-06-AM.jpg',
+  '/assets/catalog/starlink-mini-bd-residential.jpg',
   'starlink-mini-bd-residential',
   1,
   {
@@ -160,7 +160,7 @@ const PHOTO_MINI_BD_RESIDENTIAL = makeApprovedPhoto(
 
 const PHOTO_MINI_GLOBAL_ROAM = makeApprovedPhoto(
   'mini-global-roam-box',
-  'https://i.ibb.co.com/5gZTGV1j/Whats-App-Image-2026-11-27-at-9-29-05-AM.jpg',
+  '/assets/catalog/starlink-mini-global-roam.jpg',
   'starlink-mini-global-roam',
   1,
   {
@@ -173,7 +173,7 @@ const PHOTO_MINI_GLOBAL_ROAM = makeApprovedPhoto(
 
 const PHOTO_STD4X_RENTAL = makeApprovedPhoto(
   'std4x-rental-front',
-  'https://i.ibb.co.com/B5gCXZNN/Whats-App-Image-2026-11-27-at-9-29-04-AM.jpg',
+  '/assets/catalog/starlink-standard-4x-rental-kit.jpg',
   'starlink-standard-4x-rental-kit',
   1,
   {

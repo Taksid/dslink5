@@ -90,7 +90,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
             <a
               href={hrefFor('/')}
               onClick={(e) => navigateTo(e, '/')}
-              aria-label="DEVSPARK LINK — DSLink Home"
+              aria-label="DSLink home"
               className="flex items-center min-h-[44px] py-1 shrink min-w-0 rounded focus-visible:outline-cyan-400"
             >
               <DSLinkLogo

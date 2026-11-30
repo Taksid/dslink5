@@ -589,7 +589,7 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                   Starlink Standard 4X Global — Global Roaming — Roam Unlimited (৳41,500)
                 </option>
                 <option value="starlink-standard-4x-bd-residential">
-                  Starlink Standard 4X Bangladesh — Bangladesh Only (৳11,500)
+                  Starlink Standard 4X Bangladesh — Bangladesh Only (৳26,000)
                 </option>
                 <option value="starlink-high-performance">Starlink Flat High Performance</option>
               </select>

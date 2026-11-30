@@ -258,7 +258,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
               </div>
               <p className="text-slate-200 leading-relaxed">
                 <strong className="text-white">Starlink Standard 4X Bangladesh</strong> at{' '}
-                <strong className="text-white">৳11,500</strong>. FREE delivery &amp; COD across
+                <strong className="text-white">৳26,000</strong>. FREE delivery &amp; COD across
                 Bangladesh.
               </p>
             </div>

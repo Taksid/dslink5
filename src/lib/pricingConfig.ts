@@ -279,7 +279,7 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     variantLabel: 'Bangladesh Only',
     variantType: 'bd_residential',
     category: 'purchase',
-    price: 11500,
+    price: 26000,
     referencePrice: 48000,
     billingType: 'purchase',
     codEligible: true,
@@ -596,10 +596,10 @@ function mergePricingSnapshot(incoming?: Partial<CentralPricingSnapshot> | null)
           ? canonical.image
           : incomingImage;
 
-        // Normalize legacy 12500 price for starlink-standard-4x-bd-residential to 11500
+        // Normalize legacy price for starlink-standard-4x-bd-residential to 26000
         const resolvedPrice =
-          id === 'starlink-standard-4x-bd-residential' && Math.round(numericPrice) === 12500
-            ? 11500
+          id === 'starlink-standard-4x-bd-residential' && (Math.round(numericPrice) === 11500 || Math.round(numericPrice) === 12500)
+            ? 26000
             : Math.round(numericPrice);
 
         base.products[id] = {

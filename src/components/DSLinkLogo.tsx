@@ -42,51 +42,15 @@ export const DSLinkLogo: React.FC<DSLinkLogoProps> = ({
 
   if (variant === 'wordmark') {
     return (
-      <span className={`inline-flex items-center gap-2.5 min-w-0 ${className}`}>
-        <span
-          className={`${s.box} rounded-full overflow-hidden shrink-0 inline-flex items-center justify-center bg-[#060b14] ${
-            isLight
-              ? 'ring-1 ring-slate-300 shadow-xs'
-              : 'ring-1 ring-cyan-400/45 shadow-sm shadow-cyan-950/50'
-          }`}
-        >
-          <picture className="w-full h-full flex items-center justify-center">
-            <source srcSet={OFFICIAL_DSLINK_MARK_WEBP} type="image/webp" />
-            <img
-              src={OFFICIAL_DSLINK_MARK_PNG}
-              alt="DSLink logo"
-              width={44}
-              height={44}
-              className="w-full h-full object-contain block"
-            />
-          </picture>
-        </span>
-        <span className="hidden sm:inline-flex items-center">
+      <span className={`inline-flex items-center min-w-0 ${className}`}>
+        <span className="inline-flex items-center min-w-0">
           <img
             src={OFFICIAL_BRAND_LOGO_JPG}
-            alt="DEVSPARK LINK — DEV SPARK SOFT LIMITED"
+            alt="DSLink home"
             width={154}
             height={37}
-            className="h-8 w-auto object-contain rounded"
+            className="max-w-[130px] sm:max-w-none h-7 sm:h-8 w-auto object-contain rounded shrink"
           />
-        </span>
-        <span className="sm:hidden flex flex-col leading-tight min-w-0">
-          <span
-            className={`font-extrabold tracking-tight truncate ${s.text} ${
-              isLight ? 'text-slate-900' : 'text-white'
-            }`}
-          >
-            {label}
-          </span>
-          {subtitle && (
-            <span
-              className={`font-medium truncate ${s.sub} ${
-                isLight ? 'text-slate-600' : 'text-slate-400'
-              }`}
-            >
-              {subtitle}
-            </span>
-          )}
         </span>
       </span>
     );

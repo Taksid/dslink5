@@ -61,7 +61,7 @@ export const officialStarlinkProducts: Product[] = [
   {
     id: 'starlink-standard-4x-bd-residential',
     name: 'Starlink Standard 4X Bangladesh',
-    price: 11500,
+    price: 26000,
     description: 'বাংলাদেশে বাসা ও অফিসে ব্যবহারের জন্য Starlink Standard 4X Bangladesh (Gen 3 Wi-Fi 6) কিট। বাংলাদেশে ফ্রি ডেলিভারি ও ক্যাশ অন ডেলিভারি (COD) সুবিধা। সার্ভিস প্ল্যান ঐচ্ছিক এবং মাসিক সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য।',
     features: [
       'Bangladesh Only — বাংলাদেশের ৬৪ জেলায় ফ্রি ডেলিভারি ও COD',
