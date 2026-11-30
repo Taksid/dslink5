@@ -15,8 +15,23 @@ import {
   HelpCircle,
 } from "lucide-react";
 
-export const AdminThermalPrinterHub: React.FC = () => {
+export interface AdminThermalPrinterHubProps {
+  adminEmail?: string;
+}
+
+const normalizeBdPhone = (raw?: string): string => {
+  const digits = String(raw || "").replace(/[^0-9]/g, "");
+  if (digits.startsWith("8801") && digits.length === 13) return digits.slice(2);
+  if (digits.startsWith("01") && digits.length === 11) return digits;
+  return digits;
+};
+
+export const AdminThermalPrinterHub: React.FC<AdminThermalPrinterHubProps> = ({
+  adminEmail = "",
+}) => {
   const [activeTab, setActiveTab] = useState<"sticker" | "thermal-invoice" | "new-invoice" | "settings">("sticker");
+  const [matchedExistingCustomer, setMatchedExistingCustomer] = useState<any | null>(null);
+  const [loadingData, setLoadingData] = useState(false);
 
   // Printer Configuration Settings
   const [printerConfig, setPrinterConfig] = useState({
@@ -59,50 +74,144 @@ export const AdminThermalPrinterHub: React.FC = () => {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState(() => `INV-KEY-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
 
+  const loadPrinterData = async () => {
+    const emailHeader =
+      adminEmail.trim() ||
+      (typeof window !== "undefined" ? window.localStorage.getItem("dslink_admin_email") || "" : "");
+    setLoadingData(true);
+    try {
+      const headers: Record<string, string> = { Accept: "application/json" };
+      if (emailHeader) headers["x-admin-email"] = emailHeader;
+      const res = await fetch("/api/admin/overview", { headers, cache: "no-store" });
+      const text = await res.text();
+      let data: any = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        data = null;
+      }
+
+      const mergedCustomers: any[] = [];
+      const seenKeys = new Set<string>();
+      const pushCustomer = (c: any) => {
+        const key = normalizeBdPhone(c.customerWhatsapp || c.phone) || c.customerEmail || c.customerId;
+        if (key && seenKeys.has(key)) return;
+        if (key) seenKeys.add(key);
+        mergedCustomers.push(c);
+      };
+
+      if (data && Array.isArray(data.subscribers)) {
+        data.subscribers.forEach(pushCustomer);
+      }
+      if (data && Array.isArray(data.orders)) {
+        data.orders.forEach((ord: any) => {
+          pushCustomer({
+            customerId: ord.orderId || ord.id || `ORD-${Math.random().toString(36).slice(2, 6)}`,
+            customerName: ord.customerName || ord.fullName || "Customer",
+            customerWhatsapp: ord.customerPhone || ord.phone || "",
+            customerEmail: ord.customerEmail || ord.email || "",
+            kitNumber: ord.starlinkKitNumber || ord.kitNumber || ord.orderId || "N/A",
+            kitCategoryName: ord.productName || ord.kitName || "Starlink Order",
+            address: ord.address || ord.district || "Bangladesh",
+            deliveryAddress: ord.address || ord.district || "Bangladesh",
+            orderId: ord.orderId,
+            paymentMethod: ord.paymentMethod,
+            paymentStatus: ord.paymentStatus,
+            totalAmount: ord.totalAmount || ord.orderTotalAmount || 0,
+          });
+        });
+      }
+
+      const mergedInvoices: any[] = [];
+      if (data && Array.isArray(data.invoices)) {
+        mergedInvoices.push(...data.invoices);
+      }
+      if (data && Array.isArray(data.orders)) {
+        data.orders.forEach((ord: any) => {
+          if (ord.invoiceNumber || ord.orderId) {
+            mergedInvoices.push({
+              id: ord.orderId || ord.invoiceNumber,
+              invoiceNumber: ord.invoiceNumber || ord.orderId,
+              customerName: ord.customerName || ord.fullName || "Customer",
+              customerWhatsapp: ord.customerPhone || ord.phone || "",
+              customerEmail: ord.customerEmail || ord.email || "",
+              address: ord.address || ord.district || "Bangladesh",
+              kitNumber: ord.starlinkKitNumber || ord.kitNumber || "",
+              issueDate: (ord.createdAt || new Date().toISOString()).slice(0, 10),
+              lineItems: Array.isArray(ord.items) && ord.items.length > 0
+                ? ord.items.map((it: any) => ({
+                    description: it.name || "Starlink Kit",
+                    quantity: Number(it.quantity) || 1,
+                    unitAmount: Number(it.unitPrice || it.unitPriceBdt) || 0,
+                    lineTotal: Number(it.lineTotal || it.lineTotalBdt) || 0,
+                  }))
+                : [
+                    {
+                      description: ord.productName || "Starlink Kit",
+                      quantity: Number(ord.quantity) || 1,
+                      unitAmount: Number(ord.unitPrice || ord.totalAmount) || 0,
+                      lineTotal: Number(ord.totalAmount) || 0,
+                    },
+                  ],
+              subtotalAmount: Number(ord.subtotal || ord.subtotalBdt || ord.totalAmount) || 0,
+              shippingFeeBdt: Number(ord.shippingFee || ord.shippingFeeBdt) || 0,
+              totalAmount: Number(ord.totalAmount || ord.orderTotalAmount) || 0,
+              paidAmount: Number(ord.paidAmount || ord.paidAmountBdt) || 0,
+              remainingBalanceAmount: Number(ord.remainingBalanceAmount ?? ord.remainingBalanceBdt ?? ord.totalAmount) || 0,
+              paymentStatus: ord.paymentStatus || ord.status || "Pending",
+            });
+          }
+        });
+      }
+
+      if (mergedCustomers.length > 0) {
+        setExistingCustomers(mergedCustomers);
+        setSelectedCustomer((prev: any) => prev || mergedCustomers[0]);
+      }
+      if (mergedInvoices.length > 0) {
+        setSavedInvoices(mergedInvoices);
+        setSelectedInvoiceForPrint((prev: any) => prev || mergedInvoices[0]);
+      }
+    } catch {
+      // Keep existing state if offline
+    } finally {
+      setLoadingData(false);
+    }
+  };
+
   useEffect(() => {
-    // Load existing customers / overview data
-    fetch("/api/admin/overview")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data && data.subscribers) {
-          setExistingCustomers(data.subscribers);
-        }
-        if (data && data.invoices) {
-          setSavedInvoices(data.invoices);
-        }
-      })
-      .catch(() => {
-        // fallback sample data
-        setExistingCustomers([
-          {
-            customerId: "CUST-001",
-            customerName: "Md. Rahim Uddin",
-            customerWhatsapp: "+8801712345678",
-            customerEmail: "rahim@example.com",
-            kitNumber: "KIT39182345",
-            kitCategoryName: "Bangladesh Purchase",
-            address: "House 12, Road 4, Banani, Dhaka - 1213",
-          },
-        ]);
-      });
-  }, []);
+    loadPrinterData();
+  }, [adminEmail]);
 
   const handlePhoneChange = (val: string) => {
     setNewCustPhone(val);
-    const cleaned = val.trim();
-    const match = existingCustomers.find(
-      (c) =>
-        (c.customerWhatsapp && c.customerWhatsapp.replace(/[^0-9+]/g, "") === cleaned.replace(/[^0-9+]/g, "")) ||
-        (c.customerEmail && c.customerEmail.toLowerCase() === cleaned.toLowerCase()) ||
-        (c.kitNumber && c.kitNumber.toLowerCase() === cleaned.toLowerCase())
-    );
-    if (match) {
-      setSelectedCustomer(match);
+    const cleanedPhone = normalizeBdPhone(val);
+    if (cleanedPhone.length < 7) {
+      setMatchedExistingCustomer(null);
+      return;
     }
+    const match = existingCustomers.find((c) => {
+      const existingPhone = normalizeBdPhone(c.customerWhatsapp || c.phone);
+      return Boolean(existingPhone && existingPhone === cleanedPhone);
+    });
+    setMatchedExistingCustomer(match || null);
+  };
+
+  const handleEmailChange = (val: string) => {
+    setNewCustEmail(val);
+    const cleaned = val.trim().toLowerCase();
+    if (!cleaned || !cleaned.includes("@")) return;
+    const match = existingCustomers.find(
+      (c) => c.customerEmail && c.customerEmail.toLowerCase() === cleaned
+    );
+    if (match) setMatchedExistingCustomer(match);
   };
 
   const handleSaveInvoiceWithCustomer = async () => {
     setStatusMessage(null);
+    const emailHeader =
+      adminEmail.trim() ||
+      (typeof window !== "undefined" ? window.localStorage.getItem("dslink_admin_email") || "" : "");
     try {
       const payload = {
         idempotencyKey,
@@ -125,21 +234,43 @@ export const AdminThermalPrinterHub: React.FC = () => {
         includeQrCode,
       };
 
+      const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+      if (emailHeader) headers["x-admin-email"] = emailHeader;
+
       const res = await fetch("/api/admin/invoices/create-with-customer", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (data.success) {
-        setStatusMessage(`Invoice ${data.invoice?.invoiceNumber || ""} & customer successfully created and linked!`);
+      const text = await res.text();
+      let data: any = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        data = null;
+      }
+      if (res.ok && data?.success) {
+        setStatusMessage(
+          `Invoice ${data.invoice?.invoiceNumber || ""} & customer saved and linked!`
+        );
         setIdempotencyKey(`INV-KEY-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+        if (data.customer) {
+          setExistingCustomers((prev) => [
+            data.customer,
+            ...prev.filter((c) => c.customerId !== data.customer.customerId),
+          ]);
+          setSelectedCustomer(data.customer);
+        }
         if (data.invoice) {
+          setSavedInvoices((prev) => [
+            data.invoice,
+            ...prev.filter((i) => i.id !== data.invoice.id),
+          ]);
           setSelectedInvoiceForPrint(data.invoice);
           setActiveTab("thermal-invoice");
         }
       } else {
-        setStatusMessage(data.error || "Failed to create invoice.");
+        setStatusMessage(data?.error || `Failed to create invoice (HTTP ${res.status}).`);
       }
     } catch (err: any) {
       setStatusMessage("Error saving invoice: " + (err?.message || "network error"));
@@ -422,64 +553,87 @@ export const AdminThermalPrinterHub: React.FC = () => {
             </h3>
 
             <div className="flex justify-center bg-neutral-900 p-6 rounded-lg border border-dashed border-neutral-700 max-h-[500px] overflow-y-auto">
-              <div
-                id="thermal-invoice-output"
-                className="bg-white text-black p-3 font-mono text-[11px] leading-tight shadow-xl space-y-2"
-                style={{ width: "189px" /* 50mm at ~96 DPI */, border: "1px solid #000" }}
-              >
-                <div className="text-center font-bold border-b border-black pb-1">
-                  <div className="text-[12px]">DEV SPARK SOFT LIMITED</div>
-                  <div className="text-[9px] text-neutral-700">DSLink Bangladesh</div>
-                  <div className="text-[9px] text-neutral-700">Hotline: +8801700000000</div>
-                </div>
+              {(() => {
+                const inv = selectedInvoiceForPrint;
+                const invItems = Array.isArray(inv?.lineItems) && inv.lineItems.length > 0
+                  ? inv.lineItems
+                  : invoiceItems.map((it) => ({
+                      description: it.name,
+                      quantity: it.quantity,
+                      unitAmount: it.unitPrice,
+                      lineTotal: it.unitPrice * it.quantity,
+                    }));
+                const invSubtotal = Number(inv?.subtotalAmount ?? invItems.reduce((s: number, i: any) => s + Number(i.lineTotal || 0), 0));
+                const invShipping = Number(inv?.shippingFeeBdt ?? shippingFeeBdt ?? 0);
+                const invTotal = Number(inv?.totalAmount ?? invSubtotal + invShipping);
+                const invPaid = Number(inv?.paidAmount ?? amountPaidBdt ?? 0);
+                const invDue = Math.max(0, Number(inv?.remainingBalanceAmount ?? invTotal - invPaid));
+                const invStatus = String(inv?.paymentStatus || inv?.status || paymentStatus || "Awaiting Payment").toUpperCase();
+                return (
+                  <div
+                    id="thermal-invoice-output"
+                    className="bg-white text-black p-3 font-mono text-[11px] leading-tight shadow-xl space-y-2"
+                    style={{ width: `${Math.round(printerConfig.paperWidthMm * 3.78)}px`, border: "1px solid #000" }}
+                  >
+                    <div className="text-center font-bold border-b border-black pb-1">
+                      <div className="text-[12px]">DEV SPARK SOFT LIMITED</div>
+                      <div className="text-[9px] text-neutral-700">DSLink Bangladesh</div>
+                      <div className="text-[9px] text-neutral-700">WhatsApp: +880 1326-370218</div>
+                    </div>
 
-                <div className="text-[10px] space-y-0.5 border-b border-black pb-1">
-                  <div><b>Inv #:</b> {selectedInvoiceForPrint?.invoiceNumber || "DS-INV-2026-991"}</div>
-                  <div><b>Date:</b> {new Date().toISOString().slice(0, 10)}</div>
-                  <div><b>Cust:</b> {selectedInvoiceForPrint?.customerName || selectedCustomer?.customerName || "Md. Rahim Uddin"}</div>
-                  <div><b>Phone:</b> {selectedInvoiceForPrint?.customerWhatsapp || selectedCustomer?.customerWhatsapp || "+8801712345678"}</div>
-                  <div><b>Addr:</b> {selectedInvoiceForPrint?.address || selectedCustomer?.address || "Banani, Dhaka"}</div>
-                  {selectedInvoiceForPrint?.kitNumber && <div><b>Kit #:</b> {selectedInvoiceForPrint.kitNumber}</div>}
-                </div>
+                    <div className="text-[10px] space-y-0.5 border-b border-black pb-1">
+                      <div><b>Inv #:</b> {inv?.invoiceNumber || "INV-DRAFT"}</div>
+                      <div><b>Date:</b> {inv?.issueDate || new Date().toISOString().slice(0, 10)}</div>
+                      <div><b>Cust:</b> {inv?.customerName || selectedCustomer?.customerName || "Valued Customer"}</div>
+                      <div><b>Phone:</b> {inv?.customerWhatsapp || selectedCustomer?.customerWhatsapp || "—"}</div>
+                      <div><b>Addr:</b> {inv?.address || inv?.deliveryAddress || selectedCustomer?.address || "Dhaka, Bangladesh"}</div>
+                      {(inv?.kitNumber || selectedCustomer?.kitNumber) && (
+                        <div><b>Kit #:</b> {inv?.kitNumber || selectedCustomer?.kitNumber}</div>
+                      )}
+                    </div>
 
-                <div className="border-b border-black pb-1">
-                  <div className="font-bold text-[10px]">ITEMS:</div>
-                  <div className="space-y-1 text-[10px]">
-                    <div>
-                      <div>1x Starlink Standard Kit 4X</div>
-                      <div className="flex justify-between pl-2 text-neutral-700">
-                        <span>৳41,500</span>
-                        <span>৳41,500</span>
+                    <div className="border-b border-black pb-1">
+                      <div className="font-bold text-[10px]">ITEMS:</div>
+                      <div className="space-y-1 text-[10px]">
+                        {invItems.map((item: any, idx: number) => (
+                          <div key={idx}>
+                            <div>{item.quantity}x {item.description || item.name}</div>
+                            <div className="flex justify-between pl-2 text-neutral-700">
+                              <span>৳{Number(item.unitAmount || item.unitPrice || 0).toLocaleString()}</span>
+                              <span>৳{Number(item.lineTotal || 0).toLocaleString()}</span>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                  </div>
-                </div>
 
-                <div className="text-[10px] space-y-0.5 border-b border-black pb-1">
-                  <div className="flex justify-between"><span>Subtotal:</span><span>৳41,500</span></div>
-                  <div className="flex justify-between"><span>Shipping:</span><span>৳0</span></div>
-                  <div className="flex justify-between font-bold text-[11px]"><span>Total:</span><span>৳41,500</span></div>
-                  <div className="flex justify-between"><span>Paid:</span><span>৳41,500</span></div>
-                  <div className="flex justify-between font-bold"><span>Balance Due:</span><span>৳0</span></div>
-                  <div className="text-center font-bold mt-1 bg-neutral-100 p-0.5 border border-black">
-                    STATUS: PAID / VERIFIED
-                  </div>
-                </div>
-
-                {includeQrCode && (
-                  <div className="text-center pt-1">
-                    <div className="text-[9px] font-bold mb-1">DSLink Pay QR</div>
-                    <div className="inline-block bg-neutral-200 p-2 border border-black">
-                      <QrCode className="w-12 h-12 mx-auto text-black" />
+                    <div className="text-[10px] space-y-0.5 border-b border-black pb-1">
+                      <div className="flex justify-between"><span>Subtotal:</span><span>৳{invSubtotal.toLocaleString()}</span></div>
+                      <div className="flex justify-between"><span>Shipping:</span><span>৳{invShipping.toLocaleString()}</span></div>
+                      <div className="flex justify-between font-bold text-[11px]"><span>Total:</span><span>৳{invTotal.toLocaleString()}</span></div>
+                      <div className="flex justify-between"><span>Paid:</span><span>৳{invPaid.toLocaleString()}</span></div>
+                      <div className="flex justify-between font-bold"><span>Balance Due:</span><span>৳{invDue.toLocaleString()}</span></div>
+                      <div className="text-center font-bold mt-1 bg-neutral-100 p-0.5 border border-black">
+                        STATUS: {invStatus}
+                      </div>
                     </div>
-                    <div className="text-[8px] text-neutral-600 mt-0.5">Scan to Pay via bKash/Nagad</div>
-                  </div>
-                )}
 
-                <div className="text-[8px] text-center text-neutral-600 pt-1 border-t border-black">
-                  Thank you for choosing DSLink! devsparksoft.com.bd
-                </div>
-              </div>
+                    {includeQrCode && (
+                      <div className="text-center pt-1">
+                        <div className="text-[9px] font-bold mb-1">DSLink Pay QR</div>
+                        <div className="inline-block bg-neutral-200 p-2 border border-black">
+                          <QrCode className="w-12 h-12 mx-auto text-black" />
+                        </div>
+                        <div className="text-[8px] text-neutral-600 mt-0.5">Scan to Pay via DSLink Pay / Bangla QR</div>
+                      </div>
+                    )}
+
+                    <div className="text-[8px] text-center text-neutral-600 pt-1 border-t border-black">
+                      Thank you for choosing DSLink! devsparksoft.com.bd
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -585,7 +739,7 @@ export const AdminThermalPrinterHub: React.FC = () => {
                     type="email"
                     placeholder="customer@example.com"
                     value={newCustEmail}
-                    onChange={(e) => setNewCustEmail(e.target.value)}
+                    onChange={(e) => handleEmailChange(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg bg-black/55 border border-white/15 text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
@@ -599,6 +753,25 @@ export const AdminThermalPrinterHub: React.FC = () => {
                     className="w-full px-3 py-2 rounded-lg bg-black/55 border border-white/15 text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
+                {matchedExistingCustomer && (
+                  <div className="md:col-span-2 p-3 rounded-lg border border-amber-400/50 bg-amber-950/35 text-amber-200 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <strong>Existing customer match found:</strong> {matchedExistingCustomer.customerName} (
+                      {matchedExistingCustomer.customerWhatsapp || matchedExistingCustomer.phone})
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCustomer(matchedExistingCustomer);
+                        setCustomerMode("existing");
+                        setMatchedExistingCustomer(null);
+                      }}
+                      className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-black font-bold cursor-pointer"
+                    >
+                      Use Saved Customer
+                    </button>
+                  </div>
+                )}
                 <div className="md:col-span-2">
                   <label className="text-neutral-400 block mb-1">Delivery Address *</label>
                   <textarea

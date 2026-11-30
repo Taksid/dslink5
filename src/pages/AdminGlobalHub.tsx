@@ -25,6 +25,7 @@ import { AdminDSLinkPayPanel } from '../components/AdminDSLinkPayPanel';
 import AdminSubscriberBillingPanel from '../components/AdminSubscriberBillingPanel';
 import { AdminTopUpFulfillmentPanel } from '../components/AdminTopUpFulfillmentPanel';
 import { AdminRetailerHubPanel } from '../components/AdminRetailerHubPanel';
+import { AdminThermalPrinterHub } from '../components/AdminThermalPrinterHub';
 import { syncAdminProductPriceToServer, useCentralPricing, formatBdt } from '../lib/pricingConfig';
 
 interface AdminGlobalHubProps {
@@ -76,6 +77,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     | 'packages-catalogs'
     | 'top-up-fulfillment'
     | 'dslink-pay'
+    | 'thermal-printer'
     | 'reseller-management'
     | 'applications'
     | 'pending-reseller-orders'
@@ -96,6 +98,8 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       if (tabParam === 'subscribers') return 'subscribers';
       if (tabParam === 'packages' || tabParam === 'packages-catalogs') return 'packages-catalogs';
       if (tabParam === 'top-up' || tabParam === 'top-up-fulfillment') return 'top-up-fulfillment';
+      if (tabParam === 'dslink-pay') return 'dslink-pay';
+      if (tabParam === 'thermal-printer' || tabParam === 'sticker' || tabParam === 'sticker-maker') return 'thermal-printer';
       if (tabParam === 'print-labels') return 'print-labels';
       if (tabParam === 'pending-reseller-orders') return 'pending-reseller-orders';
       if (tabParam === 'reseller-management') return 'reseller-management';
@@ -155,22 +159,40 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     if (!email) return;
     setLoading(true);
     setAuthError(null);
+    const parseJsonSafe = async (res: Response) => {
+      const text = await res.text();
+      try {
+        return text ? JSON.parse(text) : null;
+      } catch {
+        return null;
+      }
+    };
     try {
       const [overviewRes, resellerRes] = await Promise.all([
-        fetch('/api/admin/overview', { headers: { 'x-admin-email': email } }),
-        fetch('/api/admin/reseller/overview', { headers: { 'x-admin-email': email } }),
+        fetch('/api/admin/overview', {
+          headers: { 'x-admin-email': email, Accept: 'application/json' },
+          cache: 'no-store',
+        }),
+        fetch('/api/admin/reseller/overview', {
+          headers: { 'x-admin-email': email, Accept: 'application/json' },
+          cache: 'no-store',
+        }).catch(() => null),
       ]);
-      const overviewData = await overviewRes.json();
-      const resellerData = await resellerRes.json();
+      const overviewData = await parseJsonSafe(overviewRes);
+      const resellerData = resellerRes ? await parseJsonSafe(resellerRes) : null;
 
       if (!overviewRes.ok || !overviewData?.success) {
-        setAuthError(overviewData?.error || 'Unauthorized admin email.');
+        const statusHint = !overviewData ? ` (HTTP ${overviewRes.status})` : '';
+        setAuthError(
+          overviewData?.error ||
+            `Admin API returned an unexpected response${statusHint}. Please click Verify & Refresh.`
+        );
         setOverview(null);
       } else {
         setOverview(overviewData);
         setIntlFeeInput(String(overviewData.shippingConfig?.internationalFeeBdt ?? 2500));
         setBlockedInput((overviewData.shippingConfig?.blockedCountries || []).join(','));
-        if (resellerRes.ok && resellerData?.success) {
+        if (resellerRes && resellerRes.ok && resellerData?.success) {
           setResellerAdminData({
             applications: resellerData.applications || [],
             resellerOrders: resellerData.resellerOrders || [],
@@ -188,8 +210,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           // ignore
         }
       }
-    } catch {
-      setAuthError('Failed to connect to admin API.');
+    } catch (err: any) {
+      setAuthError(
+        `Failed to connect to admin API (${err?.message || 'network error'}). Check server connectivity and retry.`
+      );
     } finally {
       setLoading(false);
     }
@@ -466,6 +490,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
               { id: 'packages-catalogs', label: 'Packages & Kit Categories' },
               { id: 'top-up-fulfillment', label: 'Starlink Top-Up & Chat' },
               { id: 'dslink-pay', label: 'DSLink Pay ও অর্ডার' },
+              { id: 'thermal-printer', label: '50mm Sticker & Thermal Printer' },
               { id: 'global-operations', label: 'Storefront Pricing & Warranty' },
             ] as const
           ).map((nav) => (
@@ -535,6 +560,11 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         {/* ================= SECTION 0: DSLINK PAY & CUSTOMER ORDERS ================= */}
         {activeSection === 'dslink-pay' && (
           <AdminDSLinkPayPanel adminEmail={adminEmail} onNavigate={onNavigate} />
+        )}
+
+        {/* ================= SECTION 0B: 50MM STICKER MAKER & THERMAL PRINTER HUB ================= */}
+        {activeSection === 'thermal-printer' && (
+          <AdminThermalPrinterHub adminEmail={adminEmail} />
         )}
 
         {/* ================= SECTION 1: RESELLER MANAGEMENT ================= */}

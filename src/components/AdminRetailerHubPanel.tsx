@@ -104,12 +104,20 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
     setError(null);
     try {
       const res = await fetch('/api/admin/retailer-hub/overview', {
-        headers: { 'x-admin-email': adminEmail.trim() },
+        headers: { 'x-admin-email': adminEmail.trim(), Accept: 'application/json' },
         cache: 'no-store',
       });
-      const json = await res.json();
+      const text = await res.text();
+      let json: any = null;
+      try {
+        json = text ? JSON.parse(text) : null;
+      } catch {
+        json = null;
+      }
       if (!res.ok || !json?.success) {
-        setError(json?.error || 'Could not load Retailer Hub overview.');
+        setError(
+          json?.error || `Could not load Retailer Hub overview (HTTP ${res.status}).`
+        );
       } else {
         setData({
           applications: json.applications || [],
@@ -121,8 +129,8 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
           emailJobs: json.emailJobs || [],
         });
       }
-    } catch {
-      setError('Network error loading Retailer Hub data.');
+    } catch (err: any) {
+      setError(`Network error loading Retailer Hub data (${err?.message || 'retry'}).`);
     } finally {
       setLoading(false);
     }

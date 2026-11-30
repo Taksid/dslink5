@@ -1,7 +1,20 @@
 import app, { serverReady } from '../server';
 
 export default async function handler(req: any, res: any) {
-  await serverReady;
+  try {
+    await serverReady;
+  } catch (err: any) {
+    console.error('[Vercel API] serverReady error:', err?.message || err);
+    if (!res.headersSent) {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.status(500).json({
+        success: false,
+        error: 'Server initialization error. Please retry shortly.',
+      });
+    }
+    return;
+  }
+
   try {
     const rawUrl = String(req.url || '/');
     const qIdx = rawUrl.indexOf('?');
@@ -36,6 +49,17 @@ export default async function handler(req: any, res: any) {
   } catch {
     // Keep original req.url if parsing fails
   }
-  return app(req, res);
-}
 
+  try {
+    return app(req, res);
+  } catch (err: any) {
+    console.error('[Vercel API] Express dispatch error:', err?.message || err);
+    if (!res.headersSent) {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.status(500).json({
+        success: false,
+        error: 'API request handler error.',
+      });
+    }
+  }
+}

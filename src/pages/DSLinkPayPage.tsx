@@ -558,6 +558,37 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
     }
   };
 
+  const handleSwitchCodToOnline = async () => {
+    if (!paymentRequest || submitting) return;
+    setSubmitError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch(
+        `/api/pay/${encodeURIComponent(paymentRequest.token)}/pay-online-instead`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (data?.paymentRequest) {
+        setPaymentRequest(data.paymentRequest);
+        setCompletionOutcome(null);
+      } else if (!res.ok) {
+        setSubmitError(data?.error || 'অনলাইন পেমেন্ট অপশন চালু করা যায়নি।');
+      }
+    } catch {
+      setSubmitError('নেটওয়ার্ক ত্রুটি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const isCodOrderConfirmedViaQuery = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('cod') === 'confirmed';
+  }, []);
+
   const statusMeta = paymentRequest ? getDSLinkPayStatusMeta(paymentRequest.status) : null;
   const isProcessingNow =
     submitting ||
@@ -1514,6 +1545,60 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                         </dd>
                       </div>
                     </dl>
+                    {/* DSLink Pay Link stays active alongside COD */}
+                    <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 space-y-2.5">
+                      <div className="text-xs font-bold text-slate-900">
+                        COD-এর সাথে DSLink Pay লিংক সক্রিয় রয়েছে (Pay Online Anytime)
+                      </div>
+                      <p className="text-xs text-slate-700 leading-relaxed">
+                        আপনি চাইলে ডেলিভারির সময় নগদ পরিশোধ করতে পারেন, অথবা এখনই এই DSLink Pay লিংক দিয়ে bKash, Nagad, Bangla QR বা ব্যাংক ট্রান্সফারে অনলাইনে পেমেন্ট করতে পারেন।
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={handleSwitchCodToOnline}
+                          className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>এখনই DSLink Pay-এ অনলাইনে পেমেন্ট করুন</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopy(
+                              'cod-pay-link',
+                              typeof window !== 'undefined' ? window.location.href : ''
+                            )
+                          }
+                          className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 font-semibold text-xs cursor-pointer"
+                        >
+                          {copiedKey === 'cod-pay-link' ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                              <span>DSLink Pay লিংক কপি হয়েছে</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5 text-sky-700" aria-hidden="true" />
+                              <span>DSLink Pay লিংক কপি করুন</span>
+                            </>
+                          )}
+                        </button>
+                        <a
+                          href={`https://wa.me/8801326370218?text=${encodeURIComponent(
+                            `Hello DSLink, my COD order #${paymentRequest.orderId || paymentRequest.requestRef} is confirmed.`
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>WhatsApp-এ যোগাযোগ</span>
+                        </a>
+                      </div>
+                    </div>
+
                     {completionOutcome === 'cod' && (
                       <div className="rounded-lg border border-emerald-200 bg-white p-3 space-y-2.5">
                         <p className="text-xs sm:text-sm font-semibold text-slate-800" data-testid="checkout-countdown-text">
@@ -1595,6 +1680,19 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                 {/* ACTIVE PAYABLE VIEW: BUILD STRICTLY FROM SERVER-APPROVED eligibleMethods */}
                 {statusMeta.acceptsPayment && (
                   <div className="space-y-4">
+                    {isCodOrderConfirmedViaQuery && (
+                      <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 space-y-2 text-xs sm:text-sm text-emerald-950">
+                        <div className="flex items-center gap-2 font-extrabold text-emerald-900">
+                          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
+                          <span>
+                            আপনার Cash on Delivery (COD) অর্ডার #{paymentRequest.orderId || paymentRequest.requestRef} নিশ্চিত হয়েছে!
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-700 leading-relaxed">
+                          ডেলিভারির সময় <strong>{fmt(paymentRequest.requestedAmount)} {paymentRequest.currency}</strong> নগদ পরিশোধ করুন — অথবা নিচের <strong>DSLink Pay</strong> অপশনগুলো ব্যবহার করে এখনই অনলাইনে পেমেন্ট করতে পারেন। এই লিংকটি সংরক্ষণ করে রাখুন।
+                        </p>
+                      </div>
+                    )}
                     {paymentRequest.status === 'rejected' && paymentRequest.rejectionReason && (
                       <div
                         role="alert"

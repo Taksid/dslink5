@@ -150,7 +150,10 @@ import {
   DEFAULT_RENTAL_SHIPPING_FEE_BDT,
   RENTAL_SUBSCRIPTION_PLANS,
   computeEligibleMethodsForPaymentRequest,
+  convertBdtToUsdServer,
+  convertUsdToBdtServer,
   evaluateCheckoutEligibility,
+  normalizeBdtPerUsdRate,
   roundCurrencyAmount,
   toMinorUnits,
   type DSLinkPricingAndShippingRulesConfig,
@@ -1117,7 +1120,7 @@ const hydratePricingFromFirestore = async () => {
       const legacyOutdatedCorePrices: Record<string, number[]> = {
         "starlink-rental-kit": [0, 2700, 2800],
         "starlink-standard-4x": [39999, 40500, 47000, 49500],
-        "starlink-standard-4x-bd-residential": [18500, 12500],
+        "starlink-standard-4x-bd-residential": [11500, 12500, 18500],
         "starlink-mini-kit": [22500, 26500],
       };
       if (legacyOutdatedCorePrices[id]?.includes(Math.round(numericPrice))) {
@@ -1462,6 +1465,42 @@ async function startServer() {
 
   app.use(express.json({ limit: "5mb" }));
 
+  // Trusted-origin CORS & preflight handling for DSLink storefront/admin domains (never wildcard on authenticated routes)
+  app.use("/api", (req, res, next) => {
+    const origin = String(req.headers.origin || "").trim();
+    if (origin) {
+      try {
+        const parsedOrigin = new URL(origin);
+        const host = parsedOrigin.hostname.toLowerCase();
+        const isTrusted =
+          host === "devsparksoft.com.bd" ||
+          host.endsWith(".devsparksoft.com.bd") ||
+          host === "dslink.cyou" ||
+          host.endsWith(".dslink.cyou") ||
+          host.endsWith(".vercel.app") ||
+          host.endsWith(".run.app") ||
+          host === "localhost" ||
+          host === "127.0.0.1";
+        if (isTrusted) {
+          res.setHeader("Access-Control-Allow-Origin", origin);
+          res.setHeader("Vary", "Origin");
+          res.setHeader("Access-Control-Allow-Credentials", "true");
+          res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+          res.setHeader(
+            "Access-Control-Allow-Headers",
+            "Content-Type, Authorization, x-admin-email, x-admin-secret, x-retailer-token, x-requested-with"
+          );
+        }
+      } catch {
+        // Ignore malformed Origin header
+      }
+    }
+    if (req.method === "OPTIONS") {
+      return res.status(204).end();
+    }
+    next();
+  });
+
   // Trusted platform/edge IP geolocation resolver (country-level only; never collects, caches, or returns raw IPs).
   const VARY_GEO_HEADERS =
     "cf-ipcountry, x-vercel-ip-country, x-appengine-country, cloudfront-viewer-country, fastly-client-country, x-country-code";
@@ -1703,15 +1742,14 @@ async function startServer() {
         : "upfront";
     const codAdvanceBdt = Math.max(0, Math.round(Number(process.env.DSLINK_COD_ADVANCE_BDT || 0) || 0));
     const parsedUsdRate = Number(process.env.DSLINK_USD_RATE);
-    const bdtToUsdRate =
-      Number.isFinite(parsedUsdRate) && parsedUsdRate > 0 ? parsedUsdRate : DEFAULT_BDT_TO_USD_RATE;
+    const bdtToUsdRate = normalizeBdtPerUsdRate(parsedUsdRate);
     const rawIntlUsd = process.env.DSLINK_INTL_SHIPPING_USD;
     const parsedIntlUsd =
       rawIntlUsd !== undefined && String(rawIntlUsd).trim() !== "" ? Number(rawIntlUsd) : null;
     const internationalShippingUsd =
       typeof parsedIntlUsd === "number" && Number.isFinite(parsedIntlUsd) && parsedIntlUsd >= 0
         ? roundCurrencyAmount(parsedIntlUsd, "USD")
-        : roundCurrencyAmount(serverShippingConfig.internationalFeeBdt / bdtToUsdRate, "USD");
+        : convertBdtToUsdServer(serverShippingConfig.internationalFeeBdt, bdtToUsdRate);
 
     return res.json({
       success: true,
@@ -2547,6 +2585,9 @@ async function startServer() {
       warrantyClaims: warrantyClaims.slice(0, 100),
       refundClaims: refundClaims.slice(0, 100),
       inquiries: inMemoryInquiries.slice(0, 100),
+      orders: inMemoryOrders.slice(0, 200),
+      subscribers: subscriberBillingStore.subscribers.slice(0, 300),
+      invoices: subscriberBillingStore.invoices.slice(0, 300),
       auditLogs: serverAuditLogs.slice(0, 100),
     });
   });
@@ -3044,8 +3085,7 @@ async function startServer() {
     const codAdvanceBdt = Math.max(0, Math.round(Number(process.env.DSLINK_COD_ADVANCE_BDT || 0) || 0));
 
     const parsedUsdRate = Number(process.env.DSLINK_USD_RATE);
-    const bdtToUsdRate =
-      Number.isFinite(parsedUsdRate) && parsedUsdRate > 0 ? parsedUsdRate : DEFAULT_BDT_TO_USD_RATE;
+    const bdtToUsdRate = normalizeBdtPerUsdRate(parsedUsdRate);
 
     const rawIntlUsd = process.env.DSLINK_INTL_SHIPPING_USD;
     const parsedIntlUsd =
@@ -3078,7 +3118,7 @@ async function startServer() {
     const internationalShippingUsd =
       typeof rules.internationalShippingUsd === "number"
         ? rules.internationalShippingUsd
-        : roundCurrencyAmount(rules.internationalShippingBdt / rules.bdtToUsdRate, "USD");
+        : convertBdtToUsdServer(rules.internationalShippingBdt, rules.bdtToUsdRate);
 
     const warnings: string[] = [];
     if (!stripeEnabled) {
@@ -3098,7 +3138,7 @@ async function startServer() {
       warnings.push("SENDER_EMAIL is not configured — outbound email will fall back to Resend default sender.");
     }
     if (!process.env.DSLINK_USD_RATE) {
-      warnings.push(`DSLINK_USD_RATE is not explicitly set — using default server USD conversion rate (${DEFAULT_BDT_TO_USD_RATE} USD/BDT).`);
+      warnings.push(`DSLINK_USD_RATE is not explicitly set — using default server USD conversion rate (${DEFAULT_BDT_TO_USD_RATE} BDT/USD).`);
     }
     if (!process.env.DSLINK_INTL_SHIPPING_USD) {
       warnings.push(`DSLINK_INTL_SHIPPING_USD is not explicitly set — converting ৳${rules.internationalShippingBdt} shipping to $${internationalShippingUsd.toFixed(2)} USD.`);
@@ -3294,11 +3334,10 @@ async function startServer() {
         invoice.currency
       );
       const payableMinor = toMinorUnits(payableNow, invoice.currency);
-      const rulesRate = Number(getDSLinkRulesConfig().bdtToUsdRate) || 122;
       const payableBdt =
         invoice.currency === "BDT"
           ? Math.round(payableNow)
-          : Math.round(rulesRate > 1 ? payableNow * rulesRate : payableNow / rulesRate);
+          : convertUsdToBdtServer(payableNow, getDSLinkRulesConfig().bdtToUsdRate);
 
       const stripeLiveAndEnabled =
         isStripeConfiguredAndEnabled() &&
@@ -5350,7 +5389,10 @@ async function startServer() {
       paymentType: opts.paymentType,
       requestedAmount: amount,
       requestedAmountMinor: toMinorUnits(amount, currency),
-      requestedAmountBdt: currency === "BDT" ? Math.round(amount) : Math.round(amount / getDSLinkRulesConfig().bdtToUsdRate),
+      requestedAmountBdt:
+        currency === "BDT"
+          ? Math.round(amount)
+          : convertUsdToBdtServer(amount, getDSLinkRulesConfig().bdtToUsdRate),
       currency,
       eligibleMethods,
       status: "pending",
@@ -6330,7 +6372,7 @@ async function startServer() {
     reqRec.requestedAmountBdt =
       reqRec.currency === "BDT"
         ? Math.round(nextAmount)
-        : Math.round(nextAmount / getDSLinkRulesConfig().bdtToUsdRate);
+        : convertUsdToBdtServer(nextAmount, getDSLinkRulesConfig().bdtToUsdRate);
     if (amountChanged) {
       // Force fresh Stripe PaymentIntent / Checkout Session for the updated amount
       reqRec.stripePaymentIntentId = undefined;
@@ -6737,6 +6779,46 @@ async function startServer() {
       invoiceRevision: revisionRecord.revision,
       confirmationRef: reqRec.confirmationRef,
       message: DSLINK_PAY_MESSAGES_BN.manualSubmitSuccess,
+      paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+    });
+  });
+
+  // Allow customer who selected Cash on Delivery (COD) to pay online anytime via the same DSLink Pay link
+  app.post("/api/pay/:token/pay-online-instead", rateLimitMutation(20), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    const token = String(req.params.token || "").trim();
+    if (!PAY_TOKEN_REGEX.test(token)) {
+      return res.status(404).json({ success: false, error: "Invalid payment link." });
+    }
+    const reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
+    if (!reqRec) {
+      return res.status(404).json({ success: false, error: "Payment link not found." });
+    }
+    const ctx = resolveRequestContext(reqRec);
+    if (!ctx.entity) {
+      return res.status(404).json({ success: false, error: "Associated order or draft not found." });
+    }
+    if (reqRec.status !== "cod_selected") {
+      return res.json({
+        success: true,
+        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+      });
+    }
+    const nowIso = new Date().toISOString();
+    reqRec.status = "pending";
+    reqRec.updatedAt = nowIso;
+    if (!Array.isArray(reqRec.reviewHistory)) reqRec.reviewHistory = [];
+    reqRec.reviewHistory.push({
+      at: nowIso,
+      action: "reopened_for_online_pay",
+      actor: "customer",
+      expectedAmount: reqRec.requestedAmount,
+      note: "Customer opted to pay online via DSLink Pay alongside COD order",
+    });
+    await persistPaymentRequestRecord(reqRec);
+    return res.json({
+      success: true,
       paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
     });
   });
@@ -9676,9 +9758,7 @@ async function startServer() {
   };
 
   const convertTopUpBdtToUsd = (bdtAmount: number): number => {
-    const rate = Number(getDSLinkRulesConfig().bdtToUsdRate) || 122;
-    const usd = rate > 1 ? bdtAmount / rate : bdtAmount * rate;
-    return roundCurrencyAmount(usd, "USD");
+    return convertBdtToUsdServer(bdtAmount, getDSLinkRulesConfig().bdtToUsdRate);
   };
 
   const calculateServerTopUpQuote = (params: {
@@ -10915,6 +10995,9 @@ async function startServer() {
 
   // Admin: Create Invoice with Automatic Customer Creation & Idempotency
   app.post("/api/admin/invoices/create-with-customer", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: "Admin authorization required." });
+    }
     try {
       const body = req.body || {};
       const idempotencyKey = String(body.idempotencyKey || "").trim();
@@ -10924,6 +11007,13 @@ async function startServer() {
           return res.json({ success: true, reused: true, invoice: existingInv });
         }
       }
+
+      const normalizeBdPhoneDigits = (raw: unknown): string => {
+        const digits = String(raw || "").replace(/[^0-9]/g, "");
+        if (digits.startsWith("8801") && digits.length === 13) return digits.slice(2);
+        if (digits.startsWith("01") && digits.length === 11) return digits;
+        return digits;
+      };
 
       const customerMode = body.customerMode || "new";
       let customerRecord: any = null;
@@ -10936,25 +11026,32 @@ async function startServer() {
         const custData = body.customer || {};
         const custName = String(custData.name || custData.customerName || "Valued Customer").trim();
         const custPhone = String(custData.phone || custData.customerWhatsapp || "+8801700000000").trim();
-        const custEmail = String(custData.email || custData.customerEmail || `${Math.random().toString(36).slice(2, 8)}@dslink.local`).trim();
-        const custAddress = String(custData.address || "Dhaka, Bangladesh").trim();
+        const custEmail = String(custData.email || custData.customerEmail || "").trim();
+        const custAddress = String(custData.address || custData.deliveryAddress || "Dhaka, Bangladesh").trim();
         const custKit = String(custData.kitNumber || custData.starlinkKitNumber || `KIT${Math.floor(10000000 + Math.random() * 90000000)}`).trim();
+        const normalizedIncomingPhone = normalizeBdPhoneDigits(custPhone);
 
-        const matched = subscriberBillingStore.subscribers.find(
-          (s: any) =>
-            (s.customerWhatsapp && s.customerWhatsapp.replace(/[^0-9+]/g, "") === custPhone.replace(/[^0-9+]/g, "")) ||
-            (s.customerEmail && s.customerEmail.toLowerCase() === custEmail.toLowerCase())
-        );
+        const matched = subscriberBillingStore.subscribers.find((s: any) => {
+          const existingPhone = normalizeBdPhoneDigits(s.customerWhatsapp || s.phone);
+          const phoneMatch = Boolean(normalizedIncomingPhone && existingPhone && existingPhone === normalizedIncomingPhone);
+          const emailMatch = Boolean(
+            custEmail &&
+              s.customerEmail &&
+              s.customerEmail.toLowerCase() === custEmail.toLowerCase()
+          );
+          return phoneMatch || emailMatch;
+        });
 
         if (matched) {
           customerRecord = matched;
         } else {
           const newCustId = `CUST-${Math.floor(1000 + Math.random() * 9000)}`;
+          const effectiveEmail = custEmail || `${newCustId.toLowerCase()}@dslink.local`;
           customerRecord = {
             id: `SUB-${Math.floor(1000 + Math.random() * 9000)}`,
             customerId: newCustId,
             customerName: custName,
-            customerEmail: custEmail,
+            customerEmail: effectiveEmail,
             customerWhatsapp: custPhone,
             kitNumber: custKit,
             starlinkKitNumber: custKit,
@@ -11845,7 +11942,9 @@ async function startServer() {
     });
   } else {
     // Start Vite middleware initialization dynamically only in local development.
-    const vitePromise = import("vite").then(({ createServer: createViteServer }) =>
+    // Indirect specifier prevents Vercel serverless nft bundler from tracing dev-only Vite dependencies.
+    const vitePkgName = "vite";
+    const vitePromise = import(/* @vite-ignore */ vitePkgName).then(({ createServer: createViteServer }) =>
       createViteServer({
         server: { middlewareMode: true, allowedHosts: true, hmr: false, ws: false },
         appType: "custom",

@@ -285,9 +285,14 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const selectedServicePlanChargeBdt = activeSelectedPlan ? activeSelectedPlan.monthlyFeeBdt : 0;
 
   // Configurable Full vs. 30% Advance eligibility (non-rental Bangladesh purchase kits)
+  const [selectedCheckoutPayment, setSelectedCheckoutPayment] = useState<'dslink_pay' | 'cod'>('dslink_pay');
   const advance30Eligible = Boolean(
     checkoutEval.isBangladesh && !hasRental && checkoutEval.payableNowAmount >= 100
   );
+  const effectiveCheckoutMethod: 'dslink_pay' | 'cod' =
+    codAvailable && !hasRental && checkoutEval.codAdvanceRequiredAmount === 0
+      ? selectedCheckoutPayment
+      : 'dslink_pay';
   const activePaymentPlanMode: 'full' | 'advance_30' = advance30Eligible ? paymentPlanMode : 'full';
   const advance30Amount = advance30Eligible
     ? Math.round(checkoutEval.payableNowAmount * 0.3)
@@ -563,8 +568,8 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
           countryCode,
           currency,
           checkoutMode: checkoutAccountMode,
-          paymentMethod: 'dslink_pay',
-          paymentPlanMode: activePaymentPlanMode,
+          paymentMethod: effectiveCheckoutMethod,
+          paymentPlanMode: effectiveCheckoutMethod === 'cod' ? 'full' : activePaymentPlanMode,
           requireDeliveryAddress: true,
           checkoutIdempotencyKey,
           servicePlanId: activeSelectedPlan ? activeSelectedPlan.id : null,
@@ -622,7 +627,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
             customerEmail: email.trim() || starlinkSetupEmail.trim(),
             customerPhone: phone.trim(),
             deliveryAddress: combinedStreetAddress,
-            paymentMethod: 'DSLink Pay',
+            paymentMethod: effectiveCheckoutMethod === 'cod' ? 'Cash on Delivery (COD) + DSLink Pay' : 'DSLink Pay',
             totalAmount: checkoutEval.payableNowAmount,
             shippingAmount: checkoutEval.shippingFeeAmount,
           }),
@@ -632,7 +637,11 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
       }
 
       clear();
-      const targetPayPath = String(data.paymentRequest.payPath);
+      const basePayPath = String(data.paymentRequest.payPath);
+      const targetPayPath =
+        effectiveCheckoutMethod === 'cod'
+          ? `${basePayPath}${basePayPath.includes('?') ? '&' : '?'}cod=confirmed`
+          : basePayPath;
       if (onNavigate) {
         onNavigate(targetPayPath);
       } else {
@@ -1607,8 +1616,52 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                 )}
               </div>
 
+              {/* Payment Option Selector: DSLink Pay Online OR Cash on Delivery (COD) with DSLink Pay Link */}
+              {codAvailable && !hasRental && checkoutEval.codAdvanceRequiredAmount === 0 && (
+                <div className="rounded-lg border border-slate-700 bg-[#04070c] p-3.5 space-y-2.5">
+                  <div className="text-xs font-bold text-white">
+                    পেমেন্ট মাধ্যম নির্বাচন করুন (Payment Method — COD + DSLink Pay)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCheckoutPayment('dslink_pay')}
+                      className={`rounded-lg border p-2.5 text-left cursor-pointer transition-colors ${
+                        effectiveCheckoutMethod === 'dslink_pay'
+                          ? 'border-cyan-400 bg-cyan-950/35 text-white'
+                          : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">DSLink Pay (Online / QR / Bank / COD)</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        bKash, Nagad, Bangla QR, NPSB Bank, অথবা COD সব অপশন এক পেজে
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCheckoutPayment('cod');
+                        setPaymentPlanMode('full');
+                      }}
+                      className={`rounded-lg border p-2.5 text-left cursor-pointer transition-colors ${
+                        effectiveCheckoutMethod === 'cod'
+                          ? 'border-emerald-400 bg-emerald-950/35 text-white'
+                          : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-emerald-300">
+                        Cash on Delivery (COD) + DSLink Pay লিংক
+                      </div>
+                      <div className="text-[11px] text-slate-300 mt-0.5">
+                        ডেলিভারিতে নগদ পরিশোধ করুন + যেকোনো সময় DSLink Pay লিংকে অনলাইনে পরিশোধের সুবিধা থাকছে
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Configurable Full Payment vs. 30% Advance selector for eligible BD purchase kits */}
-              {advance30Eligible && (
+              {advance30Eligible && effectiveCheckoutMethod === 'dslink_pay' && (
                 <div className="rounded-lg border border-slate-700 bg-[#04070c] p-3.5 space-y-2.5">
                   <div className="text-xs font-bold text-white">
                     Payment Plan (Full Payment or 30% Advance)
@@ -1695,6 +1748,11 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                     ? 'Choose your monthly plan to continue'
                     : !carrierAvailable
                     ? `Submit Delivery Inquiry (${countryConfig.name})`
+                    : effectiveCheckoutMethod === 'cod'
+                    ? `COD অর্ডার নিশ্চিত করুন + DSLink Pay লিংক নিন (${formatPayAmount(
+                        checkoutEval.payableNowAmount,
+                        checkoutEval.currency
+                      )})`
                     : `পেমেন্টে এগিয়ে যান · Continue to Payment (${formatPayAmount(
                         effectivePayNowAmount,
                         checkoutEval.currency

@@ -61,7 +61,7 @@ export const RENTAL_SUBSCRIPTION_PLANS: readonly RentalSubscriptionPlanConfig[] 
 export const RENTAL_SHIPPING_EXCLUSION_NOTICE_BN =
   'শিপিং চার্জ অগ্রিম পরিশোধ করুন। সাবস্ক্রিপশন চার্জ কিট হাতে পাওয়ার পর বা অ্যাক্টিভেশনের সময় পরিশোধ করুন।';
 
-export const DEFAULT_BDT_TO_USD_RATE = 0.00825; // ~121.21 BDT = 1 USD
+export const DEFAULT_BDT_TO_USD_RATE = 122; // 122 BDT = 1 USD
 export const DEFAULT_RENTAL_SHIPPING_FEE_BDT = 500;
 
 export function classifyCatalogProduct(product: Pick<CentralProductPrice, 'id' | 'category' | 'variantType' | 'globalDeliveryAvailable'>): ProductClass {
@@ -95,10 +95,28 @@ export function toMinorUnits(amount: number, currency: DSLinkPayCurrency): numbe
   return Math.round(safe) * 100;
 }
 
-export function convertBdtToUsdServer(bdtAmount: number, bdtToUsdRate: number): number {
+export function normalizeBdtPerUsdRate(rawRate?: number | null): number {
+  const rate = Number(rawRate);
+  if (!Number.isFinite(rate) || rate <= 0) {
+    return DEFAULT_BDT_TO_USD_RATE;
+  }
+  // Support both conventions safely:
+  // - rate > 1: BDT per 1 USD (e.g. 122)
+  // - 0 < rate <= 1: legacy USD per 1 BDT (e.g. 0.00825 -> ~121.21 BDT/USD)
+  return rate > 1 ? rate : 1 / rate;
+}
+
+export function convertBdtToUsdServer(bdtAmount: number, bdtToUsdRate?: number | null): number {
   const safeBdt = Number.isFinite(bdtAmount) ? Math.max(0, amountOrZero(bdtAmount)) : 0;
-  const rate = Number.isFinite(bdtToUsdRate) && bdtToUsdRate > 0 ? bdtToUsdRate : DEFAULT_BDT_TO_USD_RATE;
-  return Math.round((safeBdt / rate) * 100) / 100;
+  const bdtPerUsd = normalizeBdtPerUsdRate(bdtToUsdRate);
+  const usd = safeBdt / bdtPerUsd;
+  return Math.round(usd * 100) / 100;
+}
+
+export function convertUsdToBdtServer(usdAmount: number, bdtToUsdRate?: number | null): number {
+  const safeUsd = Number.isFinite(usdAmount) ? Math.max(0, amountOrZero(usdAmount)) : 0;
+  const bdtPerUsd = normalizeBdtPerUsdRate(bdtToUsdRate);
+  return Math.round(safeUsd * bdtPerUsd);
 }
 
 function amountOrZero(val: number): number {
