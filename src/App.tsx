@@ -29,6 +29,7 @@ import {
 import { OrderConfirmedPopup } from './components/OrderConfirmedPopup';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { Preloader3D } from './components/Preloader3D';
 import { SiteHeader } from './components/SiteHeader';
 import { Footer } from './components/Footer';
 import { useIpGeolocationLanguage } from './hooks/useIpGeolocationLanguage';
@@ -462,6 +463,7 @@ export default function App() {
 
   return (
     <>
+      <Preloader3D disabled={Boolean(subscriberInvoiceId)} />
       <BrandingFixer />
       <OfflineIndicator />
       {!payToken && !isPayRootRoute && !isAdminGlobalRoute && (
