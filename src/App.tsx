@@ -21,6 +21,7 @@ import { StorefrontHomePage } from './pages/StorefrontHomePage';
 import BillingPolicyPage from './pages/BillingPolicyPage';
 import SubscriberInvoiceViewPage from './pages/SubscriberInvoiceViewPage';
 import TopUpStarlinkPage from './pages/TopUpStarlinkPage';
+import { OrderCanceledPage } from './pages/OrderCanceledPage';
 import {
   getRetailerLanguageMeta,
   parsePublicRetailerRoute,
@@ -404,6 +405,7 @@ export default function App() {
     normalizedPath === '/terms/billing-policy' ||
     normalizedPath === '/legal/billing-policy';
   const isTopUpStarlinkRoute = normalizedPath === '/top-up-starlink';
+  const isOrderCanceledRoute = normalizedPath === '/order-canceled';
   const subscriberInvoiceId = normalizedPath.startsWith('/invoice/')
     ? parsedRoute.basePath.replace(/\/+$/, '').slice('/invoice/'.length).split('/')[0] || null
     : null;
@@ -579,6 +581,8 @@ export default function App() {
         />
       ) : isTopUpStarlinkRoute ? (
         <TopUpStarlinkPage />
+      ) : isOrderCanceledRoute ? (
+        <OrderCanceledPage onNavigate={navigateTo} />
       ) : isBillingPolicyRoute ? (
         <BillingPolicyPage />
       ) : subscriberInvoiceId ? (

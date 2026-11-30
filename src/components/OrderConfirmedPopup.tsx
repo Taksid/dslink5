@@ -177,21 +177,31 @@ export const OrderConfirmedPopup: React.FC<OrderConfirmedPopupProps> = ({ onNavi
             )}
           </dl>
 
+          <div className="p-3.5 rounded-xl border border-cyan-500/30 bg-cyan-950/20 text-xs space-y-1.5">
+            <div className="font-semibold text-cyan-300">
+              Shipping: 1 to 5 business days need wait (শিপিং: ১ থেকে ৫ কার্যদিবসের মধ্যে ডেলিভারি করা হবে)
+            </div>
+            <p className="text-slate-300 text-[11px] leading-relaxed">
+              পেমেন্ট কনফার্মেশনের পর আমাদের টিম দ্রুত কুরিয়ারে হস্তান্তর করবে। যেকোনো প্রয়োজনে WhatsApp-এ যোগাযোগ করুন।
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            <a
+              href="https://wa.me/8801326370218?text=Hello%20DSLink%20Support,%20I%20have%20a%20question%20about%20my%20confirmed%20order."
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer transition-colors"
+            >
+              <span>Contact WhatsApp</span>
+            </a>
             <button
               type="button"
               onClick={handleViewOrder}
-              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-extrabold text-sm cursor-pointer transition-colors"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-extrabold text-xs cursor-pointer transition-colors"
             >
               <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>অর্ডার দেখুন</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleClose}
-              className="min-h-[44px] inline-flex items-center justify-center px-4 py-2.5 rounded-lg border border-slate-700 bg-[#04070c] hover:border-slate-500 text-slate-200 font-bold text-sm cursor-pointer transition-colors"
-            >
-              বন্ধ করুন
             </button>
           </div>
         </div>
