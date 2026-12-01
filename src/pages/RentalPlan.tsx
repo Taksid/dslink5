@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
@@ -29,6 +30,13 @@ import {
   RENTAL_HERO_JPG,
   RENTAL_HERO_WEBP_SRCSET,
 } from '../lib/productMedia';
+import {
+  CustomerOrderFieldErrors,
+  CustomerOrderFieldKey,
+  focusFirstInvalidOrderField,
+  getOrCreateOrderIdempotencyKey,
+  validateCustomerOrderFields,
+} from '../lib/orderFormValidation';
 
 interface RentalPlanPageProps {
   onNavigate?: (path: string) => void;
@@ -94,14 +102,15 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
   const [selectedPlanId, setSelectedPlanId] = useState<'residential-lite' | 'residential' | ''>('');
   const [planChoiceError, setPlanChoiceError] = useState<string | null>(null);
 
-  // Checkout Address Form State -> Routes to dedicated white DSLink Pay (/pay/<secure-token>)
+  // 3 Mandatory Customer Fields ONLY (Name, Mobile Number, Full Delivery Address)
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [district, setDistrict] = useState('Dhaka');
   const [registeredAddress, setRegisteredAddress] = useState('');
-  const [notes, setNotes] = useState('');
-  const [agreePolicies, setAgreePolicies] = useState(true);
+  const [fieldErrors, setFieldErrors] = useState<CustomerOrderFieldErrors>({});
+  const fullNameRef = useRef<HTMLInputElement | null>(null);
+  const phoneRef = useRef<HTMLInputElement | null>(null);
+  const addressRef = useRef<HTMLTextAreaElement | null>(null);
+  const submittingRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -172,37 +181,27 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
     }
   };
 
-  const getOrCreateRentalIdempotencyKey = (): string => {
-    const fp = [
-      'starlink-rental-kit',
-      selectedPlanId || 'unselected',
-      phone.replace(/[^0-9]/g, ''),
-      district.trim().toLowerCase(),
-      registeredAddress.trim().toLowerCase().slice(0, 40),
-    ].join('|');
-    const storageKey = `dslink_rental_idem_${fp}`;
-    try {
-      const existing = window.sessionStorage.getItem(storageKey);
-      if (existing && existing.length >= 12) return existing;
-      const fresh = `RNTL-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-      window.sessionStorage.setItem(storageKey, fresh);
-      return fresh;
-    } catch {
-      return `RNTL-${fp.slice(0, 56)}`;
-    }
-  };
-
   const handleRentalBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current || submitting) return;
     setSubmitError(null);
     setPlanChoiceError(null);
 
-    if (selectedPlanId !== 'residential-lite' && selectedPlanId !== 'residential') {
-      const msg =
-        'Please choose your monthly plan (Residential Lite or Residential) before placing your rental order.';
-      setPlanChoiceError(msg);
-      setSubmitError(msg);
+    const validation = validateCustomerOrderFields({
+      fullName,
+      phone,
+      address: registeredAddress,
+      countryCode: 'BD',
+    });
+    setFieldErrors(validation.errors);
+
+    const missingPlan =
+      selectedPlanId !== 'residential-lite' && selectedPlanId !== 'residential';
+    if (missingPlan) {
+      setPlanChoiceError('অনুগ্রহ করে আপনার মাসিক প্ল্যান বেছে নিন (Residential Lite অথবা Residential)।');
+    }
+
+    if (missingPlan && !validation.valid) {
       const chooserEl = document.getElementById('rental-plan-chooser');
       if (chooserEl) {
         chooserEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -210,32 +209,39 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
       return;
     }
 
-    if (!agreePolicies) {
-      setSubmitError(
-        t3(
-          'অর্ডার সাবমিট করতে নীতিমালা সম্মতি বক্সে টিক (✓) দিন।',
-          'အော်ဒါတင်ရန် စည်းကမ်းချက် သဘောတူညီချက်ကို အမှန်ခြစ်ပေးပါ။',
-          'Please agree to the Legal & Policy terms before continuing.'
-        )
-      );
+    if (missingPlan) {
+      const chooserEl = document.getElementById('rental-plan-chooser');
+      if (chooserEl) {
+        chooserEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       return;
     }
 
-    if (!fullName.trim() || !phone.trim() || !registeredAddress.trim()) {
-      setSubmitError(
-        t3(
-          'অনুগ্রহ করে আপনার নাম, মোবাইল নম্বর এবং ডেলিভারি/নিবন্ধিত ঠিকানা লিখুন।',
-          'ကျေးဇူးပြု၍ အမည်၊ ဖုန်းနံပါတ်နှင့် လိပ်စာကို ဖြည့်စွက်ပါ။',
-          'Please enter your name, mobile number, and delivery address.'
-        )
-      );
+    if (!validation.valid) {
+      focusFirstInvalidOrderField(validation.firstInvalidField, {
+        fullName: fullNameRef.current,
+        phone: phoneRef.current,
+        address: addressRef.current,
+      });
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
-      const checkoutIdempotencyKey = getOrCreateRentalIdempotencyKey();
+      const cleanName = fullName.trim();
+      const cleanPhone = validation.normalizedPhone;
+      const cleanAddress = registeredAddress.trim();
       const chosenPlan = RESIDENTIAL_RENTAL_PLANS.find((p) => p.id === selectedPlanId)!;
+      const checkoutIdempotencyKey = getOrCreateOrderIdempotencyKey({
+        scope: 'rental',
+        countryCode: 'BD',
+        itemsSignature: `starlink-rental-kit:1:${chosenPlan.id}`,
+        fullName: cleanName,
+        phone: cleanPhone,
+        address: cleanAddress,
+      });
+
       const res = await fetch('/api/promos/order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -245,29 +251,14 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
           servicePlanId: chosenPlan.id,
           selectedPlanId: chosenPlan.id,
           servicePlanName: chosenPlan.nameEn,
+          servicePlanFeeBdt: chosenPlan.subFee,
           monthlyPlanFeeBdt: chosenPlan.subFee,
           quantity: 1,
           countryCode: 'BD',
           currency,
-          fullName: fullName.trim(),
-          phone: phone.trim(),
-          email: email.trim(),
-          district: district.trim() || 'Dhaka',
-          address: `${registeredAddress.trim()}${notes ? ` | Note: ${notes.trim()}` : ''}`,
-          shippingAddress: {
-            fullName: fullName.trim(),
-            phone: phone.trim(),
-            houseFlat: registeredAddress.trim(),
-            roadStreet: registeredAddress.trim(),
-            area: district.trim() || 'Dhaka',
-            cityDistrict: district.trim() || 'Dhaka',
-            stateDivision: 'Bangladesh',
-            postalCode: '1200',
-            countryCode: 'BD',
-            landmarkNote: notes.trim() || undefined,
-          },
-          paymentMethod: 'dslink_pay',
-          requireDeliveryAddress: true,
+          fullName: cleanName,
+          phone: cleanPhone,
+          address: cleanAddress,
           checkoutIdempotencyKey,
           items: [
             {
@@ -285,7 +276,28 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success || !data?.paymentRequest?.payPath) {
-        throw new Error(data?.error || 'Could not create DSLink Pay link for your rental kit.');
+        if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
+          const srvErrors: CustomerOrderFieldErrors = {
+            ...(data.fieldErrors.fullName ? { fullName: String(data.fieldErrors.fullName) } : {}),
+            ...(data.fieldErrors.phone ? { phone: String(data.fieldErrors.phone) } : {}),
+            ...(data.fieldErrors.address ? { address: String(data.fieldErrors.address) } : {}),
+          };
+          setFieldErrors(srvErrors);
+          const firstKey: CustomerOrderFieldKey | null = srvErrors.fullName
+            ? 'fullName'
+            : srvErrors.phone
+            ? 'phone'
+            : srvErrors.address
+            ? 'address'
+            : null;
+          focusFirstInvalidOrderField(firstKey, {
+            fullName: fullNameRef.current,
+            phone: phoneRef.current,
+            address: addressRef.current,
+          });
+          return;
+        }
+        throw new Error(data?.error || 'DSLink Pay লিংক তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
       }
 
       const targetPayPath = String(data.paymentRequest.payPath);
@@ -299,6 +311,7 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
         err?.message || 'চেকআউট শুরু করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন বা WhatsApp +880 1326-370218-এ যোগাযোগ করুন।'
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -610,73 +623,139 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
           </h2>
 
           <form
+            noValidate
             onSubmit={handleRentalBooking}
             className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
           >
-            {/* Left Column: Customer Details + Submit */}
+            {/* Left Column: Strictly 3 Mandatory Customer Fields + Continue Pay */}
             <div className="lg:col-span-7 min-w-0 space-y-5">
-              {/* Customer Details */}
-              <div className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-4 sm:p-6 space-y-4">
-                <h3 className="text-sm font-semibold text-white">
-                  {t3('গ্রাহকের তথ্য ও ঠিকানা', 'ဝယ်ယူသူ အချက်အလက်နှင့် လိပ်စာ', 'Customer & Delivery Details')}
-                </h3>
+              <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4 sm:p-6 space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-white">
+                    গ্রাহকের তথ্য ও সম্পূর্ণ ডেলিভারি ঠিকানা
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    নিচের ৩টি তথ্য পূরণ করে Continue Pay চাপুন — পরবর্তী ধাপে DSLink Pay-তে পেমেন্ট সম্পন্ন করুন।
+                  </p>
+                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-4">
                   <div className="space-y-1.5 min-w-0">
-                    <label htmlFor="rental-fullname" className="block text-xs font-medium text-slate-200">
-                      {t3('পূর্ণ নাম *', 'အမည်အပြည့်အစုံ *', 'Full Name *')}
+                    <label htmlFor="rental-fullname" className="block text-xs font-semibold text-slate-200">
+                      কাস্টমারের নাম *
                     </label>
                     <input
+                      ref={fullNameRef}
                       id="rental-fullname"
+                      name="fullName"
                       type="text"
-                      required
+                      autoComplete="name"
                       value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder={t3('আপনার নাম লিখুন', 'သင့်အမည်', 'Your full name')}
-                      className="w-full min-h-[44px] px-3 py-2.5 rounded-lg bg-[#04070c] border border-slate-600 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-400"
+                      onChange={(e) => {
+                        setFullName(e.target.value);
+                        if (fieldErrors.fullName) {
+                          setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                        }
+                      }}
+                      aria-invalid={Boolean(fieldErrors.fullName)}
+                      aria-describedby={fieldErrors.fullName ? 'rental-fullname-error' : undefined}
+                      placeholder="আপনার পূর্ণ নাম লিখুন"
+                      className={`w-full min-h-[46px] px-3.5 py-2.5 rounded-lg bg-[#04070c] border text-sm text-white placeholder:text-slate-400 focus:outline-none transition-colors ${
+                        fieldErrors.fullName
+                          ? 'border-red-400 focus:border-red-400'
+                          : 'border-slate-600 focus:border-cyan-400'
+                      }`}
                     />
+                    {fieldErrors.fullName && (
+                      <p
+                        id="rental-fullname-error"
+                        role="alert"
+                        data-testid="rental-error-fullName"
+                        className="text-xs font-semibold text-red-300 flex items-center gap-1.5"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{fieldErrors.fullName}</span>
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-1.5 min-w-0">
-                    <label htmlFor="rental-phone" className="block text-xs font-medium text-slate-200">
-                      {t3('মোবাইল / WhatsApp *', 'ဖုန်း / WhatsApp *', 'Mobile / WhatsApp *')}
+                    <label htmlFor="rental-phone" className="block text-xs font-semibold text-slate-200">
+                      মোবাইল নম্বর *
                     </label>
                     <input
+                      ref={phoneRef}
                       id="rental-phone"
+                      name="phone"
                       type="tel"
-                      required
+                      inputMode="tel"
+                      autoComplete="tel"
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+880 1XXX-XXXXXX"
-                      className="w-full min-h-[44px] px-3 py-2.5 rounded-lg bg-[#04070c] border border-slate-600 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-400"
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        if (fieldErrors.phone) {
+                          setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                        }
+                      }}
+                      aria-invalid={Boolean(fieldErrors.phone)}
+                      aria-describedby={fieldErrors.phone ? 'rental-phone-error' : undefined}
+                      placeholder="01XXXXXXXXX"
+                      className={`w-full min-h-[46px] px-3.5 py-2.5 rounded-lg bg-[#04070c] border text-sm font-mono text-white placeholder:text-slate-400 focus:outline-none transition-colors ${
+                        fieldErrors.phone
+                          ? 'border-red-400 focus:border-red-400'
+                          : 'border-slate-600 focus:border-cyan-400'
+                      }`}
                     />
+                    {fieldErrors.phone && (
+                      <p
+                        id="rental-phone-error"
+                        role="alert"
+                        data-testid="rental-error-phone"
+                        className="text-xs font-semibold text-red-300 flex items-center gap-1.5"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{fieldErrors.phone}</span>
+                      </p>
+                    )}
                   </div>
 
-                  <div className="space-y-1.5 min-w-0">
-                    <label htmlFor="rental-email" className="block text-xs font-medium text-slate-200">
-                      {t3('ইমেইল (ঐচ্ছিক)', 'အီးမေးလ် (စိတ်ကြိုက်)', 'Email (Optional)')}
+                  <div className="space-y-1.5">
+                    <label htmlFor="rental-address" className="block text-xs font-semibold text-slate-200">
+                      সম্পূর্ণ ডেলিভারি ঠিকানা *
                     </label>
-                    <input
-                      id="rental-email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className="w-full min-h-[44px] px-3 py-2.5 rounded-lg bg-[#04070c] border border-slate-600 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-400"
+                    <textarea
+                      ref={addressRef}
+                      id="rental-address"
+                      name="address"
+                      rows={3}
+                      autoComplete="street-address"
+                      value={registeredAddress}
+                      onChange={(e) => {
+                        setRegisteredAddress(e.target.value);
+                        if (fieldErrors.address) {
+                          setFieldErrors((prev) => ({ ...prev, address: undefined }));
+                        }
+                      }}
+                      aria-invalid={Boolean(fieldErrors.address)}
+                      aria-describedby={fieldErrors.address ? 'rental-address-error' : undefined}
+                      placeholder="বাসা/ফ্ল্যাট, রোড, এলাকা, থানা ও জেলা লিখুন"
+                      className={`w-full px-3.5 py-2.5 rounded-lg bg-[#04070c] border text-sm text-white placeholder:text-slate-400 focus:outline-none transition-colors resize-y ${
+                        fieldErrors.address
+                          ? 'border-red-400 focus:border-red-400'
+                          : 'border-slate-600 focus:border-cyan-400'
+                      }`}
                     />
-                  </div>
-
-                  <div className="space-y-1.5 min-w-0">
-                    <label htmlFor="rental-country" className="block text-xs font-medium text-slate-200">
-                      {t3('ডেলিভারি দেশ (শুধুমাত্র বাংলাদেশ)', 'Delivery Country (Bangladesh Only)', 'Delivery Country (Bangladesh Only)')}
-                    </label>
-                    <input
-                      id="rental-country"
-                      type="text"
-                      readOnly
-                      value="Bangladesh (BD Only · Fixed Location · No COD)"
-                      className="w-full min-h-[44px] px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 cursor-not-allowed"
-                    />
+                    {fieldErrors.address && (
+                      <p
+                        id="rental-address-error"
+                        role="alert"
+                        data-testid="rental-error-address"
+                        className="text-xs font-semibold text-red-300 flex items-center gap-1.5"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{fieldErrors.address}</span>
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -688,117 +767,39 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
                     else window.location.href = '/worldwide-delivery';
                   }}
                 />
-
-                <div className="space-y-1.5 min-w-0">
-                  <label htmlFor="rental-district" className="block text-xs font-medium text-slate-200">
-                    {t3('জেলা / শহর *', 'ခရိုင် / မြို့ *', 'District / City *')}
-                  </label>
-                  <input
-                    id="rental-district"
-                    type="text"
-                    required
-                    value={district}
-                    onChange={(e) => setDistrict(e.target.value)}
-                    placeholder="Dhaka"
-                    className="w-full min-h-[44px] px-3 py-2.5 rounded-lg bg-[#04070c] border border-slate-600 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-400"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="rental-address" className="block text-xs font-medium text-slate-200">
-                    {t3('সম্পূর্ণ ঠিকানা *', 'လိပ်စာအပြည့်အစုံ *', 'Full Delivery & Service Address *')}
-                  </label>
-                  <textarea
-                    id="rental-address"
-                    rows={2}
-                    required
-                    value={registeredAddress}
-                    onChange={(e) => setRegisteredAddress(e.target.value)}
-                    placeholder={t3(
-                      'বাসা, রোড, এলাকা ও থানা লিখুন',
-                      'အိမ်နံပါတ်၊ လမ်း၊ ရပ်ကွက်၊ မြို့နယ် ဖြည့်စွက်ပါ',
-                      'House, road, area & postal code'
-                    )}
-                    className="w-full px-3 py-2.5 rounded-lg bg-[#04070c] border border-slate-600 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-400"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="rental-notes" className="block text-xs font-medium text-slate-200">
-                    {t3('অতিরিক্ত নোট (ঐচ্ছিক)', 'အပိုမှတ်ချက် (စိတ်ကြိုက်)', 'Delivery Notes (Optional)')}
-                  </label>
-                  <input
-                    id="rental-notes"
-                    type="text"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder={t3('ডেলিভারি সময় বা নির্দেশনা', 'ပို့ဆောင်မှု မှတ်ချက်', 'Preferred delivery time or note')}
-                    className="w-full min-h-[44px] px-3 py-2.5 rounded-lg bg-[#04070c] border border-slate-600 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-400"
-                  />
-                </div>
               </div>
 
               {/* Rental Shipping & Subscription Notice */}
               <div className="rounded-xl border border-cyan-500/40 bg-cyan-950/25 p-4 text-xs sm:text-sm text-cyan-100 space-y-1.5 leading-relaxed">
                 <p className="font-semibold text-white">{RENTAL_SHIPPING_EXCLUSION_NOTICE_BN}</p>
                 <p className="text-xs text-slate-300">
-                  রেন্টাল কিটের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়। পরবর্তী ধাপে DSLink Pay পেজে MFS (Bangla QR) বা ব্যাংক ট্রান্সফারের মাধ্যমে অগ্রিম পরিশোধ করুন।
+                  রেন্টাল কিটের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়। পরবর্তী ধাপে DSLink Pay পেজে অনলাইন পেমেন্ট সম্পন্ন করুন।
                 </p>
               </div>
 
-              {/* Policy Consent & Continue to DSLink Pay */}
-              <div className="rounded-xl border border-slate-700 bg-[#0b0f17] p-4 sm:p-5 space-y-4">
-                <label className="flex items-start gap-3 cursor-pointer text-xs sm:text-sm text-slate-200 leading-relaxed">
-                  <input
-                    type="checkbox"
-                    checked={agreePolicies}
-                    onChange={(e) => setAgreePolicies(e.target.checked)}
-                    className="mt-1 w-4 h-4 accent-cyan-400 rounded shrink-0 cursor-pointer"
-                  />
-                  <span>
-                    {t3(
-                      'আমি প্রযোজ্য শর্তাবলি পড়েছি ও সম্মত হয়েছি। বিস্তারিত দেখুন:',
-                      'သက်ဆိုင်ရာ စည်းကမ်းချက်များကို သဘောတူပါသည်။ အသေးစိတ်ကြည့်ရန်:',
-                      'I agree to the applicable terms. Read full details on:'
-                    )}{' '}
-                    <a
-                      href="/Legal"
-                      onClick={(e) => navigateTo(e, '/Legal')}
-                      className="text-cyan-300 underline underline-offset-4 hover:text-cyan-200"
-                    >
-                      {t3('লিগ্যাল ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒ', 'Legal & Policies')}
-                    </a>{' '}
-                    ·{' '}
-                    <a
-                      href="/support"
-                      onClick={(e) => navigateTo(e, '/support')}
-                      className="text-cyan-300 underline underline-offset-4 hover:text-cyan-200"
-                    >
-                      {t3('সাপোর্ট পেজ', 'အကူအညီ', 'Support')}
-                    </a>
-                  </span>
-                </label>
-
-                {submitError && (
-                  <div
-                    role="alert"
-                    className="rounded-lg border border-red-400/50 bg-red-950/40 px-3.5 py-2.5 text-xs sm:text-sm text-red-100"
-                  >
-                    {submitError}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  data-testid="rental-submit-button"
-                  disabled={submitting || !carrierSupported}
-                  className="w-full min-h-[48px] py-3.5 px-5 rounded-lg bg-cyan-400 text-[#04131a] hover:bg-cyan-300 disabled:opacity-60 font-bold text-sm transition-colors cursor-pointer"
+              {submitError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-400/50 bg-red-950/40 px-3.5 py-2.5 text-xs sm:text-sm text-red-100"
                 >
+                  {submitError}
+                </div>
+              )}
+
+              {/* SINGLE PAYMENT CTA: Continue Pay */}
+              <button
+                type="submit"
+                data-testid="rental-submit-button"
+                disabled={submitting || !carrierSupported}
+                className="w-full min-h-[52px] py-3.5 px-5 rounded-lg bg-cyan-400 text-[#04131a] hover:bg-cyan-300 disabled:opacity-60 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <span>
                   {submitting
-                    ? 'পেমেন্ট লিংক তৈরি হচ্ছে...'
-                    : `পেমেন্টে এগিয়ে যান · Continue to DSLink Pay (${formattedTotalEn})`}
-                </button>
-              </div>
+                    ? 'DSLink Pay খুলছে...'
+                    : `Continue Pay (${formattedTotalEn})`}
+                </span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </button>
             </div>
 
             {/* Right Column: Clean Compact Order Summary Showing Activation Fee and Monthly Plan Separately */}

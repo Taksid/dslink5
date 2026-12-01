@@ -4232,6 +4232,9 @@ async function startServer() {
       productId: draft.productId,
       kitName: draft.kitName,
       productName: draft.productName,
+      servicePlanId: (draft as any).servicePlanId ?? null,
+      servicePlanName: (draft as any).servicePlanName ?? null,
+      servicePlanFeeBdt: Number((draft as any).servicePlanFeeBdt || 0),
       items: draft.items,
       unitPrice: draft.items[0]?.unitPrice ?? draft.subtotalAmount,
       quantity: draft.quantity,
@@ -4873,9 +4876,23 @@ async function startServer() {
       countryCode,
       currency: reqRec.currency,
       isRentalOrder: isOrderRental(entity),
-      paymentType: reqRec.paymentType,
+      paymentType:
+        reqRec.paymentPlanMode === "advance_30" &&
+        !isOrderRental(entity) &&
+        Boolean(entity?.codAvailable) &&
+        countryCode === "BD" &&
+        reqRec.currency === "BDT"
+          ? "full"
+          : reqRec.paymentType,
       codAvailable: Boolean(entity?.codAvailable) && !isOrderRental(entity),
-      requestedAmount: reqRec.requestedAmount,
+      requestedAmount:
+        reqRec.paymentPlanMode === "advance_30" &&
+        !isOrderRental(entity) &&
+        Boolean(entity?.codAvailable) &&
+        countryCode === "BD" &&
+        reqRec.currency === "BDT"
+          ? remaining
+          : reqRec.requestedAmount,
       remainingBalanceAmount: remaining,
       stripeCardEnabled: stripeActive,
     });
@@ -5076,6 +5093,27 @@ async function startServer() {
       ...(reqRec.stripePaymentStatus ? { stripePaymentStatus: reqRec.stripePaymentStatus } : {}),
       isRentalOrder: isRental,
       ...(rentalBreakdown ? { rentalBreakdown } : {}),
+      ...((entity as any)?.servicePlanId || (rentalBreakdown as any)?.monthlyPlanId
+        ? {
+            servicePlanId: String(
+              (entity as any)?.servicePlanId || (rentalBreakdown as any)?.monthlyPlanId
+            ),
+          }
+        : {}),
+      ...((entity as any)?.servicePlanName || (rentalBreakdown as any)?.monthlyPlanName
+        ? {
+            servicePlanName: String(
+              (entity as any)?.servicePlanName || (rentalBreakdown as any)?.monthlyPlanName
+            ),
+          }
+        : {}),
+      ...(Number((entity as any)?.servicePlanFeeBdt || (rentalBreakdown as any)?.monthlyPlanFeeBdt || 0) > 0
+        ? {
+            servicePlanFeeBdt: Number(
+              (entity as any)?.servicePlanFeeBdt || (rentalBreakdown as any)?.monthlyPlanFeeBdt
+            ),
+          }
+        : {}),
       ...(reqRec.subscriptionPlanId ? { subscriptionPlanId: reqRec.subscriptionPlanId } : {}),
       ...(reqRec.subscriptionPlanName ? { subscriptionPlanName: reqRec.subscriptionPlanName } : {}),
       ...(reqRec.subscriptionBillingPeriod
@@ -5468,14 +5506,17 @@ async function startServer() {
       await hydratePricingFromFirestore();
       const {
         orderId: requestedOrderId,
-        fullName = "",
-        phone = "",
-        email = "",
-        address = "",
-        district = "Dhaka",
+        fullName: rawFullName = "",
+        customerName: rawCustomerName = "",
+        phone: rawPhone = "",
+        customerPhone: rawCustomerPhone = "",
+        email: rawEmail = "",
+        address: rawAddress = "",
+        deliveryAddress: rawDeliveryAddress = "",
+        district: rawDistrict = "",
         shippingAddress,
         countryCode,
-        paymentMethod = "dslink_pay",
+        paymentMethod: rawPaymentMethod = "",
         trxId = "",
         senderBankName = "",
         senderNumber = "",
@@ -5485,8 +5526,60 @@ async function startServer() {
         items,
         currency = "BDT",
         checkoutIdempotencyKey = "",
-        requireDeliveryAddress = false,
       } = req.body || {};
+
+      const addrObj =
+        shippingAddress && typeof shippingAddress === "object" ? shippingAddress : null;
+      const bnDigitsMap: Record<string, string> = {
+        "০": "0",
+        "১": "1",
+        "২": "2",
+        "৩": "3",
+        "৪": "4",
+        "৫": "5",
+        "৬": "6",
+        "৭": "7",
+        "৮": "8",
+        "৯": "9",
+      };
+      const fullName = String(rawFullName || rawCustomerName || addrObj?.fullName || "")
+        .trim()
+        .slice(0, 140);
+      const phone = String(rawPhone || rawCustomerPhone || addrObj?.phone || "")
+        .replace(/[০-৯]/g, (d) => bnDigitsMap[d] ?? d)
+        .trim()
+        .slice(0, 30);
+      const email = String(rawEmail || "").trim().slice(0, 160);
+      const fallbackCombinedAddr = addrObj
+        ? [
+            addrObj.houseFlat,
+            addrObj.roadStreet,
+            addrObj.area,
+            addrObj.cityDistrict,
+            addrObj.stateDivision,
+            addrObj.postalCode,
+          ]
+            .map((v: any) => String(v || "").trim())
+            .filter(Boolean)
+            .join(", ")
+        : "";
+      const address = String(rawAddress || rawDeliveryAddress || fallbackCombinedAddr || "")
+        .trim()
+        .slice(0, 500);
+      const district = String(rawDistrict || addrObj?.cityDistrict || "Bangladesh")
+        .trim()
+        .slice(0, 80);
+
+      // Payment method is chosen inside DSLink Pay on the next step — empty/omitted paymentMethod MUST NEVER block step 1
+      const normalizedRequestedPayment = String(rawPaymentMethod || "")
+        .trim()
+        .toLowerCase();
+      const paymentMethod =
+        !normalizedRequestedPayment ||
+        normalizedRequestedPayment === "pending" ||
+        normalizedRequestedPayment === "dslink_pay"
+          ? "dslink_pay"
+          : normalizedRequestedPayment;
 
       const cleanIdempotencyKey = String(checkoutIdempotencyKey || "").trim().slice(0, 128);
       const resolvedCountry = countryCode
@@ -5498,28 +5591,43 @@ async function startServer() {
               : "BD"
           );
 
-      if (requireDeliveryAddress) {
-        const addrObj = shippingAddress && typeof shippingAddress === "object" ? shippingAddress : null;
-        const missing: string[] = [];
-        if (!String(fullName || addrObj?.fullName || "").trim()) missing.push("Full Name");
-        if (
-          !String(phone || addrObj?.phone || "").trim() ||
-          String(phone || addrObj?.phone || "").replace(/[^0-9]/g, "").length < 7
-        ) {
-          missing.push("Valid Phone Number");
+      // Strictly validate ONLY the 3 required customer fields: Name, Mobile Number, and Full Delivery Address
+      const fieldErrors: { fullName?: string; phone?: string; address?: string } = {};
+      if (!fullName) {
+        fieldErrors.fullName = "আপনার নাম লিখুন।";
+      }
+      if (!phone) {
+        fieldErrors.phone = "আপনার মোবাইল নম্বর লিখুন।";
+      } else {
+        const hasInvalidPhoneChars =
+          /[^0-9+\-\s().]/.test(phone) ||
+          phone.indexOf("+") > 0 ||
+          (phone.match(/\+/g) || []).length > 1;
+        const phoneDigits = phone.replace(/[^0-9]/g, "");
+        const allSameDigits = phoneDigits.length > 0 && /^(\d)\1+$/.test(phoneDigits);
+        const validPhoneForCountry =
+          !hasInvalidPhoneChars &&
+          !allSameDigits &&
+          (resolvedCountry === "BD"
+            ? /^(01[3-9]\d{8}|8801[3-9]\d{8})$/.test(phoneDigits)
+            : phoneDigits.length >= 7 && phoneDigits.length <= 15);
+        if (!validPhoneForCountry) {
+          fieldErrors.phone = "সঠিক মোবাইল নম্বর লিখুন।";
         }
-        if (!String(addrObj?.houseFlat || address || "").trim()) missing.push("House/Flat");
-        if (!String(addrObj?.roadStreet || "").trim()) missing.push("Road/Street");
-        if (!String(addrObj?.area || "").trim()) missing.push("Area/Thana");
-        if (!String(addrObj?.cityDistrict || district || "").trim()) missing.push("City/District");
-        if (!String(addrObj?.stateDivision || "").trim()) missing.push("State/Division");
-        if (!String(addrObj?.postalCode || "").trim()) missing.push("Postal Code");
-        if (missing.length > 0) {
-          return res.status(400).json({
-            success: false,
-            error: `Please complete all required delivery address fields: ${missing.join(", ")}.`,
-          });
-        }
+      }
+      if (!address) {
+        fieldErrors.address = "আপনার সম্পূর্ণ ডেলিভারি ঠিকানা লিখুন।";
+      }
+
+      if (Object.keys(fieldErrors).length > 0) {
+        const firstError =
+          fieldErrors.fullName || fieldErrors.phone || fieldErrors.address || "সঠিক তথ্য দিন।";
+        return res.status(400).json({
+          success: false,
+          code: "CUSTOMER_FIELD_VALIDATION_FAILED",
+          error: firstError,
+          fieldErrors,
+        });
       }
 
       // Resolve authoritative catalog products strictly on server and block retired variants
@@ -5674,68 +5782,110 @@ async function startServer() {
         });
       }
 
-      // Idempotent Checkout Reuse: Refreshing or double-clicking reuses the SAME active draft/order & DSLink Pay link!
-      if (cleanIdempotencyKey.length >= 8) {
-        const existingReq = inMemoryPaymentRequests.find((r) => {
-          evaluateRequestExpiry(r);
-          return (
-            r.checkoutIdempotencyKey === cleanIdempotencyKey &&
-            (r.status === "pending" || r.status === "under_review") &&
-            r.currency === evaluation.currency &&
-            Math.abs(r.requestedAmount - evaluation.payableNowAmount) < 0.01
-          );
-        });
-        if (existingReq) {
-          const ctx = resolveRequestContext(existingReq);
-          if (ctx.entity && ctx.entity.countryCode === evaluation.countryCode) {
-            const adminPay = toAdminPaymentRequest(existingReq, ctx.order, ctx.draft);
-            return res.json({
-              success: true,
-              reused: true,
-              isDraftOnly: adminPay.isDraftOnly,
-              draftId: ctx.draft?.draftId,
-              invoiceNumber: adminPay.invoiceNumber,
+      // Idempotent Checkout Reuse: Refreshing or rapid double-clicking reuses the SAME active draft/order & DSLink Pay link!
+      const normalizedPhoneDigits = phone.replace(/[^0-9]/g, "");
+      const normalizedAddressKey = address.toLowerCase().replace(/\s+/g, " ");
+      const itemsFingerprint = evaluation.items
+        .map((i) => `${i.productId}:${i.quantity}`)
+        .sort()
+        .join(",");
+      const recentDuplicateCutoffMs = Date.now() - 60_000;
+
+      const existingReq = inMemoryPaymentRequests.find((r) => {
+        evaluateRequestExpiry(r);
+        if (r.status !== "pending" && r.status !== "under_review" && r.status !== "cod_selected") {
+          return false;
+        }
+        if (r.currency !== evaluation.currency) return false;
+        const ctx = resolveRequestContext(r);
+        if (!ctx.entity || ctx.entity.countryCode !== evaluation.countryCode) return false;
+
+        // Match 1: Explicit client idempotency key
+        if (
+          cleanIdempotencyKey.length >= 8 &&
+          r.checkoutIdempotencyKey === cleanIdempotencyKey
+        ) {
+          return true;
+        }
+
+        // Match 2: Automatic 60-second server-side duplicate guard for identical customer + kit + total
+        const createdMs = Date.parse(String(r.createdAt || ""));
+        if (Number.isFinite(createdMs) && createdMs >= recentDuplicateCutoffMs) {
+          const entityPhoneDigits = String(
+            ctx.entity.phone || ctx.entity.customerPhone || ""
+          ).replace(/[^0-9]/g, "");
+          const entityAddrKey = String(ctx.entity.address || "")
+            .trim()
+            .toLowerCase()
+            .replace(/\s+/g, " ");
+          const entityItemsKey = Array.isArray(ctx.entity.items)
+            ? ctx.entity.items
+                .map((i: any) => `${i.productId}:${i.quantity}`)
+                .sort()
+                .join(",")
+            : `${ctx.entity.productId}:${ctx.entity.quantity || 1}`;
+          if (
+            entityPhoneDigits === normalizedPhoneDigits &&
+            entityAddrKey === normalizedAddressKey &&
+            entityItemsKey === itemsFingerprint &&
+            Math.abs(Number(ctx.entity.orderTotalAmount || 0) - evaluation.orderTotalAmount) < 0.01
+          ) {
+            return true;
+          }
+        }
+        return false;
+      });
+
+      if (existingReq) {
+        const ctx = resolveRequestContext(existingReq);
+        if (ctx.entity && ctx.entity.countryCode === evaluation.countryCode) {
+          const adminPay = toAdminPaymentRequest(existingReq, ctx.order, ctx.draft);
+          return res.json({
+            success: true,
+            reused: true,
+            isDraftOnly: adminPay.isDraftOnly,
+            draftId: ctx.draft?.draftId,
+            invoiceNumber: adminPay.invoiceNumber,
+            requestRef: adminPay.requestRef,
+            orderId: adminPay.orderId,
+            status: ctx.order?.status || "Draft Awaiting Payment",
+            paymentStatus: ctx.order?.paymentStatus || "Awaiting Payment",
+            fulfillmentStatus: ctx.order?.fulfillmentStatus || "Draft",
+            countryCode: evaluation.countryCode,
+            carriers: ctx.entity.carriers,
+            codAvailable: evaluation.codAvailable,
+            currency: evaluation.currency,
+            paymentMethod,
+            productId: ctx.entity.productId,
+            productName: ctx.entity.productName,
+            servicePlanId: resolvedServicePlan ? resolvedServicePlan.id : null,
+            servicePlanName: resolvedServicePlan ? resolvedServicePlan.name : null,
+            servicePlanFeeBdt: resolvedServicePlan ? resolvedServicePlan.monthlyFeeBdt : 0,
+            items: evaluation.items,
+            quantity: ctx.entity.quantity,
+            subtotal: evaluation.subtotalAmount,
+            shippingFee: evaluation.shippingFeeAmount,
+            totalAmount: evaluation.orderTotalAmount,
+            payableNowAmount: evaluation.payableNowAmount,
+            rentalBreakdown: evaluation.rentalBreakdown,
+            eligibleMethods: adminPay.eligibleMethods,
+            cardUnavailableForDestination: adminPay.cardUnavailableForDestination,
+            paymentRequest: {
+              id: adminPay.id,
+              token: adminPay.token,
               requestRef: adminPay.requestRef,
-              orderId: adminPay.orderId,
-              status: ctx.order?.status || "Draft Awaiting Payment",
-              paymentStatus: ctx.order?.paymentStatus || "Awaiting Payment",
-              fulfillmentStatus: ctx.order?.fulfillmentStatus || "Draft",
-              countryCode: evaluation.countryCode,
-              carriers: ctx.entity.carriers,
-              codAvailable: evaluation.codAvailable,
-              currency: evaluation.currency,
-              paymentMethod,
-              productId: ctx.entity.productId,
-              productName: ctx.entity.productName,
-              servicePlanId: resolvedServicePlan ? resolvedServicePlan.id : null,
-              servicePlanName: resolvedServicePlan ? resolvedServicePlan.name : null,
-              servicePlanFeeBdt: resolvedServicePlan ? resolvedServicePlan.monthlyFeeBdt : 0,
-              items: evaluation.items,
-              quantity: ctx.entity.quantity,
-              subtotal: evaluation.subtotalAmount,
-              shippingFee: evaluation.shippingFeeAmount,
-              totalAmount: evaluation.orderTotalAmount,
-              payableNowAmount: evaluation.payableNowAmount,
-              rentalBreakdown: evaluation.rentalBreakdown,
+              payPath: adminPay.payPath,
+              payUrl: adminPay.payUrl,
+              status: adminPay.status,
+              requestedAmount: adminPay.requestedAmount,
+              requestedAmountBdt: adminPay.requestedAmountBdt,
+              currency: adminPay.currency,
               eligibleMethods: adminPay.eligibleMethods,
               cardUnavailableForDestination: adminPay.cardUnavailableForDestination,
-              paymentRequest: {
-                id: adminPay.id,
-                token: adminPay.token,
-                requestRef: adminPay.requestRef,
-                payPath: adminPay.payPath,
-                payUrl: adminPay.payUrl,
-                status: adminPay.status,
-                requestedAmount: adminPay.requestedAmount,
-                requestedAmountBdt: adminPay.requestedAmountBdt,
-                currency: adminPay.currency,
-                eligibleMethods: adminPay.eligibleMethods,
-                cardUnavailableForDestination: adminPay.cardUnavailableForDestination,
-                expiresAt: adminPay.expiresAt,
-              },
-              message: "Reused existing active DSLink Pay payment request.",
-            });
-          }
+              expiresAt: adminPay.expiresAt,
+            },
+            message: "Reused existing active DSLink Pay payment request.",
+          });
         }
       }
 
@@ -5744,15 +5894,15 @@ async function startServer() {
       const ratesSnap = await getLiveExchangeRates();
       const targetCurrency = normalizeCurrencyCode(currency);
       const converted = convertFromBdt(evaluation.orderTotalBdt, targetCurrency, ratesSnap.rates);
-      const normalizedAddressObj = shippingAddress || {
+      const normalizedAddressObj = {
         fullName,
         phone,
-        houseFlat: address,
-        roadStreet: "",
-        area: "",
-        cityDistrict: district,
-        stateDivision: district,
-        postalCode: "",
+        houseFlat: String(addrObj?.houseFlat || address).trim(),
+        roadStreet: String(addrObj?.roadStreet || "").trim(),
+        area: String(addrObj?.area || "").trim(),
+        cityDistrict: String(addrObj?.cityDistrict || district || "").trim(),
+        stateDivision: String(addrObj?.stateDivision || "").trim(),
+        postalCode: String(addrObj?.postalCode || "").trim(),
         countryCode: evaluation.countryCode,
       };
       const kitSummary =
@@ -6848,6 +6998,17 @@ async function startServer() {
         error: "এই অর্ডারের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়। (Cash on Delivery is not eligible for this payment request.)",
       });
     }
+    if (reqRec.status === "cod_selected") {
+      return res.json({
+        success: true,
+        reused: true,
+        orderId: ctx.order?.orderId || reqRec.orderId,
+        invoiceNumber: reqRec.invoiceNumber || ctx.order?.invoiceNumber,
+        confirmationRef: reqRec.confirmationRef,
+        message: DSLINK_PAY_MESSAGES_BN.codAccepted,
+        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+      });
+    }
     if (reqRec.status !== "pending" && reqRec.status !== "rejected") {
       return res.status(409).json({
         success: false,
@@ -6874,6 +7035,24 @@ async function startServer() {
     }
 
     const nowIso = new Date().toISOString();
+    // Always settle full due-on-delivery balance when customer chooses Cash on Delivery (COD)
+    const fullDueAmount = roundCurrencyAmount(
+      Number(order?.orderTotalAmount ?? ctx.draft?.orderTotalAmount ?? reqRec.requestedAmount) ||
+        reqRec.requestedAmount,
+      reqRec.currency === "USD" ? "USD" : "BDT"
+    );
+    const fullDueBdt = Math.max(
+      0,
+      Math.round(
+        Number(order?.orderTotalBdt ?? ctx.draft?.orderTotalBdt ?? reqRec.requestedAmountBdt) ||
+          reqRec.requestedAmountBdt
+      )
+    );
+    reqRec.paymentPlanMode = "full";
+    reqRec.paymentType = "full";
+    reqRec.requestedAmount = fullDueAmount;
+    reqRec.requestedAmountMinor = Math.round(fullDueAmount * 100);
+    reqRec.requestedAmountBdt = fullDueBdt;
     reqRec.status = "cod_selected";
     reqRec.submittedMethod = "cod";
     reqRec.submittedAt = nowIso;

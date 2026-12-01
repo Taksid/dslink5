@@ -92,6 +92,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
   const [bankTransferRef, setBankTransferRef] = useState('');
   const [senderBankName, setSenderBankName] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [planUpdating, setPlanUpdating] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -392,7 +393,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
 
   const handleSubmitManualTrxId = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!paymentRequest || !selectedQrProvider || submitting) return;
+    if (!paymentRequest || !selectedQrProvider || submittingRef.current || submitting) return;
     setSubmitError(null);
 
     const cleanedTrx = trxId.trim();
@@ -401,6 +402,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const apiMethod = selectedQrProvider.group === 'bank' ? 'bank_transfer' : 'bangla_qr';
@@ -428,13 +430,14 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
     } catch {
       setSubmitError(DSLINK_PAY_MESSAGES_BN.submitFailed);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleSubmitNpsbTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!paymentRequest || !selectedNpsbProvider || submitting) return;
+    if (!paymentRequest || !selectedNpsbProvider || submittingRef.current || submitting) return;
     setSubmitError(null);
 
     const cleanedRef = bankTransferRef.trim();
@@ -443,6 +446,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await fetch(`/api/pay/${encodeURIComponent(paymentRequest.token)}/submit`, {
@@ -472,13 +476,15 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
     } catch {
       setSubmitError(DSLINK_PAY_MESSAGES_BN.submitFailed);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handlePayWithCard = async () => {
-    if (!paymentRequest || submitting) return;
+    if (!paymentRequest || submittingRef.current || submitting) return;
     setSubmitError(null);
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await fetch(
@@ -500,13 +506,15 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
     } catch {
       setSubmitError(DSLINK_PAY_MESSAGES_BN.cardPaymentFailed);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleSelectCod = async () => {
-    if (!paymentRequest || submitting) return;
+    if (!paymentRequest || submittingRef.current || submitting) return;
     setSubmitError(null);
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await fetch(`/api/pay/${encodeURIComponent(paymentRequest.token)}/select-cod`, {
@@ -525,13 +533,15 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
     } catch {
       setSubmitError(DSLINK_PAY_MESSAGES_BN.submitFailed);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleStartCodAdvance = async () => {
-    if (!paymentRequest || submitting) return;
+    if (!paymentRequest || submittingRef.current || submitting) return;
     setSubmitError(null);
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await fetch(
@@ -554,13 +564,15 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
     } catch {
       setSubmitError('নেটওয়ার্ক ত্রুটি। অনুগ্রহ করে আবার চেষ্টা করুন।');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleSwitchCodToOnline = async () => {
-    if (!paymentRequest || submitting) return;
+    if (!paymentRequest || submittingRef.current || submitting) return;
     setSubmitError(null);
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await fetch(
@@ -580,6 +592,7 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
     } catch {
       setSubmitError('নেটওয়ার্ক ত্রুটি। অনুগ্রহ করে আবার চেষ্টা করুন।');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -900,6 +913,17 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                       </li>
                     ))}
                   </ul>
+                  {paymentRequest.servicePlanName && (
+                    <div className="rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 py-2 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-600">নির্বাচিত প্যাকেজ</span>
+                      <span className="font-semibold text-slate-900 text-right">
+                        {paymentRequest.servicePlanName}
+                        {paymentRequest.servicePlanFeeBdt
+                          ? ` (${fmt(paymentRequest.servicePlanFeeBdt)}/মাস)`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
                   <dl className="space-y-1 pt-1.5 border-t border-slate-200 tabular-nums">
                     <div className="flex items-start justify-between gap-2 text-slate-600">
                       <dt className="break-words">সাবটোটাল</dt>
@@ -1142,6 +1166,17 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                       </li>
                     ))}
                   </ul>
+                  {paymentRequest.servicePlanName && (
+                    <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-600 font-medium">নির্বাচিত প্যাকেজ</span>
+                      <span className="font-bold text-slate-900 text-right">
+                        {paymentRequest.servicePlanName}
+                        {paymentRequest.servicePlanFeeBdt
+                          ? ` (${fmt(paymentRequest.servicePlanFeeBdt)}/মাস)`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-3 border-t border-slate-200 space-y-2 text-xs text-slate-500">
@@ -2068,77 +2103,84 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                         )}
 
                         {/* TAB CONTENT: ELIGIBLE CASH ON DELIVERY (ONLY BD PURCHASE KITS) */}
-                        {activeTab === 'cod' && enabledTabs.includes('cod') && (
-                          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5 space-y-4">
-                            <div className="flex items-start gap-3">
-                              <Banknote className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
-                              <div className="space-y-1">
-                                <h3 className="text-sm font-bold text-slate-900">
-                                  ক্যাশ অন ডেলিভারি (Cash on Delivery)
-                                </h3>
-                                {paymentRequest.codAdvanceRequiredAmount &&
-                                paymentRequest.codAdvanceRequiredAmount > 0 ? (
-                                  <p className="text-xs text-slate-700 leading-relaxed">
-                                    এই অর্ডারে COD কনফার্ম করতে এখন{' '}
-                                    <strong>
-                                      {fmt(paymentRequest.codAdvanceRequiredAmount)}{' '}
-                                      {paymentRequest.currency}
-                                    </strong>{' '}
-                                    অগ্রিম পরিশোধ করতে হবে এবং ডেলিভারির সময় বাকি{' '}
-                                    <strong>
-                                      {fmt(paymentRequest.codRemainingOnDeliveryAmount || 0)}{' '}
-                                      {paymentRequest.currency}
-                                    </strong>{' '}
-                                    পরিশোধ করতে হবে। অনুগ্রহ করে মোবাইল ব্যাংকিং বা ব্যাংক ট্যাব থেকে অগ্রিম পরিশোধ করুন।
-                                  </p>
-                                ) : (
-                                  <p className="text-xs text-slate-600 leading-relaxed">
-                                    পণ্য হাতে পাওয়ার পর ডেলিভারি প্রতিনিধির কাছে{' '}
-                                    <strong className="font-mono text-slate-900">
-                                      {fmt(paymentRequest.requestedAmount)} {paymentRequest.currency}
-                                    </strong>{' '}
-                                    পরিশোধ করুন। পেমেন্ট সংগ্রহ না হওয়া পর্যন্ত অর্ডারটি ডেলিভারিতে প্রদেয় (Due on Delivery) হিসেবে সংরক্ষিত থাকবে।
-                                  </p>
-                                )}
+                        {activeTab === 'cod' && enabledTabs.includes('cod') && (() => {
+                          const codDueAmount =
+                            paymentRequest.remainingBalanceAmount > 0
+                              ? paymentRequest.remainingBalanceAmount
+                              : paymentRequest.orderTotalAmount;
+                          return (
+                            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5 space-y-4">
+                              <div className="flex items-start gap-3">
+                                <Banknote className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+                                <div className="space-y-1">
+                                  <h3 className="text-sm font-bold text-slate-900">
+                                    ক্যাশ অন ডেলিভারি (Cash on Delivery)
+                                  </h3>
+                                  {paymentRequest.codAdvanceRequiredAmount &&
+                                  paymentRequest.codAdvanceRequiredAmount > 0 ? (
+                                    <p className="text-xs text-slate-700 leading-relaxed">
+                                      এই অর্ডারে COD কনফার্ম করতে এখন{' '}
+                                      <strong>
+                                        {fmt(paymentRequest.codAdvanceRequiredAmount)}{' '}
+                                        {paymentRequest.currency}
+                                      </strong>{' '}
+                                      অগ্রিম পরিশোধ করতে হবে এবং ডেলিভারির সময় বাকি{' '}
+                                      <strong>
+                                        {fmt(paymentRequest.codRemainingOnDeliveryAmount || 0)}{' '}
+                                        {paymentRequest.currency}
+                                      </strong>{' '}
+                                      পরিশোধ করতে হবে। অনুগ্রহ করে মোবাইল ব্যাংকিং বা ব্যাংক ট্যাব থেকে অগ্রিম পরিশোধ করুন।
+                                    </p>
+                                  ) : (
+                                    <p className="text-xs text-slate-600 leading-relaxed">
+                                      পণ্য হাতে পাওয়ার পর ডেলিভারি প্রতিনিধির কাছে{' '}
+                                      <strong className="font-mono text-slate-900">
+                                        {fmt(codDueAmount)} {paymentRequest.currency}
+                                      </strong>{' '}
+                                      পরিশোধ করুন। পেমেন্ট সংগ্রহ না হওয়া পর্যন্ত অর্ডারটি ডেলিভারিতে প্রদেয় (Due on Delivery) হিসেবে সংরক্ষিত থাকবে।
+                                    </p>
+                                  )}
+                                </div>
                               </div>
+
+                              {submitError && (
+                                <div
+                                  role="alert"
+                                  className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 flex items-start gap-2"
+                                >
+                                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                                  <span>{submitError}</span>
+                                </div>
+                              )}
+
+                              {paymentRequest.codAdvanceRequiredAmount &&
+                              paymentRequest.codAdvanceRequiredAmount > 0 ? (
+                                <button
+                                  type="button"
+                                  disabled={submitting}
+                                  onClick={handleStartCodAdvance}
+                                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 text-white font-bold text-sm leading-snug whitespace-normal text-center cursor-pointer transition-colors"
+                                >
+                                  {submitting
+                                    ? 'অগ্রিম পেমেন্ট তৈরি হচ্ছে...'
+                                    : `অগ্রিম ${fmt(paymentRequest.codAdvanceRequiredAmount)} ${paymentRequest.currency} পরিশোধ করে COD নিশ্চিত করুন`}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={submitting}
+                                  data-testid="dslink-pay-confirm-cod-btn"
+                                  onClick={handleSelectCod}
+                                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm leading-snug whitespace-normal text-center cursor-pointer transition-colors"
+                                >
+                                  {submitting
+                                    ? 'নিশ্চিত করা হচ্ছে...'
+                                    : `ক্যাশ অন ডেলিভারি নিশ্চিত করুন (${fmt(codDueAmount)} ${paymentRequest.currency})`}
+                                </button>
+                              )}
                             </div>
-
-                            {submitError && (
-                              <div
-                                role="alert"
-                                className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 flex items-start gap-2"
-                              >
-                                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                                <span>{submitError}</span>
-                              </div>
-                            )}
-
-                            {paymentRequest.codAdvanceRequiredAmount &&
-                            paymentRequest.codAdvanceRequiredAmount > 0 ? (
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={handleStartCodAdvance}
-                                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-50 text-white font-bold text-sm leading-snug whitespace-normal text-center cursor-pointer transition-colors"
-                              >
-                                {submitting
-                                  ? 'অগ্রিম পেমেন্ট তৈরি হচ্ছে...'
-                                  : `অগ্রিম ${fmt(paymentRequest.codAdvanceRequiredAmount)} ${paymentRequest.currency} পরিশোধ করে COD নিশ্চিত করুন`}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={handleSelectCod}
-                                className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm leading-snug whitespace-normal text-center cursor-pointer transition-colors"
-                              >
-                                {submitting
-                                  ? 'নিশ্চিত করা হচ্ছে...'
-                                  : `ক্যাশ অন ডেলিভারি নিশ্চিত করুন (${fmt(paymentRequest.requestedAmount)} ${paymentRequest.currency})`}
-                              </button>
-                            )}
-                          </div>
-                        )}
+                          );
+                        })()}
                       </>
                     )}
                   </div>

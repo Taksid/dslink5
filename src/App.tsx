@@ -591,6 +591,7 @@ export default function App() {
         <SubscriberInvoiceViewPage invoiceId={subscriberInvoiceId} />
       ) : isPromoRoute ? (
         <PromosCheckoutPage
+          onNavigate={navigateTo}
           onBackToMainSite={() => navigateTo('/')}
         />
       ) : isStorefrontHomeRoute ? (

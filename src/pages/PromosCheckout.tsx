@@ -1,24 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ShieldCheck,
-  Truck,
-  Zap,
   CheckCircle2,
-  Banknote,
-  Phone,
-  MapPin,
-  User,
-  Mail,
-  Send,
   AlertCircle,
   ChevronRight,
-  Star,
-  Info,
-  Copy,
-  Check,
-  FileText,
-  Globe,
-  QrCode,
+  Lock,
 } from 'lucide-react';
 import { initFacebookSdkAndPixel, trackFacebookEvent } from '../lib/facebookSdk';
 import {
@@ -30,16 +16,22 @@ import {
 import {
   SHIPPING_COUNTRIES,
   calculateShipping,
-  isCODAvailable,
   isCarrierSupported,
   useSelectedShippingCountry,
 } from '../lib/shippingConfig';
 import { useGlobalCurrency } from '../lib/currencyConfig';
 import { CompactShippingNotice } from '../components/CompactShippingNotice';
-import { BanglaQrPaymentSection } from '../components/BanglaQrPaymentSection';
 import { Footer } from '../components/Footer';
+import {
+  CustomerOrderFieldErrors,
+  focusFirstInvalidOrderField,
+  getOrCreateOrderIdempotencyKey,
+  normalizePhoneInput,
+  validateCustomerOrderFields,
+} from '../lib/orderFormValidation';
 
 interface PromosCheckoutProps {
+  onNavigate?: (path: string) => void;
   onBackToMainSite?: () => void;
 }
 
@@ -51,7 +43,7 @@ const PROMO_PURCHASE_IDS = [
 
 type PromoPurchaseId = (typeof PROMO_PURCHASE_IDS)[number];
 
-export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
+export function PromosCheckoutPage({ onNavigate }: PromosCheckoutProps) {
   const {
     pricing,
     standard4xPrice,
@@ -80,29 +72,16 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
   const [selectedProductId, setSelectedProductId] = useState<PromoPurchaseId>(initialSelected);
   const [quantity, setQuantity] = useState<number>(1);
 
-  // Guest vs Signed-In Checkout
-  const [checkoutMode, setCheckoutMode] = useState<'guest' | 'signed-in'>('guest');
-
-  // Complete 10-Field Shipping Address
+  // Strictly 3 mandatory customer fields
   const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('+880 ');
-  const [email, setEmail] = useState('');
-  const [houseFlat, setHouseFlat] = useState('');
-  const [roadStreet, setRoadStreet] = useState('');
-  const [area, setArea] = useState('');
-  const [district, setDistrict] = useState('Dhaka');
-  const [stateDivision, setStateDivision] = useState('Dhaka Division');
-  const [postalCode, setPostalCode] = useState('1212');
-  const [landmarkNote, setLandmarkNote] = useState('');
+  const [phone, setPhone] = useState('');
+  const [fullAddress, setFullAddress] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<CustomerOrderFieldErrors>({});
 
-  const [paymentChoice, setPaymentChoice] = useState<'cod' | 'bangla_qr'>('cod');
-  const [trxId, setTrxId] = useState('');
-  const [copiedOrderId, setCopiedOrderId] = useState(false);
-
-  const previewOrderId = useMemo(
-    () => `DS-${Math.floor(100000 + (Date.now() % 900000))}`,
-    []
-  );
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const phoneInputRef = useRef<HTMLInputElement>(null);
+  const addressInputRef = useRef<HTMLTextAreaElement>(null);
+  const submittingRef = useRef(false);
 
   const selectedProduct =
     pricing.products[selectedProductId] || pricing.products['starlink-standard-4x'];
@@ -116,13 +95,6 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
   const carrierSupported = isCarrierSupported(countryCode);
   const shippingFee = carrierSupported ? calculateShipping(countryCode) : 0;
   const totalAmount = subtotalAmount + shippingFee;
-  const codEligible = isCODAvailable(countryCode, false);
-
-  useEffect(() => {
-    if (!codEligible) {
-      setPaymentChoice('bangla_qr');
-    }
-  }, [codEligible]);
 
   useEffect(() => {
     if (isBdOnlyVariant && countryCode !== 'BD') {
@@ -130,13 +102,10 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
     }
   }, [isBdOnlyVariant, countryCode, setCountryCode]);
 
-  const activePaymentMethod = codEligible && paymentChoice === 'cod' ? 'cod' : 'bangla_qr';
-
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
-  const [orderSuccess, setOrderSuccess] = useState<any | null>(null);
   const [hasInitiatedCheckout, setHasInitiatedCheckout] = useState(false);
-  const [trackingParams, setTrackingParams] = useState<any>({});
+  const [trackingParams, setTrackingParams] = useState<Record<string, unknown>>({});
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -180,101 +149,65 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
     if (!hasInitiatedCheckout) {
       setHasInitiatedCheckout(true);
       trackFacebookEvent('InitiateCheckout', {
-        content_name: 'Starlink Standard 4X Kit',
+        content_name: selectedProductName,
         value: totalAmount,
         currency: 'BDT',
       });
     }
   };
 
-  const combinedAddress = useMemo(() => {
-    return [
-      houseFlat.trim(),
-      roadStreet.trim(),
-      area.trim(),
-      district.trim(),
-      stateDivision.trim(),
-      postalCode.trim(),
-      countryCode,
-      landmarkNote.trim() ? `Landmark: ${landmarkNote.trim()}` : '',
-    ]
-      .filter(Boolean)
-      .join(', ');
-  }, [houseFlat, roadStreet, area, district, stateDivision, postalCode, countryCode, landmarkNote]);
-
-  const handleCopyOrderSummary = (orderData: any) => {
-    const payLabel =
-      orderData.paymentMethod === 'cod'
-        ? 'Cash on Delivery (COD)'
-        : 'Bangla QR Scan & Pay / Advance Payment (Awaiting Payment Verification)';
-    const summaryText =
-      `DSLINK Order #${orderData.orderId}\n` +
-      `Product: ${orderData.productName}\n` +
-      `Quantity: ${orderData.quantity || 1}\n` +
-      `Unit Price: ${formatBdt(orderData.originalPrice || productPrice)} BDT\n` +
-      `Total Payable: ${formatBdt(orderData.totalAmount || totalAmount)} BDT\n` +
-      `Payment Method: ${payLabel}\n` +
-      `Payment Status: ${orderData.paymentStatus}\n` +
-      `Fulfillment Status: ${orderData.fulfillmentStatus}\n` +
-      `Name: ${orderData.fullName}\n` +
-      `Phone: ${orderData.phone}\n` +
-      `Address: ${orderData.address}`;
-
-    navigator.clipboard.writeText(summaryText);
-    setCopiedOrderId(true);
-    setTimeout(() => setCopiedOrderId(false), 2500);
-  };
-
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || isSubmitting) return;
     setOrderError(null);
 
-    if (!fullName.trim()) {
-      setOrderError('দয়া করে আপনার পূর্ণ নাম লিখুন (Please enter your full name)');
+    const validation = validateCustomerOrderFields({
+      fullName,
+      phone,
+      address: fullAddress,
+      countryCode,
+    });
+
+    if (!validation.valid) {
+      setFieldErrors(validation.errors);
+      focusFirstInvalidOrderField(validation.firstInvalidField, {
+        fullName: nameInputRef.current,
+        phone: phoneInputRef.current,
+        address: addressInputRef.current,
+      });
       return;
     }
-    if (!phone.trim() || phone.trim().length < 8) {
-      setOrderError('দয়া করে কান্ট্রি কোডসহ সঠিক মোবাইল নম্বর দিন (e.g. +880 17xxxxxxxx)');
-      return;
-    }
-    if (!houseFlat.trim() || !roadStreet.trim() || !area.trim() || !district.trim() || !stateDivision.trim() || !postalCode.trim()) {
-      setOrderError('দয়া করে সম্পূর্ণ ১০-ফিল্ডের ডেলিভারি ঠিকানা পূরণ করুন (House/Flat, Road/Street, Area, City/District, State/Division, Postal Code)');
-      return;
-    }
+
+    setFieldErrors({});
 
     if (!carrierSupported) {
-      setOrderError('Selected destination currently requires a Delivery Inquiry. Please use the Worldwide Delivery Inquiry form.');
+      setOrderError(
+        'Selected destination currently requires a Delivery Inquiry. Please use the Worldwide Delivery Inquiry form.'
+      );
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
-    const shippingAddress10 = {
-      fullName: fullName.trim(),
-      phone: phone.trim(),
-      houseFlat: houseFlat.trim(),
-      roadStreet: roadStreet.trim(),
-      area: area.trim(),
-      cityDistrict: district.trim(),
-      stateDivision: stateDivision.trim(),
-      postalCode: postalCode.trim(),
+
+    const normalizedPhone = validation.normalizedPhone || normalizePhoneInput(phone);
+    const idempotencyKey = getOrCreateOrderIdempotencyKey({
+      scope: 'promo_order',
       countryCode,
-      landmarkNote: landmarkNote.trim() || undefined,
-    };
+      itemsSignature: `${selectedProductId}:${quantity}`,
+      fullName: fullName.trim(),
+      phone: normalizedPhone,
+      address: fullAddress.trim(),
+    });
 
     const orderPayload = {
-      orderId: previewOrderId,
+      checkoutIdempotencyKey: idempotencyKey,
       productId: selectedProductId,
       countryCode,
       currency,
-      checkoutMode,
       fullName: fullName.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      address: combinedAddress,
-      district: countryCode === 'BD' ? district : countryCode,
-      shippingAddress: shippingAddress10,
-      paymentMethod: activePaymentMethod,
-      trxId: trxId.trim() || undefined,
+      phone: normalizedPhone,
+      address: fullAddress.trim(),
       productName: selectedProductName,
       price: totalAmount,
       originalPrice: productPrice,
@@ -282,25 +215,11 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
       discount: 0,
       quantity,
       totalAmount,
-      paymentStatus: activePaymentMethod === 'cod' ? 'Pending COD Collection' : 'Awaiting Payment',
-      fulfillmentStatus: 'Pending',
-      codAmountToCollectBdt: activePaymentMethod === 'cod' ? totalAmount : 0,
       orderDate: new Date().toISOString(),
       ...trackingParams,
     };
 
     try {
-      trackFacebookEvent('Purchase', {
-        value: totalAmount,
-        currency: 'BDT',
-        content_name: selectedProductName,
-        content_type: 'product',
-        num_items: quantity,
-        order_id: previewOrderId,
-        ...trackingParams,
-        userData: { email: email.trim(), phone: phone.trim() },
-      });
-
       const res = await fetch('/api/promos/order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -309,23 +228,50 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setOrderError(data?.error || 'Order could not be processed. Please review shipping country and details.');
+        if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
+          const nextFieldErrors: CustomerOrderFieldErrors = {
+            fullName: data.fieldErrors.fullName,
+            phone: data.fieldErrors.phone,
+            address: data.fieldErrors.address,
+          };
+          setFieldErrors(nextFieldErrors);
+          const firstField = nextFieldErrors.fullName
+            ? 'fullName'
+            : nextFieldErrors.phone
+            ? 'phone'
+            : nextFieldErrors.address
+            ? 'address'
+            : null;
+          focusFirstInvalidOrderField(firstField, {
+            fullName: nameInputRef.current,
+            phone: phoneInputRef.current,
+            address: addressInputRef.current,
+          });
+        } else {
+          setOrderError(
+            data?.error || 'Order could not be processed. Please review shipping country and details.'
+          );
+        }
         return;
       }
-      const confirmedTotal = Number(data?.pricing?.totalAmount ?? data?.totalAmount ?? totalAmount);
-      const confirmedUnit = Number(data?.pricing?.unitPrice ?? productPrice);
-      const confirmedShipping = Number(data?.pricing?.shippingFee ?? shippingFee);
-      setOrderSuccess({
-        ...orderPayload,
-        orderId: data?.orderId || previewOrderId,
-        originalPrice: confirmedUnit,
-        shippingFee: confirmedShipping,
-        price: confirmedTotal,
-        totalAmount: confirmedTotal,
-      });
+
+      const targetPayPath = data?.paymentRequest?.payPath
+        ? String(data.paymentRequest.payPath)
+        : '';
+      if (!targetPayPath) {
+        setOrderError('DSLink Pay পেমেন্ট পেজ লোড করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+        return;
+      }
+
+      if (onNavigate) {
+        onNavigate(targetPayPath);
+      } else {
+        window.location.assign(targetPayPath);
+      }
     } catch {
-      setOrderSuccess(orderPayload);
+      setOrderError('নেটওয়ার্ক ত্রুটি। অনুগ্রহ করে আবার চেষ্টা করুন।');
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -368,105 +314,6 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 pt-8 md:pt-12">
-        {orderSuccess && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md overflow-y-auto py-8">
-            <div className="bg-[#0a0a0a] border border-white/25 rounded-xl p-5 sm:p-7 max-w-lg w-full text-center relative my-auto">
-              <div className="w-14 h-14 bg-emerald-500/10 border border-emerald-500/30 rounded-full flex items-center justify-center mx-auto mb-4 text-emerald-400">
-                <CheckCircle2 className="w-8 h-8" />
-              </div>
-
-              <h2 className="text-xl sm:text-2xl font-bold text-white mb-1">
-                ধন্যবাদ, {orderSuccess.fullName}!
-              </h2>
-
-              <p className="text-neutral-300 text-xs sm:text-sm mb-4">
-                আপনার {orderSuccess.productName} অর্ডারটি সংরক্ষিত হয়েছে। পেমেন্ট স্ট্যাটাস ও ডেলিভারি স্ট্যাটাস নিচে আলাদাভাবে প্রদর্শিত হচ্ছে।
-              </p>
-
-              <div className="bg-[#111113] border border-white/15 rounded-lg p-4 text-left mb-4 text-xs text-neutral-300 space-y-2 font-mono tabular-nums">
-                <div className="flex items-center justify-between border-b border-white/15 pb-2 text-white font-bold">
-                  <span>অর্ডার নম্বর (Order ID):</span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-white text-sm">#{orderSuccess.orderId}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyOrderSummary(orderSuccess)}
-                      className="min-h-[36px] bg-slate-800 hover:bg-slate-700 text-white px-2.5 py-1 rounded text-xs flex items-center gap-1 cursor-pointer"
-                    >
-                      {copiedOrderId ? <Check className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
-                      <span>{copiedOrderId ? 'কপি হয়েছে' : 'কপি'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex justify-between">
-                  <span className="text-neutral-400">পণ্য:</span>
-                  <span className="text-white font-bold">{orderSuccess.productName}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-neutral-400">পরিমাণ:</span>
-                  <span className="text-white">×{orderSuccess.quantity || 1}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-neutral-400">Payment Status:</span>
-                  <span className="text-amber-300 font-bold">{orderSuccess.paymentStatus}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-neutral-400">Fulfillment Status:</span>
-                  <span className="text-emerald-300 font-bold">{orderSuccess.fulfillmentStatus}</span>
-                </div>
-                {orderSuccess.paymentMethod === 'cod' && (
-                  <div className="flex justify-between text-amber-300 font-bold">
-                    <span>ডেলিভারির সময় পরিশোধযোগ্য (COD):</span>
-                    <span>{formatBdt(orderSuccess.totalAmount || totalAmount)} BDT</span>
-                  </div>
-                )}
-                <div className="flex justify-between pt-1 border-t border-white/10">
-                  <span className="text-neutral-300 font-bold">মোট পরিশোধযোগ্য:</span>
-                  <span className="text-white font-bold text-sm">
-                    {formatBdt(orderSuccess.totalAmount || totalAmount)} BDT
-                  </span>
-                </div>
-                <div className="flex justify-between pt-1 border-t border-white/10 text-[11px]">
-                  <span className="text-neutral-400">ঠিকানা:</span>
-                  <span className="text-neutral-200 text-right max-w-[240px]">
-                    {orderSuccess.address}
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => handleCopyOrderSummary(orderSuccess)}
-                  className="w-full bg-white/10 hover:bg-white/20 text-white font-semibold text-xs py-2.5 rounded-lg border border-white/20 flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <FileText className="w-3.5 h-3.5 text-white" />
-                  <span>অর্ডার মেমো কপি করুন</span>
-                </button>
-
-                {onBackToMainSite ? (
-                  <button
-                    onClick={() => {
-                      setOrderSuccess(null);
-                      onBackToMainSite();
-                    }}
-                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2.5 rounded-lg cursor-pointer"
-                  >
-                    মেইন সাইটে যান
-                  </button>
-                ) : (
-                  <a
-                    href="/"
-                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2.5 rounded-lg flex items-center justify-center cursor-pointer"
-                  >
-                    মেইন সাইটে যান
-                  </a>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
         {requestedRetiredOffer && (
           <div
             role="alert"
@@ -478,7 +325,9 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
                 Offer Unavailable — Retired Product Variant
               </div>
               <p className="text-xs text-amber-200 leading-relaxed">
-                The ৳9,500 Bangladesh-only Starlink Mini and Starlink Standard V5 have been retired from the active catalog and are unavailable for new orders. Please choose an active kit below or return to our catalog.
+                The ৳9,500 Bangladesh-only Starlink Mini and Starlink Standard V5 have been retired
+                from the active catalog and are unavailable for new orders. Please choose an active
+                kit below or return to our catalog.
               </p>
             </div>
             <a
@@ -493,23 +342,26 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
         {/* Hero Section */}
         <div className="text-center max-w-3xl mx-auto mb-10">
           <div className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300 mb-3">
-            DEVSPARK LINK · DIRECT STARLINK HARDWARE ORDER &amp; BANGLA QR CHECKOUT
+            DEVSPARK LINK · DIRECT STARLINK HARDWARE ORDER
           </div>
 
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-white tracking-tight leading-tight mb-3">
-            Starlink Hardware Purchase &amp; Bangla QR Checkout
+            Starlink Hardware Order
             <span className="block text-slate-200 mt-1 text-base sm:text-xl font-mono tabular-nums">
-              Mini Global {formatBdt(miniKitPrice)} · Standard 4X Global {formatBdt(standard4xPrice)} · Standard 4X Bangladesh {formatBdt(standard4xBdResidentialPrice)}
+              Mini Global {formatBdt(miniKitPrice)} · Standard 4X Global {formatBdt(standard4xPrice)}{' '}
+              · Standard 4X Bangladesh {formatBdt(standard4xBdResidentialPrice)}
             </span>
           </h1>
 
           <p className="text-slate-200 text-xs sm:text-sm md:text-base max-w-2xl mx-auto leading-relaxed">
-            DSLink থেকে Starlink Mini Global, Starlink Standard 4X Global অথবা Starlink Standard 4X Bangladesh অর্ডার করুন। বাংলাদেশে ফ্রি ডেলিভারি ও Cash on Delivery (COD) অথবা Bangla QR Scan &amp; Pay সুবিধা রয়েছে।
+            কিট নির্বাচন করে নাম, মোবাইল নম্বর ও সম্পূর্ণ ডেলিভারি ঠিকানা দিয়ে Continue Pay চাপুন।
+            পরবর্তী ধাপে DSLink Pay পেজে COD (প্রযোজ্য হলে) অথবা অনলাইন পেমেন্ট বেছে অর্ডার সম্পন্ন
+            করতে পারবেন।
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* Left Column: Product Overview + Bangla QR Scan & Pay Section */}
+          {/* Left Column: Product Overview */}
           <div className="lg:col-span-7 space-y-6 min-w-0">
             {/* Kit Variant Selector (3 Active Purchase Variants) */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -549,16 +401,6 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
               })}
             </div>
 
-            {/* Official Bangla QR Scan & Pay Section */}
-            <BanglaQrPaymentSection
-              orderId={previewOrderId}
-              productSummary={`${selectedProductName} × ${quantity}`}
-              amountBdt={totalAmount}
-              transactionId={trxId}
-              onTransactionIdChange={setTrxId}
-              paymentStatus="Awaiting Payment"
-            />
-
             {/* Product Card */}
             <div className="bg-[#0b0f17] border border-slate-700 rounded-xl p-5 sm:p-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-center">
@@ -576,9 +418,9 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
                 </div>
 
                 <div className="space-y-3 min-w-0">
-                  <h3 className="text-lg sm:text-xl font-bold text-white break-words">
+                  <h2 className="text-lg sm:text-xl font-bold text-white break-words">
                     {selectedProductName}
-                  </h3>
+                  </h2>
 
                   <div className="space-y-1">
                     <div className="flex items-baseline gap-2.5 flex-wrap">
@@ -606,7 +448,8 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
                       <span>২৪ মাস DSLink স্টোর রিপ্লেসমেন্ট সাপোর্ট (শর্ত প্রযোজ্য)</span>
                     </div>
                     <p className="text-xs text-slate-300">
-                      Official Sales Invoice এবং প্রযোজ্য এলাকায় COD অথবা Bangla QR পেমেন্ট।
+                      Official Sales Invoice এবং DSLink Pay-এর ভেতরে COD (প্রযোজ্য হলে) ও অনলাইন
+                      পেমেন্টের সুবিধা।
                     </p>
                   </div>
                 </div>
@@ -614,213 +457,65 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
             </div>
           </div>
 
-          {/* Right Column: Complete 10-Field Shipping Address Checkout Form */}
+          {/* Right Column: Simplified 3-Field Order Form + Single Continue Pay CTA */}
           <div className="lg:col-span-5">
             <div className="bg-[#0a0a0a] border border-white/20 rounded-xl p-5 sm:p-6 sticky top-20">
               <div className="border-b border-white/15 pb-3.5 mb-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                    <ShieldCheck className="w-5 h-5 text-white shrink-0" />
-                    <span>অর্ডার ও ডেলিভারি ফরম</span>
-                  </h3>
-                  <div className="inline-flex rounded-lg border border-white/15 bg-black p-0.5 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setCheckoutMode('guest')}
-                      className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
-                        checkoutMode === 'guest' ? 'bg-white text-black' : 'text-neutral-400'
-                      }`}
-                    >
-                      Guest
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCheckoutMode('signed-in')}
-                      className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
-                        checkoutMode === 'signed-in' ? 'bg-white text-black' : 'text-neutral-400'
-                      }`}
-                    >
-                      Signed-In
-                    </button>
-                  </div>
-                </div>
+                <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-cyan-300 shrink-0" aria-hidden="true" />
+                  <span>অর্ডার ও ডেলিভারি ফরম</span>
+                </h2>
                 <p className="text-xs text-neutral-400 mt-1">
-                  নিচের ১০-ফিল্ডের ডেলিভারি ঠিকানা পূরণ করে {selectedProductName} অর্ডার সম্পন্ন করুন।
+                  শুধুমাত্র নাম, মোবাইল নম্বর ও সম্পূর্ণ ডেলিভারি ঠিকানা দিয়ে Continue Pay চাপুন।
                 </p>
               </div>
 
               {orderError && (
-                <div className="bg-red-950/60 border border-red-500/40 rounded-lg p-3 mb-4 text-red-200 text-xs flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <div
+                  role="alert"
+                  className="bg-red-950/60 border border-red-500/40 rounded-lg p-3 mb-4 text-red-200 text-xs flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{orderError}</span>
                 </div>
               )}
 
-              <form onSubmit={handleSubmitOrder} className="space-y-3 text-xs">
+              <form onSubmit={handleSubmitOrder} noValidate className="space-y-4 text-xs">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-neutral-300 font-semibold mb-1">
-                      1. পূর্ণ নাম (Full Name) *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="আপনার পূর্ণ নাম"
-                      value={fullName}
-                      onFocus={handleInputFocus}
-                      onChange={(e) => setFullName(e.target.value)}
-                      className="w-full bg-[#111113] border border-white/20 focus:border-white rounded-lg px-3 py-2 text-white outline-none text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-neutral-300 font-semibold mb-1">
-                      2. ফোন (Phone + Country Code) *
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      placeholder="+880 17xxxxxxxx"
-                      value={phone}
-                      onFocus={handleInputFocus}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className="w-full bg-[#111113] border border-white/20 focus:border-white rounded-lg px-3 py-2 text-white font-mono outline-none text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-neutral-300 font-semibold mb-1">
-                    ইমেইল এড্রেস (Email — Optional for Guest)
-                  </label>
-                  <input
-                    type="email"
-                    placeholder="example@gmail.com"
-                    value={email}
-                    onFocus={handleInputFocus}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-[#111113] border border-white/20 focus:border-white rounded-lg px-3 py-2 text-white font-mono outline-none text-xs"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-neutral-300 font-semibold mb-1">
-                      3. বাসা/ফ্ল্যাট (House / Flat) *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="House 14, Flat 3A"
-                      value={houseFlat}
-                      onFocus={handleInputFocus}
-                      onChange={(e) => setHouseFlat(e.target.value)}
-                      className="w-full bg-[#111113] border border-white/20 focus:border-white rounded-lg px-3 py-2 text-white outline-none text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-neutral-300 font-semibold mb-1">
-                      4. রোড/স্ট্রিট (Road / Street) *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Road 9, Block C"
-                      value={roadStreet}
-                      onFocus={handleInputFocus}
-                      onChange={(e) => setRoadStreet(e.target.value)}
-                      className="w-full bg-[#111113] border border-white/20 focus:border-white rounded-lg px-3 py-2 text-white outline-none text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-neutral-300 font-semibold mb-1">
-                      5. এলাকা/থানা (Area) *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Banani / Dhanmondi"
-                      value={area}
-                      onFocus={handleInputFocus}
-                      onChange={(e) => setArea(e.target.value)}
-                      className="w-full bg-[#111113] border border-white/20 focus:border-white rounded-lg px-3 py-2 text-white outline-none text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-neutral-300 font-semibold mb-1">
-                      6. শহর/জেলা (City / District) *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Dhaka"
-                      value={district}
-                      onFocus={handleInputFocus}
-                      onChange={(e) => setDistrict(e.target.value)}
-                      className="w-full bg-[#111113] border border-white/20 focus:border-white rounded-lg px-3 py-2 text-white outline-none text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-neutral-300 font-semibold mb-1">
-                      7. বিভাগ/স্টেট (State / Division) *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Dhaka Division"
-                      value={stateDivision}
-                      onFocus={handleInputFocus}
-                      onChange={(e) => setStateDivision(e.target.value)}
-                      className="w-full bg-[#111113] border border-white/20 focus:border-white rounded-lg px-3 py-2 text-white outline-none text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-neutral-300 font-semibold mb-1">
-                      8. পোস্টাল কোড (Postal Code) *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="1213"
-                      value={postalCode}
-                      onFocus={handleInputFocus}
-                      onChange={(e) => setPostalCode(e.target.value)}
-                      className="w-full bg-[#111113] border border-white/20 focus:border-white rounded-lg px-3 py-2 text-white font-mono outline-none text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-neutral-300 font-semibold mb-1">
-                      9. দেশ (Country) *
+                    <label
+                      htmlFor="promo-country"
+                      className="block text-neutral-300 font-semibold mb-1"
+                    >
+                      দেশ (Country)
                     </label>
                     <select
+                      id="promo-country"
                       value={countryCode}
+                      disabled={isBdOnlyVariant}
                       onFocus={handleInputFocus}
                       onChange={(e) => setCountryCode(e.target.value)}
-                      className="w-full bg-[#111113] border border-white/20 focus:border-white rounded-lg px-3 py-2 text-white outline-none text-xs"
+                      className="w-full min-h-[42px] bg-[#111113] border border-white/20 focus:border-cyan-400 rounded-lg px-3 py-2 text-white outline-none text-xs disabled:opacity-70"
                     >
                       {SHIPPING_COUNTRIES.map((c) => (
                         <option key={c.code} value={c.code}>
-                          {c.name} ({c.code === 'BD' ? 'FREE · COD' : c.carrierAvailable ? '৳2,500' : 'Inquiry'})
+                          {c.name} ({c.code === 'BD' ? 'FREE' : c.carrierAvailable ? '৳2,500' : 'Inquiry'})
                         </option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-neutral-300 font-semibold mb-1">
+                    <label
+                      htmlFor="promo-quantity"
+                      className="block text-neutral-300 font-semibold mb-1"
+                    >
                       পরিমাণ (Quantity)
                     </label>
                     <select
+                      id="promo-quantity"
                       value={quantity}
                       onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full bg-[#111113] border border-white/20 focus:border-white rounded-lg px-3 py-2 text-white outline-none font-mono text-xs"
+                      className="w-full min-h-[42px] bg-[#111113] border border-white/20 focus:border-cyan-400 rounded-lg px-3 py-2 text-white outline-none font-mono text-xs"
                     >
                       {[1, 2, 3, 4, 5].map((q) => (
                         <option key={q} value={q}>
@@ -834,82 +529,162 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
                 <CompactShippingNotice
                   countryCode={countryCode}
                   onInquiryClick={() => {
-                    window.location.href = '/worldwide-delivery';
+                    if (onNavigate) {
+                      onNavigate('/worldwide-delivery');
+                    } else {
+                      window.location.href = '/worldwide-delivery';
+                    }
                   }}
                 />
 
+                {/* Mandatory Field 1: Customer Name */}
                 <div>
-                  <label className="block text-neutral-300 font-semibold mb-1">
-                    10. ল্যান্ডমার্ক / ডেলিভারি নোট (Optional Landmark / Delivery Note)
+                  <label
+                    htmlFor="promo-full-name"
+                    className="block text-neutral-200 font-semibold mb-1.5"
+                  >
+                    কাস্টমারের নাম *
                   </label>
                   <input
+                    ref={nameInputRef}
+                    id="promo-full-name"
+                    name="fullName"
                     type="text"
-                    placeholder="মসজিদ/স্কুলের পাশে অথবা ডেলিভারির আগে কল করুন"
-                    value={landmarkNote}
+                    autoComplete="name"
+                    placeholder="আপনার পূর্ণ নাম লিখুন"
+                    value={fullName}
+                    aria-invalid={Boolean(fieldErrors.fullName)}
+                    aria-describedby={fieldErrors.fullName ? 'promo-full-name-error' : undefined}
                     onFocus={handleInputFocus}
-                    onChange={(e) => setLandmarkNote(e.target.value)}
-                    className="w-full bg-[#111113] border border-white/20 focus:border-white rounded-lg px-3 py-2 text-white outline-none text-xs"
+                    onChange={(e) => {
+                      setFullName(e.target.value);
+                      if (fieldErrors.fullName) {
+                        setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                      }
+                    }}
+                    className={`w-full min-h-[46px] bg-[#111113] border rounded-lg px-3.5 py-2.5 text-white outline-none text-sm transition-colors ${
+                      fieldErrors.fullName
+                        ? 'border-red-400 focus:border-red-400'
+                        : 'border-white/20 focus:border-cyan-400'
+                    }`}
                   />
+                  {fieldErrors.fullName && (
+                    <p
+                      id="promo-full-name-error"
+                      role="alert"
+                      data-testid="promo-error-fullName"
+                      className="mt-1.5 text-xs font-medium text-red-300"
+                    >
+                      {fieldErrors.fullName}
+                    </p>
+                  )}
                 </div>
 
-                {/* Payment Method Selection: COD vs Bangla QR Advance Payment */}
-                <div className="space-y-2 pt-1">
-                  <span className="block text-neutral-300 font-semibold">পেমেন্ট মেথড (Payment Method)</span>
-                  {codEligible && (
-                    <label className="flex items-start gap-2.5 p-3 rounded-lg border border-white/20 bg-[#111113] cursor-pointer">
-                      <input
-                        type="radio"
-                        name="promo-payment-choice"
-                        checked={paymentChoice === 'cod'}
-                        onChange={() => setPaymentChoice('cod')}
-                        className="mt-0.5 accent-white"
-                      />
-                      <div>
-                        <div className="font-bold text-white flex items-center gap-1.5">
-                          <Banknote className="w-4 h-4 text-emerald-400" />
-                          <span>ক্যাশ অন ডেলিভারি (Cash on Delivery — COD)</span>
-                        </div>
-                        <span className="text-[11px] text-amber-300 block mt-0.5">
-                          ডেলিভারির সময় পরিশোধযোগ্য (Amount to Collect at Delivery): {formatBdt(totalAmount)} BDT
-                        </span>
-                      </div>
-                    </label>
-                  )}
-
-                  <label className="flex items-start gap-2.5 p-3 rounded-lg border border-white/20 bg-[#111113] cursor-pointer">
-                    <input
-                      type="radio"
-                      name="promo-payment-choice"
-                      checked={paymentChoice === 'bangla_qr' || !codEligible}
-                      onChange={() => setPaymentChoice('bangla_qr')}
-                      className="mt-0.5 accent-white"
-                    />
-                    <div>
-                      <div className="font-bold text-white flex items-center gap-1.5">
-                        <QrCode className="w-4 h-4 text-emerald-400" />
-                        <span>Bangla QR Scan &amp; Pay (bKash, Nagad, Rocket &amp; All Banks)</span>
-                      </div>
-                      <span className="text-[11px] text-neutral-400 block mt-0.5">
-                        পেমেন্ট যাচাই না হওয়া পর্যন্ত অর্ডার স্ট্যাটাস &ldquo;Awaiting Payment&rdquo; থাকবে।
-                      </span>
-                    </div>
+                {/* Mandatory Field 2: Mobile Number */}
+                <div>
+                  <label
+                    htmlFor="promo-phone"
+                    className="block text-neutral-200 font-semibold mb-1.5"
+                  >
+                    মোবাইল নম্বর *
                   </label>
+                  <input
+                    ref={phoneInputRef}
+                    id="promo-phone"
+                    name="phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="01XXXXXXXXX"
+                    value={phone}
+                    aria-invalid={Boolean(fieldErrors.phone)}
+                    aria-describedby={fieldErrors.phone ? 'promo-phone-error' : undefined}
+                    onFocus={handleInputFocus}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      if (fieldErrors.phone) {
+                        setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                      }
+                    }}
+                    className={`w-full min-h-[46px] bg-[#111113] border rounded-lg px-3.5 py-2.5 text-white font-mono outline-none text-sm transition-colors ${
+                      fieldErrors.phone
+                        ? 'border-red-400 focus:border-red-400'
+                        : 'border-white/20 focus:border-cyan-400'
+                    }`}
+                  />
+                  {fieldErrors.phone && (
+                    <p
+                      id="promo-phone-error"
+                      role="alert"
+                      data-testid="promo-error-phone"
+                      className="mt-1.5 text-xs font-medium text-red-300"
+                    >
+                      {fieldErrors.phone}
+                    </p>
+                  )}
+                </div>
+
+                {/* Mandatory Field 3: Full Delivery Address */}
+                <div>
+                  <label
+                    htmlFor="promo-address"
+                    className="block text-neutral-200 font-semibold mb-1.5"
+                  >
+                    সম্পূর্ণ ডেলিভারি ঠিকানা *
+                  </label>
+                  <textarea
+                    ref={addressInputRef}
+                    id="promo-address"
+                    name="address"
+                    rows={3}
+                    autoComplete="street-address"
+                    placeholder="বাসা/ফ্ল্যাট, রোড, এলাকা, থানা ও জেলাসহ সম্পূর্ণ ডেলিভারি ঠিকানা লিখুন"
+                    value={fullAddress}
+                    aria-invalid={Boolean(fieldErrors.address)}
+                    aria-describedby={fieldErrors.address ? 'promo-address-error' : undefined}
+                    onFocus={handleInputFocus}
+                    onChange={(e) => {
+                      setFullAddress(e.target.value);
+                      if (fieldErrors.address) {
+                        setFieldErrors((prev) => ({ ...prev, address: undefined }));
+                      }
+                    }}
+                    className={`w-full bg-[#111113] border rounded-lg px-3.5 py-2.5 text-white outline-none text-sm resize-y transition-colors ${
+                      fieldErrors.address
+                        ? 'border-red-400 focus:border-red-400'
+                        : 'border-white/20 focus:border-cyan-400'
+                    }`}
+                  />
+                  {fieldErrors.address && (
+                    <p
+                      id="promo-address-error"
+                      role="alert"
+                      data-testid="promo-error-address"
+                      className="mt-1.5 text-xs font-medium text-red-300"
+                    >
+                      {fieldErrors.address}
+                    </p>
+                  )}
                 </div>
 
                 <div className="bg-[#111113] border border-white/15 rounded-lg p-3.5 space-y-2 text-xs font-mono tabular-nums">
-                  <div className="flex justify-between text-neutral-300">
-                    <span>
+                  <div className="flex justify-between gap-2 text-neutral-300">
+                    <span className="break-words">
                       {selectedProductName} (×{quantity})
                     </span>
-                    <span>{formatBdt(subtotalAmount)}</span>
+                    <span className="shrink-0">{formatBdt(subtotalAmount)}</span>
                   </div>
-                  <div className="flex justify-between text-neutral-300">
-                    <span>Shipping ({countryCode === 'BD' ? 'Steadfast / Pathao' : 'DHL / FedEx'})</span>
-                    <span>{shippingFee === 0 ? '৳0 (FREE)' : formatBdt(shippingFee)}</span>
+                  <div className="flex justify-between gap-2 text-neutral-300">
+                    <span>
+                      Shipping ({countryCode === 'BD' ? 'Steadfast / Pathao' : 'DHL / FedEx'})
+                    </span>
+                    <span className="shrink-0">
+                      {shippingFee === 0 ? '৳0 (FREE)' : formatBdt(shippingFee)}
+                    </span>
                   </div>
-                  <div className="flex justify-between text-white font-bold text-sm pt-2 border-t border-white/15">
-                    <span>সর্বমোট পরিশোধযোগ্য ({activePaymentMethod === 'cod' ? 'COD' : 'Bangla QR'}):</span>
-                    <span className="text-right">
+                  <div className="flex justify-between gap-2 text-white font-bold text-sm pt-2 border-t border-white/15">
+                    <span>মোট মূল্য:</span>
+                    <span className="text-right shrink-0">
                       <span className="block text-white text-base">{formatBdt(totalAmount)} BDT</span>
                       {currency !== 'BDT' && (
                         <span className="block text-[11px] text-neutral-400 font-normal">
@@ -923,15 +698,16 @@ export function PromosCheckoutPage({ onBackToMainSite }: PromosCheckoutProps) {
                 <button
                   type="submit"
                   disabled={isSubmitting || !carrierSupported}
-                  className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm sm:text-base py-3.5 px-6 rounded-lg flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer transition-colors"
+                  data-testid="promo-continue-pay-btn"
+                  className="w-full min-h-[50px] bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-sm sm:text-base py-3.5 px-6 rounded-xl flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer transition-colors"
                 >
                   {isSubmitting ? (
-                    <span>অর্ডার প্রসেস হচ্ছে...</span>
+                    <span>DSLink Pay খোলা হচ্ছে...</span>
                   ) : (
                     <>
-                      <Send className="w-4 h-4" />
-                      <span>অর্ডার নিশ্চিত করুন ({formatBdt(totalAmount)})</span>
-                      <ChevronRight className="w-4 h-4" />
+                      <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Continue Pay ({formatBdt(totalAmount)})</span>
+                      <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                     </>
                   )}
                 </button>

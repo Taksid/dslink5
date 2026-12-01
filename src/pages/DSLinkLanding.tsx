@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Globe,
   HelpCircle,
+  Lock,
   MapPin,
   Menu,
   MessageCircle,
@@ -26,9 +27,15 @@ import {
   GLOBAL_DELIVERY_COPY,
   formatBdt,
   formatBdtBn,
-  isCodEligibleLocation,
   useCentralPricing,
 } from '../lib/pricingConfig';
+import {
+  CustomerOrderFieldErrors,
+  focusFirstInvalidOrderField,
+  getOrCreateOrderIdempotencyKey,
+  normalizePhoneInput,
+  validateCustomerOrderFields,
+} from '../lib/orderFormValidation';
 
 interface DSLinkLandingProps {
   onNavigateToPromos: () => void;
@@ -189,81 +196,122 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
     priceBdt: getPrice(p.id, p.priceBdt),
   }));
 
-  // Quick Order Modal State
+  // Quick Order Modal State (strictly 3 mandatory customer fields)
   const [selectedProduct, setSelectedProduct] = useState<StarlinkProduct | null>(null);
   const [orderForm, setOrderForm] = useState({
     fullName: '',
     phone: '',
-    email: '',
-    district: 'Dhaka',
     address: '',
-    paymentMethod: 'cod' as 'cod' | 'bkash',
-    senderBankName: '',
-    trxId: '',
   });
+  const [fieldErrors, setFieldErrors] = useState<CustomerOrderFieldErrors>({});
   const [placingOrder, setPlacingOrder] = useState(false);
-  const [orderConfirmation, setOrderConfirmation] = useState<{
-    orderId: string;
-    productName: string;
-    price: number;
-  } | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
+
+  const quickNameRef = useRef<HTMLInputElement>(null);
+  const quickPhoneRef = useRef<HTMLInputElement>(null);
+  const quickAddressRef = useRef<HTMLTextAreaElement>(null);
+  const submittingQuickOrderRef = useRef(false);
 
   const handleOpenQuickOrder = (product: StarlinkProduct) => {
     setSelectedProduct(product);
-    setOrderConfirmation(null);
+    setFieldErrors({});
     setOrderError(null);
   };
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedProduct) return;
-    if (!orderForm.fullName.trim() || !orderForm.phone.trim() || !orderForm.address.trim()) {
-      setOrderError('Please fill in your name, mobile number, and delivery address.');
+    if (!selectedProduct || submittingQuickOrderRef.current || placingOrder) return;
+    setOrderError(null);
+
+    const validation = validateCustomerOrderFields({
+      fullName: orderForm.fullName,
+      phone: orderForm.phone,
+      address: orderForm.address,
+      countryCode: 'BD',
+    });
+
+    if (!validation.valid) {
+      setFieldErrors(validation.errors);
+      focusFirstInvalidOrderField(validation.firstInvalidField, {
+        fullName: quickNameRef.current,
+        phone: quickPhoneRef.current,
+        address: quickAddressRef.current,
+      });
       return;
     }
 
+    setFieldErrors({});
+    submittingQuickOrderRef.current = true;
     setPlacingOrder(true);
-    setOrderError(null);
-    const orderId = `DSL-${Math.floor(100000 + Math.random() * 900000)}`;
+
     const liveUnitPrice = getPrice(selectedProduct.id, selectedProduct.priceBdt);
-    const codAllowed = isCodEligibleLocation(orderForm.district, false);
+    const normalizedPhone = validation.normalizedPhone || normalizePhoneInput(orderForm.phone);
+    const idempotencyKey = getOrCreateOrderIdempotencyKey({
+      scope: 'quick_order',
+      countryCode: 'BD',
+      itemsSignature: `${selectedProduct.id}:1`,
+      fullName: orderForm.fullName.trim(),
+      phone: normalizedPhone,
+      address: orderForm.address.trim(),
+    });
 
     try {
       const res = await fetch('/api/promos/order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          orderId,
+          checkoutIdempotencyKey: idempotencyKey,
           productId: selectedProduct.id,
+          countryCode: 'BD',
           quantity: 1,
           fullName: orderForm.fullName.trim(),
-          phone: orderForm.phone.trim(),
-          email: orderForm.email.trim(),
-          district: orderForm.district,
+          phone: normalizedPhone,
           address: orderForm.address.trim(),
-          paymentMethod: codAllowed ? 'cod' : 'international_prepaid',
-          senderBankName: orderForm.senderBankName,
-          trxId: orderForm.trxId,
           productName: selectedProduct.nameEn,
           price: liveUnitPrice,
           domain: 'dslink.cyou',
         }),
       });
-      const data = await res.json();
-      if (data.success) {
-        const authoritativeTotal = Number(data?.pricing?.totalAmount ?? liveUnitPrice);
-        setOrderConfirmation({
-          orderId: data.orderId || orderId,
-          productName: selectedProduct.nameEn,
-          price: authoritativeTotal,
-        });
-      } else {
-        setOrderError(data.error || 'Failed to submit order. Please try WhatsApp ordering.');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
+          const nextFieldErrors: CustomerOrderFieldErrors = {
+            fullName: data.fieldErrors.fullName,
+            phone: data.fieldErrors.phone,
+            address: data.fieldErrors.address,
+          };
+          setFieldErrors(nextFieldErrors);
+          const firstField = nextFieldErrors.fullName
+            ? 'fullName'
+            : nextFieldErrors.phone
+            ? 'phone'
+            : nextFieldErrors.address
+            ? 'address'
+            : null;
+          focusFirstInvalidOrderField(firstField, {
+            fullName: quickNameRef.current,
+            phone: quickPhoneRef.current,
+            address: quickAddressRef.current,
+          });
+        } else {
+          setOrderError(data?.error || 'Failed to continue to payment. Please try again.');
+        }
+        return;
       }
-    } catch (err: any) {
-      setOrderError('Network error. Please use the WhatsApp order button for instant assistance.');
+
+      const targetPayPath = data?.paymentRequest?.payPath
+        ? String(data.paymentRequest.payPath)
+        : '';
+      if (!targetPayPath) {
+        setOrderError('DSLink Pay পেজ তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+        return;
+      }
+
+      window.location.assign(targetPayPath);
+    } catch {
+      setOrderError('নেটওয়ার্ক ত্রুটি। অনুগ্রহ করে আবার চেষ্টা করুন।');
     } finally {
+      submittingQuickOrderRef.current = false;
       setPlacingOrder(false);
     }
   };
@@ -864,151 +912,148 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
               </button>
             </div>
 
-            {orderConfirmation ? (
-              <div className="p-6 space-y-5 text-center">
-                <CheckCircle2 className="w-12 h-12 text-white mx-auto" />
-                <div className="space-y-1">
-                  <h4 className="text-xl font-bold text-white">
-                    অর্ডার সফলভাবে সম্পন্ন হয়েছে! (Order Confirmed)
-                  </h4>
-                  <p className="text-xs font-mono text-neutral-300">
-                    Order ID: #{orderConfirmation.orderId}
-                  </p>
-                </div>
-                <p className="text-sm text-neutral-300">
-                  Thank you! Your order for <strong className="text-white">{orderConfirmation.productName}</strong> (৳
-                  {orderConfirmation.price.toLocaleString()} BDT) has been registered and an invoice confirmation email has been dispatched.
-                </p>
-                <div className="flex flex-wrap justify-center gap-3 pt-2">
-                  <a
-                    href={`https://wa.me/8801326370218?text=${encodeURIComponent(
-                      `Hello DSLink, my Order ID is #${orderConfirmation.orderId} for ${orderConfirmation.productName}. Please confirm dispatch.`
-                    )}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-5 py-2.5 text-xs font-bold text-black bg-white hover:bg-neutral-200 rounded-[4px] flex items-center gap-1.5"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    Confirm Dispatch on WhatsApp
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedProduct(null)}
-                    className="px-5 py-2.5 text-xs font-semibold text-white border border-white/25 hover:bg-white/10 rounded-[4px]"
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handlePlaceOrder} className="p-6 space-y-4 text-xs sm:text-sm">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs text-neutral-300 mb-1">Full Name (নাম) *</label>
-                    <input
-                      type="text"
-                      required
-                      value={orderForm.fullName}
-                      onChange={(e) => setOrderForm({ ...orderForm, fullName: e.target.value })}
-                      placeholder="আপনার নাম লিখুন"
-                      className="w-full px-3 py-2 bg-[#111113] border border-white/20 focus:border-white rounded-[4px] text-white outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-neutral-300 mb-1">
-                      Mobile Number (মোবাইল) *
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      value={orderForm.phone}
-                      onChange={(e) => setOrderForm({ ...orderForm, phone: e.target.value })}
-                      placeholder="01XXXXXXXXX"
-                      className="w-full px-3 py-2 bg-[#111113] border border-white/20 focus:border-white rounded-[4px] text-white outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs text-neutral-300 mb-1">
-                      Email (ইমেইল ইনভয়েসের জন্য)
-                    </label>
-                    <input
-                      type="email"
-                      value={orderForm.email}
-                      onChange={(e) => setOrderForm({ ...orderForm, email: e.target.value })}
-                      placeholder="you@example.com"
-                      className="w-full px-3 py-2 bg-[#111113] border border-white/20 focus:border-white rounded-[4px] text-white outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-neutral-300 mb-1">District (জেলা) *</label>
-                    <input
-                      type="text"
-                      required
-                      value={orderForm.district}
-                      onChange={(e) => setOrderForm({ ...orderForm, district: e.target.value })}
-                      placeholder="Dhaka, Chattogram, Sylhet..."
-                      className="w-full px-3 py-2 bg-[#111113] border border-white/20 focus:border-white rounded-[4px] text-white outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs text-neutral-300 mb-1">
-                    Full Delivery Address (বিস্তারিত ঠিকানা) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={orderForm.address}
-                    onChange={(e) => setOrderForm({ ...orderForm, address: e.target.value })}
-                    placeholder="House, Road, Area, Thana"
-                    className="w-full px-3 py-2 bg-[#111113] border border-white/20 focus:border-white rounded-[4px] text-white outline-none"
-                  />
-                </div>
-
-                <div className="p-3.5 rounded-[4px] border border-white/20 bg-[#111113] text-white space-y-1">
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span>
-                      {isCodEligibleLocation(orderForm.district, false)
-                        ? 'Cash on Delivery (COD — Eligible Area)'
-                        : 'Global Delivery Coordination (No COD Outside Bangladesh)'}
-                    </span>
-                    <span className="font-mono tabular-nums text-white">
-                      {formatBdt(getPrice(selectedProduct.id, selectedProduct.priceBdt))} BDT
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-neutral-400">
-                    Kit Price: {formatBdt(getPrice(selectedProduct.id, selectedProduct.priceBdt))} · {GLOBAL_DELIVERY_COPY.subscriptionSeparateEn}
-                  </p>
-                </div>
-
-                {orderError && (
-                  <p className="text-xs text-red-300 bg-red-950/50 border border-red-800 p-2.5 rounded-[4px]">
-                    {orderError}
+            <form onSubmit={handlePlaceOrder} noValidate className="p-6 space-y-4 text-xs sm:text-sm">
+              <div>
+                <label htmlFor="quick-full-name" className="block text-xs text-neutral-200 font-semibold mb-1.5">
+                  কাস্টমারের নাম *
+                </label>
+                <input
+                  ref={quickNameRef}
+                  id="quick-full-name"
+                  name="fullName"
+                  type="text"
+                  autoComplete="name"
+                  value={orderForm.fullName}
+                  aria-invalid={Boolean(fieldErrors.fullName)}
+                  aria-describedby={fieldErrors.fullName ? 'quick-full-name-error' : undefined}
+                  onChange={(e) => {
+                    setOrderForm({ ...orderForm, fullName: e.target.value });
+                    if (fieldErrors.fullName) {
+                      setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                    }
+                  }}
+                  placeholder="আপনার পূর্ণ নাম লিখুন"
+                  className={`w-full min-h-[46px] px-3.5 py-2.5 bg-[#111113] border rounded-[6px] text-white outline-none ${
+                    fieldErrors.fullName
+                      ? 'border-red-400 focus:border-red-400'
+                      : 'border-white/20 focus:border-cyan-400'
+                  }`}
+                />
+                {fieldErrors.fullName && (
+                  <p id="quick-full-name-error" role="alert" className="mt-1.5 text-xs font-medium text-red-300">
+                    {fieldErrors.fullName}
                   </p>
                 )}
+              </div>
 
-                <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/15">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedProduct(null)}
-                    className="px-4 py-2 text-xs text-neutral-400 hover:text-white"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={placingOrder}
-                    className="px-6 py-2.5 text-xs font-bold text-black bg-white hover:bg-neutral-200 rounded-[4px] disabled:opacity-50 cursor-pointer"
-                  >
-                    {placingOrder ? 'Submitting Order...' : 'Confirm Starlink Order'}
-                  </button>
+              <div>
+                <label htmlFor="quick-phone" className="block text-xs text-neutral-200 font-semibold mb-1.5">
+                  মোবাইল নম্বর *
+                </label>
+                <input
+                  ref={quickPhoneRef}
+                  id="quick-phone"
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={orderForm.phone}
+                  aria-invalid={Boolean(fieldErrors.phone)}
+                  aria-describedby={fieldErrors.phone ? 'quick-phone-error' : undefined}
+                  onChange={(e) => {
+                    setOrderForm({ ...orderForm, phone: e.target.value });
+                    if (fieldErrors.phone) {
+                      setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                    }
+                  }}
+                  placeholder="01XXXXXXXXX"
+                  className={`w-full min-h-[46px] px-3.5 py-2.5 bg-[#111113] border rounded-[6px] text-white font-mono outline-none ${
+                    fieldErrors.phone
+                      ? 'border-red-400 focus:border-red-400'
+                      : 'border-white/20 focus:border-cyan-400'
+                  }`}
+                />
+                {fieldErrors.phone && (
+                  <p id="quick-phone-error" role="alert" className="mt-1.5 text-xs font-medium text-red-300">
+                    {fieldErrors.phone}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="quick-address" className="block text-xs text-neutral-200 font-semibold mb-1.5">
+                  সম্পূর্ণ ডেলিভারি ঠিকানা *
+                </label>
+                <textarea
+                  ref={quickAddressRef}
+                  id="quick-address"
+                  name="address"
+                  rows={3}
+                  autoComplete="street-address"
+                  value={orderForm.address}
+                  aria-invalid={Boolean(fieldErrors.address)}
+                  aria-describedby={fieldErrors.address ? 'quick-address-error' : undefined}
+                  onChange={(e) => {
+                    setOrderForm({ ...orderForm, address: e.target.value });
+                    if (fieldErrors.address) {
+                      setFieldErrors((prev) => ({ ...prev, address: undefined }));
+                    }
+                  }}
+                  placeholder="বাসা/ফ্ল্যাট, রোড, এলাকা, থানা ও জেলাসহ সম্পূর্ণ ডেলিভারি ঠিকানা লিখুন"
+                  className={`w-full px-3.5 py-2.5 bg-[#111113] border rounded-[6px] text-white outline-none resize-y ${
+                    fieldErrors.address
+                      ? 'border-red-400 focus:border-red-400'
+                      : 'border-white/20 focus:border-cyan-400'
+                  }`}
+                />
+                {fieldErrors.address && (
+                  <p id="quick-address-error" role="alert" className="mt-1.5 text-xs font-medium text-red-300">
+                    {fieldErrors.address}
+                  </p>
+                )}
+              </div>
+
+              <div className="p-3.5 rounded-[6px] border border-white/20 bg-[#111113] text-white space-y-1">
+                <div className="flex items-center justify-between text-xs font-bold gap-2">
+                  <span className="truncate">{selectedProduct.nameEn}</span>
+                  <span className="font-mono tabular-nums text-white shrink-0">
+                    {formatBdt(getPrice(selectedProduct.id, selectedProduct.priceBdt))} BDT
+                  </span>
                 </div>
-              </form>
-            )}
+                <p className="text-[11px] text-neutral-400">
+                  {GLOBAL_DELIVERY_COPY.subscriptionSeparateBn}
+                </p>
+              </div>
+
+              {orderError && (
+                <p role="alert" className="text-xs text-red-300 bg-red-950/50 border border-red-800 p-2.5 rounded-[6px]">
+                  {orderError}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/15">
+                <button
+                  type="button"
+                  onClick={() => setSelectedProduct(null)}
+                  className="px-4 py-2 text-xs text-neutral-400 hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={placingOrder}
+                  data-testid="quick-order-continue-pay-btn"
+                  className="min-h-[44px] px-6 py-2.5 text-xs sm:text-sm font-bold text-[#04131a] bg-cyan-400 hover:bg-cyan-300 rounded-[6px] disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {placingOrder
+                      ? 'DSLink Pay খোলা হচ্ছে...'
+                      : `Continue Pay (${formatBdt(getPrice(selectedProduct.id, selectedProduct.priceBdt))})`}
+                  </span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

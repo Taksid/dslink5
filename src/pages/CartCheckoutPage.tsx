@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
   ShoppingBag,
   Plus,
@@ -28,6 +28,13 @@ import {
   evaluateCheckoutEligibility,
 } from '../lib/dslinkPayRules';
 import { formatPayAmount } from '../lib/dslinkPayConfig';
+import {
+  CustomerOrderFieldErrors,
+  CustomerOrderFieldKey,
+  focusFirstInvalidOrderField,
+  getOrCreateOrderIdempotencyKey,
+  validateCustomerOrderFields,
+} from '../lib/orderFormValidation';
 
 interface CartCheckoutPageProps {
   onNavigate?: (path: string) => void;
@@ -82,32 +89,25 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const [serverRules, setServerRules] = useState<DSLinkPricingAndShippingRulesConfig>(DEFAULT_CLIENT_RULES);
   const [stripeConfigured, setStripeConfigured] = useState(false);
 
-  // Guest vs Signed-In Checkout Mode
-  const [checkoutAccountMode, setCheckoutAccountMode] = useState<'guest' | 'signed-in'>('guest');
-  const [email, setEmail] = useState('');
-
-  // Complete 10-Field Shipping Address
+  // 3 Mandatory Customer Fields ONLY (Name, Mobile Number, Full Delivery Address)
   const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('+880 ');
-  const [houseFlat, setHouseFlat] = useState('');
-  const [roadStreet, setRoadStreet] = useState('');
-  const [area, setArea] = useState('');
-  const [cityDistrict, setCityDistrict] = useState('Dhaka');
-  const [stateDivision, setStateDivision] = useState('Dhaka Division');
-  const [postalCode, setPostalCode] = useState('1212');
-  const [landmarkNote, setLandmarkNote] = useState('');
+  const [phone, setPhone] = useState('');
+  const [fullAddress, setFullAddress] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<CustomerOrderFieldErrors>({});
+  const [planError, setPlanError] = useState<string | null>(null);
+
+  const fullNameRef = useRef<HTMLInputElement | null>(null);
+  const phoneRef = useRef<HTMLInputElement | null>(null);
+  const addressRef = useRef<HTMLTextAreaElement | null>(null);
+  const submittingRef = useRef(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inquirySubmittedId, setInquirySubmittedId] = useState<string | null>(null);
-  const [paymentPlanMode, setPaymentPlanMode] = useState<'full' | 'advance_30'>('full');
 
   // Purchase kits: service plan is OPTIONAL ("Add a service plan (optional)"), empty by default ('')
   // Rental kits: monthly plan choice is REQUIRED ("Choose your monthly plan" -> Residential Lite or Residential), initially unselected ('')
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
-  const [starlinkSetupEmail, setStarlinkSetupEmail] = useState('');
-  const [differentServiceAddress, setDifferentServiceAddress] = useState(false);
-  const [serviceAddressText, setServiceAddressText] = useState('');
 
   // Return banner state after Stripe redirect (?stripe=success|cancel&orderId=...)
   const [stripeReturnState, setStripeReturnState] = useState<{
@@ -261,6 +261,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
 
   const handlePlanChange = (nextPlanId: string) => {
     setSelectedPlanId(nextPlanId);
+    setPlanError(null);
     const planObj = eligibleActivationPlans.find((p) => p.id === nextPlanId) || null;
     items.forEach((item) => {
       setServicePlan(
@@ -283,25 +284,6 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
     : 'kit_only';
 
   const selectedServicePlanChargeBdt = activeSelectedPlan ? activeSelectedPlan.monthlyFeeBdt : 0;
-
-  // Configurable Full vs. 30% Advance eligibility (non-rental Bangladesh purchase kits)
-  const [selectedCheckoutPayment, setSelectedCheckoutPayment] = useState<'dslink_pay' | 'cod'>('dslink_pay');
-  const advance30Eligible = Boolean(
-    checkoutEval.isBangladesh && !hasRental && checkoutEval.payableNowAmount >= 100
-  );
-  const effectiveCheckoutMethod: 'dslink_pay' | 'cod' =
-    codAvailable && !hasRental && checkoutEval.codAdvanceRequiredAmount === 0
-      ? selectedCheckoutPayment
-      : 'dslink_pay';
-  const activePaymentPlanMode: 'full' | 'advance_30' = advance30Eligible ? paymentPlanMode : 'full';
-  const advance30Amount = advance30Eligible
-    ? Math.round(checkoutEval.payableNowAmount * 0.3)
-    : checkoutEval.payableNowAmount;
-  const remainingAfterAdvance30 = advance30Eligible
-    ? Math.max(0, checkoutEval.payableNowAmount - advance30Amount)
-    : 0;
-  const effectivePayNowAmount =
-    activePaymentPlanMode === 'advance_30' ? advance30Amount : checkoutEval.payableNowAmount;
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -361,40 +343,19 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
     }
   }, []);
 
-  const combinedStreetAddress = useMemo(() => {
-    const parts = [
-      houseFlat.trim(),
-      roadStreet.trim(),
-      area.trim(),
-      cityDistrict.trim(),
-      stateDivision.trim(),
-      postalCode.trim(),
+  // Deterministic idempotency key per cart + 3-field customer snapshot so rapid clicks or retries reuse the same active DSLink Pay request
+  const getCheckoutIdempotencyKey = (normalizedPhone: string): string =>
+    getOrCreateOrderIdempotencyKey({
+      scope: 'cart',
       countryCode,
-      landmarkNote.trim() ? `Landmark: ${landmarkNote.trim()}` : '',
-    ].filter(Boolean);
-    return parts.join(', ');
-  }, [houseFlat, roadStreet, area, cityDistrict, stateDivision, postalCode, countryCode, landmarkNote]);
-
-  // Deterministic idempotency key per cart+address snapshot so double-click or refresh reuses the same active DSLink Pay request
-  const getOrCreateCheckoutIdempotencyKey = (): string => {
-    const fingerprint = [
-      countryCode,
-      items.map((i) => `${i.productId}:${i.quantity}:${selectedPlanId || 'none'}`).sort().join(','),
-      phone.replace(/[^0-9]/g, ''),
-      houseFlat.trim().toLowerCase(),
-      postalCode.trim().toLowerCase(),
-    ].join('|');
-    const storageKey = `dslink_checkout_idem_${fingerprint}`;
-    try {
-      const existing = window.sessionStorage.getItem(storageKey);
-      if (existing && existing.length >= 12) return existing;
-      const fresh = `CHK-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-      window.sessionStorage.setItem(storageKey, fresh);
-      return fresh;
-    } catch {
-      return `CHK-${fingerprint.slice(0, 64)}`;
-    }
-  };
+      itemsSignature: items
+        .map((i) => `${i.productId}:${i.quantity}:${selectedPlanId || 'none'}`)
+        .sort()
+        .join(','),
+      fullName,
+      phone: normalizedPhone,
+      address: fullAddress,
+    });
 
   const [retryQuickAddProductId, setRetryQuickAddProductId] = useState<string | null>(null);
 
@@ -468,18 +429,19 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
 
   const handleCheckoutSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current || submitting) return;
     setError(null);
+    setPlanError(null);
     setRetryQuickAddProductId(null);
 
     if (items.length === 0) {
-      setError('আপনার কার্ট খালি। আগে একটি Starlink কিট যোগ করুন। (Your cart is empty.)');
+      setError('আপনার কার্ট খালি। আগে একটি Starlink কিট যোগ করুন।');
       return;
     }
     if (hasUnavailableItems) {
       const retiredNames = unavailableItems.map((i) => i.name).join(', ');
       setError(
-        `Your cart contains an unavailable or retired item (${retiredNames}). Please remove it before continuing to checkout.`
+        `Your cart contains an unavailable or retired item (${retiredNames}). Please remove it before continuing.`
       );
       return;
     }
@@ -489,48 +451,46 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
       );
       return;
     }
-    if (hasRental && (!activeSelectedPlan || (activeSelectedPlan.id !== 'residential-lite' && activeSelectedPlan.id !== 'residential'))) {
-      setError(
-        'অনুগ্রহ করে আপনার মাসিক প্ল্যান বেছে নিন (Residential Lite অথবা Residential)। Please choose your monthly plan (Residential Lite or Residential) before placing a Starlink Standard 4X Rental order.'
-      );
-      return;
+
+    // Validate the 3 mandatory customer fields first and show inline Bengali errors directly beneath each field
+    const validation = validateCustomerOrderFields({
+      fullName,
+      phone,
+      address: fullAddress,
+      countryCode,
+    });
+    setFieldErrors(validation.errors);
+
+    const missingRentalPlan =
+      hasRental &&
+      (!activeSelectedPlan ||
+        (activeSelectedPlan.id !== 'residential-lite' && activeSelectedPlan.id !== 'residential'));
+
+    if (missingRentalPlan) {
+      setPlanError('অনুগ্রহ করে আপনার মাসিক প্ল্যান বেছে নিন (Residential Lite অথবা Residential)।');
     }
-    if (
-      !fullName.trim() ||
-      !phone.trim() ||
-      phone.replace(/[^0-9]/g, '').length < 7 ||
-      !houseFlat.trim() ||
-      !roadStreet.trim() ||
-      !area.trim() ||
-      !cityDistrict.trim() ||
-      !stateDivision.trim() ||
-      !postalCode.trim()
-    ) {
-      setError(
-        'অনুগ্রহ করে ডেলিভারির সকল প্রয়োজনীয় তথ্য পূরণ করুন (নাম, সঠিক ফোন নম্বর, বাসা/ফ্ল্যাট, রোড, এলাকা, জেলা/শহর, বিভাগ ও পোস্টাল কোড)।'
-      );
+
+    if (!validation.valid) {
+      focusFirstInvalidOrderField(validation.firstInvalidField, {
+        fullName: fullNameRef.current,
+        phone: phoneRef.current,
+        address: addressRef.current,
+      });
       return;
     }
 
-    if (hasRental && differentServiceAddress && serviceAddressText.trim().length < 6) {
-      setError('Please enter your fixed Service Address or uncheck the separate service address option.');
+    if (missingRentalPlan) {
+      const planEl = document.querySelector('[data-testid="cart-rental-plan-chooser"]');
+      if (planEl) planEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
-      const shippingAddress10 = {
-        fullName: fullName.trim(),
-        phone: phone.trim(),
-        houseFlat: houseFlat.trim(),
-        roadStreet: roadStreet.trim(),
-        area: area.trim(),
-        cityDistrict: cityDistrict.trim(),
-        stateDivision: stateDivision.trim(),
-        postalCode: postalCode.trim(),
-        countryCode,
-        landmarkNote: landmarkNote.trim() || undefined,
-      };
+      const cleanName = fullName.trim();
+      const cleanPhone = validation.normalizedPhone;
+      const cleanAddress = fullAddress.trim();
 
       // Unserved carrier destination -> automatically route to Delivery Inquiry
       if (!carrierAvailable) {
@@ -538,13 +498,12 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            fullName: fullName.trim(),
-            phone: phone.trim(),
-            email: email.trim(),
+            fullName: cleanName,
+            phone: cleanPhone,
             countryCode,
-            city: cityDistrict.trim(),
+            city: countryConfig.name,
             productId: items[0].productId,
-            notes: `Cart items: ${items.map((i) => `${i.name} x${i.quantity}`).join(', ')} | Address: ${combinedStreetAddress}`,
+            notes: `Cart items: ${items.map((i) => `${i.name} x${i.quantity}`).join(', ')} | Address: ${cleanAddress}`,
           }),
         });
         const data = await res.json();
@@ -553,24 +512,17 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
         return;
       }
 
-      const checkoutIdempotencyKey = getOrCreateCheckoutIdempotencyKey();
+      const checkoutIdempotencyKey = getCheckoutIdempotencyKey(cleanPhone);
 
       const res = await fetch('/api/promos/order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          fullName: fullName.trim(),
-          phone: phone.trim(),
-          email: email.trim() || starlinkSetupEmail.trim(),
-          district: cityDistrict.trim() || 'Dhaka',
-          address: combinedStreetAddress,
-          shippingAddress: shippingAddress10,
+          fullName: cleanName,
+          phone: cleanPhone,
+          address: cleanAddress,
           countryCode,
           currency,
-          checkoutMode: checkoutAccountMode,
-          paymentMethod: effectiveCheckoutMethod,
-          paymentPlanMode: effectiveCheckoutMethod === 'cod' ? 'full' : activePaymentPlanMode,
-          requireDeliveryAddress: true,
           checkoutIdempotencyKey,
           servicePlanId: activeSelectedPlan ? activeSelectedPlan.id : null,
           servicePlanName: activeSelectedPlan ? activeSelectedPlan.name : null,
@@ -587,7 +539,28 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success || !data?.paymentRequest?.payPath) {
-        throw new Error(data?.error || 'Order validation failed. Please check your delivery details.');
+        if (data?.fieldErrors && typeof data.fieldErrors === 'object') {
+          const srvErrors: CustomerOrderFieldErrors = {
+            ...(data.fieldErrors.fullName ? { fullName: String(data.fieldErrors.fullName) } : {}),
+            ...(data.fieldErrors.phone ? { phone: String(data.fieldErrors.phone) } : {}),
+            ...(data.fieldErrors.address ? { address: String(data.fieldErrors.address) } : {}),
+          };
+          setFieldErrors(srvErrors);
+          const firstKey: CustomerOrderFieldKey | null = srvErrors.fullName
+            ? 'fullName'
+            : srvErrors.phone
+            ? 'phone'
+            : srvErrors.address
+            ? 'address'
+            : null;
+          focusFirstInvalidOrderField(firstKey, {
+            fullName: fullNameRef.current,
+            phone: phoneRef.current,
+            address: addressRef.current,
+          });
+          return;
+        }
+        throw new Error(data?.error || 'অর্ডার তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
       }
 
       if (data.orderAccessToken && data.orderId) {
@@ -601,7 +574,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
         }
       }
 
-      // Register Option A (Kit + Optional Plan), Option B (Kit Only), or BD Rental with the Activation Queue & email workflow
+      // Register Option A (Kit + Optional Plan), Option B (Kit Only), or BD Rental with the Activation Queue
       try {
         await fetch('/api/storefront/register-order-mode', {
           method: 'POST',
@@ -613,21 +586,11 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
             productId: items[0]?.productId || 'starlink-standard-4x',
             productName: items.map((i) => `${i.name}${i.quantity > 1 ? ` x${i.quantity}` : ''}`).join(', '),
             selectedPlanId: activeSelectedPlan ? activeSelectedPlan.id : undefined,
-            starlinkSetupEmail:
-              activeSelectedPlan && (starlinkSetupEmail || email).trim()
-                ? (starlinkSetupEmail || email).trim()
-                : undefined,
-            serviceAddress:
-              activeSelectedPlan
-                ? differentServiceAddress
-                  ? serviceAddressText.trim()
-                  : combinedStreetAddress
-                : undefined,
-            customerName: fullName.trim(),
-            customerEmail: email.trim() || starlinkSetupEmail.trim(),
-            customerPhone: phone.trim(),
-            deliveryAddress: combinedStreetAddress,
-            paymentMethod: effectiveCheckoutMethod === 'cod' ? 'Cash on Delivery (COD) + DSLink Pay' : 'DSLink Pay',
+            serviceAddress: activeSelectedPlan ? cleanAddress : undefined,
+            customerName: cleanName,
+            customerPhone: cleanPhone,
+            deliveryAddress: cleanAddress,
+            paymentMethod: 'DSLink Pay',
             totalAmount: checkoutEval.payableNowAmount,
             shippingAmount: checkoutEval.shippingFeeAmount,
           }),
@@ -637,11 +600,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
       }
 
       clear();
-      const basePayPath = String(data.paymentRequest.payPath);
-      const targetPayPath =
-        effectiveCheckoutMethod === 'cod'
-          ? `${basePayPath}${basePayPath.includes('?') ? '&' : '?'}cod=confirmed`
-          : basePayPath;
+      const targetPayPath = String(data.paymentRequest.payPath);
       if (onNavigate) {
         onNavigate(targetPayPath);
       } else {
@@ -650,6 +609,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
     } catch (err: any) {
       setError(err?.message || 'চেকআউট সম্পন্ন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -1079,45 +1039,25 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
               )}
             </div>
 
-            {/* Right Column: Delivery Address & Continue to Payment */}
+            {/* Right Column: 3-Field Customer Info & Continue Pay */}
             <form
+              noValidate
               onSubmit={handleCheckoutSubmit}
               className="lg:col-span-5 rounded-xl border border-slate-700 bg-[#0b0f17] p-5 sm:p-6 space-y-4 text-xs sm:text-sm lg:sticky lg:top-20 min-w-0"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div className="border-b border-slate-800 pb-3">
                 <h2 className="text-base font-bold text-white">
-                  ডেলিভারি ঠিকানা (Delivery Address)
+                  গ্রাহকের তথ্য ও ডেলিভারি ঠিকানা
                 </h2>
-                <div className="inline-flex rounded-lg border border-slate-700 bg-[#04070c] p-0.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setCheckoutAccountMode('guest')}
-                    className={`min-h-[36px] px-3 py-1 rounded-md font-bold cursor-pointer ${
-                      checkoutAccountMode === 'guest'
-                        ? 'bg-cyan-400 text-[#04131a]'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    Guest
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCheckoutAccountMode('signed-in')}
-                    className={`min-h-[36px] px-3 py-1 rounded-md font-bold cursor-pointer ${
-                      checkoutAccountMode === 'signed-in'
-                        ? 'bg-cyan-400 text-[#04131a]'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    Signed-In
-                  </button>
-                </div>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  মাত্র ৩টি তথ্য দিয়ে Continue Pay চাপুন — পরের ধাপে DSLink Pay-তে COD বা অনলাইন পেমেন্ট বেছে নিতে পারবেন।
+                </p>
               </div>
 
-              {/* 1. Destination Country */}
+              {/* Destination Country Selector */}
               <div>
-                <label htmlFor="cart-shipping-country" className="block text-slate-200 font-semibold mb-1.5">
-                  Destination Country *
+                <label htmlFor="cart-shipping-country" className="block text-slate-200 font-semibold mb-1.5 text-xs">
+                  ডেলিভারি দেশ (Destination Country)
                 </label>
                 <select
                   id="cart-shipping-country"
@@ -1134,7 +1074,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                           ? 'BDT · ৳500 Rental Shipping'
                           : 'BDT · FREE Shipping'
                         : c.carrierAvailable
-                        ? 'USD · International Card'
+                        ? 'USD · International Shipping'
                         : 'Inquiry Only'}
                       )
                     </option>
@@ -1176,142 +1116,128 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                 )}
               </div>
 
-              {/* Complete 10-Field Shipping Address Grid */}
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="cart-full-name" className="block text-slate-200 mb-1 text-xs font-medium">Full Name *</label>
-                    <input
-                      id="cart-full-name"
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Full Name *"
-                      className="w-full min-h-[44px] bg-[#04070c] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 text-sm outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="cart-phone" className="block text-slate-200 mb-1 text-xs font-medium">Phone with Country Code *</label>
-                    <input
-                      id="cart-phone"
-                      type="tel"
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+880 1700-000000"
-                      className="w-full min-h-[44px] bg-[#04070c] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 font-mono text-sm outline-none"
-                    />
-                  </div>
-                </div>
-
+              {/* STRICTLY 3 MANDATORY CUSTOMER FIELDS */}
+              <div className="space-y-3.5">
                 <div>
-                  <label htmlFor="cart-email" className="block text-slate-200 mb-1 text-xs font-medium">Email Address (Optional for Guest)</label>
+                  <label htmlFor="cart-full-name" className="block text-slate-200 mb-1.5 text-xs font-semibold">
+                    কাস্টমারের নাম *
+                  </label>
                   <input
-                    id="cart-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="customer@example.com"
-                    className="w-full min-h-[44px] bg-[#04070c] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 text-sm outline-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="cart-house" className="block text-slate-200 mb-1 text-xs font-medium">House / Flat / Suite *</label>
-                    <input
-                      id="cart-house"
-                      type="text"
-                      required
-                      value={houseFlat}
-                      onChange={(e) => setHouseFlat(e.target.value)}
-                      placeholder="House 12, Flat 4B"
-                      className="w-full min-h-[44px] bg-[#04070c] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 text-sm outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="cart-road" className="block text-slate-200 mb-1 text-xs font-medium">Road / Street *</label>
-                    <input
-                      id="cart-road"
-                      type="text"
-                      required
-                      value={roadStreet}
-                      onChange={(e) => setRoadStreet(e.target.value)}
-                      placeholder="Road 7, Sector 4"
-                      className="w-full min-h-[44px] bg-[#04070c] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 text-sm outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="cart-area" className="block text-slate-200 mb-1 text-xs font-medium">Area / Thana *</label>
-                    <input
-                      id="cart-area"
-                      type="text"
-                      required
-                      value={area}
-                      onChange={(e) => setArea(e.target.value)}
-                      placeholder="Uttara / Gulshan"
-                      className="w-full min-h-[44px] bg-[#04070c] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 text-sm outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="cart-city" className="block text-slate-200 mb-1 text-xs font-medium">City / District *</label>
-                    <input
-                      id="cart-city"
-                      type="text"
-                      required
-                      value={cityDistrict}
-                      onChange={(e) => setCityDistrict(e.target.value)}
-                      placeholder="Dhaka"
-                      className="w-full min-h-[44px] bg-[#04070c] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 text-sm outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="cart-state" className="block text-slate-200 mb-1 text-xs font-medium">State / Division *</label>
-                    <input
-                      id="cart-state"
-                      type="text"
-                      required
-                      value={stateDivision}
-                      onChange={(e) => setStateDivision(e.target.value)}
-                      placeholder="Dhaka Division"
-                      className="w-full min-h-[44px] bg-[#04070c] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 text-sm outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="cart-postal" className="block text-slate-200 mb-1 text-xs font-medium">Postal / ZIP Code *</label>
-                    <input
-                      id="cart-postal"
-                      type="text"
-                      required
-                      value={postalCode}
-                      onChange={(e) => setPostalCode(e.target.value)}
-                      placeholder="1230"
-                      className="w-full min-h-[44px] bg-[#04070c] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 font-mono text-sm outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="cart-landmark" className="block text-slate-200 mb-1 text-xs font-medium">Landmark / Delivery Note (Optional)</label>
-                  <input
-                    id="cart-landmark"
+                    ref={fullNameRef}
+                    id="cart-full-name"
+                    name="fullName"
                     type="text"
-                    value={landmarkNote}
-                    onChange={(e) => setLandmarkNote(e.target.value)}
-                    placeholder="Near Metro Station / Call before arrival"
-                    className="w-full min-h-[44px] bg-[#04070c] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 text-sm outline-none"
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => {
+                      setFullName(e.target.value);
+                      if (fieldErrors.fullName) {
+                        setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                      }
+                    }}
+                    aria-invalid={Boolean(fieldErrors.fullName)}
+                    aria-describedby={fieldErrors.fullName ? 'cart-full-name-error' : undefined}
+                    placeholder="আপনার পূর্ণ নাম লিখুন"
+                    className={`w-full min-h-[46px] bg-[#04070c] border rounded-lg px-3.5 py-2.5 text-white placeholder:text-slate-400 text-sm outline-none transition-colors ${
+                      fieldErrors.fullName
+                        ? 'border-red-400 focus:border-red-400'
+                        : 'border-slate-600 focus:border-cyan-400'
+                    }`}
                   />
+                  {fieldErrors.fullName && (
+                    <p
+                      id="cart-full-name-error"
+                      role="alert"
+                      data-testid="cart-error-fullName"
+                      className="mt-1.5 text-xs font-semibold text-red-300 flex items-center gap-1.5"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{fieldErrors.fullName}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="cart-phone" className="block text-slate-200 mb-1.5 text-xs font-semibold">
+                    মোবাইল নম্বর *
+                  </label>
+                  <input
+                    ref={phoneRef}
+                    id="cart-phone"
+                    name="phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      if (fieldErrors.phone) {
+                        setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                      }
+                    }}
+                    aria-invalid={Boolean(fieldErrors.phone)}
+                    aria-describedby={fieldErrors.phone ? 'cart-phone-error' : undefined}
+                    placeholder="01XXXXXXXXX"
+                    className={`w-full min-h-[46px] bg-[#04070c] border rounded-lg px-3.5 py-2.5 text-white placeholder:text-slate-400 font-mono text-sm outline-none transition-colors ${
+                      fieldErrors.phone
+                        ? 'border-red-400 focus:border-red-400'
+                        : 'border-slate-600 focus:border-cyan-400'
+                    }`}
+                  />
+                  {fieldErrors.phone && (
+                    <p
+                      id="cart-phone-error"
+                      role="alert"
+                      data-testid="cart-error-phone"
+                      className="mt-1.5 text-xs font-semibold text-red-300 flex items-center gap-1.5"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{fieldErrors.phone}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="cart-full-address" className="block text-slate-200 mb-1.5 text-xs font-semibold">
+                    সম্পূর্ণ ডেলিভারি ঠিকানা *
+                  </label>
+                  <textarea
+                    ref={addressRef}
+                    id="cart-full-address"
+                    name="address"
+                    rows={3}
+                    autoComplete="street-address"
+                    value={fullAddress}
+                    onChange={(e) => {
+                      setFullAddress(e.target.value);
+                      if (fieldErrors.address) {
+                        setFieldErrors((prev) => ({ ...prev, address: undefined }));
+                      }
+                    }}
+                    aria-invalid={Boolean(fieldErrors.address)}
+                    aria-describedby={fieldErrors.address ? 'cart-full-address-error' : undefined}
+                    placeholder="বাসা/ফ্ল্যাট, রোড, এলাকা, থানা ও জেলা লিখুন"
+                    className={`w-full bg-[#04070c] border rounded-lg px-3.5 py-2.5 text-white placeholder:text-slate-400 text-sm outline-none transition-colors resize-y ${
+                      fieldErrors.address
+                        ? 'border-red-400 focus:border-red-400'
+                        : 'border-slate-600 focus:border-cyan-400'
+                    }`}
+                  />
+                  {fieldErrors.address && (
+                    <p
+                      id="cart-full-address-error"
+                      role="alert"
+                      data-testid="cart-error-address"
+                      className="mt-1.5 text-xs font-semibold text-red-300 flex items-center gap-1.5"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{fieldErrors.address}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
-              {/* Service Plan Section: Optional for Purchases ("Add a service plan (optional)"), Required 2-Option Chooser for Rental ("Choose your monthly plan") */}
+              {/* Service Plan Section: Optional for Purchases, Required 2-Option Chooser for Rental */}
               {items.length > 0 && (
                 <div
                   data-testid={hasRental ? 'cart-rental-plan-chooser' : 'cart-optional-service-plan'}
@@ -1321,16 +1247,14 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                     <>
                       <div className="flex items-center justify-between gap-2">
                         <div className="text-xs font-bold text-white">
-                          Choose your monthly plan *
+                          মাসিক প্যাকেজ নির্বাচন করুন *
                         </div>
                         <span className="text-[11px] font-mono text-amber-300">
                           Required for Rental
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-300 leading-relaxed">
-                        Starlink Standard 4X Rental is available in Bangladesh only. Select either{' '}
-                        <strong className="text-white">Residential Lite</strong> or{' '}
-                        <strong className="text-white">Residential</strong> before placing your order.
+                        Starlink Standard 4X Rental-এর জন্য <strong className="text-white">Residential Lite</strong> অথবা <strong className="text-white">Residential</strong> প্যাকেজ বেছে নিন।
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {eligibleActivationPlans.map((plan) => {
@@ -1356,6 +1280,11 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                           );
                         })}
                       </div>
+                      {planError && (
+                        <p role="alert" className="text-xs font-semibold text-amber-300">
+                          {planError}
+                        </p>
+                      )}
                     </>
                   ) : (
                     <>
@@ -1364,7 +1293,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                           htmlFor="cart-starlink-plan"
                           className="text-xs font-bold text-white"
                         >
-                          Add a service plan (optional)
+                          সার্ভিস প্যাকেজ (ঐচ্ছিক / Optional)
                         </label>
                         {activeSelectedPlan && (
                           <button
@@ -1373,15 +1302,10 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                             onClick={() => handlePlanChange('')}
                             className="text-xs font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-4 cursor-pointer"
                           >
-                            Remove plan
+                            বাদ দিন
                           </button>
                         )}
                       </div>
-                      <p className="text-[11px] text-slate-400 leading-relaxed">
-                        {hasStandard4xGlobalInCart
-                          ? 'Compatible plan for Standard 4X Global: Roam Unlimited. Leave empty to purchase the hardware kit by itself with ৳0 service-plan charge.'
-                          : 'Leave empty to purchase the hardware kit by itself with ৳0 service-plan charge.'}
-                      </p>
                       <select
                         id="cart-starlink-plan"
                         data-testid="cart-optional-plan-select"
@@ -1389,78 +1313,30 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         onChange={(e) => handlePlanChange(e.target.value)}
                         className="w-full min-h-[42px] bg-[#0b0f17] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white text-xs outline-none"
                       >
-                        <option value="">No service plan — hardware kit only (৳0)</option>
+                        <option value="">প্যাকেজ ছাড়া — শুধু হার্ডওয়্যার কিট (৳0)</option>
                         {eligibleActivationPlans.map((plan) => (
                           <option key={plan.id} value={plan.id}>
-                            {plan.name} — {formatBdt(plan.monthlyFeeBdt)}/month (billed separately)
+                            {plan.name} — {formatBdt(plan.monthlyFeeBdt)}/month (আলাদা বিল)
                           </option>
                         ))}
                       </select>
                     </>
                   )}
-
-                  {activeSelectedPlan && (
-                    <div className="space-y-2.5 pt-2 border-t border-slate-800">
-                      <div>
-                        <label htmlFor="cart-starlink-email" className="block text-slate-200 mb-1 text-xs font-medium">
-                          Customer-Owned Starlink Setup Email (Optional)
-                        </label>
-                        <input
-                          id="cart-starlink-email"
-                          type="email"
-                          value={starlinkSetupEmail}
-                          onChange={(e) => setStarlinkSetupEmail(e.target.value)}
-                          placeholder="your-own-email@example.com"
-                          className="w-full min-h-[42px] bg-[#0b0f17] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 text-xs outline-none"
-                        />
-                        <p className="text-[11px] text-amber-200/90 mt-1">
-                          Security notice: Never share any Starlink password with DSLink. You receive the official Starlink setup email directly.
-                        </p>
-                      </div>
-
-                      <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={differentServiceAddress}
-                          onChange={(e) => setDifferentServiceAddress(e.target.checked)}
-                          className="rounded border-slate-600 bg-[#0b0f17]"
-                        />
-                        <span>Service address is different from courier delivery address</span>
-                      </label>
-
-                      {differentServiceAddress && (
-                        <div>
-                          <label htmlFor="cart-service-address" className="block text-slate-200 mb-1 text-xs font-medium">
-                            Fixed Service Address *
-                          </label>
-                          <input
-                            id="cart-service-address"
-                            type="text"
-                            required
-                            value={serviceAddressText}
-                            onChange={(e) => setServiceAddressText(e.target.value)}
-                            placeholder="Exact installation address for Starlink service"
-                            className="w-full min-h-[42px] bg-[#0b0f17] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white placeholder:text-slate-400 text-xs outline-none"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )}
                 </div>
               )}
 
-              {/* Totals Breakdown (Authoritative Server-Matched Currency & Rules) */}
+              {/* Totals Breakdown */}
               <div className="rounded-lg border border-slate-700 bg-[#04070c] p-4 space-y-2 font-mono tabular-nums text-xs">
                 {checkoutEval.isBangladesh && checkoutEval.hasRental && checkoutEval.rentalBreakdown ? (
                   <>
                     <div className="flex justify-between gap-2 text-slate-200">
-                      <span>Starlink Standard 4X Rental (One-time activation fee)</span>
+                      <span>Starlink Standard 4X Rental (এককালীন ফি)</span>
                       <span>
                         {formatPayAmount(checkoutEval.rentalBreakdown.activationFeeBdt, 'BDT')}
                       </span>
                     </div>
                     <div className="flex justify-between gap-2 text-slate-200">
-                      <span>Upfront Rental Shipping (Bangladesh)</span>
+                      <span>রেন্টাল শিপিং (বাংলাদেশ)</span>
                       <span className="text-white font-semibold">
                         {formatPayAmount(checkoutEval.rentalBreakdown.rentalShippingFeeBdt, 'BDT')}
                       </span>
@@ -1470,33 +1346,20 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                       className="flex justify-between gap-2 text-slate-300"
                     >
                       <span>
-                        Monthly Service Plan{' '}
-                        {activeSelectedPlan ? `(${activeSelectedPlan.name})` : '(Not selected yet)'}
+                        মাসিক প্যাকেজ {activeSelectedPlan ? `(${activeSelectedPlan.name})` : ''}
                       </span>
                       <span className="text-cyan-300 font-bold">
                         {activeSelectedPlan
-                          ? `${formatBdt(selectedServicePlanChargeBdt)}/month (billed separately)`
-                          : 'Select above'}
+                          ? `${formatBdt(selectedServicePlanChargeBdt)}/মাস (আলাদা)`
+                          : 'নির্বাচন করুন'}
                       </span>
                     </div>
                     <div className="flex justify-between gap-2 text-white font-bold text-sm pt-2 border-t border-slate-800">
-                      <span>Total Due Today (BDT)</span>
+                      <span>মোট পরিশোধযোগ্য (BDT)</span>
                       <span>{formatPayAmount(checkoutEval.payableNowAmount, 'BDT')}</span>
-                    </div>
-                    <div className="flex justify-between gap-2 text-cyan-200 text-xs">
-                      <span>Recurring Monthly Plan Fee</span>
-                      <span>
-                        {activeSelectedPlan
-                          ? `${formatBdt(selectedServicePlanChargeBdt)}/month`
-                          : 'Choose Residential Lite or Residential'}
-                      </span>
                     </div>
                     <div className="rounded-md border border-cyan-500/40 bg-cyan-950/30 p-2.5 text-cyan-100 font-sans text-xs leading-relaxed">
                       {RENTAL_SHIPPING_EXCLUSION_NOTICE_BN}
-                    </div>
-                    <div className="text-xs text-slate-300 font-sans pt-0.5">
-                      Prepaid only in Bangladesh (MFS / Bangla QR, Bank Transfer
-                      {stripeConfigured ? ', or Card' : ''}). Cash on Delivery (COD) is not available for Rental Kits.
                     </div>
                   </>
                 ) : !checkoutEval.isBangladesh && carrierAvailable ? (
@@ -1511,43 +1374,19 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         {formatPayAmount(checkoutEval.shippingFeeAmount, 'USD')}
                       </span>
                     </div>
-                    <div
-                      data-testid="cart-summary-service-plan-line"
-                      className="flex justify-between gap-2 text-slate-300"
-                    >
-                      <span>
-                        Service Plan{' '}
-                        {activeSelectedPlan
-                          ? `(${activeSelectedPlan.name})`
-                          : '(None selected — kit only)'}
-                      </span>
-                      <span className="text-cyan-300">
-                        {activeSelectedPlan
-                          ? `${formatBdt(selectedServicePlanChargeBdt)}/month (billed separately)`
-                          : '$0.00'}
-                      </span>
-                    </div>
                     <div className="flex justify-between gap-2 text-white font-bold text-sm pt-2 border-t border-slate-800">
                       <span>Total Payable (USD)</span>
                       <span>{formatPayAmount(checkoutEval.payableNowAmount, 'USD')}</span>
                     </div>
-                    <div className="text-xs text-slate-300 font-sans pt-1">
-                      International orders to {countryConfig.name} are charged strictly in USD via Card only. MFS, Bank Transfer, Bangla QR, and COD are not available outside Bangladesh.
-                    </div>
-                    {!stripeConfigured && (
-                      <div className="rounded-md border border-amber-400/50 bg-amber-950/35 p-2.5 text-amber-100 font-sans text-xs leading-relaxed">
-                        Card checkout is currently unavailable for {countryConfig.name}. Continuing will save an unpaid checkout draft until international Card payment is enabled.
-                      </div>
-                    )}
                   </>
                 ) : (
                   <>
                     <div className="flex justify-between gap-2 text-slate-200">
-                      <span>Hardware Kit Subtotal</span>
+                      <span>হার্ডওয়্যার সাবটোটাল</span>
                       <span>{formatPayAmount(checkoutEval.subtotalAmount, 'BDT')}</span>
                     </div>
                     <div className="flex justify-between gap-2 text-slate-200">
-                      <span>Shipping ({countryConfig.name})</span>
+                      <span>ডেলিভারি চার্জ ({countryConfig.name})</span>
                       <span
                         className={
                           checkoutEval.shippingFeeAmount === 0
@@ -1556,151 +1395,35 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         }
                       >
                         {checkoutEval.shippingFeeAmount === 0
-                          ? 'FREE (৳0)'
+                          ? 'ফ্রি (৳0)'
                           : formatPayAmount(checkoutEval.shippingFeeAmount, 'BDT')}
                       </span>
                     </div>
-                    <div
-                      data-testid="cart-summary-service-plan-line"
-                      className="flex justify-between gap-2 text-slate-300"
-                    >
-                      <span>
-                        Service Plan{' '}
-                        {activeSelectedPlan
-                          ? `(${activeSelectedPlan.name})`
-                          : '(None selected — kit only)'}
-                      </span>
-                      <span className="text-cyan-300">
-                        {activeSelectedPlan
-                          ? `${formatBdt(selectedServicePlanChargeBdt)}/month (billed separately)`
-                          : '৳0'}
-                      </span>
-                    </div>
+                    {activeSelectedPlan && (
+                      <div
+                        data-testid="cart-summary-service-plan-line"
+                        className="flex justify-between gap-2 text-slate-300"
+                      >
+                        <span>প্যাকেজ ({activeSelectedPlan.name})</span>
+                        <span className="text-cyan-300">
+                          {formatBdt(selectedServicePlanChargeBdt)}/মাস (আলাদা)
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between gap-2 text-white font-bold text-sm pt-2 border-t border-slate-800">
-                      <span>Total Payable (BDT)</span>
+                      <span>মোট মূল্য (BDT)</span>
                       <span>{formatPayAmount(checkoutEval.payableNowAmount, 'BDT')}</span>
                     </div>
-                    {checkoutEval.codAdvanceRequiredAmount > 0 && codAvailable && (
-                      <div className="rounded-md border border-slate-700 bg-[#0b0f17] p-2.5 space-y-1 text-slate-200">
-                        <div className="flex justify-between gap-2">
-                          <span>If paying by COD — Advance Now</span>
-                          <span className="font-bold text-cyan-300">
-                            {formatPayAmount(checkoutEval.codAdvanceRequiredAmount, 'BDT')}
-                          </span>
-                        </div>
-                        <div className="flex justify-between gap-2">
-                          <span>Remaining Due on Delivery</span>
-                          <span>
-                            {formatPayAmount(checkoutEval.codRemainingOnDeliveryAmount, 'BDT')}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                    <div className="text-xs text-slate-300 font-sans pt-1">
+                    <p className="text-[11px] text-slate-300 font-sans pt-1">
+                      পরবর্তী ধাপে DSLink Pay পেজে{' '}
                       {codAvailable
-                        ? `Eligible on DSLink Pay (BDT): MFS / Bangla QR, Bank Transfer, Cash on Delivery (COD)${stripeConfigured ? ', or Card' : ''}.`
-                        : `Prepaid on DSLink Pay (BDT): MFS / Bangla QR or Bank Transfer${stripeConfigured ? ' or Card' : ''}.`}
-                    </div>
-                    {!checkoutEval.hasRental && (
-                      <div className="rounded-md border border-emerald-500/40 bg-emerald-950/30 p-2.5 text-emerald-200 font-sans text-xs leading-relaxed">
-                        <strong>3-Month Starlink Service Credit Promo:</strong> Qualifying purchase-kit orders paid in advance via Bangla QR receive a 3-month Starlink service credit promo. Excludes Rental kits and Cash on Delivery (COD).
-                      </div>
-                    )}
-                    {currency !== 'BDT' && (
-                      <div className="text-xs text-slate-400 text-right">
-                        Display reference ({currency}):{' '}
-                        {formatPrice(subtotalBdt, { includeEstimateLabel: true })} · Charged in BDT
-                      </div>
-                    )}
+                        ? 'Cash on Delivery (COD) অথবা অনলাইন পেমেন্ট (bKash, Nagad, Bangla QR, ব্যাংক)'
+                        : 'অনলাইন পেমেন্ট (bKash, Nagad, Bangla QR, ব্যাংক)'}{' '}
+                      নির্বাচন করতে পারবেন।
+                    </p>
                   </>
                 )}
               </div>
-
-              {/* Payment Option Selector: DSLink Pay Online OR Cash on Delivery (COD) with DSLink Pay Link */}
-              {codAvailable && !hasRental && checkoutEval.codAdvanceRequiredAmount === 0 && (
-                <div className="rounded-lg border border-slate-700 bg-[#04070c] p-3.5 space-y-2.5">
-                  <div className="text-xs font-bold text-white">
-                    পেমেন্ট মাধ্যম নির্বাচন করুন (Payment Method — COD + DSLink Pay)
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCheckoutPayment('dslink_pay')}
-                      className={`rounded-lg border p-2.5 text-left cursor-pointer transition-colors ${
-                        effectiveCheckoutMethod === 'dslink_pay'
-                          ? 'border-cyan-400 bg-cyan-950/35 text-white'
-                          : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
-                      }`}
-                    >
-                      <div className="text-xs font-bold">DSLink Pay (Online / QR / Bank / COD)</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
-                        bKash, Nagad, Bangla QR, NPSB Bank, অথবা COD সব অপশন এক পেজে
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedCheckoutPayment('cod');
-                        setPaymentPlanMode('full');
-                      }}
-                      className={`rounded-lg border p-2.5 text-left cursor-pointer transition-colors ${
-                        effectiveCheckoutMethod === 'cod'
-                          ? 'border-emerald-400 bg-emerald-950/35 text-white'
-                          : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
-                      }`}
-                    >
-                      <div className="text-xs font-bold text-emerald-300">
-                        Cash on Delivery (COD) + DSLink Pay লিংক
-                      </div>
-                      <div className="text-[11px] text-slate-300 mt-0.5">
-                        ডেলিভারিতে নগদ পরিশোধ করুন + যেকোনো সময় DSLink Pay লিংকে অনলাইনে পরিশোধের সুবিধা থাকছে
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Configurable Full Payment vs. 30% Advance selector for eligible BD purchase kits */}
-              {advance30Eligible && effectiveCheckoutMethod === 'dslink_pay' && (
-                <div className="rounded-lg border border-slate-700 bg-[#04070c] p-3.5 space-y-2.5">
-                  <div className="text-xs font-bold text-white">
-                    Payment Plan (Full Payment or 30% Advance)
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentPlanMode('full')}
-                      className={`rounded-lg border p-2.5 text-left cursor-pointer transition-colors ${
-                        activePaymentPlanMode === 'full'
-                          ? 'border-cyan-400 bg-cyan-950/35 text-white'
-                          : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
-                      }`}
-                    >
-                      <div className="text-xs font-bold">Full Payment (100%)</div>
-                      <div className="font-mono font-extrabold text-sm mt-0.5 tabular-nums">
-                        {formatPayAmount(checkoutEval.payableNowAmount, 'BDT')}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentPlanMode('advance_30')}
-                      className={`rounded-lg border p-2.5 text-left cursor-pointer transition-colors ${
-                        activePaymentPlanMode === 'advance_30'
-                          ? 'border-cyan-400 bg-cyan-950/35 text-white'
-                          : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
-                      }`}
-                    >
-                      <div className="text-xs font-bold">30% Advance Now</div>
-                      <div className="font-mono font-extrabold text-sm text-cyan-300 mt-0.5 tabular-nums">
-                        {formatPayAmount(advance30Amount, 'BDT')}
-                      </div>
-                      <div className="text-[11px] text-slate-400 font-mono">
-                        Remaining: {formatPayAmount(remainingAfterAdvance30, 'BDT')}
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              )}
 
               {error && (
                 <div
@@ -1729,6 +1452,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                 </div>
               )}
 
+              {/* SINGLE PAYMENT CTA: Continue Pay (opens DSLink Pay where COD & Online options live) */}
               <button
                 type="submit"
                 data-testid="checkout-submit-button"
@@ -1736,25 +1460,17 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                   submitting ||
                   items.length === 0 ||
                   bdRestrictionViolation ||
-                  hasUnavailableItems ||
-                  (hasRental && !activeSelectedPlan)
+                  hasUnavailableItems
                 }
-                className="w-full min-h-[52px] py-3.5 px-5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="w-full min-h-[52px] py-3.5 px-5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 <span>
                   {submitting
-                    ? 'পেমেন্ট লিংক তৈরি হচ্ছে...'
-                    : hasRental && !activeSelectedPlan
-                    ? 'Choose your monthly plan to continue'
+                    ? 'DSLink Pay খুলছে...'
                     : !carrierAvailable
                     ? `Submit Delivery Inquiry (${countryConfig.name})`
-                    : effectiveCheckoutMethod === 'cod'
-                    ? `COD অর্ডার নিশ্চিত করুন + DSLink Pay লিংক নিন (${formatPayAmount(
+                    : `Continue Pay (${formatPayAmount(
                         checkoutEval.payableNowAmount,
-                        checkoutEval.currency
-                      )})`
-                    : `পেমেন্টে এগিয়ে যান · Continue to Payment (${formatPayAmount(
-                        effectivePayNowAmount,
                         checkoutEval.currency
                       )})`}
                 </span>

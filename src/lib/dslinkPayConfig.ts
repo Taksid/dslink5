@@ -341,6 +341,9 @@ export interface DSLinkPayRequestPublic {
   stripePaymentStatus?: string;
   isRentalOrder: boolean;
   rentalBreakdown?: DSLinkPayRentalBreakdown;
+  servicePlanId?: string;
+  servicePlanName?: string;
+  servicePlanFeeBdt?: number;
   subscriptionPlanId?: string;
   subscriptionPlanName?: string;
   subscriptionBillingPeriod?: string;
