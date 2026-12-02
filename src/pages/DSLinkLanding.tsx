@@ -331,11 +331,11 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
             className="flex items-center gap-3 whitespace-nowrap shrink min-w-0"
           >
             <img
-              src="/assets/brand/devspark-logo.jpg"
+              src="/assets/brand/devspark-logo.png?v=20261201"
               alt="DEVSPARK LINK (DSLINK) Official Logo"
-              width={308}
-              height={74}
-              className="w-[136px] min-[375px]:w-[154px] sm:w-[178px] md:w-[194px] max-w-full h-auto aspect-[308/74] object-contain object-left block"
+              width={292}
+              height={56}
+              className="w-[144px] min-[375px]:w-[156px] sm:w-[176px] md:w-[192px] max-w-full h-auto object-contain object-left block"
             />
           </a>
 
@@ -530,11 +530,11 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                   </div>
 
                   <div className="p-6 space-y-5">
-                    <div className="relative rounded-[4px] overflow-hidden bg-black border border-white/15 aspect-[16/10] flex items-center justify-center">
+                    <div className="relative rounded-[4px] overflow-hidden bg-[#04070c] border border-white/15 aspect-[16/10] flex items-center justify-center p-2">
                       <img
                         src="/assets/aistudio/image_1a66081b.png"
                         alt="SpaceX Starlink Standard 4X Kit Gen 3 Bangladesh"
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain"
                         loading="eager"
                       />
                     </div>
@@ -613,11 +613,11 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                       <span className="text-neutral-400">SKU: {product.sku}</span>
                     </div>
 
-                    <div className="aspect-[16/10] bg-black border-b border-white/15 overflow-hidden">
+                    <div className="aspect-[16/10] bg-[#04070c] border-b border-white/15 overflow-hidden p-2 flex items-center justify-center">
                       <img
                         src={product.image}
                         alt={product.nameEn}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain"
                         loading="lazy"
                       />
                     </div>
@@ -1064,11 +1064,11 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-8 border-b border-white/15">
             <div className="space-y-3">
               <img
-                src="/assets/brand/devspark-logo.jpg"
+                src="/assets/brand/devspark-logo.png?v=20261201"
                 alt="DEVSPARK LINK"
-                width={308}
-                height={74}
-                className="w-[172px] sm:w-[192px] max-w-full h-auto aspect-[308/74] object-contain object-left block"
+                width={292}
+                height={56}
+                className="w-[156px] sm:w-[184px] md:w-[192px] max-w-full h-auto object-contain object-left block"
               />
               <p className="text-neutral-400 leading-relaxed">
                 Dedicated SpaceX Starlink kit distribution, local BDT subscription billing, and 64-district rooftop installation across Bangladesh.

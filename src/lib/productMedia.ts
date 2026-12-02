@@ -27,9 +27,10 @@ export interface ProductMediaRecord {
   specsSummary: string[];
 }
 
-export const OFFICIAL_BRAND_LOGO_JPG = '/assets/brand/devspark-logo.jpg';
-export const OFFICIAL_BRAND_LOGO_WEBP = '/assets/brand/devspark-logo.webp';
-export const OFFICIAL_BRAND_LOGO_PNG = '/assets/brand/devspark-logo.png';
+export const BRAND_LOGO_VERSION = '20261201';
+export const OFFICIAL_BRAND_LOGO_JPG = `/assets/brand/devspark-logo.jpg?v=${BRAND_LOGO_VERSION}`;
+export const OFFICIAL_BRAND_LOGO_WEBP = `/assets/brand/devspark-logo.webp?v=${BRAND_LOGO_VERSION}`;
+export const OFFICIAL_BRAND_LOGO_PNG = `/assets/brand/devspark-logo.png?v=${BRAND_LOGO_VERSION}`;
 export const RETAILER_PWA_VERSION = '20261129';
 export const OFFICIAL_DSLINK_MARK_PNG = `/assets/brand/dslink-mark.png?v=${RETAILER_PWA_VERSION}`;
 export const OFFICIAL_DSLINK_MARK_WEBP = `/assets/brand/dslink-mark.webp?v=${RETAILER_PWA_VERSION}`;
@@ -121,7 +122,7 @@ function makeApprovedPhoto(
 
 const PHOTO_STD4X_BD_RESIDENTIAL = makeApprovedPhoto(
   'std4x-bd-res-front',
-  '/assets/catalog/starlink-standard-4x-bd-residential.jpg',
+  'https://i.ibb.co.com/QFkdCKxh/396ed6d3-664a-496a-b378-b6d648d741db.png',
   'starlink-standard-4x-bd-residential',
   1,
   {
@@ -181,6 +182,84 @@ const PHOTO_STD4X_RENTAL = makeApprovedPhoto(
     bn: 'Starlink Standard 4X বাংলাদেশ রেন্টাল কিট — Gen 3 ডিশ, কিকস্ট্যান্ড ও Gen 3 Wi-Fi 6 রাউটার',
     my: 'Starlink Standard 4X Bangladesh Rental Kit — Gen 3 dish နှင့် Wi-Fi 6 router',
     'zh-CN': 'Starlink Standard 4X 孟加拉国租赁套件（Gen 3 接收器、支架与 Wi-Fi 6 路由器）',
+  }
+);
+
+const PHOTO_FLAT_HIGH_PERFORMANCE = makeApprovedPhoto(
+  'fhp-kit-front',
+  '/assets/catalog/starlink-high-performance.webp',
+  'starlink-high-performance',
+  1,
+  {
+    en: 'Official Starlink Flat High Performance satellite terminal kit from starlink.com',
+    bn: 'অফিসিয়াল Starlink Flat High Performance স্যাটেলাইট টার্মিনাল কিট',
+    my: 'Starlink Flat High Performance Kit',
+    'zh-CN': 'Starlink Flat High Performance 高性能卫星终端套件',
+  }
+);
+
+const PHOTO_ROUTER_MINI = makeApprovedPhoto(
+  'router-mini-front',
+  '/assets/catalog/router-mini.png',
+  'router-mini',
+  1,
+  {
+    en: 'Official Starlink Router Mini Wi-Fi mesh extender from starlink.com',
+    bn: 'অফিসিয়াল Starlink Router Mini ওয়াই-ফাই মেশ এক্সটেন্ডার',
+    my: 'Starlink Router Mini Wi-Fi mesh extender',
+    'zh-CN': 'Starlink Router Mini 无线 Mesh 扩展路由器',
+  }
+);
+
+const PHOTO_ROUTER_GEN3 = makeApprovedPhoto(
+  'router-gen3-front',
+  '/assets/catalog/router-3.png',
+  'router-3',
+  1,
+  {
+    en: 'Official Starlink Gen 3 Tri-Band Wi-Fi 6 Router from starlink.com',
+    bn: 'অফিসিয়াল Starlink Gen 3 ট্রাই-ব্যান্ড Wi-Fi 6 রাউটার',
+    my: 'Starlink Gen 3 Tri-Band Wi-Fi 6 Router',
+    'zh-CN': 'Starlink Gen 3 三频 Wi-Fi 6 路由器',
+  }
+);
+
+const PHOTO_ETHERNET_ADAPTER = makeApprovedPhoto(
+  'ethernet-adapter-front',
+  '/assets/catalog/ethernet-adapter.png',
+  'ethernet-adapter',
+  1,
+  {
+    en: 'Official Starlink Ethernet Adapter with Gigabit RJ45 port from starlink.com',
+    bn: 'অফিসিয়াল Starlink Ethernet Adapter (গিগাবিট RJ45 ল্যান পোর্ট)',
+    my: 'Starlink Ethernet Adapter',
+    'zh-CN': 'Starlink 官方千兆以太网适配器',
+  }
+);
+
+const PHOTO_CABLE_15M = makeApprovedPhoto(
+  'cable-15m-front',
+  '/assets/catalog/cable-15m.png',
+  'cable-15m',
+  1,
+  {
+    en: 'Official Starlink 15m Shielded Cable from starlink.com',
+    bn: 'অফিসিয়াল Starlink ১৫ মিটার শিল্ডেড কেবল',
+    my: 'Starlink 15m Shielded Cable',
+    'zh-CN': 'Starlink 官方 15 米户外屏蔽连接线',
+  }
+);
+
+const PHOTO_CABLE_30M = makeApprovedPhoto(
+  'cable-30m-front',
+  '/assets/catalog/cable-30m.jpg',
+  'cable-30m',
+  1,
+  {
+    en: 'Official Starlink 30m Extended Cable from starlink.com',
+    bn: 'অফিসিয়াল Starlink ৩০ মিটার এক্সটেন্ডেড কেবল',
+    my: 'Starlink 30m Extended Cable',
+    'zh-CN': 'Starlink 官方 30 米加长户外连接线',
   }
 );
 
@@ -265,14 +344,13 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
       'Bangladesh Residential Plan Only · Hardware Ownership Retained by DSLink',
     ],
   },
-  // SKUs below have NO matching photo among the 5 approved photos — flagged for real photo & rendered text-only
   'starlink-high-performance': {
     productId: 'starlink-high-performance',
     sku: 'DSL-SL-FHP',
-    hasApprovedPhoto: false,
-    awaitingApprovedPhoto: true,
-    primaryPhoto: null,
-    gallery: [],
+    hasApprovedPhoto: true,
+    awaitingApprovedPhoto: false,
+    primaryPhoto: PHOTO_FLAT_HIGH_PERFORMANCE,
+    gallery: [PHOTO_FLAT_HIGH_PERFORMANCE],
     specsSummary: [
       'Wide-field-of-view Flat High Performance Phased Array Terminal',
       'In-motion, maritime, and enterprise backhaul rated (IP56)',
@@ -282,10 +360,10 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
   'router-mini': {
     productId: 'router-mini',
     sku: 'DSL-ACC-RTR-MINI',
-    hasApprovedPhoto: false,
-    awaitingApprovedPhoto: true,
-    primaryPhoto: null,
-    gallery: [],
+    hasApprovedPhoto: true,
+    awaitingApprovedPhoto: false,
+    primaryPhoto: PHOTO_ROUTER_MINI,
+    gallery: [PHOTO_ROUTER_MINI],
     specsSummary: [
       'Compact Starlink Router Mini Wi-Fi Mesh Node',
       'Dual-Band Wi-Fi 5 Coverage Extension for Starlink Networks',
@@ -295,10 +373,10 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
   'router-3': {
     productId: 'router-3',
     sku: 'DSL-ACC-RTR-GEN3',
-    hasApprovedPhoto: false,
-    awaitingApprovedPhoto: true,
-    primaryPhoto: null,
-    gallery: [],
+    hasApprovedPhoto: true,
+    awaitingApprovedPhoto: false,
+    primaryPhoto: PHOTO_ROUTER_GEN3,
+    gallery: [PHOTO_ROUTER_GEN3],
     specsSummary: [
       'Official Starlink Gen 3 Tri-Band Wi-Fi 6 (802.11ax) Router',
       '2× Latching Gigabit RJ45 Ethernet LAN Ports',
@@ -308,10 +386,10 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
   'ethernet-adapter': {
     productId: 'ethernet-adapter',
     sku: 'DSL-ACC-ETH-ADP',
-    hasApprovedPhoto: false,
-    awaitingApprovedPhoto: true,
-    primaryPhoto: null,
-    gallery: [],
+    hasApprovedPhoto: true,
+    awaitingApprovedPhoto: false,
+    primaryPhoto: PHOTO_ETHERNET_ADAPTER,
+    gallery: [PHOTO_ETHERNET_ADAPTER],
     specsSummary: [
       'Official Starlink Wired Gigabit RJ45 Ethernet Adapter',
       'Direct Wired Link for Third-Party Routers, Firewalls & Switches',
@@ -321,10 +399,10 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
   'cable-15m': {
     productId: 'cable-15m',
     sku: 'DSL-ACC-CBL-15M',
-    hasApprovedPhoto: false,
-    awaitingApprovedPhoto: true,
-    primaryPhoto: null,
-    gallery: [],
+    hasApprovedPhoto: true,
+    awaitingApprovedPhoto: false,
+    primaryPhoto: PHOTO_CABLE_15M,
+    gallery: [PHOTO_CABLE_15M],
     specsSummary: [
       '15-Meter (49.2 ft) Shielded Outdoor Starlink Replacement Cable',
       'Weatherproof IP67 Connectors · UV & Moisture Resistant Jacket',
@@ -334,14 +412,14 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
   'cable-30m': {
     productId: 'cable-30m',
     sku: 'DSL-ACC-CBL-30M',
-    hasApprovedPhoto: false,
-    awaitingApprovedPhoto: true,
-    primaryPhoto: null,
-    gallery: [],
+    hasApprovedPhoto: true,
+    awaitingApprovedPhoto: false,
+    primaryPhoto: PHOTO_CABLE_30M,
+    gallery: [PHOTO_CABLE_30M],
     specsSummary: [
       '30-Meter (98.4 ft) Extended Shielded Outdoor Starlink Cable',
       'Weatherproof IP67 Connectors for Long Rooftop-to-Router Runs',
-      'Compatible with Starlink Standard Gen 3 / 4X Installations',
+      'Compatible with Starlink Standard Gen 3 / 4X & Mini Installations',
     ],
   },
 };

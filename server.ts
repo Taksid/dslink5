@@ -71,6 +71,10 @@ import {
 } from "./src/lib/currencyConfig";
 import { normalizeValidIsoCountry } from "./src/lib/heroGeoCopy";
 import {
+  generateManualPaymentInvoicePdfBuffer,
+  type ManualPaymentCategory,
+} from "./src/lib/manualPayInvoicePdf";
+import {
   isKnownSiteRoute,
   isPrivateOrNonIndexablePath,
   parseLocalePath,
@@ -421,9 +425,22 @@ interface ServerPaymentRequestRecord {
   stripePaymentStatus?: string;
   lastStripeEventId?: string;
   subscriberInvoiceId?: string;
+  isManualPaymentLink?: boolean;
+  manualLink?: {
+    paymentCategory: ManualPaymentCategory;
+    customerName: string;
+    customerEmail: string;
+    kitNumber?: string;
+    address?: string;
+    whatsappNumber?: string;
+    paymentPurpose: string;
+    idempotencyKey?: string;
+  };
   createdAt: string;
   updatedAt: string;
 }
+
+let manualPayAdminPasswordRecord: { salt: string; hash: string } | null = null;
 
 interface CheckoutConfirmationRecord {
   ref: string;
@@ -562,49 +579,62 @@ let serverAnnouncements: Array<{
 let serverRoamingPackages: Array<{
   id: string;
   name: string;
+  nameBn?: string;
   tier: string;
   monthlyPriceBdt: number;
   dataCap: string;
   coverage: string;
   eligibleFor90DayGuarantee: boolean;
   active: boolean;
+  isNew?: boolean;
+  requiresOlderKitIdVerification?: boolean;
   description: string;
+  descriptionBn?: string;
 }> = [
   {
-    id: "roam-regional-50gb",
-    name: "Starlink Roam Regional 50GB",
-    tier: "Regional Roaming",
-    monthlyPriceBdt: 7500,
-    dataCap: "50 GB / Month (Top-up Available)",
-    coverage: "Asia-Pacific & Regional Roaming (Subject to Starlink Regional Policy)",
+    id: "roam-30-days",
+    name: "Roam — 30 Days",
+    nameBn: "Roam — ৩০ দিন",
+    tier: "30-Day Roaming",
+    monthlyPriceBdt: 12000,
+    dataCap: "Unlimited Standard Roaming Data (Up to 30 days abroad)",
+    coverage: "Approved Starlink Roam Coverage Zones",
     eligibleFor90DayGuarantee: true,
     active: true,
-    description:
-      "Ideal for mobile professionals, field engineers, and cross-border travelers with a purchased Starlink Mini or Standard 4X Kit.",
+    description: "Usable abroad for up to 30 days, subject to approved coverage.",
+    descriptionBn: "বিদেশে সর্বোচ্চ ৩০ দিন ব্যবহার করা যাবে, অনুমোদিত কভারেজ সাপেক্ষে।",
   },
   {
-    id: "roam-unlimited-regional",
-    name: "Starlink Roam Unlimited",
+    id: "roam-unlimited",
+    name: "Roam Unlimited",
+    nameBn: "Roam Unlimited",
     tier: "Unlimited Roaming",
-    monthlyPriceBdt: 12000,
-    dataCap: "Unlimited Standard Roaming Data",
-    coverage: "Regional Land Mobility & Travel (Where Officially Supported)",
+    monthlyPriceBdt: 25000,
+    dataCap: "No roaming day limit on eligible new kits",
+    coverage: "Approved Starlink Roam Coverage Zones",
     eligibleFor90DayGuarantee: true,
     active: true,
+    isNew: true,
+    requiresOlderKitIdVerification: true,
     description:
-      "Unlimited portable roaming connectivity for teams, RVs, remote worksites, and purchased kits eligible under DSLink 90-day guarantee.",
+      "New plan starting today. No roaming day limit on eligible new kits, subject to approved coverage. Eligibility for older kits must be verified using the Kit ID.",
+    descriptionBn:
+      "আজ থেকে নতুন প্ল্যান। যোগ্য নতুন কিটে রোমিংয়ের দিনের সীমা নেই, অনুমোদিত কভারেজ সাপেক্ষে। পুরোনো কিটের যোগ্যতা Kit ID দিয়ে যাচাই করতে হবে।",
   },
   {
     id: "roam-global-priority",
-    name: "Starlink Global Priority Roam",
+    name: "Global Priority",
+    nameBn: "Global Priority",
     tier: "Global Enterprise",
-    monthlyPriceBdt: 28500,
-    dataCap: "Priority High-Speed Global Roaming",
-    coverage: "Multi-Continent Priority Roaming (Subject to Local Law & Starlink Availability)",
+    monthlyPriceBdt: 32000,
+    dataCap: "50GB (৳32,000) · 1TB (৳125,000) · 5TB (৳590,000)",
+    coverage: "Multi-Continent Priority Roaming (Subject to Local Law & Approved Coverage)",
     eligibleFor90DayGuarantee: true,
     active: true,
     description:
       "High-priority international roaming for NGOs, maritime vessels, media crews, and multinational deployments.",
+    descriptionBn:
+      "অনুমোদিত আন্তর্জাতিক স্থল ও সমুদ্র কভারেজ এলাকায় এন্টারপ্রাইজ গ্লোবাল প্রাওরিটি কানেক্টিভিটি।",
   },
 ];
 
@@ -933,6 +963,7 @@ const loadLocalStore = () => {
                 }
                 if (
                   !rawImg ||
+                  rawImg === "/assets/catalog/starlink-standard-4x-bd-residential.jpg" ||
                   (!rawImg.startsWith("/assets/catalog/") && !rawImg.startsWith("https://i.ibb.co.com/")) ||
                   rawImg.includes("/assets/products/") ||
                   rawImg.includes("starlink_rental_kit_showcase") ||
@@ -1037,6 +1068,16 @@ const loadLocalStore = () => {
         retailerSystemState.emailJobs.push(...rs.emailJobs);
       }
     }
+    if (
+      parsed?.manualPayAdminPasswordRecord &&
+      typeof parsed.manualPayAdminPasswordRecord.salt === "string" &&
+      typeof parsed.manualPayAdminPasswordRecord.hash === "string"
+    ) {
+      manualPayAdminPasswordRecord = {
+        salt: parsed.manualPayAdminPasswordRecord.salt,
+        hash: parsed.manualPayAdminPasswordRecord.hash,
+      };
+    }
   } catch {
     // Ignore corrupt or unreadable temp store and keep canonical defaults
   }
@@ -1080,6 +1121,7 @@ const persistLocalStore = () => {
         payouts: retailerSystemState.payouts.slice(0, 1000),
         emailJobs: retailerSystemState.emailJobs.slice(0, 500),
       },
+      ...(manualPayAdminPasswordRecord ? { manualPayAdminPasswordRecord } : {}),
     };
     fs.writeFileSync(LOCAL_STORE_PATH, JSON.stringify(payload), "utf-8");
   } catch {
@@ -1601,24 +1643,44 @@ async function startServer() {
   });
 
   // Permanent 301 redirects:
+  // 0) www.devsparksoft.com.bd, dslink.cyou, www.dslink.cyou -> https://devsparksoft.com.bd (single hop, preserves path + query)
   // 1) reseller.devsparksoft.com.bd -> https://retailer.devsparksoft.com.bd...
   // 2) /resell, /resell/*, /reseller -> /retailer (and /reseller/portal|login|set-password -> /retailer/...)
   // 3) Country/language slug canonicalization (/us/ -> /USA/, /bd -> /BD/, /BD/bn/ -> /BD/)
   // 4) Non-canonical locale aliases (/en -> /, /zh-cn -> /zh-hans)
+  const CANONICAL_PRIMARY_HOST = "devsparksoft.com.bd";
+  const REDIRECT_TO_PRIMARY_HOSTS = new Set([
+    "www.devsparksoft.com.bd",
+    "dslink.cyou",
+    "www.dslink.cyou",
+  ]);
+
   app.use((req, res, next) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
     if (req.path.startsWith("/api/") || req.path.startsWith("/assets/")) return next();
 
-    const queryIndex = req.originalUrl.indexOf("?");
-    const qs = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : "";
+    const safeOriginalUrl =
+      typeof req.originalUrl === "string" &&
+      req.originalUrl.startsWith("/") &&
+      !req.originalUrl.startsWith("//")
+        ? req.originalUrl
+        : "/";
+    const queryIndex = safeOriginalUrl.indexOf("?");
+    const qs = queryIndex >= 0 ? safeOriginalUrl.slice(queryIndex) : "";
     const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "")
+      .split(",")[0]
       .split(":")[0]
       .trim()
       .toLowerCase();
 
+    if (REDIRECT_TO_PRIMARY_HOSTS.has(rawHost)) {
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      return res.redirect(301, `https://${CANONICAL_PRIMARY_HOST}${safeOriginalUrl}`);
+    }
+
     if (rawHost === "reseller.devsparksoft.com.bd" || rawHost.startsWith("reseller.")) {
       res.setHeader("Cache-Control", "public, max-age=3600");
-      return res.redirect(301, `https://retailer.devsparksoft.com.bd${req.originalUrl}`);
+      return res.redirect(301, `https://retailer.devsparksoft.com.bd${safeOriginalUrl}`);
     }
 
     const lowerNoTrail = req.path.toLowerCase().replace(/\/+$/, "") || "/";
@@ -2350,6 +2412,41 @@ async function startServer() {
   // Roaming Packages & 90-Day Roaming Money-Back Guarantee APIs (Purchased Kits + Eligible Roaming Only; Rental Excluded)
   app.get("/api/roaming/packages", (_req, res) => {
     res.json({ success: true, packages: serverRoamingPackages.filter((p) => p.active) });
+  });
+
+  // Older Kit ID Verification Request for Roam Unlimited (never prematurely marks a kit as eligible)
+  app.post("/api/roam-unlimited/kit-eligibility", rateLimitMutation(30), (req, res) => {
+    const rawKitId = String(req.body?.kitId || "").trim();
+    const productName = String(req.body?.productName || "Starlink Kit").trim().slice(0, 120);
+    if (!rawKitId || rawKitId.length < 4 || rawKitId.length > 64) {
+      return res.status(400).json({
+        success: false,
+        eligible: null,
+        status: "invalid_kit_id",
+        error: "Please provide a valid Kit ID.",
+        errorBn: "অনুগ্রহ করে সঠিক Kit ID লিখুন।",
+      });
+    }
+    const referenceId = `DSL-KIT-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    recordAuditLog(
+      "roam_unlimited_kit_eligibility_requested",
+      "customer",
+      referenceId,
+      { kitId: rawKitId, productName },
+      extractClientIp(req)
+    );
+    return res.json({
+      success: true,
+      eligible: null,
+      status: "pending_verification",
+      referenceId,
+      kitId: rawKitId,
+      messageEn:
+        "Verification required: older kit eligibility for Roam Unlimited must be confirmed by DSLink Support using your Kit ID.",
+      messageBn:
+        "যাচাই প্রয়োজন: পুরোনো কিটের Roam Unlimited যোগ্যতা DSLink সাপোর্ট টিম আপনার Kit ID যাচাই করে নিশ্চিত করবে।",
+      supportWhatsApp: "+880 1326-370218",
+    });
   });
 
   app.put("/api/roaming/packages", rateLimitMutation(30), (req, res) => {
@@ -3540,6 +3637,50 @@ async function startServer() {
       };
     }
 
+    if (reqRec.isManualPaymentLink && reqRec.manualLink) {
+      const m = reqRec.manualLink;
+      const syntheticManualEntity = {
+        orderId: reqRec.invoiceNumber || reqRec.requestRef,
+        invoiceNumber: reqRec.invoiceNumber,
+        customerName: m.customerName,
+        fullName: m.customerName,
+        customerEmail: m.customerEmail,
+        email: m.customerEmail,
+        customerPhone: m.whatsappNumber || "",
+        phone: m.whatsappNumber || "",
+        countryCode: "BD",
+        countryName: "Bangladesh",
+        currency: "BDT" as DSLinkPayCurrency,
+        isRentalOrder: false,
+        isManualPaymentLink: true,
+        codAvailable: false,
+        productName: `${m.paymentCategory} — ${m.paymentPurpose}`,
+        subtotalAmount: reqRec.requestedAmount,
+        shippingFeeAmount: 0,
+        orderTotalAmount: reqRec.requestedAmount,
+        totalAmount: reqRec.requestedAmount,
+        subtotalBdt: reqRec.requestedAmountBdt,
+        shippingFeeBdt: 0,
+        orderTotalBdt: reqRec.requestedAmountBdt,
+        paidAmount: reqRec.status === "paid" ? reqRec.requestedAmount : 0,
+        remainingBalanceAmount: reqRec.status === "paid" ? 0 : reqRec.requestedAmount,
+        items: [
+          {
+            productId: "manual-payment-link",
+            name: `${m.paymentCategory}: ${m.paymentPurpose}`,
+            variantLabel: m.kitNumber ? `KIT: ${m.kitNumber}` : m.paymentCategory,
+            quantity: 1,
+            unitPrice: reqRec.requestedAmount,
+            lineTotal: reqRec.requestedAmount,
+            currency: "BDT" as DSLinkPayCurrency,
+          },
+        ],
+      };
+      return {
+        entity: syntheticManualEntity,
+      };
+    }
+
     const order = reqRec.orderId
       ? inMemoryOrders.find((o) => o.orderId === reqRec.orderId)
       : undefined;
@@ -4312,7 +4453,7 @@ async function startServer() {
     }
 
     const ctx = resolveRequestContext(reqRec);
-    if (!ctx.order && !ctx.draft && !ctx.subscriberInvoice) {
+    if (!ctx.order && !ctx.draft && !ctx.subscriberInvoice && !reqRec.isManualPaymentLink) {
       return {
         ok: false,
         httpStatus: 404,
@@ -4393,6 +4534,47 @@ async function startServer() {
         applyTenPercentRule: true,
       });
 
+      persistLocalStore();
+      return {
+        ok: true,
+        httpStatus: 200,
+        order: ctx.entity,
+        verifiedAmount: verifiedAmt,
+      };
+    }
+
+    // Standalone Manual Payment Link reconciliation (marks invoice & link PAID and blocks double payment)
+    if (reqRec.isManualPaymentLink && reqRec.manualLink) {
+      const nowIso = new Date().toISOString();
+      const verifiedAmt = reqRec.requestedAmount;
+      reqRec.status = "paid";
+      if (params.methodOverride) reqRec.submittedMethod = params.methodOverride;
+      if (params.isStripeVerified) {
+        reqRec.submittedMethod = "card";
+        reqRec.selectedInstitutionId = "stripe-card";
+        reqRec.selectedInstitutionName = "Card (Stripe)";
+        reqRec.stripePaymentStatus = "paid";
+      }
+      reqRec.submittedAt = reqRec.submittedAt || nowIso;
+      reqRec.verifiedAt = nowIso;
+      reqRec.verifiedBy = params.verifiedBy;
+      reqRec.verifiedAmount = verifiedAmt;
+      reqRec.verifiedAmountBdt = Math.round(verifiedAmt);
+      reqRec.rejectionReason = undefined;
+      if (params.note) reqRec.note = String(params.note).trim().slice(0, 200);
+      reqRec.updatedAt = nowIso;
+      if (!Array.isArray(reqRec.reviewHistory)) reqRec.reviewHistory = [];
+      reqRec.reviewHistory.push({
+        at: nowIso,
+        action: params.isStripeVerified ? "stripe_paid" : "approved",
+        actor: params.verifiedBy,
+        expectedAmount: reqRec.requestedAmount,
+        verifiedAmount: verifiedAmt,
+        reference: reqRec.stripePaymentIntentId || reqRec.submittedTrxId || reqRec.stripeSessionId,
+        note: params.note || "Manual payment link marked as Paid",
+      });
+      issueCheckoutConfirmationRef(reqRec, ctx.entity, params.isStripeVerified ? "card" : "manual");
+      await persistPaymentRequestRecord(reqRec);
       persistLocalStore();
       return {
         ok: true,
@@ -4884,9 +5066,11 @@ async function startServer() {
         reqRec.currency === "BDT"
           ? "full"
           : reqRec.paymentType,
-      codAvailable: Boolean(entity?.codAvailable) && !isOrderRental(entity),
+      codAvailable:
+        !reqRec.isManualPaymentLink && Boolean(entity?.codAvailable) && !isOrderRental(entity),
       requestedAmount:
         reqRec.paymentPlanMode === "advance_30" &&
+        !reqRec.isManualPaymentLink &&
         !isOrderRental(entity) &&
         Boolean(entity?.codAvailable) &&
         countryCode === "BD" &&
@@ -5027,9 +5211,23 @@ async function startServer() {
           )
         : undefined;
 
+    if (reqRec.isManualPaymentLink && reqRec.manualLink) {
+      paidAmount = reqRec.status === "paid" ? reqRec.requestedAmount : 0;
+      remainingBalanceAmount = reqRec.status === "paid" ? 0 : reqRec.requestedAmount;
+      orderTotalAmount = reqRec.requestedAmount;
+      subtotalAmount = reqRec.requestedAmount;
+      shippingFeeAmount = 0;
+      paidAmountBdt = reqRec.status === "paid" ? reqRec.requestedAmountBdt : 0;
+      remainingBalanceBdt = reqRec.status === "paid" ? 0 : reqRec.requestedAmountBdt;
+      orderTotalBdt = reqRec.requestedAmountBdt;
+      subtotalBdt = reqRec.requestedAmountBdt;
+      shippingFeeBdt = 0;
+    }
+
     const advancePercent = reqRec.advancePercent || getAdvancePercentConfig();
-    const isRental = isOrderRental(entity);
+    const isRental = !reqRec.isManualPaymentLink && isOrderRental(entity);
     const advanceEligible =
+      !reqRec.isManualPaymentLink &&
       !isRental &&
       !subscriberInv &&
       reqRec.paymentType !== "subscription" &&
@@ -5092,6 +5290,15 @@ async function startServer() {
       cardUnavailableForDestination,
       ...(reqRec.stripePaymentStatus ? { stripePaymentStatus: reqRec.stripePaymentStatus } : {}),
       isRentalOrder: isRental,
+      ...(reqRec.isManualPaymentLink && reqRec.manualLink
+        ? {
+            isManualPaymentLink: true,
+            manualPaymentCategory: reqRec.manualLink.paymentCategory,
+            manualPaymentPurpose: reqRec.manualLink.paymentPurpose,
+            ...(reqRec.manualLink.kitNumber ? { manualKitNumber: reqRec.manualLink.kitNumber } : {}),
+            manualCustomerName: reqRec.manualLink.customerName,
+          }
+        : {}),
       ...(rentalBreakdown ? { rentalBreakdown } : {}),
       ...((entity as any)?.servicePlanId || (rentalBreakdown as any)?.monthlyPlanId
         ? {
@@ -5705,10 +5912,25 @@ async function startServer() {
           name: "Roam 50GB",
           monthlyFeeBdt: 6000,
         },
+        "roam-30-days": {
+          id: "roam-30-days",
+          name: "Roam — 30 Days",
+          monthlyFeeBdt: 12000,
+        },
         "roam-unlimited": {
           id: "roam-unlimited",
           name: "Roam Unlimited",
-          monthlyFeeBdt: 12000,
+          monthlyFeeBdt: 25000,
+        },
+        "local-priority": {
+          id: "local-priority",
+          name: "Local Priority",
+          monthlyFeeBdt: 14000,
+        },
+        "global-priority": {
+          id: "global-priority",
+          name: "Global Priority",
+          monthlyFeeBdt: 32000,
         },
       };
 
@@ -5734,6 +5956,19 @@ async function startServer() {
       );
 
       if (hasRentalInOrder) {
+        const hasInvalidRentalKit = catalogEntries.some(
+          (entry) =>
+            (entry.product.category === "rental" || entry.product.id.includes("rental")) &&
+            entry.product.id !== "starlink-rental-kit"
+        );
+        if (hasInvalidRentalKit) {
+          return res.status(400).json({
+            success: false,
+            code: "RENTAL_KIT_RESTRICTED",
+            error: "Rental is available only for Starlink Standard 4X.",
+            errorBn: "রেন্টাল শুধুমাত্র Starlink Standard 4X কিটের জন্য প্রযোজ্য।",
+          });
+        }
         if (resolvedCountry !== "BD") {
           return res.status(400).json({
             success: false,
@@ -5749,10 +5984,11 @@ async function startServer() {
           return res.status(400).json({
             success: false,
             code: "RENTAL_PLAN_REQUIRED",
-            error:
-              "Please choose your monthly plan (Residential Lite or Residential) before placing a Starlink Standard 4X Rental order.",
-            errorBn:
-              "অনুগ্রহ করে আপনার মাসিক প্ল্যান বেছে নিন (Residential Lite অথবা Residential)।",
+            error: "একটি সার্ভিস প্যাকেজ নির্বাচন করুন",
+            errorBn: "একটি সার্ভিস প্যাকেজ নির্বাচন করুন",
+            fieldErrors: {
+              servicePlan: "একটি সার্ভিস প্যাকেজ নির্বাচন করুন",
+            },
           });
         }
       } else if (normalizedPlanKey && !resolvedServicePlan) {
@@ -6497,10 +6733,15 @@ async function startServer() {
         paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
       });
     }
-    if (isOrderRental(ctx.entity) || reqRec.paymentType === "subscription" || reqRec.paymentType === "remaining") {
+    if (
+      reqRec.isManualPaymentLink ||
+      isOrderRental(ctx.entity) ||
+      reqRec.paymentType === "subscription" ||
+      reqRec.paymentType === "remaining"
+    ) {
       return res.status(400).json({
         success: false,
-        error: "এই অর্ডারের জন্য ৩০% অগ্রিম পেমেন্ট প্রযোজ্য নয়।",
+        error: "এই পেমেন্ট লিংকের জন্য নির্ধারিত অঙ্ক পরিবর্তন করা যাবে না।",
       });
     }
     const mode = String(req.body?.paymentPlanMode || "full").trim() === "advance_30" ? "advance_30" : "full";
@@ -6564,6 +6805,20 @@ async function startServer() {
       return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
     }
     evaluateRequestExpiry(reqRec);
+    if (reqRec.status === "paid") {
+      return res.status(409).json({
+        success: false,
+        error: "এই পেমেন্ট লিংকের পেমেন্ট ইতিমধ্যে সম্পন্ন হয়েছে।",
+        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+      });
+    }
+    if (reqRec.status === "cancelled" || reqRec.status === "revoked" || reqRec.status === "expired") {
+      return res.status(410).json({
+        success: false,
+        error: "এই পেমেন্ট লিংকটি বাতিল বা মেয়াদোত্তীর্ণ হয়েছে।",
+        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+      });
+    }
     const { eligibleMethods } = computeLiveEligibleMethodsForRequest(reqRec, ctx.entity);
     if (!eligibleMethods.includes("card")) {
       return res.status(403).json({
@@ -6808,6 +7063,32 @@ async function startServer() {
       });
     }
 
+    if (reqRec.isManualPaymentLink && reqRec.manualLink) {
+      issueCheckoutConfirmationRef(reqRec, ctx.entity, "manual");
+      await persistPaymentRequestRecord(reqRec);
+      persistLocalStore();
+      recordAuditLog(
+        "dslink_manual_pay_reference_submitted",
+        "customer",
+        reqRec.invoiceNumber || reqRec.requestRef,
+        {
+          paymentRequestId: reqRec.id,
+          invoiceNumber: reqRec.invoiceNumber,
+          method: resolvedMethod,
+          trxId: reqRec.submittedTrxId,
+          requestedAmount: reqRec.requestedAmount,
+        },
+        extractClientIp(req)
+      );
+      return res.json({
+        success: true,
+        invoiceNumber: reqRec.invoiceNumber,
+        confirmationRef: reqRec.confirmationRef,
+        message: DSLINK_PAY_MESSAGES_BN.manualSubmitSuccess,
+        paymentRequest: toPublicPaymentRequest(reqRec),
+      });
+    }
+
     // Materialize sequential DSL-XXXXX order record in Under Review status (paidAmount remains 0 until finance verifies)
     let order = ctx.order;
     if (!order && ctx.draft) {
@@ -6992,10 +7273,10 @@ async function startServer() {
     evaluateRequestExpiry(reqRec);
 
     const { eligibleMethods } = computeLiveEligibleMethodsForRequest(reqRec, ctx.entity);
-    if (!eligibleMethods.includes("cod")) {
+    if (reqRec.isManualPaymentLink || !eligibleMethods.includes("cod")) {
       return res.status(400).json({
         success: false,
-        error: "এই অর্ডারের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়। (Cash on Delivery is not eligible for this payment request.)",
+        error: "এই পেমেন্ট লিংকের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়। (Cash on Delivery is not eligible for this payment request.)",
       });
     }
     if (reqRec.status === "cod_selected") {
@@ -7270,6 +7551,20 @@ async function startServer() {
     }
 
     evaluateRequestExpiry(reqRec);
+    if (reqRec.status === "paid") {
+      return res.status(409).json({
+        success: false,
+        error: "এই পেমেন্ট লিংকের পেমেন্ট ইতিমধ্যে সম্পন্ন হয়েছে।",
+        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+      });
+    }
+    if (reqRec.status === "cancelled" || reqRec.status === "revoked" || reqRec.status === "expired") {
+      return res.status(410).json({
+        success: false,
+        error: "এই পেমেন্ট লিংকটি বাতিল বা মেয়াদোত্তীর্ণ হয়েছে।",
+        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+      });
+    }
 
     const { eligibleMethods } = computeLiveEligibleMethodsForRequest(reqRec, ctx.entity);
     if (!eligibleMethods.includes("card")) {
@@ -7317,6 +7612,507 @@ async function startServer() {
       ...(result.error ? { error: result.error } : {}),
       paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
     });
+  });
+
+  // ============================================================================
+  // Manual Payment Link Admin Portal APIs (/pay Admin Login + Link Management)
+  // ============================================================================
+  const PAY_ADMIN_SESSION_SECRET =
+    process.env.SESSION_SECRET ||
+    process.env.ADMIN_API_SECRET ||
+    crypto.randomBytes(32).toString("hex");
+
+  const getConfiguredPayAdminPassword = (): string =>
+    String(process.env.DSLINK_PAY_ADMIN_PASSWORD || "").trim();
+
+  const isPayAdminConfiguredViaEnv = (): boolean => getConfiguredPayAdminPassword().length > 0;
+
+  const verifyPayAdminPassword = (candidate: string): boolean => {
+    const clean = String(candidate || "");
+    if (!clean) return false;
+    const envPass = getConfiguredPayAdminPassword();
+    if (envPass) {
+      const a = crypto.createHash("sha256").update(clean, "utf8").digest();
+      const b = crypto.createHash("sha256").update(envPass, "utf8").digest();
+      return crypto.timingSafeEqual(a, b);
+    }
+    if (manualPayAdminPasswordRecord) {
+      try {
+        const derived = crypto.scryptSync(clean, manualPayAdminPasswordRecord.salt, 64);
+        const expected = Buffer.from(manualPayAdminPasswordRecord.hash, "hex");
+        if (derived.length !== expected.length) return false;
+        return crypto.timingSafeEqual(derived, expected);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+
+  const issuePayAdminSessionToken = (): string => {
+    const payload = Buffer.from(
+      JSON.stringify({
+        role: "dslink_pay_admin",
+        iat: Date.now(),
+        exp: Date.now() + 12 * 60 * 60 * 1000,
+      })
+    ).toString("base64url");
+    const sig = crypto
+      .createHmac("sha256", PAY_ADMIN_SESSION_SECRET)
+      .update(payload)
+      .digest("base64url");
+    return `${payload}.${sig}`;
+  };
+
+  const verifyPayAdminSessionToken = (token?: string | null): boolean => {
+    if (!token || !token.includes(".")) return false;
+    const [payload, sig] = token.split(".");
+    if (!payload || !sig) return false;
+    const expectedSig = crypto
+      .createHmac("sha256", PAY_ADMIN_SESSION_SECRET)
+      .update(payload)
+      .digest("base64url");
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expectedSig);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+    try {
+      const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+      return (
+        parsed?.role === "dslink_pay_admin" &&
+        typeof parsed?.exp === "number" &&
+        Date.now() < parsed.exp
+      );
+    } catch {
+      return false;
+    }
+  };
+
+  const extractPayAdminBearer = (req: express.Request): string => {
+    const auth = String(req.headers.authorization || "").trim();
+    if (auth.toLowerCase().startsWith("bearer ")) {
+      return auth.slice(7).trim();
+    }
+    return "";
+  };
+
+  const requirePayAdminAuth = (req: express.Request, res: express.Response): boolean => {
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    const token = extractPayAdminBearer(req);
+    if (!verifyPayAdminSessionToken(token)) {
+      res.status(401).json({
+        success: false,
+        error: "অ্যাডমিন সেশন যাচাই হয়নি। অনুগ্রহ করে আবার লগইন করুন।",
+      });
+      return false;
+    }
+    return true;
+  };
+
+  const buildManualLinkShareableUrl = (token: string): string => {
+    const base = String(CANONICAL_PAY_ORIGIN || "https://devsparksoft.com.bd").replace(/\/+$/, "");
+    return `${base}/pay/${token}`;
+  };
+
+  const buildManualLinkWhatsAppMessage = (reqRec: ServerPaymentRequestRecord): string => {
+    const m = reqRec.manualLink!;
+    const payUrl = buildManualLinkShareableUrl(reqRec.token);
+    const amountFormatted = `৳${Math.round(reqRec.requestedAmount).toLocaleString("en-US")}`;
+    const lines = [
+      `আসসালামু আলাইকুম ${m.customerName},`,
+      `DevSpark Link (DSLink Pay) থেকে আপনার পেমেন্ট লিংক তৈরি করা হয়েছে।`,
+      ``,
+      `ইনভয়েস নম্বর: ${reqRec.invoiceNumber || reqRec.requestRef}`,
+      `পেমেন্টের ধরন: ${m.paymentCategory}`,
+      `বিবরণ: ${m.paymentPurpose}`,
+      ...(m.kitNumber ? [`KIT Number: ${m.kitNumber}`] : []),
+      `মোট টাকা: ${amountFormatted} (BDT)`,
+      ``,
+      `পেমেন্ট লিংক: ${payUrl}`,
+      ``,
+      `লিংকে ক্লিক করে পেমেন্ট সম্পন্ন করুন। ধন্যবাদ — DevSpark Link`,
+    ];
+    return lines.join("\n");
+  };
+
+  const serializeManualPaymentLinkForAdmin = (reqRec: ServerPaymentRequestRecord) => {
+    evaluateRequestExpiry(reqRec);
+    const m = reqRec.manualLink!;
+    return {
+      id: reqRec.id,
+      token: reqRec.token,
+      invoiceNumber: reqRec.invoiceNumber || reqRec.requestRef,
+      requestRef: reqRec.requestRef,
+      paymentCategory: m.paymentCategory,
+      customerName: m.customerName,
+      customerEmail: m.customerEmail,
+      kitNumber: m.kitNumber || "",
+      address: m.address || "",
+      whatsappNumber: m.whatsappNumber || "",
+      paymentPurpose: m.paymentPurpose,
+      amountBdt: reqRec.requestedAmount,
+      currency: "BDT",
+      status: reqRec.status,
+      paymentUrl: buildManualLinkShareableUrl(reqRec.token),
+      payPath: `/pay/${reqRec.token}`,
+      whatsappMessage: buildManualLinkWhatsAppMessage(reqRec),
+      submittedMethod: reqRec.submittedMethod || "",
+      submittedTrxId: reqRec.submittedTrxId || "",
+      selectedInstitutionName: reqRec.selectedInstitutionName || "",
+      verifiedAt: reqRec.verifiedAt || "",
+      verifiedBy: reqRec.verifiedBy || "",
+      cancellationReason: reqRec.cancellationReason || "",
+      createdAt: reqRec.createdAt,
+      updatedAt: reqRec.updatedAt,
+    };
+  };
+
+  app.get("/api/pay-admin/auth/status", (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    const configuredViaEnv = isPayAdminConfiguredViaEnv();
+    const setupRequired = !configuredViaEnv && !manualPayAdminPasswordRecord;
+    const authenticated = verifyPayAdminSessionToken(extractPayAdminBearer(req));
+    return res.json({
+      success: true,
+      configuredViaEnv,
+      setupRequired,
+      authenticated,
+    });
+  });
+
+  app.post("/api/pay-admin/auth/setup", rateLimitMutation(10), (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    if (isPayAdminConfiguredViaEnv() || manualPayAdminPasswordRecord) {
+      return res.status(409).json({
+        success: false,
+        error: "অ্যাডমিন পাসওয়ার্ড ইতিমধ্যে সেট করা আছে। পাসওয়ার্ড দিয়ে লগইন করুন।",
+      });
+    }
+    const password = String(req.body?.password || "").trim();
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        error: "কমপক্ষে ৮ অক্ষরের শক্তিশালী পাসওয়ার্ড দিন।",
+      });
+    }
+    const salt = crypto.randomBytes(16).toString("hex");
+    const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+    manualPayAdminPasswordRecord = { salt, hash };
+    persistLocalStore();
+    const token = issuePayAdminSessionToken();
+    recordAuditLog("dslink_pay_admin_setup", "pay_admin", "pay_portal", {}, extractClientIp(req));
+    return res.status(201).json({
+      success: true,
+      token,
+    });
+  });
+
+  app.post("/api/pay-admin/auth/login", rateLimitMutation(15), (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    if (!isPayAdminConfiguredViaEnv() && !manualPayAdminPasswordRecord) {
+      return res.status(409).json({
+        success: false,
+        setupRequired: true,
+        error: "প্রথমে অ্যাডমিন পাসওয়ার্ড সেট করুন অথবা Vercel-এ DSLINK_PAY_ADMIN_PASSWORD কনফিগার করুন।",
+      });
+    }
+    const password = String(req.body?.password || "");
+    if (!password.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: "অ্যাডমিন পাসওয়ার্ড লিখুন।",
+      });
+    }
+    if (!verifyPayAdminPassword(password)) {
+      recordAuditLog("dslink_pay_admin_login_failed", "anonymous", "pay_portal", {}, extractClientIp(req));
+      return res.status(401).json({
+        success: false,
+        error: "পাসওয়ার্ড সঠিক নয়। আবার চেষ্টা করুন।",
+      });
+    }
+    const token = issuePayAdminSessionToken();
+    recordAuditLog("dslink_pay_admin_login_ok", "pay_admin", "pay_portal", {}, extractClientIp(req));
+    return res.json({
+      success: true,
+      token,
+    });
+  });
+
+  app.get("/api/pay-admin/links", (req, res) => {
+    if (!requirePayAdminAuth(req, res)) return;
+    const links = inMemoryPaymentRequests
+      .filter((r) => Boolean(r.isManualPaymentLink && r.manualLink))
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .map((r) => serializeManualPaymentLinkForAdmin(r));
+    return res.json({
+      success: true,
+      links,
+    });
+  });
+
+  app.post("/api/pay-admin/links", rateLimitMutation(30), async (req, res) => {
+    if (!requirePayAdminAuth(req, res)) return;
+
+    const body = req.body || {};
+    const validCategories: ManualPaymentCategory[] = ["Top-up", "Sales", "Paid Support"];
+    const paymentCategory = String(body.paymentCategory || "").trim() as ManualPaymentCategory;
+    const customerName = String(body.customerName || "").trim();
+    const customerEmail = String(body.customerEmail || "").trim().toLowerCase();
+    const kitNumber = String(body.kitNumber || "").trim().slice(0, 80);
+    const address = String(body.address || "").trim().slice(0, 300);
+    const whatsappNumber = String(body.whatsappNumber || "").trim().slice(0, 40);
+    const paymentPurpose = String(body.paymentPurpose || "").trim().slice(0, 600);
+    const rawAmount = Number(body.amountBdt);
+    const idempotencyKey = String(body.idempotencyKey || "").trim().slice(0, 120);
+
+    const fieldErrors: Record<string, string> = {};
+    if (!validCategories.includes(paymentCategory)) {
+      fieldErrors.paymentCategory = "পেমেন্টের ধরন নির্বাচন করুন (Top-up / Sales / Paid Support)।";
+    }
+    if (!customerName) {
+      fieldErrors.customerName = "কাস্টমারের নাম লিখুন।";
+    }
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!customerEmail) {
+      fieldErrors.customerEmail = "ইমেইল লিখুন।";
+    } else if (!emailRegex.test(customerEmail)) {
+      fieldErrors.customerEmail = "সঠিক ইমেইল ঠিকানা লিখুন।";
+    }
+    if (!paymentPurpose) {
+      fieldErrors.paymentPurpose = "কিসের জন্য পেমেন্ট নেওয়া হচ্ছে তা লিখুন।";
+    }
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
+      fieldErrors.amountBdt = "শূন্যের বেশি সঠিক টাকার অঙ্ক (BDT) লিখুন।";
+    }
+
+    if (Object.keys(fieldErrors).length > 0) {
+      return res.status(400).json({
+        success: false,
+        error: "অনুগ্রহ করে প্রয়োজনীয় ঘরগুলো সঠিকভাবে পূরণ করুন।",
+        fieldErrors,
+      });
+    }
+
+    const amountBdt = Math.round(rawAmount);
+
+    // Idempotency & rapid duplicate click guard (prevents creating duplicate invoices/links)
+    const duplicateCutoff = Date.now() - 60_000;
+    const existingDuplicate = inMemoryPaymentRequests.find((r) => {
+      if (!r.isManualPaymentLink || !r.manualLink) return false;
+      if (idempotencyKey && r.manualLink.idempotencyKey === idempotencyKey) return true;
+      const createdMs = new Date(r.createdAt).getTime();
+      return (
+        createdMs >= duplicateCutoff &&
+        r.status === "pending" &&
+        r.manualLink.paymentCategory === paymentCategory &&
+        r.manualLink.customerEmail === customerEmail &&
+        r.manualLink.paymentPurpose === paymentPurpose &&
+        Math.round(r.requestedAmount) === amountBdt
+      );
+    });
+
+    if (existingDuplicate) {
+      return res.status(200).json({
+        success: true,
+        duplicatePrevented: true,
+        link: serializeManualPaymentLinkForAdmin(existingDuplicate),
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const invoiceNumber = allocateNextInvoiceNumber();
+    const token = crypto.randomBytes(16).toString("hex");
+
+    const record: ServerPaymentRequestRecord = {
+      id: `mpay_${crypto.randomBytes(8).toString("hex")}`,
+      token,
+      requestRef: invoiceNumber,
+      invoiceNumber,
+      currency: "BDT",
+      requestedAmount: amountBdt,
+      requestedAmountMinor: toMinorUnits(amountBdt, "BDT"),
+      requestedAmountBdt: amountBdt,
+      paymentPlanMode: "full",
+      paymentType: "full",
+      status: "pending",
+      eligibleMethods: ["bangla_qr", "bank_transfer"],
+      expiresAt,
+      isManualPaymentLink: true,
+      manualLink: {
+        paymentCategory,
+        customerName: customerName.slice(0, 120),
+        customerEmail: customerEmail.slice(0, 160),
+        ...(kitNumber ? { kitNumber } : {}),
+        ...(address ? { address } : {}),
+        ...(whatsappNumber ? { whatsappNumber } : {}),
+        paymentPurpose,
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+      },
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    inMemoryPaymentRequests.unshift(record);
+    await persistPaymentRequestRecord(record);
+    persistLocalStore();
+
+    recordAuditLog(
+      "dslink_manual_payment_link_created",
+      "pay_admin",
+      invoiceNumber,
+      {
+        paymentRequestId: record.id,
+        invoiceNumber,
+        paymentCategory,
+        amountBdt,
+      },
+      extractClientIp(req)
+    );
+
+    return res.status(201).json({
+      success: true,
+      duplicatePrevented: false,
+      link: serializeManualPaymentLinkForAdmin(record),
+    });
+  });
+
+  app.post("/api/pay-admin/links/:id/cancel", rateLimitMutation(20), async (req, res) => {
+    if (!requirePayAdminAuth(req, res)) return;
+    const id = String(req.params.id || "").trim();
+    const reqRec = inMemoryPaymentRequests.find(
+      (r) => r.isManualPaymentLink && r.manualLink && (r.id === id || r.token === id)
+    );
+    if (!reqRec) {
+      return res.status(404).json({ success: false, error: "পেমেন্ট লিংক পাওয়া যায়নি।" });
+    }
+    if (reqRec.status === "paid") {
+      return res.status(409).json({
+        success: false,
+        error: "ইতিমধ্যে পরিশোধিত (Paid) লিংক বাতিল করা যাবে না।",
+        link: serializeManualPaymentLinkForAdmin(reqRec),
+      });
+    }
+    reqRec.status = "cancelled";
+    reqRec.cancellationReason =
+      String(req.body?.reason || "").trim().slice(0, 200) || "Cancelled by admin";
+    reqRec.updatedAt = new Date().toISOString();
+    await persistPaymentRequestRecord(reqRec);
+    persistLocalStore();
+    recordAuditLog(
+      "dslink_manual_payment_link_cancelled",
+      "pay_admin",
+      reqRec.invoiceNumber || reqRec.id,
+      { paymentRequestId: reqRec.id },
+      extractClientIp(req)
+    );
+    return res.json({
+      success: true,
+      link: serializeManualPaymentLinkForAdmin(reqRec),
+    });
+  });
+
+  app.post("/api/pay-admin/links/:id/mark-paid", rateLimitMutation(20), async (req, res) => {
+    if (!requirePayAdminAuth(req, res)) return;
+    const id = String(req.params.id || "").trim();
+    const reqRec = inMemoryPaymentRequests.find(
+      (r) => r.isManualPaymentLink && r.manualLink && (r.id === id || r.token === id)
+    );
+    if (!reqRec) {
+      return res.status(404).json({ success: false, error: "পেমেন্ট লিংক পাওয়া যায়নি।" });
+    }
+    if (reqRec.status === "cancelled" || reqRec.status === "revoked") {
+      return res.status(409).json({
+        success: false,
+        error: "বাতিল করা লিংক Paid হিসেবে মার্ক করা যাবে না।",
+        link: serializeManualPaymentLinkForAdmin(reqRec),
+      });
+    }
+    if (reqRec.status === "paid") {
+      return res.json({
+        success: true,
+        alreadyPaid: true,
+        link: serializeManualPaymentLinkForAdmin(reqRec),
+      });
+    }
+    const note = String(req.body?.note || "").trim().slice(0, 200) || "Verified by Pay Admin";
+    try {
+      const result = await finalizeVerifiedPaymentRequest({
+        reqRec,
+        verifiedBy: "pay_admin",
+        verifiedAmount: reqRec.requestedAmount,
+        note,
+      });
+      if (!result.ok) {
+        return res.status(result.httpStatus || 500).json({
+          success: false,
+          error: result.error || "পেমেন্ট নিশ্চিত করা যায়নি।",
+        });
+      }
+      recordAuditLog(
+        "dslink_manual_payment_link_marked_paid",
+        "pay_admin",
+        reqRec.invoiceNumber || reqRec.id,
+        { paymentRequestId: reqRec.id, amountBdt: reqRec.requestedAmount },
+        extractClientIp(req)
+      );
+      return res.json({
+        success: true,
+        link: serializeManualPaymentLinkForAdmin(reqRec),
+      });
+    } catch (err: any) {
+      console.error("[DSLink Pay Admin] mark-paid failed:", err?.message || err);
+      return res.status(500).json({
+        success: false,
+        error: "পেমেন্ট নিশ্চিত করা যায়নি। আবার চেষ্টা করুন।",
+      });
+    }
+  });
+
+  app.get("/api/pay-admin/links/:id/invoice.pdf", async (req, res) => {
+    if (!requirePayAdminAuth(req, res)) return;
+    const id = String(req.params.id || "").trim();
+    const reqRec = inMemoryPaymentRequests.find(
+      (r) => r.isManualPaymentLink && r.manualLink && (r.id === id || r.token === id)
+    );
+    if (!reqRec || !reqRec.manualLink) {
+      return res.status(404).json({ success: false, error: "ইনভয়েস পাওয়া যায়নি।" });
+    }
+    try {
+      const m = reqRec.manualLink;
+      const invoiceNumber = reqRec.invoiceNumber || reqRec.requestRef;
+      const pdfBuffer = await generateManualPaymentInvoicePdfBuffer({
+        invoiceNumber,
+        requestRef: reqRec.requestRef,
+        paymentCategory: m.paymentCategory,
+        customerName: m.customerName,
+        customerEmail: m.customerEmail,
+        kitNumber: m.kitNumber,
+        address: m.address,
+        whatsappNumber: m.whatsappNumber,
+        paymentPurpose: m.paymentPurpose,
+        amountBdt: reqRec.requestedAmount,
+        status: reqRec.status,
+        paymentUrl: buildManualLinkShareableUrl(reqRec.token),
+        createdAt: reqRec.createdAt,
+        verifiedAt: reqRec.verifiedAt,
+        submittedTrxId: reqRec.submittedTrxId,
+        submittedMethod: reqRec.submittedMethod,
+      });
+      const safeFile = invoiceNumber.replace(/[^A-Za-z0-9_-]/g, "");
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="DSLink-Invoice-${safeFile}.pdf"`);
+      return res.send(pdfBuffer);
+    } catch (err: any) {
+      console.error("[DSLink Pay Admin] PDF generation failed:", err?.message || err);
+      return res.status(500).json({
+        success: false,
+        error: "ইনভয়েস PDF তৈরি করা যায়নি। আবার চেষ্টা করুন।",
+      });
+    }
   });
 
   // Rental Activation Trigger — creates or reuses the EXACT SAME subscription payment request as Delivery

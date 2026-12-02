@@ -5,10 +5,10 @@ import {
   VERIFIED_BANK_PROVIDERS,
   VERIFIED_MFS_PROVIDERS,
   PaymentInstitution,
-  getLogoDevUrl,
 } from '../lib/banglaQrConfig';
 import { formatBdt } from '../lib/pricingConfig';
 import { useGeoLanguage } from '../lib/geoLanguage';
+import { BrandId, BrandLogo } from './BrandLogo';
 
 export interface BanglaQrPaymentSectionProps {
   orderIdPreview?: string;
@@ -374,12 +374,6 @@ export const BanglaQrPaymentSection: React.FC<BanglaQrPaymentSectionProps> = ({
         >
           {paymentOptions.map((opt) => {
             const isSelected = opt.id === activeOption.id;
-            const useFallbackSvg = opt.institution ? Boolean(failedLogoDomains[opt.institution.id]) : false;
-            const logoSrc = opt.institution
-              ? useFallbackSvg
-                ? opt.institution.officialBrandSvgDataUri
-                : getLogoDevUrl(opt.institution.domain, 128)
-              : '';
 
             return (
               <button
@@ -400,17 +394,15 @@ export const BanglaQrPaymentSection: React.FC<BanglaQrPaymentSectionProps> = ({
                       <QrCode className="w-5 h-5" aria-hidden="true" />
                     </div>
                   ) : (
-                    <img
-                      src={logoSrc}
-                      alt={`${opt.name} Logo`}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      onError={() => {
-                        if (opt.institution && !failedLogoDomains[opt.institution.id]) {
-                          setFailedLogoDomains((prev) => ({ ...prev, [opt.institution!.id]: true }));
-                        }
-                      }}
-                      className="max-h-9 w-auto max-w-full object-contain select-none"
+                    <BrandLogo
+                      brand={opt.id as BrandId}
+                      domain={opt.institution?.domain}
+                      name={opt.name}
+                      fallbackSvgDataUri={opt.institution?.officialBrandSvgDataUri}
+                      size="lg"
+                      surface="light"
+                      className="w-full h-10 border-0"
+                      imgClassName="max-h-8"
                     />
                   )}
                 </div>

@@ -12,6 +12,9 @@ import {
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { CompactShippingNotice } from '../components/CompactShippingNotice';
+import { BrandLogoStrip } from '../components/BrandLogo';
+import { FullFrameArtworkHero } from '../components/ResponsiveMarketingImage';
+import { ProductReviewsSection } from '../components/ProductPlansAndReviews';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import {
   GLOBAL_DELIVERY_COPY,
@@ -198,7 +201,7 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
     const missingPlan =
       selectedPlanId !== 'residential-lite' && selectedPlanId !== 'residential';
     if (missingPlan) {
-      setPlanChoiceError('অনুগ্রহ করে আপনার মাসিক প্ল্যান বেছে নিন (Residential Lite অথবা Residential)।');
+      setPlanChoiceError('একটি সার্ভিস প্যাকেজ নির্বাচন করুন');
     }
 
     if (missingPlan && !validation.valid) {
@@ -372,70 +375,47 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
         id="main-content"
         className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-8"
       >
-        {/* Main Hero with Assigned /rental Artwork + Separate Heading & Links */}
-        <section
-          data-testid="rental-hero-section"
-          className="space-y-6 border-b border-slate-800 pb-6"
-        >
-          <div className="w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#05080f] shadow-2xl">
-            <picture>
-              <source
-                type="image/webp"
-                srcSet={RENTAL_HERO_WEBP_SRCSET}
-                sizes="(max-width: 1200px) 100vw, 1200px"
-              />
-              <img
-                src={RENTAL_HERO_JPG}
-                alt="DEVSPARK LINK (DSLink) Starlink Kits Rental in Bangladesh — Starlink Standard 4X Rental with ৳3,000 one-time activation fee"
-                width={1671}
-                height={941}
-                loading="eager"
-                fetchPriority="high"
-                decoding="async"
-                className="w-full h-auto aspect-[1671/941] object-contain block"
-              />
-            </picture>
-          </div>
-
-          <div className="space-y-3 min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300">
-                STARLINK STANDARD 4X RENTAL · {formattedPriceEn} ONE-TIME ACTIVATION FEE · BANGLADESH ONLY
-              </p>
-              <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
-                <a
-                  href="/Legal"
-                  onClick={(e) => navigateTo(e, '/Legal')}
-                  className="inline-flex items-center gap-1 min-h-[44px] text-cyan-300 hover:text-cyan-200 underline underline-offset-4"
-                >
-                  <span>{t3('বিস্তারিত নীতিমালা', 'မူဝါဒများ', 'Legal & Policies')}</span>
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </a>
-                <a
-                  href="/support"
-                  onClick={(e) => navigateTo(e, '/support')}
-                  className="inline-flex items-center gap-1 min-h-[44px] text-slate-200 hover:text-cyan-200 underline underline-offset-4"
-                >
-                  <span>{t3('সাপোর্ট', 'အကူအညီ', 'Support')}</span>
-                </a>
-              </div>
+        {/* Full-Frame Uncropped /rental Hero Banner */}
+        <FullFrameArtworkHero
+          testId="rental-hero-section"
+          imgSrc={RENTAL_HERO_JPG}
+          webpSrcSet={RENTAL_HERO_WEBP_SRCSET}
+          sizes="(max-width: 1200px) 100vw, 1200px"
+          alt="DEVSPARK LINK (DSLink) Starlink Kits Rental in Bangladesh — Starlink Standard 4X Rental with ৳3,000 one-time activation fee"
+          width={1671}
+          height={941}
+          layoutMode="integrated-dock"
+          eyebrow={`STARLINK STANDARD 4X RENTAL · ${formattedPriceEn} ONE-TIME ACTIVATION FEE · BANGLADESH ONLY`}
+          topMetaRight={
+            <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+              <a
+                href="/Legal"
+                onClick={(e) => navigateTo(e, '/Legal')}
+                className="inline-flex items-center gap-1 min-h-[40px] text-cyan-300 hover:text-cyan-200 underline underline-offset-4"
+              >
+                <span>{t3('বিস্তারিত নীতিমালা', 'မူဝါဒများ', 'Legal & Policies')}</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+              <a
+                href="/support"
+                onClick={(e) => navigateTo(e, '/support')}
+                className="inline-flex items-center gap-1 min-h-[40px] text-slate-200 hover:text-cyan-200 underline underline-offset-4"
+              >
+                <span>{t3('সাপোর্ট', 'အကူအညီ', 'Support')}</span>
+              </a>
             </div>
-            <h1 className="text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight text-balance break-words">
-              {t3(
-                `Starlink Standard 4X Rental — ${formattedPriceBn} এককালীন অ্যাক্টিভেশন ফি (বাংলাদেশ)`,
-                `Starlink Standard 4X Rental in Bangladesh — ${formattedPriceEn} One-time activation fee`,
-                `Starlink Standard 4X Rental in Bangladesh — ${formattedPriceEn} One-time activation fee`
-              )}
-            </h1>
-            <p className="text-sm text-slate-200 max-w-3xl leading-relaxed">
-              {t3(
-                `বাংলাদেশে Starlink Standard 4X Rental-এর এককালীন অ্যাক্টিভেশন ফি মাত্র ${formattedPriceBn} টাকা (কিটের মালিকানা হস্তান্তর হয় না)। অর্ডার সম্পন্ন করতে নিচে আপনার মাসিক প্ল্যান (Residential Lite অথবা Residential) নির্বাচন করুন।`,
-                `Starlink Standard 4X Rental — ${formattedPriceEn} one-time activation fee (hardware ownership is not transferred). Available in Bangladesh only. Choose Residential Lite or Residential monthly plan below.`,
-                `Available in Bangladesh with a ${formattedPriceEn} one-time activation fee (hardware ownership is not transferred). Fixed location only, no roaming, and no COD. Choose either Residential Lite or Residential below to place your rental order.`
-              )}
-            </p>
-          </div>
-        </section>
+          }
+          heading={t3(
+            `Starlink Standard 4X Rental — ${formattedPriceBn} এককালীন অ্যাক্টিভেশন ফি (বাংলাদেশ)`,
+            `Starlink Standard 4X Rental in Bangladesh — ${formattedPriceEn} One-time activation fee`,
+            `Starlink Standard 4X Rental in Bangladesh — ${formattedPriceEn} One-time activation fee`
+          )}
+          description={t3(
+            `বাংলাদেশে Starlink Standard 4X Rental-এর এককালীন অ্যাক্টিভেশন ফি মাত্র ${formattedPriceBn} টাকা (কিটের মালিকানা হস্তান্তর হয় না)। অর্ডার সম্পন্ন করতে নিচে আপনার মাসিক প্ল্যান (Residential Lite অথবা Residential) নির্বাচন করুন।`,
+            `Starlink Standard 4X Rental — ${formattedPriceEn} one-time activation fee (hardware ownership is not transferred). Available in Bangladesh only. Choose Residential Lite or Residential monthly plan below.`,
+            `Available in Bangladesh with a ${formattedPriceEn} one-time activation fee (hardware ownership is not transferred). Fixed location only, no roaming, and no COD. Choose either Residential Lite or Residential below to place your rental order.`
+          )}
+        />
 
         {/* Step 1: Starlink Standard 4X Rental Offer & Mandatory Rental Terms */}
         <section className="space-y-4">
@@ -528,10 +508,18 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base sm:text-lg font-semibold text-white">
-                Choose your monthly plan
+                {t3(
+                  'প্রযোজ্য প্ল্যান — মাসিক প্ল্যান নির্বাচন করুন',
+                  'Eligible Plans — Choose your monthly plan',
+                  'Eligible Plans — Choose your monthly plan'
+                )}
               </h2>
               <p className="text-xs text-slate-300 mt-0.5">
-                Required for Standard 4X Rental in Bangladesh — select either Residential Lite or Residential before placing your order.
+                {t3(
+                  'কিটের এককালীন অ্যাক্টিভেশন ফি (৳৩,০০০) এবং মাসিক প্ল্যান ফি আলাদা। অর্ডারের আগে Residential Lite (৳৪,২০০/মাস) অথবা Residential (৳৬,০০০/মাস) নির্বাচন করুন।',
+                  'One-time activation fee (৳3,000) and monthly plan fee are separate. Select Residential Lite (৳4,200/month) or Residential (৳6,000/month) before ordering.',
+                  'One-time activation fee (৳3,000) and monthly plan fee are billed separately. Select either Residential Lite (৳4,200/month) or Residential (৳6,000/month) before placing your order.'
+                )}
               </p>
             </div>
             <a
@@ -902,11 +890,25 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 pt-1">
-                    <dt className="text-neutral-400">
-                      {t3('পেমেন্ট মাধ্যম', 'ငွေပေးချေမှု', 'Payment Gateway')}
-                    </dt>
-                    <dd className="text-white font-medium">DSLink Pay (Prepaid Only · No COD)</dd>
+                  <div className="space-y-2 pt-2 border-t border-white/10">
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-neutral-400">
+                        {t3('পেমেন্ট মাধ্যম', 'ငွေပေးချေမှု', 'Payment Gateway')}
+                      </dt>
+                      <dd className="text-white font-medium text-right">
+                        DSLink Pay (Prepaid Only · No COD)
+                      </dd>
+                    </div>
+                    <BrandLogoStrip
+                      brands={['bkash', 'nagad', 'rocket', 'upay']}
+                      genericMethods={[
+                        { id: 'bangla-qr', label: 'Bangla QR' },
+                        { id: 'bank-transfer', label: 'NPSB Bank' },
+                      ]}
+                      size="xs"
+                      surface="dark"
+                      ariaLabel="Rental Prepaid Payment Methods"
+                    />
                   </div>
                 </dl>
               </div>
@@ -1041,6 +1043,9 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
             </p>
           )}
         </section>
+
+        {/* Product Reviews Section */}
+        <ProductReviewsSection productId="starlink-rental-kit" language={language} />
       </main>
 
       <Footer />

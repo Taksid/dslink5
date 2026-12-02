@@ -26,6 +26,7 @@ import {
 import { ResponsiveMarketingImage } from './ResponsiveMarketingImage';
 import { ProductImageFrame } from './ProductImageFrame';
 import { AboutCompanySection } from './AboutCompanySection';
+import { BrandLogoStrip } from './BrandLogo';
 import { buildLocalePath } from '../lib/localeRouting';
 
 const FIELD_GALLERY_ITEMS: Array<{
@@ -236,24 +237,36 @@ export const GlobalHomeHighlights: React.FC = () => {
               </h3>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
-              <div className="rounded-lg border border-slate-700/80 bg-[#04070c] p-3.5 space-y-1">
+              <div className="rounded-lg border border-slate-700/80 bg-[#04070c] p-3.5 space-y-2">
                 <div className="font-mono text-xs uppercase tracking-wider text-cyan-300">
                   BANGLADESH (ALL 64 DISTRICTS)
                 </div>
                 <div className="font-bold text-white">৳0 — FREE Delivery</div>
-                <div className="text-slate-300 text-xs">
-                  Cash on Delivery Available · Steadfast Courier &amp; Pathao Courier
-                </div>
+                <BrandLogoStrip
+                  brands={['steadfast', 'pathao']}
+                  genericMethods={[{ id: 'cod', label: 'COD Available' }]}
+                  size="xs"
+                  surface="dark"
+                  showLabels
+                  ariaLabel="Bangladesh Couriers"
+                />
               </div>
-              <div className="rounded-lg border border-slate-700/80 bg-[#04070c] p-3.5 space-y-1">
+              <div className="rounded-lg border border-slate-700/80 bg-[#04070c] p-3.5 space-y-2">
                 <div className="font-mono text-xs uppercase tracking-wider text-cyan-300">
                   WORLDWIDE INTERNATIONAL
                 </div>
                 <div className="font-bold text-white">
                   ৳2,500{currency !== 'BDT' ? ` (≈ ${formatPrice(2500)})` : ''}
                 </div>
-                <div className="text-slate-300 text-xs">
-                  DHL Express &amp; FedEx · Advance Payment Only (No COD)
+                <BrandLogoStrip
+                  brands={['dhl', 'fedex']}
+                  size="xs"
+                  surface="dark"
+                  showLabels
+                  ariaLabel="International Couriers"
+                />
+                <div className="text-slate-400 text-[11px]">
+                  Advance Payment Only (No COD)
                 </div>
               </div>
             </div>
@@ -373,11 +386,16 @@ export const GlobalHomeHighlights: React.FC = () => {
 
         {/* 3. Order Tracking & Dedicated Support Strip */}
         <div className="rounded-xl border border-slate-700/70 bg-[#0b0f17] p-5 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
-          <div className="flex items-center gap-3">
-            <Truck className="w-5 h-5 text-cyan-300 shrink-0" aria-hidden="true" />
-            <div>
+          <div className="flex items-start gap-3">
+            <Truck className="w-5 h-5 text-cyan-300 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1.5">
               <div className="text-sm font-bold text-white">Order Tracking</div>
-              <p className="text-xs text-slate-300">Steadfast, Pathao, DHL Express &amp; FedEx</p>
+              <BrandLogoStrip
+                brands={['steadfast', 'pathao', 'dhl', 'fedex']}
+                size="xs"
+                surface="dark"
+                ariaLabel="Supported Tracking Couriers"
+              />
             </div>
           </div>
           <div className="flex items-center gap-3">

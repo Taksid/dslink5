@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ArrowRight, Globe, RefreshCw, ShieldCheck, Truck } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { ProductImageFrame } from '../components/ProductImageFrame';
 import { StorefrontHeroOverlaySlider } from '../components/ResponsiveMarketingImage';
+import { BrandLogoStrip } from '../components/BrandLogo';
 import {
   CORE_FEATURED_VARIANT_IDS,
+  CentralProductPrice,
   formatBdt,
+  formatBdtBn,
   useCentralPricing,
 } from '../lib/pricingConfig';
 import { buildLocalePath } from '../lib/localeRouting';
@@ -17,10 +20,20 @@ interface StorefrontHomePageProps {
   onBackToMainSite?: () => void;
 }
 
+const SECONDARY_CATALOG_ORDER = [
+  'starlink-high-performance',
+  'router-mini',
+  'router-3',
+  'ethernet-adapter',
+  'cable-15m',
+  'cable-30m',
+] as const;
+
 /**
  * Focused, production-styled DSLink Storefront Homepage (/).
- * Uses the exact same dark surfaces, typography, header, cyan accents, and footer
- * as the catalog and product pages.
+ * - Displays the Starlink Kits section immediately below the header and menu.
+ * - Shows all existing active products in compact 3-column rows on both mobile and desktop.
+ * - Places the full hero banner / slider cleanly below the products section.
  */
 export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
   onNavigate,
@@ -28,6 +41,7 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
 }) => {
   const { pricing } = useCentralPricing();
   const { language } = useGeoLanguage();
+  const isBn = language === 'bn';
 
   const hrefFor = (path: string) => buildLocalePath(path, language);
 
@@ -39,32 +53,60 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
     }
   };
 
-  const featuredProducts = CORE_FEATURED_VARIANT_IDS.map((id) => pricing.products[id]).filter(
-    (p) => Boolean(p && p.active !== false)
-  );
+  // Show ALL active, non-retired products in deterministic storefront order
+  const allActiveProducts = useMemo<CentralProductPrice[]>(() => {
+    const orderedIds = [...CORE_FEATURED_VARIANT_IDS, ...SECONDARY_CATALOG_ORDER];
+    const seen = new Set<string>();
+    const list: CentralProductPrice[] = [];
+
+    for (const id of orderedIds) {
+      const item = pricing.products[id];
+      if (item && item.active !== false && !item.retired) {
+        seen.add(item.id);
+        list.push(item);
+      }
+    }
+
+    for (const item of Object.values(pricing.products)) {
+      if (item && item.active !== false && !item.retired && !seen.has(item.id)) {
+        seen.add(item.id);
+        list.push(item);
+      }
+    }
+
+    return list;
+  }, [pricing.products]);
 
   const quickLinks = [
     {
-      label: 'Rental',
-      desc: 'Fixed-location Bangladesh Residential kit rental',
+      label: isBn ? 'রেন্টাল' : 'Rental',
+      desc: isBn
+        ? 'বাংলাদেশে ফিক্সড লোকেশন Residential কিট রেন্টাল'
+        : 'Fixed-location Bangladesh Residential kit rental',
       path: '/rental',
       icon: RefreshCw,
     },
     {
-      label: 'Roaming',
-      desc: 'Roam Unlimited & Global Roam travel plans',
+      label: isBn ? 'রোমিং প্ল্যান' : 'Roaming',
+      desc: isBn
+        ? 'Roam — ৩০ দিন ও নতুন Roam Unlimited প্ল্যান'
+        : 'Roam — 30 Days & new Roam Unlimited plans',
       path: '/roaming-packages',
       icon: Globe,
     },
     {
-      label: 'Delivery',
-      desc: 'Free BD delivery, COD & worldwide DHL/FedEx',
+      label: isBn ? 'ডেলিভারি' : 'Delivery',
+      desc: isBn
+        ? 'বাংলাদেশে ফ্রি ডেলিভারি, COD ও বিশ্বব্যাপী DHL/FedEx'
+        : 'Free BD delivery, COD & worldwide DHL/FedEx',
       path: '/worldwide-delivery',
       icon: Truck,
     },
     {
-      label: 'Warranty',
-      desc: '24-month DSLink store replacement coverage',
+      label: isBn ? 'ওয়ারেন্টি' : 'Warranty',
+      desc: isBn
+        ? '২৪ মাসের DSLink স্টোর রিপ্লেসমেন্ট কভারেজ'
+        : '24-month DSLink store replacement coverage',
       path: '/warranty',
       icon: ShieldCheck,
     },
@@ -76,109 +118,109 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-10 sm:space-y-12"
+        className="flex-1 w-full max-w-[1240px] mx-auto px-2.5 sm:px-6 py-4 sm:py-8 space-y-8 sm:space-y-12"
       >
-        {/* Single Merged Hero with Live HTML Overlay over Active Carousel Image */}
-        <StorefrontHeroOverlaySlider onNavigate={onNavigate} />
+        {/* Hero Cover / Slider directly below Header & Menu */}
+        <section
+          aria-label={isBn ? 'ফিচার্ড ব্যানার' : 'Featured Banners'}
+          data-testid="home-hero-slider-section"
+        >
+          <StorefrontHeroOverlaySlider onNavigate={onNavigate} />
+        </section>
 
-        {/* Single Focused Product Grid */}
-        <section aria-labelledby="home-products-heading" className="space-y-6">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2
+        {/* Starlink Kits Section completely after the Hero section */}
+        <section
+          aria-labelledby="home-products-heading"
+          data-testid="home-starlink-kits-section"
+          className="space-y-4 sm:space-y-6"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="min-w-0">
+              <h1
                 id="home-products-heading"
-                className="text-xl sm:text-2xl font-bold text-white tracking-tight"
+                className="text-lg sm:text-2xl font-bold text-white tracking-tight"
               >
                 Starlink Kits
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                Monthly Starlink subscription fees are billed separately from hardware.
+              </h1>
+              <p className="text-[11px] sm:text-sm text-slate-400 mt-0.5">
+                {isBn
+                  ? 'কিটের এককালীন দাম নিচে দেওয়া আছে। মাসিক Starlink প্ল্যান ফি আলাদাভাবে প্রযোজ্য।'
+                  : 'One-time hardware prices below. Monthly Starlink subscription fees are billed separately.'}
               </p>
             </div>
             <a
               href={hrefFor('/kits')}
               onClick={(e) => handleLinkClick(e, '/kits')}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-cyan-300 hover:text-cyan-200 transition-colors"
+              className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-cyan-300 hover:text-cyan-200 transition-colors shrink-0"
             >
-              <span>All kits &amp; accessories</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              <span>{isBn ? 'সব কিট দেখুন' : 'All kits & accessories'}</span>
+              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
             </a>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
-            {featuredProducts.map((product, index) => {
-              const detailPath =
-                product.id === 'starlink-rental-kit' || product.category === 'rental'
-                  ? '/rental'
-                  : product.detailUrl || `/kits/${product.id}`;
-              const isRental = product.category === 'rental' || product.id === 'starlink-rental-kit';
+          {/* 3 Compact Product Cards Per Row on BOTH Mobile and Desktop */}
+          <div
+            data-testid="home-products-grid"
+            className="grid grid-cols-3 gap-2 sm:gap-4 lg:gap-5 items-stretch"
+          >
+            {allActiveProducts.map((product, index) => {
+              const isRental =
+                product.category === 'rental' || product.id === 'starlink-rental-kit';
+              const detailPath = isRental
+                ? '/rental'
+                : product.detailUrl || `/kits/${product.id}`;
+              const displayName = product.name;
+              const formattedPrice = isBn
+                ? formatBdtBn(product.price)
+                : formatBdt(product.price);
+
               return (
                 <article
                   key={product.id}
                   data-testid={`home-product-card-${product.id}`}
-                  className="rounded-xl border border-slate-800 bg-[#0b0f17] hover:border-cyan-400/50 transition-colors overflow-hidden flex flex-col"
+                  className="min-w-0 rounded-lg sm:rounded-xl border border-slate-800 bg-[#0b0f17] hover:border-cyan-400/60 transition-colors overflow-hidden flex flex-col"
                 >
                   <a
                     href={hrefFor(detailPath)}
                     onClick={(e) => handleLinkClick(e, detailPath)}
-                    className="block p-3 pb-0"
+                    className="group flex flex-col h-full min-w-0 p-1.5 sm:p-3 gap-1.5 sm:gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
                   >
                     <ProductImageFrame
                       productId={product.id}
-                      productName={product.name}
+                      productName={displayName}
                       sku={product.sku}
                       awaitingApprovedPhoto={product.awaitingApprovedPhoto}
                       lang={language}
                       variantImage={product.image}
-                      alt={product.imageAlt || product.name}
+                      alt={product.imageAlt || displayName}
                       aspectClass="aspect-square"
-                      paddingClass="p-2"
-                      eager={index < 2}
+                      paddingClass="p-1 sm:p-2"
+                      sizes="(max-width: 640px) 30vw, (max-width: 1024px) 30vw, 360px"
+                      compact
+                      eager={index < 3}
+                      className="rounded-md sm:rounded-lg"
                     />
-                  </a>
 
-                  <div className="p-5 flex-1 flex flex-col gap-3">
-                    {product.variantLabel && (
-                      <div className="text-xs font-mono font-semibold uppercase tracking-wider text-cyan-300">
-                        {product.variantLabel}
-                      </div>
-                    )}
+                    <div className="min-w-0 flex-1 flex flex-col justify-between gap-1 px-0.5">
+                      <h2 className="text-[11px] min-[390px]:text-xs sm:text-sm lg:text-base font-semibold text-white group-hover:text-cyan-300 transition-colors leading-snug line-clamp-2 break-words">
+                        {displayName}
+                      </h2>
 
-                    <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
-                      <a
-                        href={hrefFor(detailPath)}
-                        onClick={(e) => handleLinkClick(e, detailPath)}
-                        className="hover:text-cyan-300 transition-colors"
-                      >
-                        {product.name}
-                      </a>
-                    </h3>
-
-                    <div className="flex items-baseline gap-2.5 flex-wrap">
-                      <span className="text-2xl font-bold font-mono tabular-nums text-white">
-                        {formatBdt(product.price)}
-                      </span>
-                      <span className="text-xs font-mono text-slate-400">
-                        {isRental ? 'One-time activation fee' : 'BDT'}
-                      </span>
-                      {product.referencePrice && product.referencePrice > product.price && (
-                        <span className="text-xs font-mono line-through text-slate-500 tabular-nums">
-                          {formatBdt(product.referencePrice)}
+                      <div className="pt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                        <span
+                          data-testid={`home-product-price-${product.id}`}
+                          className="text-xs min-[390px]:text-sm sm:text-base lg:text-lg font-bold font-mono tabular-nums text-cyan-300"
+                        >
+                          {formattedPrice}
                         </span>
-                      )}
+                        {isRental && (
+                          <span className="text-[9px] sm:text-[11px] font-mono text-amber-300 leading-none">
+                            {isBn ? 'এককালীন ফি' : 'One-time fee'}
+                          </span>
+                        )}
+                      </div>
                     </div>
-
-                    <div className="mt-auto pt-3">
-                      <a
-                        href={hrefFor(detailPath)}
-                        onClick={(e) => handleLinkClick(e, detailPath)}
-                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-sm font-bold transition-colors"
-                      >
-                        <span>{isRental ? 'Rent Now' : 'View Details'}</span>
-                        <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      </a>
-                    </div>
-                  </div>
+                  </a>
                 </article>
               );
             })}
@@ -186,8 +228,11 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
         </section>
 
         {/* Compact Service Links: Rental, Roaming, Delivery, Warranty */}
-        <section aria-label="Key DSLink services" className="border-t border-slate-800/80 pt-8">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <section
+          aria-label="Key DSLink services"
+          className="border-t border-slate-800/80 pt-6 sm:pt-8"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {quickLinks.map((item) => {
               const Icon = item.icon;
               return (
@@ -200,12 +245,20 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
                   <div className="w-9 h-9 rounded-lg bg-cyan-400/10 border border-cyan-400/25 flex items-center justify-center shrink-0">
                     <Icon className="w-4 h-4 text-cyan-300" aria-hidden="true" />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 space-y-2">
                     <div className="text-sm font-bold text-white group-hover:text-cyan-300 transition-colors flex items-center gap-1">
                       <span>{item.label}</span>
                       <ArrowRight className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
                     </div>
-                    <p className="text-xs text-slate-400 mt-1 leading-relaxed">{item.desc}</p>
+                    <p className="text-xs text-slate-400 leading-relaxed">{item.desc}</p>
+                    {item.path === '/worldwide-delivery' && (
+                      <BrandLogoStrip
+                        brands={['steadfast', 'pathao', 'dhl', 'fedex']}
+                        size="xs"
+                        surface="dark"
+                        ariaLabel="Delivery Couriers"
+                      />
+                    )}
                   </div>
                 </a>
               );

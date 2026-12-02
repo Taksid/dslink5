@@ -229,9 +229,8 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
         <div className="space-y-4">
           <PromotionalCoverHero
             mediaKey="coastal-community-support"
-            mobileObjectPositionClass="object-[76%_36%]"
-            desktopObjectPositionClass="md:object-[54%_42%]"
-            desktopScrimBackground="linear-gradient(116deg, rgba(4,7,12,0.92) 0%, rgba(4,7,12,0.72) 34%, rgba(4,7,12,0.22) 56%, rgba(4,7,12,0.04) 76%)"
+            overlayZone="top-left-narrow"
+            testId="warranty-hero-section"
             heading={t('warranty.title', '24-Month DSLink Replacement Warranty — Purchase & Rental Kits')}
             description={t3(
               'DSLink থেকে ক্রয়কৃত Starlink Standard Kit 4X, Starlink Mini Kit এবং সক্রিয় রেন্টাল চুক্তির আওতাধীন Starlink Rental Kit-এ ২৪ মাসের DSLink রিপ্লেসমেন্ট ওয়ারেন্টি প্রযোজ্য।',

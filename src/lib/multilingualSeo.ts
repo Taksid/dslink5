@@ -746,15 +746,7 @@ export function getLocalizedRouteSeo(
       ? '/'
       : parsed.basePath;
   const lowerPath = rawBasePath.toLowerCase();
-  const isResellPublicRoute =
-    lowerPath === '/retailer' ||
-    lowerPath === '/resell' ||
-    lowerPath === '/resell/authorized-retailer' ||
-    lowerPath === '/resell/business-partnership';
-  const origin =
-    domain === 'devsparksoft.com.bd' || isResellPublicRoute
-      ? 'https://devsparksoft.com.bd'
-      : 'https://dslink.cyou';
+  const origin = 'https://devsparksoft.com.bd';
   const isKnownRoute = isKnownSiteRoute(rawBasePath);
   const noindex = !isKnownRoute || isPrivateOrNonIndexablePath(rawBasePath);
 

@@ -12,6 +12,7 @@ import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { CompactShippingNotice } from '../components/CompactShippingNotice';
 import { ProductImageFrame } from '../components/ProductImageFrame';
+import { BrandLogoStrip } from '../components/BrandLogo';
 import { useCart } from '../lib/cartStore';
 import { SHIPPING_COUNTRIES, useSelectedShippingCountry } from '../lib/shippingConfig';
 import { useGlobalCurrency } from '../lib/currencyConfig';
@@ -467,7 +468,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
         (activeSelectedPlan.id !== 'residential-lite' && activeSelectedPlan.id !== 'residential'));
 
     if (missingRentalPlan) {
-      setPlanError('অনুগ্রহ করে আপনার মাসিক প্ল্যান বেছে নিন (Residential Lite অথবা Residential)।');
+      setPlanError('একটি সার্ভিস প্যাকেজ নির্বাচন করুন');
     }
 
     if (!validation.valid) {
@@ -1313,7 +1314,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                         onChange={(e) => handlePlanChange(e.target.value)}
                         className="w-full min-h-[42px] bg-[#0b0f17] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white text-xs outline-none"
                       >
-                        <option value="">প্যাকেজ ছাড়া — শুধু হার্ডওয়্যার কিট (৳0)</option>
+                        <option value="">শুধু কিট কিনুন (প্যাকেজ ছাড়া — ৳0)</option>
                         {eligibleActivationPlans.map((plan) => (
                           <option key={plan.id} value={plan.id}>
                             {plan.name} — {formatBdt(plan.monthlyFeeBdt)}/month (আলাদা বিল)
@@ -1414,13 +1415,30 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                       <span>মোট মূল্য (BDT)</span>
                       <span>{formatPayAmount(checkoutEval.payableNowAmount, 'BDT')}</span>
                     </div>
-                    <p className="text-[11px] text-slate-300 font-sans pt-1">
-                      পরবর্তী ধাপে DSLink Pay পেজে{' '}
-                      {codAvailable
-                        ? 'Cash on Delivery (COD) অথবা অনলাইন পেমেন্ট (bKash, Nagad, Bangla QR, ব্যাংক)'
-                        : 'অনলাইন পেমেন্ট (bKash, Nagad, Bangla QR, ব্যাংক)'}{' '}
-                      নির্বাচন করতে পারবেন।
-                    </p>
+                    <div className="space-y-2 pt-2 border-t border-slate-800/80 font-sans">
+                      <p className="text-[11px] text-slate-300">
+                        পরবর্তী ধাপে DSLink Pay পেজে আপনার পছন্দের পেমেন্ট মাধ্যম নির্বাচন করতে পারবেন:
+                      </p>
+                      <BrandLogoStrip
+                        brands={
+                          countryCode === 'BD'
+                            ? ['bkash', 'nagad', 'rocket', 'upay']
+                            : ['visa', 'mastercard', 'amex', 'stripe']
+                        }
+                        genericMethods={
+                          countryCode === 'BD'
+                            ? [
+                                ...(codAvailable ? [{ id: 'cod' as const, label: 'Cash on Delivery (COD)' }] : []),
+                                { id: 'bangla-qr' as const, label: 'Bangla QR' },
+                                { id: 'bank-transfer' as const, label: 'NPSB Bank' },
+                              ]
+                            : [{ id: 'card' as const, label: 'International Card' }]
+                        }
+                        size="xs"
+                        surface="dark"
+                        ariaLabel="Available DSLink Pay Methods"
+                      />
+                    </div>
                   </>
                 )}
               </div>

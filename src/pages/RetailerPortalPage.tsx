@@ -5,6 +5,7 @@ import {
   Banknote,
   CheckCircle2,
   KeyRound,
+  Landmark,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -26,6 +27,11 @@ import {
 import { DSLinkLogo } from '../components/DSLinkLogo';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ProductImageFrame } from '../components/ProductImageFrame';
+import {
+  BrandLogo,
+  BrandLogoStrip,
+  matchBrandIdFromName,
+} from '../components/BrandLogo';
 import { ISO_COUNTRIES } from '../data/isoCountries';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import {
@@ -131,6 +137,7 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
   const [starlinkSetupEmail, setStarlinkSetupEmail] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'prepaid_bangla_qr' | 'card'>('cod');
   const [pricingPreview, setPricingPreview] = useState<any>(null);
+  const [planFieldError, setPlanFieldError] = useState<string>('');
   const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [orderFeedback, setOrderFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(
     null
@@ -259,15 +266,18 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
 
   // Adjust defaults when switching order mode
   useEffect(() => {
+    setPlanFieldError('');
     if (orderMode === 'bd_rental') {
       setSelectedKitId('starlink-rental-kit');
       setDestinationCountryIso2('BD');
-      setSelectedPlanId('residential-lite');
+      setSelectedPlanId((prev) =>
+        prev === 'residential-lite' || prev === 'residential' ? prev : ''
+      );
       setSellingPriceBdt('8000');
       setPaymentMethod('prepaid_bangla_qr');
     } else if (selectedKitId === 'starlink-rental-kit') {
       setSelectedKitId('starlink-standard-4x-bd-residential');
-      setSellingPriceBdt('14000');
+      setSellingPriceBdt('26000');
     }
   }, [orderMode, selectedKitId]);
 
@@ -386,6 +396,17 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
     e.preventDefault();
     if (!authToken) return;
     setOrderFeedback(null);
+    setPlanFieldError('');
+
+    if (
+      orderMode === 'bd_rental' &&
+      selectedPlanId !== 'residential-lite' &&
+      selectedPlanId !== 'residential'
+    ) {
+      setPlanFieldError('একটি সার্ভিস প্যাকেজ নির্বাচন করুন');
+      return;
+    }
+
     setOrderSubmitting(true);
     try {
       const idempotencyKey = `RET-ORD-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -398,7 +419,7 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
         body: JSON.stringify({
           idempotencyKey,
           orderMode,
-          kitProductId: selectedKitId,
+          kitProductId: orderMode === 'bd_rental' ? 'starlink-rental-kit' : selectedKitId,
           packageId: orderMode === 'kit_only' ? undefined : selectedPlanId,
           destinationCountryIso2,
           sellingPriceBdt: Math.max(0, Math.round(Number(sellingPriceBdt) || 0)),
@@ -416,6 +437,9 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (data?.fieldErrors?.servicePlan) {
+          setPlanFieldError(String(data.fieldErrors.servicePlan));
+        }
         setOrderFeedback({ tone: 'err', text: data?.error || 'Could not place order.' });
         return;
       }
@@ -1000,13 +1024,13 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
                   },
                   {
                     id: 'kit_only',
-                    title: 'Option B: Kit Only (No Package)',
-                    sub: 'Hardware only · Customer self-activates',
+                    title: 'Option B: শুধু কিট কিনুন (Kit Only)',
+                    sub: 'প্যাকেজ ছাড়া শুধু হার্ডওয়্যার · Customer self-activates',
                   },
                   {
                     id: 'bd_rental',
-                    title: 'Bangladesh Rental Kit',
-                    sub: '৳2,800 + 1st Month Residential · Advance Only',
+                    title: 'Bangladesh Rental Kit (Standard 4X)',
+                    sub: 'Starlink Standard 4X Only · Residential Lite / Residential বাধ্যতামূলক',
                   },
                 ].map((m) => (
                   <button
@@ -1029,7 +1053,7 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
                 <label className="space-y-1">
                   <span className="font-semibold text-slate-200">Hardware Kit</span>
                   <select
-                    value={selectedKitId}
+                    value={orderMode === 'bd_rental' ? 'starlink-rental-kit' : selectedKitId}
                     disabled={orderMode === 'bd_rental'}
                     onChange={(e) => {
                       const nextId = e.target.value;
@@ -1042,6 +1066,7 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
                     {CORE_FEATURED_VARIANT_IDS.map((id) => {
                       const p = pricing.products[id];
                       if (!p) return null;
+                      if (orderMode === 'bd_rental' && id !== 'starlink-rental-kit') return null;
                       if (orderMode !== 'bd_rental' && p.category === 'rental') return null;
                       return (
                         <option key={id} value={id}>
@@ -1053,22 +1078,41 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
                 </label>
 
                 {orderMode !== 'kit_only' && (
-                  <label className="space-y-1">
-                    <span className="font-semibold text-slate-200">Starlink Subscription Plan</span>
-                    <select
-                      value={selectedPlanId}
-                      onChange={(e) => setSelectedPlanId(e.target.value)}
-                      className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2.5 text-sm text-white"
-                    >
-                      {PACKAGE_OPTIONS.filter((p) =>
-                        orderMode === 'bd_rental' ? p.rentalEligible : true
-                      ).map((pkg) => (
-                        <option key={pkg.id} value={pkg.id}>
-                          {pkg.name} ({formatBdt(pkg.monthlyFeeBdt)}/mo)
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="space-y-1">
+                    <label className="block space-y-1">
+                      <span className="font-semibold text-slate-200">
+                        {orderMode === 'bd_rental'
+                          ? 'Starlink সার্ভিস প্যাকেজ (বাধ্যতামূলক) *'
+                          : 'Starlink Subscription Plan'}
+                      </span>
+                      <select
+                        value={selectedPlanId}
+                        onChange={(e) => {
+                          setSelectedPlanId(e.target.value);
+                          if (planFieldError) setPlanFieldError('');
+                        }}
+                        className={`w-full rounded-lg border bg-[#04070c] px-3 py-2.5 text-sm text-white ${
+                          planFieldError ? 'border-rose-400' : 'border-slate-700'
+                        }`}
+                      >
+                        {orderMode === 'bd_rental' && (
+                          <option value="">-- সার্ভিস প্যাকেজ নির্বাচন করুন --</option>
+                        )}
+                        {PACKAGE_OPTIONS.filter((p) =>
+                          orderMode === 'bd_rental' ? p.rentalEligible : true
+                        ).map((pkg) => (
+                          <option key={pkg.id} value={pkg.id}>
+                            {pkg.name} ({formatBdt(pkg.monthlyFeeBdt)}/mo)
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {planFieldError && (
+                      <p role="alert" className="text-xs font-medium text-rose-300">
+                        {planFieldError}
+                      </p>
+                    )}
+                  </div>
                 )}
 
                 <label className="space-y-1">
@@ -1126,6 +1170,29 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
                     <option value="prepaid_bangla_qr">Advance Bangla QR / Bank Transfer</option>
                     <option value="card">Card Payment (Stripe)</option>
                   </select>
+                  <div className="pt-1.5">
+                    <BrandLogoStrip
+                      brands={
+                        paymentMethod === 'card'
+                          ? ['stripe', 'visa', 'mastercard', 'amex']
+                          : paymentMethod === 'prepaid_bangla_qr'
+                          ? ['bkash', 'nagad', 'rocket']
+                          : ['steadfast']
+                      }
+                      genericMethods={
+                        paymentMethod === 'cod'
+                          ? [{ id: 'cod', label: 'COD (BD)' }]
+                          : paymentMethod === 'prepaid_bangla_qr'
+                          ? [
+                              { id: 'bangla-qr', label: 'Bangla QR' },
+                              { id: 'bank-transfer', label: 'Bank' },
+                            ]
+                          : []
+                      }
+                      size="xs"
+                      surface="dark"
+                    />
+                  </div>
                 </label>
               </div>
 
@@ -1217,19 +1284,43 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
               <h3 className="text-sm font-bold text-white">Live Server Pricing &amp; Commission</h3>
               {pricingPreview?.pricing ? (
                 <div className="space-y-2.5 text-xs">
-                  <div className="flex justify-between text-slate-300">
-                    <span>DSLink Hardware List Price</span>
-                    <span className="font-mono">
-                      {formatMinor(pricingPreview.pricing.listPriceMinor, pricingPreview.pricing.currency)}
-                    </span>
-                  </div>
+                  {orderMode === 'bd_rental' ? (
+                    <>
+                      <div className="flex justify-between text-slate-300">
+                        <span>এককালীন রেন্টাল / অ্যাক্টিভেশন ফি (Standard 4X)</span>
+                        <span className="font-mono text-white font-semibold">
+                          {formatMinor(
+                            pricingPreview.pricing.activationFeeMinor,
+                            pricingPreview.pricing.currency
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-cyan-200">
+                        <span>নির্বাচিত মাসিক সার্ভিস প্যাকেজ (আলাদা বিল)</span>
+                        <span className="font-mono font-semibold">
+                          {formatMinor(
+                            pricingPreview.pricing.subscriptionMinor,
+                            pricingPreview.pricing.currency
+                          )}
+                          /mo
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex justify-between text-slate-300">
+                      <span>DSLink Hardware List Price</span>
+                      <span className="font-mono">
+                        {formatMinor(pricingPreview.pricing.listPriceMinor, pricingPreview.pricing.currency)}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-slate-300">
                     <span>Your Selling Price</span>
                     <span className="font-mono text-white font-semibold">
                       {formatMinor(pricingPreview.pricing.sellingPriceMinor, pricingPreview.pricing.currency)}
                     </span>
                   </div>
-                  {pricingPreview.pricing.subscriptionMinor > 0 && (
+                  {orderMode !== 'bd_rental' && pricingPreview.pricing.subscriptionMinor > 0 && (
                     <div className="flex justify-between text-slate-300">
                       <span>1st-Month Starlink Plan</span>
                       <span className="font-mono">
@@ -1314,15 +1405,31 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
                       <div className="text-sm font-semibold text-white">
                         {ord.kitName} × {ord.quantity} — {ord.customerName} ({ord.customerPhone})
                       </div>
-                      <div className="text-xs text-slate-400 leading-relaxed">
-                        {ord.deliveryAddress} ({ord.destinationCountryIso2})
-                        {ord.courierName ? ` · Courier: ${ord.courierName}` : ''}
-                        {ord.trackingNumber ? ` · Tracking: ${ord.trackingNumber}` : ''}
+                      <div className="text-xs text-slate-400 leading-relaxed flex flex-wrap items-center gap-2">
+                        <span>
+                          {ord.deliveryAddress} ({ord.destinationCountryIso2})
+                        </span>
+                        {ord.courierName && (() => {
+                          const matchedCourier = matchBrandIdFromName(ord.courierName);
+                          return matchedCourier ? (
+                            <BrandLogo
+                              brand={matchedCourier}
+                              size="xs"
+                              surface="dark"
+                              showLabel
+                              labelText={ord.courierName}
+                            />
+                          ) : (
+                            <span>· Courier: {ord.courierName}</span>
+                          );
+                        })()}
+                        {ord.trackingNumber && <span>· Tracking: {ord.trackingNumber}</span>}
                       </div>
                       {ord.steadfast && (
                         <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono">
-                          <span className="px-2 py-0.5 rounded bg-sky-950/70 border border-sky-500/35 text-sky-200">
-                            Steadfast: {ord.steadfast.milestone || 'Parcel Booked'}
+                          <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-sky-950/70 border border-sky-500/35 text-sky-200">
+                            <BrandLogo brand="steadfast" size="xs" surface="light" />
+                            <span>{ord.steadfast.milestone || 'Parcel Booked'}</span>
                           </span>
                           {ord.steadfast.consignmentId && (
                             <span className="text-slate-300">
@@ -1532,8 +1639,8 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
                   {payoutFeedback.text}
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <label className="space-y-1">
+              <div className="space-y-3 text-xs">
+                <label className="block space-y-1">
                   <span className="font-semibold text-slate-200">Currency</span>
                   <select
                     value={payoutCurrency}
@@ -1544,18 +1651,41 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
                     <option value="USD">USD ($)</option>
                   </select>
                 </label>
-                <label className="space-y-1">
-                  <span className="font-semibold text-slate-200">Method</span>
-                  <select
-                    value={payoutMethod}
-                    onChange={(e) => setPayoutMethod(e.target.value as any)}
-                    className="w-full rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2 text-sm text-white"
-                  >
-                    <option value="bKash">bKash</option>
-                    <option value="Nagad">Nagad</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
-                  </select>
-                </label>
+                <div className="space-y-1.5">
+                  <span className="block font-semibold text-slate-200">Payout Method</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Payout Method">
+                    {(
+                      [
+                        { id: 'bKash' as const, brand: 'bkash' as const, label: 'bKash' },
+                        { id: 'Nagad' as const, brand: 'nagad' as const, label: 'Nagad' },
+                        { id: 'Bank Transfer' as const, label: 'Bank Transfer' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = payoutMethod === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setPayoutMethod(opt.id)}
+                          className={`min-h-[44px] px-3 py-2 rounded-lg border inline-flex items-center justify-center gap-2 text-xs font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? 'border-cyan-400 bg-cyan-400/15 text-white'
+                              : 'border-slate-700 bg-[#04070c] text-slate-300 hover:border-slate-500 hover:text-white'
+                          }`}
+                        >
+                          {'brand' in opt ? (
+                            <BrandLogo brand={opt.brand} size="xs" surface="light" />
+                          ) : (
+                            <Landmark className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
               <label className="block space-y-1 text-xs">
                 <span className="font-semibold text-slate-200">Amount ({payoutCurrency})</span>

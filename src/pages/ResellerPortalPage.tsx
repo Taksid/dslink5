@@ -25,11 +25,13 @@ import {
   CreditCard,
   Truck,
   Eye,
+  Landmark,
   Upload
 } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { BanglaQrPaymentSection } from '../components/BanglaQrPaymentSection';
+import { BrandLogo } from '../components/BrandLogo';
 import { CURRENCY_LIST, useGlobalCurrency } from '../lib/currencyConfig';
 
 export interface ResellerCatalogItem {
@@ -2158,17 +2160,40 @@ export const ResellerPortalPage: React.FC<{ onNavigate?: (path: string) => void 
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1">Payout Method *</label>
-                        <select
-                          value={withdrawMethod}
-                          onChange={(e) => setWithdrawMethod(e.target.value as any)}
-                          className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm font-semibold bg-white"
-                        >
-                          <option value="bKash">bKash (MFS)</option>
-                          <option value="Nagad">Nagad (MFS)</option>
-                          <option value="Rocket">Rocket (DBBL MFS)</option>
-                          <option value="Bank Payout via NPSB">Bank Payout via NPSB (Instant Bank Transfer)</option>
-                        </select>
+                        <span className="block text-xs font-bold text-slate-700 mb-1.5">Payout Method *</span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Reseller Payout Method">
+                          {(
+                            [
+                              { id: 'bKash' as const, brand: 'bkash' as const, label: 'bKash (MFS)' },
+                              { id: 'Nagad' as const, brand: 'nagad' as const, label: 'Nagad (MFS)' },
+                              { id: 'Rocket' as const, brand: 'rocket' as const, label: 'Rocket (DBBL MFS)' },
+                              { id: 'Bank Payout via NPSB' as const, label: 'Bank Payout (NPSB)' },
+                            ] as const
+                          ).map((opt) => {
+                            const active = withdrawMethod === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                onClick={() => setWithdrawMethod(opt.id as any)}
+                                className={`min-h-[44px] px-3 py-2 rounded-lg border inline-flex items-center gap-2 text-xs font-semibold transition-colors cursor-pointer ${
+                                  active
+                                    ? 'border-sky-600 bg-sky-50 text-sky-900'
+                                    : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'
+                                }`}
+                              >
+                                {'brand' in opt ? (
+                                  <BrandLogo brand={opt.brand} size="xs" surface="light" />
+                                ) : (
+                                  <Landmark className="w-4 h-4 text-sky-700 shrink-0" aria-hidden="true" />
+                                )}
+                                <span>{opt.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
 
                       <div>

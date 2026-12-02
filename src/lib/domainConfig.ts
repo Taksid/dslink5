@@ -422,9 +422,13 @@ export function buildCatalogSchemasForRoute(
   return [];
 }
 
+export const PRIMARY_CANONICAL_DOMAIN: SupportedDomain = 'devsparksoft.com.bd';
+export const PRIMARY_CANONICAL_ORIGIN = 'https://devsparksoft.com.bd';
+
 /**
- * Resolves which domain should be served based on hostname, optional query override, and pathname.
- * Ensures devsparksoft.com.bd and dslink.cyou always resolve to their own independent experience.
+ * Resolves the canonical DSLink domain.
+ * All public DSLink hostnames (devsparksoft.com.bd, www.devsparksoft.com.bd, dslink.cyou, www.dslink.cyou)
+ * unify onto the single primary domain https://devsparksoft.com.bd.
  */
 export function resolveDomainFromRequest(
   hostnameInput?: string | null,
@@ -433,30 +437,28 @@ export function resolveDomainFromRequest(
 ): SupportedDomain {
   const queryDomain = (queryDomainInput || '').toLowerCase().trim();
   if (queryDomain === 'devsparksoft.com.bd' || queryDomain === 'devsparksoft') {
-    return 'devsparksoft.com.bd';
-  }
-  if (queryDomain === 'dslink.cyou' || queryDomain === 'dslink') {
-    return 'dslink.cyou';
+    return PRIMARY_CANONICAL_DOMAIN;
   }
 
   const pathname = (pathnameInput || '').toLowerCase().trim();
   if (pathname === '/devsparksoft' || pathname.startsWith('/devsparksoft/')) {
-    return 'devsparksoft.com.bd';
-  }
-  if (pathname === '/dslink' || pathname.startsWith('/dslink/')) {
-    return 'dslink.cyou';
+    return PRIMARY_CANONICAL_DOMAIN;
   }
 
-  const host = (hostnameInput || '').toLowerCase().split(':')[0].trim();
-  if (host === 'devsparksoft.com.bd' || host === 'www.devsparksoft.com.bd' || host.endsWith('.devsparksoft.com.bd')) {
-    return 'devsparksoft.com.bd';
-  }
-  if (host === 'dslink.cyou' || host === 'www.dslink.cyou' || host.endsWith('.dslink.cyou')) {
-    return 'dslink.cyou';
+  const host = (hostnameInput || '').toLowerCase().split(',')[0].split(':')[0].trim();
+  if (
+    host === 'devsparksoft.com.bd' ||
+    host === 'www.devsparksoft.com.bd' ||
+    host.endsWith('.devsparksoft.com.bd') ||
+    host === 'dslink.cyou' ||
+    host === 'www.dslink.cyou' ||
+    host.endsWith('.dslink.cyou')
+  ) {
+    return PRIMARY_CANONICAL_DOMAIN;
   }
 
-  // Default in preview environment if no query/path specified
-  return 'dslink.cyou';
+  // Default to primary canonical domain everywhere (including preview/local environments)
+  return PRIMARY_CANONICAL_DOMAIN;
 }
 
 export function isPreviewEnvironment(hostnameInput?: string | null): boolean {
@@ -478,15 +480,13 @@ export function normalizeCanonicalPath(pathname: string): string {
   return clean.startsWith('/') ? clean : `/${clean}`;
 }
 
-export function getCanonicalUrl(domain: SupportedDomain, pathname: string = '/'): string {
-  const config = DOMAIN_SEO_CONFIGS[domain];
+export function getCanonicalUrl(_domain: SupportedDomain, pathname: string = '/'): string {
   const normalizedPath = normalizeCanonicalPath(pathname);
-  return `${config.origin}${normalizedPath}`;
+  return `${PRIMARY_CANONICAL_ORIGIN}${normalizedPath}`;
 }
 
-export function generateRobotsTxt(domain: SupportedDomain): string {
-  const origin =
-    domain === 'devsparksoft.com.bd' ? 'https://devsparksoft.com.bd' : 'https://dslink.cyou';
+export function generateRobotsTxt(_domain: SupportedDomain = PRIMARY_CANONICAL_DOMAIN): string {
+  const origin = PRIMARY_CANONICAL_ORIGIN;
 
   return [
     'User-agent: *',
@@ -503,6 +503,9 @@ export function generateRobotsTxt(domain: SupportedDomain): string {
     'Disallow: /api/',
     'Disallow: /account',
     'Disallow: /account/',
+    'Disallow: /cart',
+    'Disallow: /checkout',
+    'Disallow: /track',
     'Disallow: /reseller',
     'Disallow: /reseller/',
     'Disallow: /resell',
@@ -639,12 +642,11 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
   ];
 }
 
-export function generateSitemapXml(domain: SupportedDomain): string {
-  const lastmod = '2026-11-28';
-  const defaultOrigin =
-    domain === 'devsparksoft.com.bd' ? 'https://devsparksoft.com.bd' : 'https://dslink.cyou';
-  const retailerOrigin = 'https://devsparksoft.com.bd';
-  const basePages = getIndexableSitemapBasePages(domain);
+export function generateSitemapXml(_domain: SupportedDomain = PRIMARY_CANONICAL_DOMAIN): string {
+  const lastmod = '2026-12-01';
+  const defaultOrigin = PRIMARY_CANONICAL_ORIGIN;
+  const retailerOrigin = PRIMARY_CANONICAL_ORIGIN;
+  const basePages = getIndexableSitemapBasePages(PRIMARY_CANONICAL_DOMAIN);
 
   const urlEntries: string[] = [];
 

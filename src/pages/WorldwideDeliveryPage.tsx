@@ -12,6 +12,8 @@ import {
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { CompactShippingNotice } from '../components/CompactShippingNotice';
+import { BrandLogoStrip } from '../components/BrandLogo';
+import { FullFrameArtworkHero } from '../components/ResponsiveMarketingImage';
 import {
   SHIPPING_COUNTRIES,
   useSelectedShippingCountry,
@@ -203,61 +205,42 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
       />
 
       <main className="flex-1 w-full max-w-[1150px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-10">
-        {/* Main Hero with Assigned /worldwide-delivery Artwork + Separate Heading & CTA */}
-        <section
-          data-testid="worldwide-delivery-hero-section"
-          className="space-y-5 border-b border-white/15 pb-7"
-        >
-          <div className="w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#05080f] shadow-2xl">
-            <picture>
-              <source
-                type="image/webp"
-                srcSet={WORLDWIDE_DELIVERY_HERO_WEBP_SRCSET}
-                sizes="(max-width: 1150px) 100vw, 1150px"
-              />
-              <img
-                src={WORLDWIDE_DELIVERY_HERO_JPG}
-                alt="DEVSPARK LINK (DSLink) Worldwide Starlink Kit Delivery — Bangladesh FREE Delivery & Global DHL / FedEx Express Shipping"
-                width={1774}
-                height={887}
-                loading="eager"
-                fetchPriority="high"
-                decoding="async"
-                className="w-full h-auto aspect-[1774/887] object-contain block"
-              />
-            </picture>
-          </div>
-
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pt-1">
-            <div className="space-y-2.5 max-w-3xl">
-              <p className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300">
-                DEVSPARK LINK (DSLINK) · BANGLADESH &amp; WORLDWIDE LOGISTICS
-              </p>
-              <h1 className="text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight">
-                {heading}
-              </h1>
-              <p className="text-sm sm:text-base text-neutral-300 leading-relaxed">{subtitle}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <a
-                href="/kits"
-                onClick={(e) => handleNavClick(e, '/kits')}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs sm:text-sm font-bold transition-colors"
-              >
-                <span>View Starlink Kits</span>
-                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-              </a>
-              <a
-                href="#delivery-inquiry"
-                className="min-h-[44px] inline-flex items-center justify-center px-4 py-2.5 rounded-lg border border-white/25 hover:bg-white/10 text-xs sm:text-sm font-semibold text-white transition-colors"
-              >
-                Delivery Inquiry
-              </a>
-            </div>
-          </div>
+        {/* Full-Frame Uncropped /worldwide-delivery Hero Banner */}
+        <div className="space-y-5 border-b border-white/15 pb-7">
+          <FullFrameArtworkHero
+            testId="worldwide-delivery-hero-section"
+            imgSrc={WORLDWIDE_DELIVERY_HERO_JPG}
+            webpSrcSet={WORLDWIDE_DELIVERY_HERO_WEBP_SRCSET}
+            sizes="(max-width: 1150px) 100vw, 1150px"
+            alt="DEVSPARK LINK (DSLink) Worldwide Starlink Kit Delivery — Bangladesh FREE Delivery & Global DHL / FedEx Express Shipping"
+            width={1774}
+            height={887}
+            layoutMode="integrated-dock"
+            eyebrow="DEVSPARK LINK (DSLINK) · BANGLADESH & WORLDWIDE LOGISTICS"
+            heading={heading}
+            description={subtitle}
+            actions={
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href="/kits"
+                  onClick={(e) => handleNavClick(e, '/kits')}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs sm:text-sm font-bold transition-colors"
+                >
+                  <span>View Starlink Kits</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </a>
+                <a
+                  href="#delivery-inquiry"
+                  className="min-h-[44px] inline-flex items-center justify-center px-4 py-2.5 rounded-lg border border-white/25 hover:bg-white/10 text-xs sm:text-sm font-semibold text-white transition-colors"
+                >
+                  Delivery Inquiry
+                </a>
+              </div>
+            }
+          />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-            <div className="rounded-[4px] border border-white/20 bg-[#0b0b0e] p-4 space-y-1.5">
+            <div className="rounded-[4px] border border-white/20 bg-[#0b0b0e] p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono uppercase text-neutral-400">
                   Bangladesh (Domestic)
@@ -268,11 +251,18 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                 FREE Delivery Across Bangladesh | Cash on Delivery Available
               </div>
               <p className="text-xs text-neutral-400">
-                Partners: Steadfast Courier &amp; Pathao Courier · Inspection prior to payment where
-                carrier terms allow.
+                Inspection prior to payment where carrier terms allow.
               </p>
+              <BrandLogoStrip
+                brands={['steadfast', 'pathao']}
+                genericMethods={[{ id: 'cod', label: 'COD Available' }]}
+                size="xs"
+                surface="dark"
+                showLabels
+                ariaLabel="Bangladesh Delivery Partners"
+              />
             </div>
-            <div className="rounded-[4px] border border-white/20 bg-[#0b0b0e] p-4 space-y-1.5">
+            <div className="rounded-[4px] border border-white/20 bg-[#0b0b0e] p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono uppercase text-neutral-400">
                   International Worldwide
@@ -282,15 +272,22 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                 </span>
               </div>
               <div className="text-sm font-bold text-white">
-                Worldwide Delivery via DHL / FedEx — Shipping ৳2,500
+                Worldwide Delivery — Shipping ৳2,500
               </div>
               <p className="text-xs text-neutral-400">
                 Advance Payment Only (COD Not Available). Offered only where destination, carrier,
                 product &amp; laws permit.
               </p>
+              <BrandLogoStrip
+                brands={['dhl', 'fedex', 'visa', 'mastercard']}
+                size="xs"
+                surface="dark"
+                showLabels
+                ariaLabel="International Delivery and Payment Partners"
+              />
             </div>
           </div>
-        </section>
+        </div>
 
         {/* Interactive Shipping Checker */}
         <section className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 sm:p-6 space-y-4">

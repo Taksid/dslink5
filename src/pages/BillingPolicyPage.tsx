@@ -31,20 +31,14 @@ export default function BillingPolicyPage() {
       {/* Institutional Header */}
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <a href="/" className="flex items-center gap-3">
+          <a href="/" className="flex items-center gap-3 min-w-0 shrink">
             <img
-              src="/assets/brand/devspark-logo.jpg"
+              src="/assets/brand/devspark-logo.png?v=20261201"
               alt="DevSpark Link"
-              className="h-9 w-auto rounded-md border border-slate-200 object-contain bg-black px-1"
+              width={292}
+              height={56}
+              className="w-[144px] min-[375px]:w-[156px] sm:w-[184px] md:w-[192px] max-w-full h-auto rounded-md border border-slate-200 object-contain bg-black px-1.5 py-1 block"
             />
-            <div>
-              <div className="text-base font-bold tracking-tight text-slate-900">
-                DevSpark Link
-              </div>
-              <div className="text-xs font-medium text-slate-500">
-                DEV SPARK SOFT LIMITED
-              </div>
-            </div>
           </a>
 
           <div className="flex items-center gap-2">

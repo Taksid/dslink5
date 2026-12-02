@@ -8,6 +8,7 @@ import {
   DSLinkPayRequestPublic,
   formatPayAmount,
 } from '../lib/dslinkPayConfig';
+import { BrandLogo, BrandLogoStrip } from './BrandLogo';
 
 interface StripeInlineCardFormProps {
   token: string;
@@ -189,15 +190,21 @@ const InnerStripeElementsForm: React.FC<InnerPaymentFormProps> = ({
         <span>{submitting ? DSLINK_PAY_MESSAGES_BN.verifyingCardPayment : payButtonLabel}</span>
       </button>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-500">
-        <span className="inline-flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[11px] text-slate-600 pt-1">
+        <span className="inline-flex items-center gap-1.5">
           <Lock className="w-3.5 h-3.5 text-sky-700 shrink-0" aria-hidden="true" />
-          <span>Stripe 3D Secure Encrypted</span>
+          <BrandLogo brand="stripe" size="xs" surface="light" />
+          <span>3D Secure Encrypted</span>
         </span>
-        <span className="inline-flex items-center gap-1">
+        <div className="inline-flex items-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
-          <span>Visa · Mastercard · Amex</span>
-        </span>
+          <BrandLogoStrip
+            brands={['visa', 'mastercard', 'amex']}
+            size="xs"
+            surface="light"
+            ariaLabel="Supported Card Networks"
+          />
+        </div>
       </div>
     </form>
   );

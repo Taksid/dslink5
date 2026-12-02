@@ -408,10 +408,10 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
       'Heavy-duty Flat High Performance kit for maritime, enterprise, ISP backhaul, and in-motion connectivity.',
     descriptionBn:
       'কর্পোরেট, আইএসপি, জাহাজ ও চলমান যানবাহনের জন্য হেভি-ডিউটি ফ্ল্যাট হাই-পারফরম্যান্স স্টারলিংক কিট।',
-    image: '',
-    parentImage: '',
-    fallbackImage: '',
-    awaitingApprovedPhoto: true,
+    image: '/assets/catalog/starlink-high-performance.webp',
+    parentImage: '/assets/catalog/starlink-high-performance.webp',
+    fallbackImage: '/assets/catalog/starlink-high-performance.webp',
+    awaitingApprovedPhoto: false,
     imageAlt: 'Starlink Flat High Performance enterprise satellite terminal kit',
     detailUrl: '/kits/starlink-high-performance',
     stock: 8,
@@ -431,10 +431,10 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     globalDeliveryAvailable: true,
     description: 'Compact auxiliary WiFi router mesh node for extending Starlink coverage.',
     descriptionBn: 'স্টারলিংক নেটওয়ার্ক কভারেজ বাড়ানোর জন্য কম্প্যাক্ট WiFi 5 মেশ রাউটার।',
-    image: '',
-    parentImage: '',
-    fallbackImage: '',
-    awaitingApprovedPhoto: true,
+    image: '/assets/catalog/router-mini.png',
+    parentImage: '/assets/catalog/router-mini.png',
+    fallbackImage: '/assets/catalog/router-mini.png',
+    awaitingApprovedPhoto: false,
     imageAlt: 'Starlink Router Mini WiFi 5 mesh extender',
     detailUrl: '/kits/router-mini',
     stock: 20,
@@ -454,10 +454,10 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     globalDeliveryAvailable: true,
     description: 'Tri-Band Wi-Fi 6 Router with two gigabit Ethernet ports.',
     descriptionBn: '২টি গিগাবিট ল্যান পোর্টসহ ট্রাই-ব্যান্ড Wi-Fi 6 রাউটার।',
-    image: '',
-    parentImage: '',
-    fallbackImage: '',
-    awaitingApprovedPhoto: true,
+    image: '/assets/catalog/router-3.png',
+    parentImage: '/assets/catalog/router-3.png',
+    fallbackImage: '/assets/catalog/router-3.png',
+    awaitingApprovedPhoto: false,
     imageAlt: 'Starlink Gen 3 Tri-Band Wi-Fi 6 Router',
     detailUrl: '/kits/router-3',
     stock: 15,
@@ -477,10 +477,10 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     globalDeliveryAvailable: true,
     description: 'Wired Gigabit RJ45 Ethernet adapter for direct LAN connections.',
     descriptionBn: 'সরাসরি তারযুক্ত গিগাবিট ল্যান সংযোগের জন্য ইথারনেট অ্যাডাপ্টার।',
-    image: '',
-    parentImage: '',
-    fallbackImage: '',
-    awaitingApprovedPhoto: true,
+    image: '/assets/catalog/ethernet-adapter.png',
+    parentImage: '/assets/catalog/ethernet-adapter.png',
+    fallbackImage: '/assets/catalog/ethernet-adapter.png',
+    awaitingApprovedPhoto: false,
     imageAlt: 'Starlink wired Gigabit RJ45 Ethernet adapter',
     detailUrl: '/kits/ethernet-adapter',
     stock: 25,
@@ -500,10 +500,10 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     globalDeliveryAvailable: true,
     description: '15m weatherproof outdoor Starlink replacement cable.',
     descriptionBn: '১৫ মিটার ওয়েদারপ্রুফ আউটডোর স্টারলিংক কেবল।',
-    image: '',
-    parentImage: '',
-    fallbackImage: '',
-    awaitingApprovedPhoto: true,
+    image: '/assets/catalog/cable-15m.png',
+    parentImage: '/assets/catalog/cable-15m.png',
+    fallbackImage: '/assets/catalog/cable-15m.png',
+    awaitingApprovedPhoto: false,
     imageAlt: 'Starlink 15 meter weatherproof outdoor cable',
     detailUrl: '/kits/cable-15m',
     stock: 20,
@@ -523,10 +523,10 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     globalDeliveryAvailable: true,
     description: '30m weatherproof outdoor extended Starlink cable.',
     descriptionBn: '৩০ মিটার ওয়েদারপ্রুফ এক্সটেন্ডেড স্টারলিংক কেবল।',
-    image: '',
-    parentImage: '',
-    fallbackImage: '',
-    awaitingApprovedPhoto: true,
+    image: '/assets/catalog/cable-30m.jpg',
+    parentImage: '/assets/catalog/cable-30m.jpg',
+    fallbackImage: '/assets/catalog/cable-30m.jpg',
+    awaitingApprovedPhoto: false,
     imageAlt: 'Starlink 30 meter extended outdoor cable',
     detailUrl: '/kits/cable-30m',
     stock: 15,
@@ -540,7 +540,7 @@ export function createDefaultPricingSnapshot(): CentralPricingSnapshot {
     products[key] = { ...item };
   }
   return {
-    version: 5,
+    version: 8,
     updatedAt: new Date().toISOString(),
     currency: 'BDT',
     currencySymbol: '৳',
@@ -549,7 +549,7 @@ export function createDefaultPricingSnapshot(): CentralPricingSnapshot {
 }
 
 export const PRICING_UPDATED_EVENT = 'dslink-pricing-updated';
-const PRICING_STORAGE_KEY = 'dslink_central_pricing_cache_v5';
+const PRICING_STORAGE_KEY = 'dslink_central_pricing_cache_v8';
 
 let livePricingSnapshot: CentralPricingSnapshot = createDefaultPricingSnapshot();
 let hasFetchedInitialPricing = false;
@@ -561,6 +561,7 @@ function isLegacyOrMockProductImage(url?: string | null): boolean {
   if (!clean) return true;
   return (
     clean.startsWith('/assets/products/') ||
+    clean === '/assets/catalog/starlink-standard-4x-bd-residential.jpg' ||
     clean.includes('starlink_rental_kit_showcase') ||
     clean.includes('starlink_mini_rental_kit') ||
     clean.includes('starlink_home_hero_banner') ||
@@ -897,7 +898,7 @@ export function useCentralPricing() {
     standard4xPrice: pricing.products['starlink-standard-4x']?.price ?? 41500,
     miniKitPrice: pricing.products['starlink-mini-kit']?.price ?? 21500,
     standard4xBdResidentialPrice:
-      pricing.products['starlink-standard-4x-bd-residential']?.price ?? 11500,
+      pricing.products['starlink-standard-4x-bd-residential']?.price ?? 26000,
     miniBdResidentialPrice:
       pricing.products['starlink-mini-bd-residential']?.price ?? 9500,
   };

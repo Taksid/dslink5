@@ -340,6 +340,11 @@ export interface DSLinkPayRequestPublic {
   cardUnavailableForDestination: boolean;
   stripePaymentStatus?: string;
   isRentalOrder: boolean;
+  isManualPaymentLink?: boolean;
+  manualPaymentCategory?: 'Top-up' | 'Sales' | 'Paid Support';
+  manualPaymentPurpose?: string;
+  manualKitNumber?: string;
+  manualCustomerName?: string;
   rentalBreakdown?: DSLinkPayRentalBreakdown;
   servicePlanId?: string;
   servicePlanName?: string;

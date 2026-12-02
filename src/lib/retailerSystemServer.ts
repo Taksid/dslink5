@@ -293,9 +293,19 @@ export function calculateRetailerOrderPricing(input: CommissionPreviewInput): {
     if (!isBd) {
       return { ok: false, error: 'Bangladesh Rental is available only in Bangladesh (BD).' };
     }
-    const rentalPlan = plan && plan.eligibleFor.includes('bd_rental')
-      ? plan
-      : STARLINK_PACKAGE_OPTIONS[0]; // Residential Lite ৳4,200 default
+    if (input.productId !== 'starlink-rental-kit') {
+      return {
+        ok: false,
+        error: 'Rental is available only for Starlink Standard 4X.',
+      };
+    }
+    if (!plan || !plan.eligibleFor.includes('bd_rental')) {
+      return {
+        ok: false,
+        error: 'একটি সার্ভিস প্যাকেজ নির্বাচন করুন',
+      };
+    }
+    const rentalPlan = plan;
     const activationMinor = BD_RENTAL_ACTIVATION_BASE_BDT * 100 * quantity;
     const subMinor = rentalPlan.monthlyFeeBdt * 100 * quantity;
     const baseMinor = activationMinor + subMinor;
@@ -1444,7 +1454,13 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       liveCatalogProducts: getLiveCatalogProducts(),
     });
     if (!result.ok) {
-      return res.status(400).json({ success: false, error: result.error });
+      return res.status(400).json({
+        success: false,
+        error: result.error,
+        ...(result.error === 'একটি সার্ভিস প্যাকেজ নির্বাচন করুন'
+          ? { fieldErrors: { servicePlan: 'একটি সার্ভিস প্যাকেজ নির্বাচন করুন' } }
+          : {}),
+      });
     }
     return res.json({ success: true, pricing: result.snapshot, plan: result.plan });
   });
@@ -1546,8 +1562,20 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
       taxBdt: b.taxAmount !== undefined ? Number(b.taxAmount) : undefined,
       liveCatalogProducts: catalog,
     });
+    if (orderMode === 'bd_rental' && rawProductId && rawProductId !== 'starlink-rental-kit') {
+      return res.status(400).json({
+        success: false,
+        error: 'Rental is available only for Starlink Standard 4X.',
+      });
+    }
     if (!calc.ok) {
-      return res.status(400).json({ success: false, error: calc.error });
+      return res.status(400).json({
+        success: false,
+        error: calc.error,
+        ...(calc.error === 'একটি সার্ভিস প্যাকেজ নির্বাচন করুন'
+          ? { fieldErrors: { servicePlan: 'একটি সার্ভিস প্যাকেজ নির্বাচন করুন' } }
+          : {}),
+      });
     }
 
     const prod = catalog[productId];

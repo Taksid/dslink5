@@ -37,6 +37,8 @@ import {
 import { RENTAL_SHIPPING_EXCLUSION_NOTICE_BN } from '../lib/dslinkPayRules';
 import { StripeInlineCardForm } from '../components/StripeInlineCardForm';
 import { DSLinkLogo } from '../components/DSLinkLogo';
+import { BrandLogo, BrandId } from '../components/BrandLogo';
+import { ManualPayAdminPortal } from '../components/ManualPayAdminPortal';
 import {
   buildTopUpWhatsAppSupportUrl,
   getStarlinkFulfillmentStatusMeta,
@@ -53,27 +55,28 @@ const ProviderLogoFrame: React.FC<{ provider: DSLinkPayProvider; compact?: boole
   provider,
   compact = false,
 }) => {
-  const [useFallback, setUseFallback] = useState(false);
   return (
-    <div
-      className={`${
-        compact ? 'w-12 h-8' : 'w-full h-10'
-      } rounded-md bg-white flex items-center justify-center px-1.5 py-1 overflow-hidden shrink-0`}
-    >
-      <img
-        src={useFallback ? provider.officialBrandSvgDataUri : getLogoDevUrl(provider.domain, 128)}
-        alt={provider.name}
-        loading="lazy"
-        onError={() => {
-          if (!useFallback) setUseFallback(true);
-        }}
-        className={`${compact ? 'max-h-6' : 'max-h-7'} w-auto max-w-full object-contain`}
-      />
-    </div>
+    <BrandLogo
+      brand={provider.id as BrandId}
+      domain={provider.domain}
+      name={provider.name}
+      fallbackSvgDataUri={provider.officialBrandSvgDataUri}
+      size={compact ? 'md' : 'lg'}
+      surface="light"
+      className={compact ? 'w-12 h-8 border-0' : 'w-full h-10 border-0'}
+      imgClassName={compact ? 'max-h-6' : 'max-h-7'}
+    />
   );
 };
 
 export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate }) => {
+  if (!token || !token.trim()) {
+    return <ManualPayAdminPortal onNavigate={onNavigate} />;
+  }
+  return <DSLinkPayTokenView token={token} onNavigate={onNavigate} />;
+};
+
+const DSLinkPayTokenView: React.FC<DSLinkPayPageProps> = ({ token, onNavigate }) => {
   const [paymentRequest, setPaymentRequest] = useState<DSLinkPayRequestPublic | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -855,6 +858,30 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                 </span>
               </div>
 
+              {paymentRequest.isManualPaymentLink && paymentRequest.manualPaymentPurpose && (
+                <div
+                  data-testid="mobile-manual-payment-purpose"
+                  className="rounded-xl border border-sky-200 bg-white px-3 py-2.5 space-y-1 text-xs"
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {paymentRequest.manualPaymentCategory && (
+                      <span className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[11px]">
+                        {paymentRequest.manualPaymentCategory}
+                      </span>
+                    )}
+                    {paymentRequest.manualKitNumber && (
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px]">
+                        KIT: {paymentRequest.manualKitNumber}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] font-bold text-slate-500">কিসের জন্য পেমেন্ট</div>
+                  <p className="text-xs font-medium text-slate-900 leading-relaxed break-words">
+                    {paymentRequest.manualPaymentPurpose}
+                  </p>
+                </div>
+              )}
+
               {showRemainingLater && (
                 <div
                   data-testid="mobile-advance-balance-strip"
@@ -1049,6 +1076,37 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                     </div>
                   </div>
 
+                  {paymentRequest.isManualPaymentLink && paymentRequest.manualPaymentPurpose && (
+                    <div
+                      data-testid="desktop-manual-payment-purpose"
+                      className="rounded-xl border border-sky-200 bg-white p-3.5 space-y-1.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {paymentRequest.manualPaymentCategory && (
+                          <span className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 font-bold text-[11px]">
+                            {paymentRequest.manualPaymentCategory}
+                          </span>
+                        )}
+                        {paymentRequest.manualKitNumber && (
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px]">
+                            KIT: {paymentRequest.manualKitNumber}
+                          </span>
+                        )}
+                      </div>
+                      {paymentRequest.manualCustomerName && (
+                        <div className="text-xs font-semibold text-slate-800">
+                          গ্রাহক: {paymentRequest.manualCustomerName}
+                        </div>
+                      )}
+                      <div className="text-[11px] font-bold text-slate-500 pt-0.5">
+                        কিসের জন্য পেমেন্ট
+                      </div>
+                      <p className="text-xs sm:text-sm font-medium text-slate-900 leading-relaxed break-words">
+                        {paymentRequest.manualPaymentPurpose}
+                      </p>
+                    </div>
+                  )}
+
                   {/* Breakdown */}
                   <dl className="divide-y divide-slate-200 text-xs sm:text-sm tabular-nums">
                     <div className="py-2.5 flex items-center justify-between gap-2">
@@ -1080,6 +1138,21 @@ export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate 
                         </dt>
                         <dd className="font-mono font-medium text-slate-900">
                           {fmt(paymentRequest.rentalBreakdown.activationFeeBdt)}
+                        </dd>
+                      </div>
+                    )}
+                    {paymentRequest.servicePlanName && (
+                      <div className="py-2.5 flex items-center justify-between gap-2 bg-sky-50/60 -mx-2 px-2 rounded-md">
+                        <dt className="text-slate-700 font-medium">
+                          {paymentRequest.isRentalOrder
+                            ? 'নির্বাচিত মাসিক সার্ভিস প্যাকেজ (আলাদা বিল)'
+                            : 'নির্বাচিত সার্ভিস প্যাকেজ'}
+                        </dt>
+                        <dd className="font-mono font-semibold text-sky-900 text-right">
+                          {paymentRequest.servicePlanName}
+                          {paymentRequest.servicePlanFeeBdt
+                            ? ` (${fmt(paymentRequest.servicePlanFeeBdt)}/মাস)`
+                            : ''}
                         </dd>
                       </div>
                     )}

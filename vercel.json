@@ -1,10 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "installCommand": "npm install",
+  "installCommand": "npm ci --include=dev",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": true,
+  "trailingSlash": false,
   "headers": [
     {
       "source": "/(.*)",
@@ -33,6 +34,41 @@
       ]
     },
     {
+      "source": "/(sw\\.js|manifest\\.json|retailer-manifest\\.json|index\\.html|retailer\\.html|offline\\.html)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/robots.txt",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/sitemap.xml",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/xml; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/api/geo",
       "headers": [
         {
@@ -51,6 +87,10 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store, max-age=0"
         }
       ]
     },
@@ -60,6 +100,10 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store, max-age=0"
         }
       ]
     }
@@ -81,6 +125,50 @@
     }
   },
   "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "dslink.cyou"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.dslink.cyou"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "reseller.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://retailer.devsparksoft.com.bd/:path*",
+      "permanent": true
+    },
     {
       "source": "/en",
       "destination": "/",
@@ -163,75 +251,7 @@
       "destination": "/api/index?__api_path=$1"
     },
     {
-      "source": "/robots.txt",
-      "has": [
-        {
-          "type": "host",
-          "value": "(?:www\\.)?devsparksoft\\.com\\.bd"
-        }
-      ],
-      "destination": "/robots-devsparksoft.txt"
-    },
-    {
-      "source": "/robots.txt",
-      "has": [
-        {
-          "type": "host",
-          "value": "(?:www\\.)?dslink\\.cyou"
-        }
-      ],
-      "destination": "/robots-dslink.txt"
-    },
-    {
-      "source": "/robots.txt",
-      "destination": "/api/robots"
-    },
-    {
-      "source": "/sitemap.xml",
-      "has": [
-        {
-          "type": "host",
-          "value": "(?:www\\.)?devsparksoft\\.com\\.bd"
-        }
-      ],
-      "destination": "/sitemap-devsparksoft.xml"
-    },
-    {
-      "source": "/sitemap.xml",
-      "has": [
-        {
-          "type": "host",
-          "value": "(?:www\\.)?dslink\\.cyou"
-        }
-      ],
-      "destination": "/sitemap-dslink.xml"
-    },
-    {
-      "source": "/sitemap.xml",
-      "destination": "/api/sitemap"
-    },
-    {
-      "source": "/((?!api/|assets/|bn$|bn/|my$|my/|zh-hans$|zh-hans/|favicon|apple-touch-icon|logo|dslink-logo|brand-logo|og-image|manifest\\.json|robots|sitemap|google2d34e96e89254a29).*)",
-      "has": [
-        {
-          "type": "host",
-          "value": "(?:www\\.)?devsparksoft\\.com\\.bd"
-        }
-      ],
-      "destination": "/devsparksoft.html"
-    },
-    {
-      "source": "/((?!api/|assets/|bn$|bn/|my$|my/|zh-hans$|zh-hans/|favicon|apple-touch-icon|logo|dslink-logo|brand-logo|og-image|manifest\\.json|robots|sitemap|google2d34e96e89254a29).*)",
-      "has": [
-        {
-          "type": "host",
-          "value": "(?:www\\.)?dslink\\.cyou"
-        }
-      ],
-      "destination": "/dslink.html"
-    },
-    {
-      "source": "/((?!api/|assets/|favicon|apple-touch-icon|logo|dslink-logo|brand-logo|og-image|manifest\\.json|robots|sitemap|google2d34e96e89254a29).*)",
+      "source": "/((?!api/|assets/|sw\\.js$|workbox-|manifest\\.json$|retailer-manifest\\.json$|offline\\.html$|robots\\.txt$|sitemap\\.xml$|robots-|sitemap-|favicon|apple-touch-icon|devspark-header-logo|logo|dslink-logo|brand-logo|og-image|google2d34e96e89254a29\\.html$).*)",
       "destination": "/index.html"
     }
   ]

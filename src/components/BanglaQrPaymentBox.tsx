@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Copy, Download, QrCode, Smartphone } from 'lucide-react';
+import { CheckCircle2, Copy, Download, Landmark, QrCode } from 'lucide-react';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import { notifyAdminActivity } from '../lib/activityNotify';
 import {
@@ -7,6 +7,7 @@ import {
   VERIFIED_BANGLA_QR_MERCHANT_ID,
   VERIFIED_BANGLA_QR_MERCHANT_NAME,
 } from '../lib/banglaQrConfig';
+import { BrandId, BrandLogo, BrandLogoStrip } from './BrandLogo';
 
 export type QrPaymentChannel = 'bKash' | 'Nagad' | 'Rocket' | 'Bank App';
 
@@ -22,12 +23,13 @@ export interface BanglaQrPaymentBoxProps {
 
 const PAYMENT_CHANNELS: Array<{
   id: QrPaymentChannel;
+  brandId?: BrandId;
   labelBn: string;
   labelEn: string;
 }> = [
-  { id: 'bKash', labelBn: 'bKash', labelEn: 'bKash' },
-  { id: 'Nagad', labelBn: 'Nagad', labelEn: 'Nagad' },
-  { id: 'Rocket', labelBn: 'Rocket', labelEn: 'Rocket' },
+  { id: 'bKash', brandId: 'bkash', labelBn: 'bKash', labelEn: 'bKash' },
+  { id: 'Nagad', brandId: 'nagad', labelBn: 'Nagad', labelEn: 'Nagad' },
+  { id: 'Rocket', brandId: 'rocket', labelBn: 'Rocket', labelEn: 'Rocket' },
   { id: 'Bank App', labelBn: 'যেকোনো ব্যাংক', labelEn: 'Any Bank' },
 ];
 
@@ -143,13 +145,18 @@ export const BanglaQrPaymentBox: React.FC<BanglaQrPaymentBoxProps> = ({
                   });
                 }}
                 aria-pressed={active}
-                className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                className={`min-h-[44px] px-2.5 py-2 rounded-lg border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                   active
                     ? 'bg-cyan-400 text-[#04131a] border-cyan-300'
                     : 'bg-[#04070c] text-slate-200 border-slate-600 hover:border-cyan-400/60 hover:text-white'
                 }`}
               >
-                {t3(ch.labelBn, ch.labelEn, ch.labelEn)}
+                {ch.brandId ? (
+                  <BrandLogo brand={ch.brandId} size="xs" surface="light" />
+                ) : (
+                  <Landmark className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{t3(ch.labelBn, ch.labelEn, ch.labelEn)}</span>
               </button>
             );
           })}
@@ -245,15 +252,26 @@ export const BanglaQrPaymentBox: React.FC<BanglaQrPaymentBoxProps> = ({
             </li>
           </ol>
 
-          <div className="flex items-center gap-1.5 text-xs text-slate-300 pt-1">
-            <Smartphone className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
-            <span>
-              {t3(
-                'bKash · Nagad · Rocket · Upay · IBBL · City Bank · DBBL · BRAC · NPSB',
-                'bKash · Nagad · Rocket · Upay · City Bank · DBBL · BRAC · NPSB',
-                'Works with bKash · Nagad · Rocket · Upay · City Bank · DBBL · BRAC · Any NPSB Bank'
-              )}
-            </span>
+          <div className="space-y-2 pt-1">
+            <div className="text-[11px] font-medium text-slate-400">
+              {t3('সমর্থিত ওয়ালেট ও ব্যাংক:', 'ပံ့ပိုးထားသော ဘဏ်နှင့် Wallet များ:', 'Supported MFS & Banks:')}
+            </div>
+            <BrandLogoStrip
+              brands={[
+                'bkash',
+                'nagad',
+                'rocket',
+                'upay',
+                'islami-bank',
+                'city-bank',
+                'dutch-bangla-bank',
+                'brac-bank',
+              ]}
+              genericMethods={[{ id: 'bank-transfer', label: 'NPSB Bank' }]}
+              size="xs"
+              surface="dark"
+              ariaLabel="Supported Bangla QR MFS and Banks"
+            />
           </div>
         </div>
       </div>

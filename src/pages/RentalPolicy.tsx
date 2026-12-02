@@ -231,9 +231,9 @@ export const RentalPolicyPage: React.FC<RentalPolicyPageProps> = ({ onBackToMain
               <img
                 src={OFFICIAL_HEADER_LOGO_URL}
                 alt="DEVSPARK LINK — DEV SPARK SOFT LIMITED"
-                width={308}
-                height={74}
-                className="w-[136px] min-[375px]:w-[154px] sm:w-[178px] md:w-[194px] max-w-full h-auto aspect-[308/74] object-contain object-left block"
+                width={292}
+                height={56}
+                className="w-[144px] min-[375px]:w-[156px] sm:w-[176px] md:w-[192px] max-w-full h-auto object-contain object-left block"
               />
             </a>
             <span className="hidden md:inline-block text-xs font-mono uppercase tracking-widest text-neutral-400 border-l border-white/15 pl-3 truncate">

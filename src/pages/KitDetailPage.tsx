@@ -17,6 +17,11 @@ import {
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { ProductImageFrame } from '../components/ProductImageFrame';
+import { BrandLogoStrip } from '../components/BrandLogo';
+import {
+  EligiblePlansSection,
+  ProductReviewsSection,
+} from '../components/ProductPlansAndReviews';
 import { getLocalizedProductAlt, getProductMedia } from '../lib/productMedia';
 import {
   CentralProductPrice,
@@ -24,9 +29,14 @@ import {
   RENTAL_TERMS_SUMMARY,
   fetchCentralPricing,
   formatBdt,
+  formatBdtBn,
   resolveRetiredProductId,
   useCentralPricing,
 } from '../lib/pricingConfig';
+import {
+  EligibleServicePlan,
+  getEligiblePlansForProduct,
+} from '../lib/servicePlans';
 import { useGlobalCurrency } from '../lib/currencyConfig';
 import { addItemToCart } from '../lib/cartStore';
 import { buildLocalePath } from '../lib/localeRouting';
@@ -43,47 +53,38 @@ type FamilyKey = 'standard-4x' | 'mini' | 'other';
 export interface OptionalServicePlanOption {
   id: string;
   name: string;
+  nameBn: string;
   monthlyFeeBdt: number;
   note: string;
+  noteBn: string;
+  isNew?: boolean;
+}
+
+function toOptionalServicePlanOption(plan: EligibleServicePlan): OptionalServicePlanOption {
+  return {
+    id: plan.id,
+    name: plan.nameEn,
+    nameBn: plan.nameBn,
+    monthlyFeeBdt: plan.monthlyFeeBdt,
+    note: plan.descriptionEn,
+    noteBn: plan.descriptionBn,
+    isNew: plan.isNew,
+  };
 }
 
 export const COMPATIBLE_OPTIONAL_SERVICE_PLANS: Record<string, OptionalServicePlanOption[]> = {
-  'starlink-standard-4x': [
-    {
-      id: 'roam-unlimited',
-      name: 'Roam Unlimited',
-      monthlyFeeBdt: 12000,
-      note: 'Travel service plan for supported Starlink Roam destinations',
-    },
-  ],
-  'starlink-standard-4x-bd-residential': [
-    {
-      id: 'residential-lite',
-      name: 'Residential Lite',
-      monthlyFeeBdt: 4200,
-      note: 'Fixed-location Bangladesh Residential Lite plan',
-    },
-    {
-      id: 'residential',
-      name: 'Residential',
-      monthlyFeeBdt: 6000,
-      note: 'Fixed-location Bangladesh Residential plan',
-    },
-  ],
-  'starlink-mini-kit': [
-    {
-      id: 'roam-50gb',
-      name: 'Roam 50GB',
-      monthlyFeeBdt: 6000,
-      note: 'Portable 50 GB monthly roaming plan',
-    },
-    {
-      id: 'roam-unlimited',
-      name: 'Roam Unlimited',
-      monthlyFeeBdt: 12000,
-      note: 'Unlimited portable roaming plan in supported destinations',
-    },
-  ],
+  'starlink-standard-4x': getEligiblePlansForProduct('starlink-standard-4x').map(
+    toOptionalServicePlanOption
+  ),
+  'starlink-standard-4x-bd-residential': getEligiblePlansForProduct(
+    'starlink-standard-4x-bd-residential'
+  ).map(toOptionalServicePlanOption),
+  'starlink-mini-kit': getEligiblePlansForProduct('starlink-mini-kit').map(
+    toOptionalServicePlanOption
+  ),
+  'starlink-high-performance': getEligiblePlansForProduct('starlink-high-performance').map(
+    toOptionalServicePlanOption
+  ),
 };
 
 function getUrlVariantParam(): string {
@@ -323,7 +324,12 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
   const isAvailable =
     activeProduct.active !== false && !activeProduct.retired && activeProduct.stock > 0;
 
-  const compatiblePlans = COMPATIBLE_OPTIONAL_SERVICE_PLANS[activeProduct.id] || [];
+  const isBn = language === 'bn';
+  const formatDisplayBdt = (amount: number) => (isBn ? formatBdtBn(amount) : formatBdt(amount));
+
+  const compatiblePlans = getEligiblePlansForProduct(activeProduct.id).map(
+    toOptionalServicePlanOption
+  );
   const selectedOptionalPlan =
     compatiblePlans.find((p) => p.id === selectedServicePlanId) || null;
   const servicePlanChargeBdt = selectedOptionalPlan ? selectedOptionalPlan.monthlyFeeBdt : 0;
@@ -744,16 +750,22 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                   data-testid="detail-sale-price"
                   className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-white"
                 >
-                  {formatBdt(activeProduct.price)}
+                  {formatDisplayBdt(activeProduct.price)}
                 </span>
                 <span className="text-xs font-mono font-semibold text-cyan-300 uppercase">
-                  {isRental ? 'One-time activation fee' : 'Kit price (BDT)'}
+                  {isRental
+                    ? isBn
+                      ? 'এককালীন অ্যাক্টিভেশন ফি'
+                      : 'One-time activation fee'
+                    : isBn
+                    ? 'কিটের এককালীন দাম (BDT)'
+                    : 'One-time kit price (BDT)'}
                 </span>
                 {activeProduct.referencePrice &&
                   activeProduct.referencePrice > activeProduct.price && (
                     <span className="text-sm font-mono text-slate-400">
                       <span className="line-through tabular-nums">
-                        {formatBdt(activeProduct.referencePrice)}
+                        {formatDisplayBdt(activeProduct.referencePrice)}
                       </span>
                     </span>
                   )}
@@ -768,34 +780,48 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
 
               <p className="text-xs sm:text-sm text-slate-200 pt-1 leading-relaxed">
                 {isStandard4xGlobal
-                  ? 'Travel option for destinations where Starlink Roam is supported. Compatible service plan: Roam Unlimited (recurring service fees are separate).'
+                  ? isBn
+                    ? 'অনুমোদিত Starlink Roam গন্তব্যে ব্যবহারের জন্য। প্রযোজ্য প্ল্যান: Roam — ৩০ দিন (৳১২,০০০/মাস), নতুন Roam Unlimited (৳২৫,০০০/মাস), Local Priority ও Global Priority — মাসিক প্ল্যান ফি কিটের এককালীন দাম থেকে সম্পূর্ণ আলাদা।'
+                    : 'Travel option for destinations where Starlink Roam is supported. Eligible plans include Roam — 30 Days (৳12,000/month), new Roam Unlimited (৳25,000/month), Local Priority, and Global Priority — monthly plan fees are billed separately from the one-time kit price.'
                   : isRental
-                  ? 'One-time activation fee. Requires choosing Residential Lite or Residential monthly plan.'
-                  : 'Hardware kit price. You can buy this kit by itself — recurring monthly service fees are separate.'}
+                  ? isBn
+                    ? 'এককালীন অ্যাক্টিভেশন ফি। মাসিক প্ল্যান (Residential Lite বা Residential) আলাদাভাবে প্রযোজ্য।'
+                    : 'One-time activation fee. Requires choosing Residential Lite or Residential monthly plan (billed separately).'
+                  : isBn
+                  ? 'এটি হার্ডওয়্যার কিটের এককালীন দাম। আপনি শুধু কিটটি আলাদাভাবে কিনতে পারবেন — মাসিক প্ল্যান ফি সম্পূর্ণ আলাদা।'
+                  : 'One-time hardware kit price. You can purchase this kit by itself — recurring monthly plan fees are billed separately.'}
               </p>
 
-              {/* Separate line item preview when customer explicitly adds an optional service plan */}
-              <div className="pt-2 border-t border-slate-800/80 space-y-1 text-xs">
-                <div className="flex items-center justify-between text-slate-300">
-                  <span>Hardware kit ({activeProduct.name}):</span>
-                  <span className="font-mono font-semibold text-white">
-                    {formatBdt(activeProduct.price)}
+              {/* Separate line item preview clearly distinguishing One-time kit price vs Monthly plan fee */}
+              <div className="pt-2 border-t border-slate-800/80 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2 text-slate-300">
+                  <span>
+                    {isBn
+                      ? `কিটের এককালীন দাম (${activeProduct.name}):`
+                      : `One-time kit price (${activeProduct.name}):`}
+                  </span>
+                  <span className="font-mono font-semibold text-white shrink-0">
+                    {formatDisplayBdt(activeProduct.price)}
                   </span>
                 </div>
                 <div
                   data-testid="detail-service-plan-line"
-                  className="flex items-center justify-between text-slate-300"
+                  className="flex items-center justify-between gap-2 text-slate-300"
                 >
                   <span>
-                    Service plan{' '}
+                    {isBn ? 'মাসিক প্ল্যান ফি ' : 'Monthly plan fee '}
                     {selectedOptionalPlan
-                      ? `(${selectedOptionalPlan.name})`
+                      ? `(${isBn ? selectedOptionalPlan.nameBn : selectedOptionalPlan.name})`
+                      : isBn
+                      ? '(নির্বাচিত নয় — শুধু কিট)'
                       : '(None selected — kit only)'}
                     :
                   </span>
-                  <span className="font-mono font-semibold text-cyan-300">
+                  <span className="font-mono font-semibold text-cyan-300 shrink-0">
                     {selectedOptionalPlan
-                      ? `${formatBdt(servicePlanChargeBdt)}/month`
+                      ? `${formatDisplayBdt(servicePlanChargeBdt)}${isBn ? '/মাস' : '/month'}`
+                      : isBn
+                      ? '৳০'
                       : '৳0'}
                   </span>
                 </div>
@@ -828,10 +854,14 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                       htmlFor="detail-optional-plan-select"
                       className="block text-xs sm:text-sm font-bold text-white"
                     >
-                      Add a service plan (optional)
+                      {isBn
+                        ? 'প্রযোজ্য মাসিক প্ল্যান যোগ করুন (ঐচ্ছিক)'
+                        : 'Add an eligible monthly plan (optional)'}
                     </label>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Leave empty to purchase the hardware kit by itself with ৳0 service-plan charge.
+                      {isBn
+                        ? 'খালি রাখলে শুধু এককালীন দামে হার্ডওয়্যার কিট অর্ডার হবে (মাসিক প্ল্যান ফি ৳০)।'
+                        : 'Leave empty to purchase the hardware kit by itself with ৳0 monthly plan fee added.'}
                     </p>
                   </div>
                   {selectedServicePlanId && (
@@ -842,7 +872,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-700 hover:border-slate-500 text-xs text-slate-300 hover:text-white cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Remove plan</span>
+                      <span>{isBn ? 'প্ল্যান সরান' : 'Remove plan'}</span>
                     </button>
                   )}
                 </div>
@@ -854,10 +884,17 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                   onChange={(e) => setSelectedServicePlanId(e.target.value)}
                   className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2.5 text-xs sm:text-sm text-white focus:border-cyan-400 focus:outline-none"
                 >
-                  <option value="">No service plan — hardware kit only (৳0)</option>
+                  <option value="">
+                    {isBn
+                      ? 'শুধু কিট কিনুন — মাসিক প্ল্যান ছাড়া (৳০)'
+                      : 'Hardware kit only — no monthly plan (৳0)'}
+                  </option>
                   {compatiblePlans.map((plan) => (
                     <option key={plan.id} value={plan.id}>
-                      {plan.name} — {formatBdt(plan.monthlyFeeBdt)}/month ({plan.note})
+                      {isBn ? plan.nameBn : plan.name}
+                      {plan.isNew ? (isBn ? ' [নতুন]' : ' [New]') : ''} —{' '}
+                      {formatDisplayBdt(plan.monthlyFeeBdt)}
+                      {isBn ? '/মাস' : '/month'}
                     </option>
                   ))}
                 </select>
@@ -869,26 +906,51 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
               <div className="rounded-xl border border-cyan-400/35 bg-cyan-950/20 p-4 space-y-2 text-xs sm:text-sm">
                 <div className="flex items-center gap-2 font-semibold text-cyan-200">
                   <Globe className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
-                  <span>Roaming Compatibility &amp; Destination Note</span>
+                  <span>
+                    {isBn
+                      ? 'রোমিং সামঞ্জস্যতা ও গন্তব্য তথ্য'
+                      : 'Roaming Compatibility & Destination Note'}
+                  </span>
                 </div>
                 <p className="text-slate-300 leading-relaxed">
-                  Compatible service plan: <strong className="text-white">Roam Unlimited</strong>{' '}
-                  (optional add-on; recurring monthly fees are separate from the ৳41,500 kit price).
-                  Planning to use this kit in{' '}
-                  <strong className="text-white">
-                    Myanmar, Thailand, Japan, Iran, Russia, or Ukraine
-                  </strong>
-                  ? Contact DSLink before ordering so we can verify coverage and local roaming rules
-                  for your exact destination.
+                  {isBn ? (
+                    <>
+                      প্রযোজ্য রোমিং প্ল্যান:{' '}
+                      <strong className="text-white">Roam — ৩০ দিন (৳১২,০০০/মাস)</strong> এবং{' '}
+                      <strong className="text-white">Roam Unlimited (৳২৫,০০০/মাস — নতুন)</strong>{' '}
+                      (মাসিক ফি ৳৪১,৫০০ কিটের দাম থেকে আলাদা)।{' '}
+                      <strong className="text-white">
+                        মিয়ানমার, থাইল্যান্ড, জাপান, ইরান, রাশিয়া বা ইউক্রেন
+                      </strong>
+                      -এ ব্যবহার করতে চাইলে অর্ডারের আগে অনুমোদিত কভারেজ যাচাই করে নিন।
+                    </>
+                  ) : (
+                    <>
+                      Eligible roaming plans:{' '}
+                      <strong className="text-white">Roam — 30 Days (৳12,000/month)</strong> and{' '}
+                      <strong className="text-white">Roam Unlimited (৳25,000/month — New)</strong>{' '}
+                      (monthly plan fees are separate from the ৳41,500 one-time kit price). Planning
+                      to use this kit in{' '}
+                      <strong className="text-white">
+                        Myanmar, Thailand, Japan, Iran, Russia, or Ukraine
+                      </strong>
+                      ? Contact DSLink before ordering to confirm approved coverage for your
+                      destination.
+                    </>
+                  )}
                 </p>
                 <a
-                  href="https://wa.me/+8801326370218?text=Hi%20DSLink%2C%20I%20want%20to%20check%20Roam%20Unlimited%20destination%20availability%20for%20the%20Starlink%20Standard%204X%20Global%20Kit."
+                  href="https://wa.me/+8801326370218?text=Hi%20DSLink%2C%20I%20want%20to%20check%20Roam%20destination%20availability%20for%20the%20Starlink%20Standard%204X%20Global%20Kit."
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 font-semibold text-cyan-300 hover:text-cyan-200 underline underline-offset-4"
                 >
                   <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Confirm destination on WhatsApp (+880 1326-370218)</span>
+                  <span>
+                    {isBn
+                      ? 'WhatsApp-এ কভারেজ যাচাই করুন (+880 1326-370218)'
+                      : 'Confirm destination on WhatsApp (+880 1326-370218)'}
+                  </span>
                 </a>
               </div>
             )}
@@ -969,6 +1031,21 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
           </div>
         </div>
 
+        {/* Eligible Plans Section (Kit-Specific Plans Only, Separate One-Time vs Monthly Pricing) */}
+        <EligiblePlansSection
+          productId={activeProduct.id}
+          productName={activeProduct.name}
+          kitPriceBdt={activeProduct.price}
+          isRental={isRental}
+          language={language}
+          selectedPlanId={!isRental ? selectedServicePlanId : undefined}
+          onSelectPlan={!isRental && compatiblePlans.length > 0 ? setSelectedServicePlanId : undefined}
+          onNavigate={onNavigate}
+        />
+
+        {/* Product Reviews Section */}
+        <ProductReviewsSection productId={activeProduct.id} language={language} />
+
         {/* Secondary Details in Clean Expandable Sections Below the Fold */}
         <section
           aria-label="Product specifications and policies"
@@ -1028,14 +1105,42 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                 aria-hidden="true"
               />
             </summary>
-            <div className="px-5 pb-5 pt-2 border-t border-slate-800/70 space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <div className="px-5 pb-5 pt-2 border-t border-slate-800/70 space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
               <p>
                 {isBdResidential
-                  ? 'Bangladesh Only variant: FREE delivery across all 64 districts of Bangladesh via Steadfast / Pathao Courier. Cash on Delivery (COD), Bangla QR, NPSB City Bank transfer, and Card payments are supported.'
+                  ? 'Bangladesh Only variant: FREE delivery across all 64 districts of Bangladesh. Cash on Delivery (COD), Bangla QR, NPSB Bank transfer, and Card payments are supported.'
                   : isRental
                   ? RENTAL_TERMS_SUMMARY.en.join(' · ')
-                  : 'FREE delivery & COD across Bangladesh (Steadfast / Pathao). Worldwide shipping via DHL Express / FedEx (prepaid USD card payment; no international COD).'}
+                  : 'FREE delivery & COD across Bangladesh. Worldwide shipping available (prepaid card payment; no international COD).'}
               </p>
+              <div className="space-y-2 pt-1">
+                <BrandLogoStrip
+                  brands={
+                    isBdResidential || isRental
+                      ? ['steadfast', 'pathao']
+                      : ['steadfast', 'pathao', 'dhl', 'fedex']
+                  }
+                  size="xs"
+                  surface="dark"
+                  showLabels
+                  ariaLabel="Active Delivery Partners"
+                />
+                <BrandLogoStrip
+                  brands={
+                    isRental
+                      ? ['bkash', 'nagad', 'rocket', 'upay']
+                      : ['bkash', 'nagad', 'rocket', 'upay', 'visa', 'mastercard', 'amex']
+                  }
+                  genericMethods={[
+                    ...(!isRental ? [{ id: 'cod' as const, label: 'COD (BD)' }] : []),
+                    { id: 'bangla-qr' as const, label: 'Bangla QR' },
+                    { id: 'bank-transfer' as const, label: 'NPSB Bank' },
+                  ]}
+                  size="xs"
+                  surface="dark"
+                  ariaLabel="Active Payment Methods"
+                />
+              </div>
               <p>
                 Manual Bangla QR and NPSB bank transfers are verified by Dev Spark Soft Limited
                 finance before marking payment confirmed.

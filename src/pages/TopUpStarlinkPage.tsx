@@ -19,6 +19,8 @@ import Footer from '../components/Footer';
 import DSLinkSupportChat, {
   SupportChatAvailabilityPayload,
 } from '../components/DSLinkSupportChat';
+import { BrandLogoStrip } from '../components/BrandLogo';
+import { FullFrameArtworkHero } from '../components/ResponsiveMarketingImage';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import { TOP_UP_FAQ_ITEMS } from '../lib/topUpConfig';
 import {
@@ -352,71 +354,36 @@ export const TopUpStarlinkPage: React.FC = () => {
         id="main-content"
         className="flex-1 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-12"
       >
-        {/* Hero Section — placed directly below SiteHeader with no gap; natural aspect ratio artwork + extended dark-gradient caption dock */}
-        <section
-          aria-labelledby="topup-hero-heading"
-          data-testid="topup-hero-section"
+        {/* Full-Frame Uncropped Top-Up Hero Section */}
+        <div
           data-offer-active={tenPercentOfferEnabled ? 'true' : 'false'}
-          className="w-full border-b border-slate-800/80 bg-[#05080f]"
+          className="w-full border-b border-slate-800/80 bg-[#05080f] px-3 sm:px-6 py-4 sm:py-6"
         >
-          {/* Artwork Container: natural aspect ratio across available width so face, 10% offer badge, and package artwork remain fully visible */}
-          <div className="relative mx-auto w-full max-w-6xl overflow-hidden bg-[#05080f]">
-            <picture className="block w-full select-none">
-              <source
-                type="image/webp"
-                srcSet={activeHeroWebpSrcSet}
-                sizes="(max-width: 1152px) 100vw, 1152px"
-              />
-              <img
-                src={activeHeroJpgSrc}
-                alt={
-                  tenPercentOfferEnabled
-                    ? isBangla
-                      ? 'DSLink Starlink টপ-আপ ১০% ছাড় — Residential Lite, Residential, Roam Unlimited ও Global Priority প্যাকেজ'
-                      : 'DSLink Top Up Starlink 10% Off — Residential Lite, Residential, Roam Unlimited, and Global Priority packages'
-                    : isBangla
-                    ? 'DSLink Starlink টপ-আপ ও বিল পেমেন্ট — স্থানীয় পেমেন্ট সাপোর্ট'
-                    : 'DSLink Starlink Top-Up and Bill Payment with local payment support'
-                }
-                width={activeHeroWidth}
-                height={activeHeroHeight}
-                loading="eager"
-                fetchPriority="high"
-                decoding="async"
-                data-testid="topup-hero-image"
-                className="block w-full h-auto aspect-[1672/941]"
-              />
-            </picture>
-            {/* Subtle bottom gradient feather that blends the bottom edge of the artwork into the dark caption area */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-5 sm:h-8 bg-gradient-to-t from-[#05080f] via-[#05080f]/60 to-transparent"
-            />
-          </div>
-
-          {/* Extended Caption Area at the bottom of the hero on a dark gradient continuing into the section background */}
-          <div
-            data-testid="topup-hero-caption"
-            className="relative z-10 bg-gradient-to-b from-[#05080f] via-[#060a12] to-[#070b13] px-4 sm:px-6 pt-3 pb-6 sm:pt-4 sm:pb-8"
-          >
-            <div className="mx-auto max-w-6xl">
-              <div className="max-w-2xl space-y-2.5 sm:space-y-3.5">
-                <h1
-                  id="topup-hero-heading"
-                  data-testid="topup-hero-heading"
-                  className="text-2xl min-[360px]:text-[26px] sm:text-4xl lg:text-[42px] font-extrabold tracking-tight text-white leading-[1.18]"
-                >
-                  {heroHeadingText}
-                </h1>
-
-                <p
-                  data-testid="topup-hero-description"
-                  className="text-sm min-[360px]:text-base sm:text-lg text-slate-200 leading-relaxed"
-                >
-                  {heroDescriptionText}
-                </p>
-
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 pt-1.5">
+          <div className="mx-auto max-w-6xl">
+            <FullFrameArtworkHero
+              testId="topup-hero-section"
+              imageTestId="topup-hero-image"
+              headingId="topup-hero-heading"
+              imgSrc={activeHeroJpgSrc}
+              webpSrcSet={activeHeroWebpSrcSet}
+              sizes="(max-width: 1152px) 100vw, 1152px"
+              alt={
+                tenPercentOfferEnabled
+                  ? isBangla
+                    ? 'DSLink Starlink টপ-আপ ১০% ছাড় — Residential Lite, Residential, Roam Unlimited ও Global Priority প্যাকেজ'
+                    : 'DSLink Top Up Starlink 10% Off — Residential Lite, Residential, Roam Unlimited, and Global Priority packages'
+                  : isBangla
+                  ? 'DSLink Starlink টপ-আপ ও বিল পেমেন্ট — স্থানীয় পেমেন্ট সাপোর্ট'
+                  : 'DSLink Starlink Top-Up and Bill Payment with local payment support'
+              }
+              width={activeHeroWidth}
+              height={activeHeroHeight}
+              layoutMode={tenPercentOfferEnabled ? 'integrated-dock' : 'overlay'}
+              overlayZone="top-left-wide"
+              heading={heroHeadingText}
+              description={heroDescriptionText}
+              actions={
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
                   <a
                     href="#packages"
                     onClick={(e) => {
@@ -424,7 +391,7 @@ export const TopUpStarlinkPage: React.FC = () => {
                       scrollToSection('packages');
                     }}
                     data-testid="topup-primary-cta"
-                    className="inline-flex min-h-[46px] sm:min-h-[48px] items-center justify-center gap-2 rounded-lg bg-cyan-400 px-5 py-2.5 sm:py-3 text-sm sm:text-base font-bold text-slate-950 shadow-md transition hover:bg-cyan-300 cursor-pointer"
+                    className="inline-flex min-h-[44px] sm:min-h-[46px] items-center justify-center gap-2 rounded-lg bg-cyan-400 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-md transition hover:bg-cyan-300 cursor-pointer whitespace-nowrap"
                   >
                     <span>{isBangla ? 'প্যাকেজ ও মূল্য দেখুন' : 'View Packages & Prices'}</span>
                     <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -434,16 +401,16 @@ export const TopUpStarlinkPage: React.FC = () => {
                     type="button"
                     onClick={() => setChatOpen(true)}
                     data-testid="topup-chat-cta"
-                    className="inline-flex min-h-[46px] sm:min-h-[48px] items-center justify-center gap-2 rounded-lg border border-slate-600 bg-[#0b111c] px-5 py-2.5 sm:py-3 text-sm sm:text-base font-semibold text-white shadow-md transition hover:border-cyan-400/80 hover:bg-slate-900 cursor-pointer"
+                    className="inline-flex min-h-[44px] sm:min-h-[46px] items-center justify-center gap-2 rounded-lg border border-slate-600 bg-[#0b111c]/90 px-5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:border-cyan-400/80 hover:bg-slate-900 cursor-pointer whitespace-nowrap"
                   >
                     <MessageCircle className="h-4 w-4 text-cyan-400 shrink-0" aria-hidden="true" />
                     <span>{isBangla ? 'চ্যাটে সাহায্য নিন' : 'Get Help in Chat'}</span>
                   </button>
                 </div>
-              </div>
-            </div>
+              }
+            />
           </div>
-        </section>
+        </div>
 
         {/* Below-Hero Section: 3 Informational Notes followed directly by Live Price Summary */}
         <section
@@ -1206,6 +1173,17 @@ export const TopUpStarlinkPage: React.FC = () => {
                   <p className="mt-1.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
                     {isBangla ? item.descBn : item.descEn}
                   </p>
+                  {item.step === '03' && (
+                    <div className="mt-3">
+                      <BrandLogoStrip
+                        brands={['bkash', 'nagad', 'upay', 'rocket']}
+                        genericMethods={[{ id: 'bank-transfer', label: 'Bank Transfer' }]}
+                        size="xs"
+                        surface="dark"
+                        ariaLabel="Top-up Payment Methods"
+                      />
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

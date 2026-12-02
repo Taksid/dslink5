@@ -24,17 +24,65 @@ if (typeof window !== 'undefined' && typeof Node !== 'undefined') {
   };
 }
 
-// Register DSLink PWA Service Worker in production only; unregister stale dev SWs in preview so locale routes stay fresh.
+// Clear legacy/outdated SW Cache Storage buckets ONLY (never touches localStorage, sessionStorage, or cookies
+// so user cart and retailer/customer login sessions remain completely intact).
+async function cleanupLegacyAppCaches(): Promise<void> {
+  if (typeof window === 'undefined' || !('caches' in window)) return;
+  try {
+    const legacyBucketPattern =
+      /^dslink-public-(pages|media)-v[12]$|^dslink-redirect|^dslink-domain/i;
+    const keys = await window.caches.keys();
+    await Promise.all(
+      keys.filter((key) => legacyBucketPattern.test(key)).map((key) => window.caches.delete(key))
+    );
+  } catch {
+    // non-fatal
+  }
+}
+
+// Register DSLink PWA Service Worker in production only; unregister stale dev SWs in preview so routes stay fresh.
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
+    cleanupLegacyAppCaches();
+
+    const hadActiveController = Boolean(navigator.serviceWorker.controller);
+    const SW_RELOAD_GUARD_KEY = 'dslink_sw_reloaded_at';
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadActiveController) return;
+      // Do not interrupt active checkout, DSLink Pay, or login forms
+      const path = window.location.pathname.toLowerCase();
+      if (
+        /^\/(cart|checkout|pay|promos|rental|retailer\/login|retailer\/set-password)(\/|$)/i.test(
+          path
+        )
+      ) {
+        return;
+      }
+      try {
+        const lastReload = Number(window.sessionStorage.getItem(SW_RELOAD_GUARD_KEY) || '0');
+        if (Date.now() - lastReload < 15000) return;
+        window.sessionStorage.setItem(SW_RELOAD_GUARD_KEY, String(Date.now()));
+      } catch {
+        // continue
+      }
+      window.location.reload();
+    });
+
     registerSW({
       immediate: true,
       onRegisteredSW(_swUrl, registration) {
-        if (registration) {
-          setInterval(() => {
-            registration.update().catch(() => {});
-          }, 60 * 60 * 1000);
-        }
+        if (!registration) return;
+        const triggerUpdate = () => {
+          registration.update().catch(() => {});
+        };
+        triggerUpdate();
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            triggerUpdate();
+          }
+        });
+        setInterval(triggerUpdate, 15 * 60 * 1000);
       },
       onRegisterError(error) {
         console.warn('DSLink Service Worker registration skipped:', error);
@@ -49,4 +97,3 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<App />);
-

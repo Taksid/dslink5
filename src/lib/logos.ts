@@ -5,9 +5,13 @@
  */
 
 const metaEnv = typeof import.meta !== 'undefined' ? (import.meta as any).env : undefined;
-const LOGO_DEV_PUBLIC_KEY =
-  (metaEnv && (metaEnv.VITE_LOGO_DEV_PUBLIC_KEY || metaEnv.LOGO_DEV_PUBLIC_KEY)) ||
-  'pk_VAkAzG28Qve-BdlRPZDa6Q';
+const LOGO_DEV_TOKEN =
+  (metaEnv &&
+    (metaEnv.VITE_LOGO_DEV_TOKEN ||
+      metaEnv.VITE_LOGO_DEV_PUBLIC_KEY ||
+      metaEnv.LOGO_DEV_TOKEN ||
+      metaEnv.LOGO_DEV_PUBLIC_KEY)) ||
+  '';
 const LOCAL_STORAGE_CACHE_KEY = 'dslink_logo_cache_v1';
 
 export interface LogoOptions {
@@ -97,7 +101,8 @@ export function recordLogoStatus(url: string, status: 'loaded' | 'failed') {
 }
 
 /**
- * Returns a high-res Logo.dev CDN image URL for any brand domain
+ * Returns a high-res Logo.dev CDN image URL for any brand domain using VITE_LOGO_DEV_TOKEN,
+ * falling back to the same-origin `/api/logo/:domain` proxy when no browser token is set.
  */
 export function getLogoDevUrl(domain: string, options: LogoOptions = {}): string {
   const {
@@ -108,15 +113,22 @@ export function getLogoDevUrl(domain: string, options: LogoOptions = {}): string
     fallback = 'monogram'
   } = options;
 
+  const cleanDomain = String(domain || '').trim().toLowerCase().replace(/[^a-z0-9.-]/g, '');
+  if (!cleanDomain) return '';
+
+  if (!LOGO_DEV_TOKEN) {
+    return `/api/logo/${encodeURIComponent(cleanDomain)}?size=${size}`;
+  }
+
   const params = new URLSearchParams();
-  params.set('token', LOGO_DEV_PUBLIC_KEY);
+  params.set('token', LOGO_DEV_TOKEN);
   if (size) params.set('size', size.toString());
   if (format) params.set('format', format);
   if (theme) params.set('theme', theme);
   if (retina) params.set('retina', 'true');
   if (fallback) params.set('fallback', fallback);
 
-  return `https://img.logo.dev/${domain}?${params.toString()}`;
+  return `https://img.logo.dev/${cleanDomain}?${params.toString()}`;
 }
 
 /**
@@ -148,15 +160,15 @@ export function preloadLogo(url: string): Promise<boolean> {
 export const STARLINK_LOGO_URL = getLogoDevUrl('starlink.com', { size: 300, format: 'png', theme: 'dark' });
 export const SPACEX_LOGO_URL = getLogoDevUrl('spacex.com', { size: 300, format: 'png', theme: 'dark' });
 
-// Official Approved DevSpark Link Brand Logo (black background, cyan dish + DEVSPARKLINK wordmark)
-export const OFFICIAL_HEADER_LOGO_URL = '/assets/brand/devspark-logo.jpg';
-export const OFFICIAL_HEADER_LOGO_LIGHT_URL = '/assets/brand/devspark-logo.jpg';
+// Official Approved DevSpark Link Brand Logo (trimmed 292x56, black background, cyan dish + DEVSPARKLINK wordmark)
+export const OFFICIAL_HEADER_LOGO_URL = '/assets/brand/devspark-logo.png?v=20261201';
+export const OFFICIAL_HEADER_LOGO_LIGHT_URL = '/assets/brand/devspark-logo.png?v=20261201';
 export const OFFICIAL_BRAND_LOGO_URL = OFFICIAL_HEADER_LOGO_URL;
 export const APP_LOGO_URL = OFFICIAL_HEADER_LOGO_URL;
 export const DSLINK_LOGO_TRANSPARENT = OFFICIAL_HEADER_LOGO_URL;
 export const DSLINK_LOGO_LIGHT = OFFICIAL_HEADER_LOGO_LIGHT_URL;
-export const DSLINK_LOGO_PNG = '/assets/brand/devspark-logo.png';
-export const DSLINK_LOGO_LIGHT_PNG = '/assets/brand/devspark-logo.png';
+export const DSLINK_LOGO_PNG = '/assets/brand/devspark-logo.png?v=20261201';
+export const DSLINK_LOGO_LIGHT_PNG = '/assets/brand/devspark-logo.png?v=20261201';
 export const DSLINK_LOGO_BLACK_BG = OFFICIAL_HEADER_LOGO_URL;
 
 // Mobile Financial Services (MFS) Logos in Bangladesh (Logo.dev)

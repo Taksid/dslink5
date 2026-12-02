@@ -79,7 +79,7 @@ export const officialStarlinkProducts: Product[] = [
       'Cable Length': '15m (50 ft) Shielded Starlink Cable Included'
     },
     images: [
-      '/assets/aistudio/image_04b54f7a.png'
+      'https://i.ibb.co.com/QFkdCKxh/396ed6d3-664a-496a-b378-b6d648d741db.png'
     ],
     stock: 40,
     active: true
@@ -105,7 +105,7 @@ export const officialStarlinkProducts: Product[] = [
       'Supported Payment': 'Bangla QR (bKash, Nagad, Rocket, Any Bank)'
     },
     images: [
-      '/assets/aistudio/image_04b54f7a.png'
+      'https://i.ibb.co.com/QFkdCKxh/396ed6d3-664a-496a-b378-b6d648d741db.png'
     ],
     stock: 50,
     active: true

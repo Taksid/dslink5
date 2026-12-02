@@ -21,6 +21,7 @@ esbuild.buildSync({
   stdin: {
     contents: `
       export {
+        PRIMARY_CANONICAL_DOMAIN,
         buildDomainHtmlDocument,
         generateRobotsTxt,
         generateSitemapXml,
@@ -43,6 +44,7 @@ esbuild.buildSync({
 try {
   const mod = await import(`${pathToFileURL(tmpBundlePath).href}?t=${Date.now()}`);
   const {
+    PRIMARY_CANONICAL_DOMAIN,
     buildDomainHtmlDocument,
     generateRobotsTxt,
     generateSitemapXml,
@@ -51,24 +53,31 @@ try {
     buildLocalePath,
   } = mod;
 
+  const primaryDomain = PRIMARY_CANONICAL_DOMAIN || 'devsparksoft.com.bd';
   const staticVisitorCountry = { countryCode: null, source: 'static_fallback' };
 
-  // 1. Domain root entry HTML files (default localized hero; client applies geo variant via /api/geo)
-  const dslinkRootHtml = buildDomainHtmlDocument(baseHtml, 'dslink.cyou', '/', staticVisitorCountry);
-  const devsparkRootHtml = buildDomainHtmlDocument(
+  // 1. Primary canonical root entry HTML (https://devsparksoft.com.bd/)
+  const primaryRootHtml = buildDomainHtmlDocument(
     baseHtml,
-    'devsparksoft.com.bd',
+    primaryDomain,
     '/',
     staticVisitorCountry
   );
+  fs.writeFileSync(indexPath, primaryRootHtml, 'utf-8');
 
-  fs.writeFileSync(path.join(distDir, 'dslink.html'), dslinkRootHtml, 'utf-8');
-  fs.writeFileSync(path.join(distDir, 'devsparksoft.html'), devsparkRootHtml, 'utf-8');
-  fs.writeFileSync(indexPath, dslinkRootHtml, 'utf-8');
+  // 2. Prerender public /retailer static HTML as dist/retailer.html (served cleanly at /retailer with cleanUrls: true,
+  //    avoiding directory trailing-slash redirects and keeping /retailer/login & /retailer/portal routed cleanly via SPA fallback)
+  const retailerPublicHtml = buildDomainHtmlDocument(
+    baseHtml,
+    primaryDomain,
+    '/retailer',
+    staticVisitorCountry
+  );
+  fs.writeFileSync(path.join(distDir, 'retailer.html'), retailerPublicHtml, 'utf-8');
 
-  // 2. Prerender static localized HTML for every published locale route (dslink.cyou default static output)
-  const basePages = getIndexableSitemapBasePages('dslink.cyou');
-  let prerenderedCount = 0;
+  // 3. Prerender static localized HTML for every published locale route under primary canonical domain
+  const basePages = getIndexableSitemapBasePages(primaryDomain);
+  let prerenderedCount = 1; // includes dist/retailer.html
 
   for (const page of basePages) {
     for (const loc of PUBLISHED_SEO_LOCALES) {
@@ -81,7 +90,7 @@ try {
 
       const html = buildDomainHtmlDocument(
         baseHtml,
-        'dslink.cyou',
+        primaryDomain,
         localizedPath,
         staticVisitorCountry
       );
@@ -90,22 +99,20 @@ try {
     }
   }
 
-  // 3. Synchronize XML sitemaps and robots.txt for both domains in dist/ and public/
-  const dslinkSitemap = generateSitemapXml('dslink.cyou');
-  const devsparkSitemap = generateSitemapXml('devsparksoft.com.bd');
-  const dslinkRobots = generateRobotsTxt('dslink.cyou');
-  const devsparkRobots = generateRobotsTxt('devsparksoft.com.bd');
+  // 4. Write unified canonical sitemap.xml and robots.txt (primary domain https://devsparksoft.com.bd only)
+  const canonicalSitemap = generateSitemapXml(primaryDomain);
+  const canonicalRobots = generateRobotsTxt(primaryDomain);
 
   for (const targetDir of [distDir, publicDir]) {
     if (!fs.existsSync(targetDir)) continue;
-    fs.writeFileSync(path.join(targetDir, 'sitemap-dslink.xml'), dslinkSitemap, 'utf-8');
-    fs.writeFileSync(path.join(targetDir, 'sitemap-devsparksoft.xml'), devsparkSitemap, 'utf-8');
-    fs.writeFileSync(path.join(targetDir, 'robots-dslink.txt'), dslinkRobots, 'utf-8');
-    fs.writeFileSync(path.join(targetDir, 'robots-devsparksoft.txt'), devsparkRobots, 'utf-8');
+    fs.writeFileSync(path.join(targetDir, 'sitemap.xml'), canonicalSitemap, 'utf-8');
+    fs.writeFileSync(path.join(targetDir, 'robots.txt'), canonicalRobots, 'utf-8');
+    fs.writeFileSync(path.join(targetDir, 'sitemap-devsparksoft.xml'), canonicalSitemap, 'utf-8');
+    fs.writeFileSync(path.join(targetDir, 'robots-devsparksoft.txt'), canonicalRobots, 'utf-8');
   }
 
   console.log(
-    `[generate-domain-seo] Generated domain roots, ${prerenderedCount} prerendered multilingual HTML pages, sitemaps, and robots.txt.`
+    `[generate-domain-seo] Generated canonical ${primaryDomain} root, retailer.html, ${prerenderedCount} prerendered SEO HTML pages, sitemap.xml, and robots.txt.`
   );
 } finally {
   if (fs.existsSync(tmpBundlePath)) {

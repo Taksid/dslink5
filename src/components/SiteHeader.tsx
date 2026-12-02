@@ -84,25 +84,25 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
       </a>
 
       <header className="sticky top-0 z-40 border-b border-slate-700/60 bg-[#04070c]/95 backdrop-blur-md safe-top">
-        <div className="max-w-[1280px] mx-auto px-3 sm:px-6 min-h-[60px] py-2 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="max-w-[1280px] mx-auto px-2.5 min-[360px]:px-3 sm:px-6 min-h-[60px] sm:min-h-[66px] py-2 flex items-center justify-between gap-2 sm:gap-3 xl:gap-4">
           {/* Brand Logo */}
           <div className="flex items-center gap-3 min-w-0 shrink">
             <a
               href={hrefFor('/')}
               onClick={(e) => navigateTo(e, '/')}
               aria-label="DSLink home"
-              className="flex items-center min-h-[44px] py-1 shrink min-w-0 rounded focus-visible:outline-cyan-400"
+              className="flex items-center min-h-[44px] py-1 shrink min-w-0 max-w-full rounded focus-visible:outline-cyan-400"
             >
               <DSLinkLogo
                 variant="wordmark"
                 label="DEVSPARK LINK"
                 subtitle="DSLink"
                 theme="dark"
-                size="sm"
+                size="md"
               />
             </a>
             {sectionLabel && (
-              <span className="hidden 2xl:inline-block text-xs font-mono uppercase tracking-wider text-slate-300 border-l border-slate-700 pl-3 truncate max-w-[200px]">
+              <span className="hidden 2xl:inline-block text-xs font-mono uppercase tracking-wider text-slate-300 border-l border-slate-700 pl-3 truncate max-w-[180px]">
                 {sectionLabel}
               </span>
             )}
@@ -111,7 +111,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
           {/* Desktop Navigation — switches to mobile menu below xl (1280px) to guarantee zero collisions */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden xl:flex items-center gap-1 xl:gap-2 text-sm font-medium"
+            className="hidden xl:flex items-center gap-0.5 2xl:gap-1.5 text-sm font-medium min-w-0"
           >
             {navItems.map((item) => {
               const active = isNavActive(item.path);
@@ -121,7 +121,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
                   href={hrefFor(item.path)}
                   onClick={(e) => navigateTo(e, item.path)}
                   aria-current={active ? 'page' : undefined}
-                  className={`px-2.5 xl:px-3 py-2 min-h-[40px] inline-flex items-center rounded-md whitespace-nowrap transition-colors ${
+                  className={`px-2 2xl:px-3 py-2 min-h-[40px] inline-flex items-center rounded-md whitespace-nowrap transition-colors ${
                     active
                       ? 'text-cyan-300 font-semibold underline decoration-cyan-400 decoration-2 underline-offset-8 bg-cyan-400/10'
                       : 'text-slate-200 hover:text-cyan-300 hover:bg-slate-800/70'
@@ -133,13 +133,13 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
             })}
           </nav>
 
-          {/* Right Controls: Cart + Mobile Menu Toggle (all >= 44x44 CSS px on mobile) */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right Controls: Cart + Mobile Menu Toggle (all >= 44x44 CSS px on mobile & PWA, collision-free at 320px) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <a
               href={hrefFor('/cart')}
               onClick={(e) => navigateTo(e, '/cart')}
               aria-label={`Shopping Cart (${itemCount} items)`}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] px-3 rounded-lg border border-cyan-400/40 bg-cyan-400/10 hover:bg-cyan-400/20 text-sm font-semibold text-white transition-colors whitespace-nowrap tabular-nums"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] px-2.5 sm:px-3 rounded-lg border border-cyan-400/40 bg-cyan-400/10 hover:bg-cyan-400/20 text-sm font-semibold text-white transition-colors whitespace-nowrap tabular-nums"
             >
               <ShoppingBag className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">{t('nav.cart', 'Cart')}</span>

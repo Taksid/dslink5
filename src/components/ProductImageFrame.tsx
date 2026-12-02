@@ -42,6 +42,8 @@ export interface ProductImageFrameProps {
   sizes?: string;
   /** Set object-cover vs object-contain (defaults to object-contain so full hardware stays visible) */
   fit?: 'contain' | 'cover';
+  /** Compact mode for small 3-column product grid cards on mobile and desktop */
+  compact?: boolean;
 }
 
 export const PRODUCT_IMAGE_UNAVAILABLE_BN = 'অ্যাপ্রুভড পণ্যের ছবি অপেক্ষমাণ';
@@ -79,6 +81,7 @@ export const ProductImageFrame: React.FC<ProductImageFrameProps> = ({
   eager = false,
   sizes = '(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 420px',
   fit = 'contain',
+  compact = false,
 }) => {
   const resolvedMedia = useMemo(() => {
     if (media) return media;
@@ -141,6 +144,28 @@ export const ProductImageFrame: React.FC<ProductImageFrameProps> = ({
     const displaySpecs = specs && specs.length > 0 ? specs : resolvedMedia?.specsSummary || [];
     const displaySku = sku || resolvedMedia?.sku;
     const displayName = productName || alt || 'Starlink Hardware';
+
+    if (compact) {
+      return (
+        <div
+          className={`relative w-full overflow-hidden rounded-lg border border-slate-800/90 bg-gradient-to-b from-[#0e1627] to-[#070b12] flex flex-col items-center justify-center p-2 text-center gap-1 ${aspectClass} ${className}`}
+          data-product-image-frame="true"
+          data-awaiting-approved-photo="true"
+          role="img"
+          aria-label={displayName}
+        >
+          <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-wider text-cyan-300/90 truncate max-w-full">
+            {displaySku || 'DSLINK'}
+          </span>
+          <span className="text-[10px] sm:text-xs font-semibold text-slate-200 leading-tight line-clamp-2 break-words">
+            {displayName}
+          </span>
+          <span className="text-[9px] font-mono text-slate-400">
+            {lang === 'bn' ? 'অফিসিয়াল হার্ডওয়্যার' : 'Official Hardware'}
+          </span>
+        </div>
+      );
+    }
 
     return (
       <div
@@ -212,6 +237,7 @@ export const ProductImageFrame: React.FC<ProductImageFrameProps> = ({
               loading={eager ? 'eager' : 'lazy'}
               decoding={eager ? 'sync' : 'async'}
               fetchPriority={eager ? 'high' : undefined}
+              referrerPolicy="no-referrer"
               onError={handleImageError}
               className={`w-full h-full ${fit === 'cover' ? 'object-cover' : `object-contain ${paddingClass}`} select-none`}
             />
@@ -225,6 +251,7 @@ export const ProductImageFrame: React.FC<ProductImageFrameProps> = ({
             loading={eager ? 'eager' : 'lazy'}
             decoding={eager ? 'sync' : 'async'}
             fetchPriority={eager ? 'high' : undefined}
+            referrerPolicy="no-referrer"
             onError={handleImageError}
             className={`w-full h-full ${fit === 'cover' ? 'object-cover' : `object-contain ${paddingClass}`} select-none`}
           />

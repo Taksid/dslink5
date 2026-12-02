@@ -8,6 +8,7 @@ import {
 } from '../lib/localeRouting';
 import { buildCountryRetailerPath, parsePublicRetailerRoute } from '../data/isoCountries';
 import { DSLinkLogo } from './DSLinkLogo';
+import { BrandLogoStrip } from './BrandLogo';
 
 const FOCUS_RING =
   'focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2';
@@ -325,6 +326,38 @@ export function Footer() {
               </li>
             </ul>
           </nav>
+        </div>
+
+        {/* Supported Payment & Delivery Partners (Logo.dev Brand Logos + Semantic Generic Icons) */}
+        <div className="pt-6 pb-6 border-t border-slate-800/80 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-7 space-y-2 min-w-0">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+              {t3('সমর্থিত পেমেন্ট মাধ্যম', 'ပံ့ပိုးထားသော ငွေပေးချေမှုများ', 'Accepted Payment Methods')}
+            </div>
+            <BrandLogoStrip
+              brands={['bkash', 'nagad', 'rocket', 'upay', 'visa', 'mastercard', 'amex']}
+              genericMethods={[
+                { id: 'bangla-qr', label: 'Bangla QR' },
+                { id: 'bank-transfer', label: 'NPSB Bank' },
+                { id: 'cod', label: 'COD (BD)' },
+              ]}
+              size="xs"
+              surface="dark"
+              ariaLabel="Accepted Payment Methods"
+            />
+          </div>
+          <div className="lg:col-span-5 space-y-2 min-w-0">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+              {t3('ডেলিভারি কুরিয়ার পার্টনার', 'ပို့ဆောင်ရေး မိတ်ဖက်များ', 'Delivery Partners')}
+            </div>
+            <BrandLogoStrip
+              brands={['steadfast', 'pathao', 'dhl', 'fedex']}
+              size="xs"
+              surface="dark"
+              showLabels
+              ariaLabel="Delivery Partners"
+            />
+          </div>
         </div>
 
         {/* Clean Bottom Row: Copyright, Registration Info, Compact 4-Language Selector */}

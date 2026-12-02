@@ -12,6 +12,7 @@ import {
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { ProductImageFrame } from '../components/ProductImageFrame';
+import { FullFrameArtworkHero } from '../components/ResponsiveMarketingImage';
 import {
   CORE_FEATURED_VARIANT_IDS,
   GLOBAL_DELIVERY_COPY,
@@ -169,67 +170,43 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
           </span>
         </nav>
 
-        {/* Main Hero with Assigned /kits Artwork + Separate Heading & CTA */}
-        <section
-          data-testid="kits-hero-section"
-          className="space-y-6 border-b border-slate-800 pb-8"
-        >
-          <div className="w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#05080f] shadow-2xl">
-            <picture>
-              <source
-                type="image/webp"
-                srcSet={KITS_HERO_WEBP_SRCSET}
-                sizes="(max-width: 1240px) 100vw, 1240px"
-              />
-              <img
-                src={KITS_HERO_JPG}
-                alt="DEVSPARK LINK (DSLink) Starlink Kits — Standard 4X Global, Standard 4X Bangladesh, Starlink Mini Global, and Standard 4X Rental"
-                width={1671}
-                height={941}
-                loading="eager"
-                fetchPriority="high"
-                decoding="async"
-                className="w-full h-auto aspect-[1671/941] object-contain block"
-              />
-            </picture>
-          </div>
-
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-            <div className="space-y-3 max-w-3xl">
-              <p className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300">
-                DEVSPARK LINK (DSLINK) · OFFICIAL SERVER-VALIDATED CATALOG
-              </p>
-              <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-white tracking-tight leading-tight">
-                {t3(
-                  'বাংলাদেশে Starlink কিট — Mini Global, Standard 4X ও রেন্টাল',
-                  'Starlink Kits in Bangladesh — Standard 4X, Starlink Mini & Rental',
-                  'Starlink Kits — Mini Global, Standard 4X & Bangladesh Rental'
-                )}
-              </h1>
-              <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
-                Shop Starlink Mini Global, Starlink Standard 4X Global, Starlink Standard 4X
-                Bangladesh, and Starlink Standard 4X Rental. Service plans are optional for hardware
-                purchases and billed separately.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <a
-                href="#featured-starlink-variants"
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs sm:text-sm font-bold transition-colors"
-              >
-                <span>Browse Active Kits</span>
-                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-              </a>
-              <a
-                href={hrefFor('/rental')}
-                onClick={(e) => handleLinkClick(e, '/rental')}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-slate-600 bg-[#0b0f17] hover:bg-slate-800 hover:border-cyan-400 text-xs sm:text-sm font-semibold text-white transition-colors"
-              >
-                <span>Explore Rental (৳3,000)</span>
-              </a>
-            </div>
-          </div>
+        {/* Full-Frame Uncropped /kits Hero Banner */}
+        <div className="space-y-6 border-b border-slate-800 pb-8">
+          <FullFrameArtworkHero
+            testId="kits-hero-section"
+            imgSrc={KITS_HERO_JPG}
+            webpSrcSet={KITS_HERO_WEBP_SRCSET}
+            sizes="(max-width: 1240px) 100vw, 1240px"
+            alt="DEVSPARK LINK (DSLink) Starlink Kits — Standard 4X Global, Standard 4X Bangladesh, Starlink Mini Global, and Standard 4X Rental"
+            width={1671}
+            height={941}
+            layoutMode="integrated-dock"
+            eyebrow="DEVSPARK LINK (DSLINK) · OFFICIAL SERVER-VALIDATED CATALOG"
+            heading={t3(
+              'বাংলাদেশে Starlink কিট — Mini Global, Standard 4X ও রেন্টাল',
+              'Starlink Kits in Bangladesh — Standard 4X, Starlink Mini & Rental',
+              'Starlink Kits — Mini Global, Standard 4X & Bangladesh Rental'
+            )}
+            description="Shop Starlink Mini Global, Starlink Standard 4X Global, Starlink Standard 4X Bangladesh, and Starlink Standard 4X Rental. Service plans are optional for hardware purchases and billed separately."
+            actions={
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href="#featured-starlink-variants"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs sm:text-sm font-bold transition-colors"
+                >
+                  <span>Browse Active Kits</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </a>
+                <a
+                  href={hrefFor('/rental')}
+                  onClick={(e) => handleLinkClick(e, '/rental')}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-slate-600 bg-[#0b0f17] hover:bg-slate-800 hover:border-cyan-400 text-xs sm:text-sm font-semibold text-white transition-colors"
+                >
+                  <span>Explore Rental (৳3,000)</span>
+                </a>
+              </div>
+            }
+          />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-1 text-xs sm:text-sm">
             <div className="rounded-xl border border-slate-700/80 bg-[#0b0f17] p-4 space-y-1.5">
@@ -273,7 +250,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
               </p>
             </div>
           </div>
-        </section>
+        </div>
 
         {/* Core 4 Active Featured Variants */}
         <section aria-labelledby="featured-starlink-variants" className="space-y-6">

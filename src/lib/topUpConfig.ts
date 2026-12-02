@@ -134,6 +134,7 @@ export const DEFAULT_TOP_UP_ELIGIBLE_PACKAGE_IDS: readonly string[] = [
   'pkg-residential-lite',
   'pkg-residential',
   'pkg-roam-50gb',
+  'pkg-roam-30-days',
   'pkg-roam-unlimited',
   'pkg-local-priority',
 ];

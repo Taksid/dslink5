@@ -22,7 +22,9 @@ import BillingPolicyPage from './pages/BillingPolicyPage';
 import SubscriberInvoiceViewPage from './pages/SubscriberInvoiceViewPage';
 import TopUpStarlinkPage from './pages/TopUpStarlinkPage';
 import { OrderCanceledPage } from './pages/OrderCanceledPage';
+import { TrackOrderPage } from './pages/TrackOrderPage';
 import {
+  buildCountryRetailerPath,
   getRetailerLanguageMeta,
   parsePublicRetailerRoute,
 } from './data/isoCountries';
@@ -195,7 +197,7 @@ export default function App() {
           window.location.pathname,
           new URLSearchParams(window.location.search).get('domain')
         )
-      : 'dslink.cyou';
+      : 'devsparksoft.com.bd';
 
   useEffect(() => {
     let lastPath = window.location.pathname;
@@ -246,19 +248,6 @@ export default function App() {
   // Sync stable, IP-independent multilingual SEO head tags per locale URL
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const activeRetailerRoute = parsePublicRetailerRoute(currentPath);
-    if (activeRetailerRoute && (activeRetailerRoute.kind === 'worldwide' || activeRetailerRoute.kind === 'country')) {
-      const pageLang = activeRetailerRoute.lang || activeRetailerRoute.country?.defaultLang || 'en';
-      const langMeta = getRetailerLanguageMeta(pageLang);
-      document.documentElement.lang = langMeta.hreflang;
-      document.documentElement.dir = langMeta.dir;
-      return;
-    }
-    const seo = getLocalizedRouteSeo(activeDomain, currentPath);
-
-    document.documentElement.lang = seo.htmlLang;
-    document.documentElement.dir = LANGUAGE_LABELS[language]?.dir || 'ltr';
-    document.title = seo.title;
 
     const upsertMeta = (attr: 'name' | 'property' | 'http-equiv', key: string, content: string) => {
       let el = document.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
@@ -269,6 +258,93 @@ export default function App() {
       }
       el.setAttribute('content', content);
     };
+
+    const setCanonicalAndHreflangs = (
+      canonicalHref: string,
+      hreflangEntries: { hreflang: string; href: string }[]
+    ) => {
+      let canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+      if (!canonicalEl) {
+        canonicalEl = document.createElement('link');
+        canonicalEl.rel = 'canonical';
+        document.head.appendChild(canonicalEl);
+      }
+      canonicalEl.href = canonicalHref;
+
+      document.querySelectorAll('link[rel="alternate"][hreflang]').forEach((node) => node.remove());
+      hreflangEntries.forEach((entry) => {
+        const linkEl = document.createElement('link');
+        linkEl.setAttribute('rel', 'alternate');
+        linkEl.setAttribute('hreflang', entry.hreflang);
+        linkEl.setAttribute('href', entry.href);
+        linkEl.setAttribute('data-seo-hreflang', 'true');
+        document.head.appendChild(linkEl);
+      });
+    };
+
+    const activeRetailerRoute = parsePublicRetailerRoute(currentPath);
+    if (activeRetailerRoute && (activeRetailerRoute.kind === 'worldwide' || activeRetailerRoute.kind === 'country')) {
+      const pageLang = activeRetailerRoute.lang || activeRetailerRoute.country?.defaultLang || 'en';
+      const langMeta = getRetailerLanguageMeta(pageLang);
+      const retailerOrigin = 'https://devsparksoft.com.bd';
+      const retailerCanonicalPath = activeRetailerRoute.country
+        ? buildCountryRetailerPath(activeRetailerRoute.country.slug, pageLang)
+        : '/retailer';
+      const retailerCanonicalUrl = `${retailerOrigin}${retailerCanonicalPath}`;
+      const retailerTitle = activeRetailerRoute.country
+        ? `DSLink Starlink Retailer Program — ${activeRetailerRoute.country.name} | DEVSPARK LINK`
+        : 'DSLink Worldwide Starlink Retailer & Dropshipping Program | DEVSPARK LINK';
+      const retailerDescription =
+        'Sell genuine Starlink kits as an authorized DSLink retailer with zero inventory. Apply online, manage customer orders, and track deliveries and commissions.';
+      const retailerHreflangs = activeRetailerRoute.country
+        ? [
+            ...activeRetailerRoute.country.supportedLangs.map((code) => ({
+              hreflang: getRetailerLanguageMeta(code).hreflang,
+              href: `${retailerOrigin}${buildCountryRetailerPath(
+                activeRetailerRoute.country!.slug,
+                code
+              )}`,
+            })),
+            {
+              hreflang: 'x-default',
+              href: `${retailerOrigin}${buildCountryRetailerPath(
+                activeRetailerRoute.country.slug,
+                activeRetailerRoute.country.defaultLang
+              )}`,
+            },
+          ]
+        : [{ hreflang: 'x-default', href: `${retailerOrigin}/retailer` }];
+
+      document.documentElement.lang = langMeta.hreflang;
+      document.documentElement.dir = langMeta.dir;
+      upsertMeta('name', 'description', retailerDescription);
+      upsertMeta(
+        'name',
+        'robots',
+        'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+      );
+      upsertMeta(
+        'name',
+        'googlebot',
+        'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+      );
+      upsertMeta('http-equiv', 'content-language', langMeta.hreflang);
+      upsertMeta('property', 'og:type', 'website');
+      upsertMeta('property', 'og:title', retailerTitle);
+      upsertMeta('property', 'og:description', retailerDescription);
+      upsertMeta('property', 'og:url', retailerCanonicalUrl);
+      upsertMeta('name', 'twitter:title', retailerTitle);
+      upsertMeta('name', 'twitter:description', retailerDescription);
+      upsertMeta('name', 'twitter:url', retailerCanonicalUrl);
+      setCanonicalAndHreflangs(retailerCanonicalUrl, retailerHreflangs);
+      return;
+    }
+
+    const seo = getLocalizedRouteSeo(activeDomain, currentPath);
+
+    document.documentElement.lang = seo.htmlLang;
+    document.documentElement.dir = LANGUAGE_LABELS[language]?.dir || 'ltr';
+    document.title = seo.title;
 
     const robotsValue = seo.noindex
       ? 'noindex, nofollow'
@@ -300,24 +376,7 @@ export default function App() {
     upsertMeta('name', 'twitter:description', seo.description);
     upsertMeta('name', 'twitter:url', seo.canonicalUrl);
 
-    let canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
-    if (!canonicalEl) {
-      canonicalEl = document.createElement('link');
-      canonicalEl.rel = 'canonical';
-      document.head.appendChild(canonicalEl);
-    }
-    canonicalEl.href = seo.canonicalUrl;
-
-    // Replace reciprocal hreflang alternate links cleanly (empty on private/noindex pages)
-    document.querySelectorAll('link[rel="alternate"][hreflang]').forEach((node) => node.remove());
-    seo.hreflangLinks.forEach((entry) => {
-      const linkEl = document.createElement('link');
-      linkEl.setAttribute('rel', 'alternate');
-      linkEl.setAttribute('hreflang', entry.hreflang);
-      linkEl.setAttribute('href', entry.href);
-      linkEl.setAttribute('data-seo-hreflang', 'true');
-      document.head.appendChild(linkEl);
-    });
+    setCanonicalAndHreflangs(seo.canonicalUrl, seo.hreflangLinks);
   }, [activeDomain, currentPath, language]);
 
   const isLegalCenterRoute = normalizedPath === '/legal';
@@ -407,6 +466,7 @@ export default function App() {
     normalizedPath === '/legal/billing-policy';
   const isTopUpStarlinkRoute = normalizedPath === '/top-up-starlink';
   const isOrderCanceledRoute = normalizedPath === '/order-canceled';
+  const isTrackOrderRoute = normalizedPath === '/track' || normalizedPath === '/track-order';
   const subscriberInvoiceId = normalizedPath.startsWith('/invoice/')
     ? parsedRoute.basePath.replace(/\/+$/, '').slice('/invoice/'.length).split('/')[0] || null
     : null;
@@ -585,6 +645,8 @@ export default function App() {
         <TopUpStarlinkPage />
       ) : isOrderCanceledRoute ? (
         <OrderCanceledPage onNavigate={navigateTo} />
+      ) : isTrackOrderRoute ? (
+        <TrackOrderPage onNavigate={navigateTo} onBackToMainSite={() => navigateTo('/')} />
       ) : isBillingPolicyRoute ? (
         <BillingPolicyPage />
       ) : subscriberInvoiceId ? (

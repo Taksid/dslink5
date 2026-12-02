@@ -216,7 +216,7 @@ function drawOfficialDSLinkLogo(
     try {
       doc.save();
       doc.roundedRect(x, y, 134, 34, 4).fill('#000000');
-      doc.image(logoPngPath, x + 3, y + 2, { width: 128, height: 30 });
+      doc.image(logoPngPath, x + 4, y + 4, { fit: [126, 26], align: 'center', valign: 'center' });
       doc.restore();
       doc
         .font(regFont)

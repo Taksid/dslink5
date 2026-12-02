@@ -2,6 +2,7 @@ import React from 'react';
 import { Truck, AlertTriangle } from 'lucide-react';
 import { getCompactShippingNotice, INTERNATIONAL_SHIPPING_FEE_BDT } from '../lib/shippingConfig';
 import { useGlobalCurrency } from '../lib/currencyConfig';
+import { BrandLogoStrip } from './BrandLogo';
 
 interface CompactShippingNoticeProps {
   countryCode: string;
@@ -67,15 +68,29 @@ export const CompactShippingNotice: React.FC<CompactShippingNoticeProps> = ({
       className={`mt-2 rounded-[4px] border border-white/15 bg-[#111114] px-3 py-2 text-xs text-neutral-200 leading-relaxed break-words ${className}`}
     >
       <div className="flex items-start gap-2">
-        <Truck className="w-3.5 h-3.5 text-neutral-300 shrink-0 mt-0.5" />
-        <div className="min-w-0">
-          <span className="font-medium text-white">
+        <Truck className="w-3.5 h-3.5 text-neutral-300 shrink-0 mt-0.5" aria-hidden="true" />
+        <div className="min-w-0 space-y-1.5">
+          <span className="font-medium text-white block">
             {isRental && notice.mode === 'bangladesh'
-              ? 'FREE Delivery (৳0) | Bangla QR Prepaid (No COD on Rental) | Steadfast / Pathao'
+              ? 'FREE Delivery (৳0) | Bangla QR Prepaid (No COD on Rental)'
               : notice.compactLine}
           </span>
+          <BrandLogoStrip
+            brands={notice.mode === 'bangladesh' ? ['steadfast', 'pathao'] : ['dhl', 'fedex']}
+            genericMethods={
+              notice.mode === 'bangladesh'
+                ? isRental
+                  ? [{ id: 'bangla-qr', label: 'Bangla QR Prepaid' }]
+                  : [{ id: 'cod', label: 'COD Eligible' }]
+                : []
+            }
+            size="xs"
+            surface="dark"
+            showLabels
+            ariaLabel={notice.mode === 'bangladesh' ? 'Bangladesh Couriers' : 'International Couriers'}
+          />
           {notice.mode === 'international' && (
-            <span className="block text-[11px] text-neutral-400 mt-0.5">
+            <span className="block text-[11px] text-neutral-400">
               Subject to carrier, customs, local laws &amp; Starlink regional eligibility.
             </span>
           )}

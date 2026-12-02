@@ -1,6 +1,7 @@
 import React from 'react';
 import {
-  OFFICIAL_BRAND_LOGO_JPG,
+  OFFICIAL_BRAND_LOGO_PNG,
+  OFFICIAL_BRAND_LOGO_WEBP,
   OFFICIAL_DSLINK_MARK_PNG,
   OFFICIAL_DSLINK_MARK_WEBP,
 } from '../lib/productMedia';
@@ -9,7 +10,7 @@ export interface DSLinkLogoProps {
   /**
    * circular: crisp circular icon mark only
    * compact: circular icon mark + visible brand/product text label (ideal for mobile & desktop headers)
-   * wordmark: full horizontal DEVSPARK LINK banner with circular mark fallback
+   * wordmark: full horizontal DEVSPARK LINK banner with natural aspect ratio and height: auto
    */
   variant?: 'circular' | 'compact' | 'wordmark';
   /** Visible text label rendered beside the circular mark in compact mode (e.g. "DSLink Pay", "DSLink Retailer") */
@@ -42,16 +43,18 @@ export const DSLinkLogo: React.FC<DSLinkLogoProps> = ({
 
   if (variant === 'wordmark') {
     return (
-      <span className={`inline-flex items-center min-w-0 ${className}`}>
-        <span className="inline-flex items-center min-w-0">
+      <span className={`inline-flex items-center min-w-0 max-w-full ${className}`}>
+        <picture className="inline-flex items-center min-w-0 max-w-full">
+          <source srcSet={OFFICIAL_BRAND_LOGO_WEBP} type="image/webp" />
           <img
-            src={OFFICIAL_BRAND_LOGO_JPG}
-            alt="DSLink home"
-            width={154}
-            height={37}
-            className="max-w-[130px] sm:max-w-none h-7 sm:h-8 w-auto object-contain rounded shrink"
+            src={OFFICIAL_BRAND_LOGO_PNG}
+            alt="DevSpark Link — DSLink home"
+            width={292}
+            height={56}
+            decoding="async"
+            className="w-[144px] min-[375px]:w-[156px] sm:w-[176px] md:w-[192px] max-w-full h-auto object-contain object-left rounded-[3px] block"
           />
-        </span>
+        </picture>
       </span>
     );
   }

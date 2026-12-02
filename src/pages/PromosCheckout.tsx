@@ -22,6 +22,7 @@ import {
 import { useGlobalCurrency } from '../lib/currencyConfig';
 import { CompactShippingNotice } from '../components/CompactShippingNotice';
 import { Footer } from '../components/Footer';
+import { BrandLogoStrip } from '../components/BrandLogo';
 import {
   CustomerOrderFieldErrors,
   focusFirstInvalidOrderField,
@@ -71,6 +72,7 @@ export function PromosCheckoutPage({ onNavigate }: PromosCheckoutProps) {
 
   const [selectedProductId, setSelectedProductId] = useState<PromoPurchaseId>(initialSelected);
   const [quantity, setQuantity] = useState<number>(1);
+  const [selectedServicePlanId, setSelectedServicePlanId] = useState<string>('');
 
   // Strictly 3 mandatory customer fields
   const [fullName, setFullName] = useState('');
@@ -215,6 +217,7 @@ export function PromosCheckoutPage({ onNavigate }: PromosCheckoutProps) {
       discount: 0,
       quantity,
       totalAmount,
+      ...(selectedServicePlanId ? { servicePlanId: selectedServicePlanId } : { servicePlanId: null }),
       orderDate: new Date().toISOString(),
       ...trackingParams,
     };
@@ -283,11 +286,11 @@ export function PromosCheckoutPage({ onNavigate }: PromosCheckoutProps) {
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
           <a href="/" className="flex items-center gap-2 shrink min-w-0">
             <img
-              src="/assets/brand/devspark-logo.jpg"
+              src="/assets/brand/devspark-logo.png?v=20261201"
               alt="DEVSPARK LINK (DSLINK) — DEV SPARK SOFT LIMITED"
-              width={308}
-              height={74}
-              className="w-[136px] min-[375px]:w-[154px] sm:w-[178px] md:w-[194px] max-w-full h-auto aspect-[308/74] object-contain object-left block"
+              width={292}
+              height={56}
+              className="w-[144px] min-[375px]:w-[156px] sm:w-[176px] md:w-[192px] max-w-full h-auto object-contain object-left block"
             />
           </a>
           <div className="flex items-center gap-1.5 sm:gap-2 text-xs shrink-0">
@@ -526,6 +529,36 @@ export function PromosCheckoutPage({ onNavigate }: PromosCheckoutProps) {
                   </div>
                 </div>
 
+                {/* Optional Service Package Selector for Purchase Kits */}
+                <div className="rounded-lg border border-white/15 bg-white/[0.03] p-3 space-y-1.5">
+                  <label
+                    htmlFor="promo-service-plan"
+                    className="block text-xs font-semibold text-neutral-200"
+                  >
+                    সার্ভিস প্যাকেজ (ঐচ্ছিক / Optional)
+                  </label>
+                  <select
+                    id="promo-service-plan"
+                    value={selectedServicePlanId}
+                    onChange={(e) => setSelectedServicePlanId(e.target.value)}
+                    className="w-full min-h-[42px] bg-[#111113] border border-white/20 focus:border-cyan-400 rounded-lg px-3 py-2 text-white outline-none text-xs"
+                  >
+                    <option value="">শুধু কিট কিনুন (প্যাকেজ ছাড়া — ৳0)</option>
+                    {isBdOnlyVariant ? (
+                      <>
+                        <option value="residential-lite">Residential Lite — ৳4,200/মাস (আলাদা বিল)</option>
+                        <option value="residential">Residential — ৳6,000/মাস (আলাদা বিল)</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="residential-lite">Residential Lite — ৳4,200/মাস (আলাদা বিল)</option>
+                        <option value="residential">Residential — ৳6,000/মাস (আলাদা বিল)</option>
+                        <option value="roam-unlimited">Roam Unlimited — ৳12,000/মাস (আলাদা বিল)</option>
+                      </>
+                    )}
+                  </select>
+                </div>
+
                 <CompactShippingNotice
                   countryCode={countryCode}
                   onInquiryClick={() => {
@@ -674,10 +707,8 @@ export function PromosCheckoutPage({ onNavigate }: PromosCheckoutProps) {
                     </span>
                     <span className="shrink-0">{formatBdt(subtotalAmount)}</span>
                   </div>
-                  <div className="flex justify-between gap-2 text-neutral-300">
-                    <span>
-                      Shipping ({countryCode === 'BD' ? 'Steadfast / Pathao' : 'DHL / FedEx'})
-                    </span>
+                  <div className="flex justify-between gap-2 text-neutral-300 items-center">
+                    <span>Shipping</span>
                     <span className="shrink-0">
                       {shippingFee === 0 ? '৳0 (FREE)' : formatBdt(shippingFee)}
                     </span>
@@ -692,6 +723,26 @@ export function PromosCheckoutPage({ onNavigate }: PromosCheckoutProps) {
                         </span>
                       )}
                     </span>
+                  </div>
+                  <div className="pt-2 border-t border-white/10 font-sans space-y-1.5">
+                    <BrandLogoStrip
+                      brands={
+                        countryCode === 'BD'
+                          ? ['steadfast', 'pathao', 'bkash', 'nagad', 'rocket']
+                          : ['dhl', 'fedex', 'visa', 'mastercard', 'amex']
+                      }
+                      genericMethods={
+                        countryCode === 'BD'
+                          ? [
+                              { id: 'cod', label: 'COD' },
+                              { id: 'bangla-qr', label: 'Bangla QR' },
+                            ]
+                          : []
+                      }
+                      size="xs"
+                      surface="dark"
+                      ariaLabel="Active Courier and Payment Options"
+                    />
                   </div>
                 </div>
 

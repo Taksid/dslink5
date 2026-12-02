@@ -11,21 +11,26 @@ import {
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { PromotionalCoverHero } from '../components/ResponsiveMarketingImage';
+import { RoamUnlimitedKitEligibilityCheck } from '../components/ProductPlansAndReviews';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import { useGlobalCurrency } from '../lib/currencyConfig';
-import { useCentralPricing } from '../lib/pricingConfig';
+import { formatBdt, formatBdtBn, useCentralPricing } from '../lib/pricingConfig';
 import { addItemToCart } from '../lib/cartStore';
 import { SHIPPING_COUNTRIES } from '../lib/shippingConfig';
 
 interface RoamingPackage {
   id: string;
   name: string;
+  nameBn?: string;
   tier: string;
   monthlyPriceBdt: number;
   dataCap: string;
   coverage: string;
   eligibleFor90DayGuarantee: boolean;
+  isNew?: boolean;
+  requiresOlderKitIdVerification?: boolean;
   description: string;
+  descriptionBn?: string;
 }
 
 interface RoamingGuaranteePageProps {
@@ -39,7 +44,8 @@ export const RoamingGuaranteePage: React.FC<RoamingGuaranteePageProps> = ({
   onNavigate,
   onBackToMainSite,
 }) => {
-  const { t } = useGeoLanguage();
+  const { language, t } = useGeoLanguage();
+  const isBn = language === 'bn';
   const { formatPrice } = useGlobalCurrency();
   const { standard4xPrice, miniKitPrice } = useCentralPricing();
 
@@ -48,7 +54,7 @@ export const RoamingGuaranteePage: React.FC<RoamingGuaranteePageProps> = ({
 
   // Eligibility + Refund Claim state
   const [kitType, setKitType] = useState<'purchase' | 'rental'>('purchase');
-  const [roamingPackageId, setRoamingPackageId] = useState('roam-unlimited-regional');
+  const [roamingPackageId, setRoamingPackageId] = useState('roam-30-days');
   const [activationDate, setActivationDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() - 14);
@@ -189,12 +195,11 @@ export const RoamingGuaranteePage: React.FC<RoamingGuaranteePageProps> = ({
       />
 
       <main className="flex-1 w-full max-w-[1150px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-10">
-        {/* Merged Promotional Cover Hero */}
+        {/* Full-Frame Uncropped Roaming Hero with In-Banner Empty-Space HTML Overlay */}
         <PromotionalCoverHero
           mediaKey="maritime-ocean-roaming"
-          mobileObjectPositionClass="object-[76%_24%]"
-          desktopObjectPositionClass="md:object-[54%_38%]"
-          desktopScrimBackground="linear-gradient(106deg, rgba(4,7,12,0.90) 0%, rgba(4,7,12,0.68) 40%, rgba(4,7,12,0.18) 62%, rgba(4,7,12,0.03) 80%)"
+          overlayZone="top-left"
+          testId="roaming-hero-section"
           heading={
             initialSection === 'refund'
               ? t('refund.title', '90-Day Roaming Money-Back Guarantee')
@@ -211,65 +216,107 @@ export const RoamingGuaranteePage: React.FC<RoamingGuaranteePageProps> = ({
 
         {/* Roaming Packages Grid */}
         <section className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <Globe className="w-5 h-5 text-white" />
-              <span>Available Starlink Roaming Packages</span>
+              <span>
+                {isBn ? 'প্রযোজ্য Starlink রোমিং প্ল্যান' : 'Available Starlink Roaming Packages'}
+              </span>
             </h2>
-            <span className="text-xs text-neutral-400">Monthly subscription billed separately</span>
+            <span className="text-xs text-neutral-400">
+              {isBn
+                ? 'কিটের এককালীন দাম আলাদা · মাসিক প্ল্যান ফি আলাদাভাবে প্রযোজ্য'
+                : 'One-time kit price separate · Monthly subscription billed separately'}
+            </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {packages.map((pkg) => (
-              <div
-                key={pkg.id}
-                className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 flex flex-col justify-between space-y-4"
-              >
-                <div className="space-y-2">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
-                    {pkg.tier}
-                  </div>
-                  <h3 className="text-base font-bold text-white">{pkg.name}</h3>
-                  <div className="text-2xl font-mono font-bold text-white tabular-nums">
-                    {formatPrice(pkg.monthlyPriceBdt)}
-                    <span className="text-xs font-normal text-neutral-400"> /month</span>
-                  </div>
-                  <p className="text-xs text-neutral-300 leading-relaxed">{pkg.description}</p>
-                  <div className="pt-2 space-y-1 text-[11px] text-neutral-400 border-t border-white/10">
-                    <div>
-                      <strong className="text-neutral-200">Data:</strong> {pkg.dataCap}
+            {packages.map((pkg) => {
+              const title = isBn && pkg.nameBn ? pkg.nameBn : pkg.name;
+              const desc = isBn && pkg.descriptionBn ? pkg.descriptionBn : pkg.description;
+              const monthlyLabel = isBn
+                ? formatBdtBn(pkg.monthlyPriceBdt)
+                : formatBdt(pkg.monthlyPriceBdt);
+
+              return (
+                <div
+                  key={pkg.id}
+                  data-testid={`roaming-pkg-card-${pkg.id}`}
+                  className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-2.5">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
+                      {pkg.tier}
                     </div>
-                    <div>
-                      <strong className="text-neutral-200">Coverage:</strong> {pkg.coverage}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-bold text-white">{title}</h3>
+                      {pkg.isNew && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-cyan-400 text-[#04131a]">
+                          {isBn ? 'নতুন' : 'New'}
+                        </span>
+                      )}
                     </div>
-                    {pkg.eligibleFor90DayGuarantee && (
-                      <div className="text-emerald-300 font-medium pt-1">
-                        ✓ Eligible for 90-Day Roaming Money-Back Guarantee (Purchased Kits Only)
+                    <div className="text-2xl font-mono font-bold text-white tabular-nums">
+                      {monthlyLabel}
+                      <span className="text-xs font-normal text-neutral-400">
+                        {isBn ? ' / মাস' : ' /month'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-200 leading-relaxed">{desc}</p>
+                    <div className="pt-2 space-y-1 text-[11px] text-neutral-400 border-t border-white/10">
+                      <div>
+                        <strong className="text-neutral-200">
+                          {isBn ? 'ডেটা / সীমা:' : 'Data / Limit:'}
+                        </strong>{' '}
+                        {pkg.dataCap}
                       </div>
+                      <div>
+                        <strong className="text-neutral-200">
+                          {isBn ? 'কভারেজ:' : 'Coverage:'}
+                        </strong>{' '}
+                        {pkg.coverage}
+                      </div>
+                      {pkg.eligibleFor90DayGuarantee && (
+                        <div className="text-emerald-300 font-medium pt-1">
+                          ✓ Eligible for 90-Day Roaming Money-Back Guarantee (Purchased Kits Only)
+                        </div>
+                      )}
+                    </div>
+
+                    {pkg.requiresOlderKitIdVerification && (
+                      <RoamUnlimitedKitEligibilityCheck
+                        productName={title}
+                        language={language}
+                        onNavigate={onNavigate}
+                      />
                     )}
                   </div>
-                </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-3 border-t border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => handleBundleAddToCart(pkg, 'starlink-standard-4x')}
-                    className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-[4px] bg-white hover:bg-neutral-200 text-black font-bold text-[11px] cursor-pointer"
-                  >
-                    <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                    <span>{addedId === `${pkg.id}-starlink-standard-4x` ? 'Added!' : '+ Standard 4X'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleBundleAddToCart(pkg, 'starlink-mini-kit')}
-                    className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-[4px] border border-white/25 hover:bg-white/10 text-white font-semibold text-[11px] cursor-pointer"
-                  >
-                    <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                    <span>{addedId === `${pkg.id}-starlink-mini-kit` ? 'Added!' : '+ Mini Kit'}</span>
-                  </button>
+                  <div className="grid grid-cols-2 gap-2 pt-3 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => handleBundleAddToCart(pkg, 'starlink-standard-4x')}
+                      className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-[4px] bg-white hover:bg-neutral-200 text-black font-bold text-[11px] cursor-pointer"
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {addedId === `${pkg.id}-starlink-standard-4x` ? 'Added!' : '+ Standard 4X'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBundleAddToCart(pkg, 'starlink-mini-kit')}
+                      className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-[4px] border border-white/25 hover:bg-white/10 text-white font-semibold text-[11px] cursor-pointer"
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {addedId === `${pkg.id}-starlink-mini-kit` ? 'Added!' : '+ Mini Kit'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
 

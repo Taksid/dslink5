@@ -29,6 +29,8 @@ export default defineConfig(({ command }) => {
             'offline.html',
             'assets/brand/dslink-mark.png',
             'assets/brand/dslink-mark.webp',
+            'assets/brand/devspark-logo.png',
+            'assets/brand/devspark-logo.webp',
             'assets/pwa/retailer-icon-192.png',
             'assets/pwa/retailer-icon-512.png',
             'assets/pwa/retailer-icon-maskable-512.png',
@@ -36,8 +38,9 @@ export default defineConfig(({ command }) => {
           ],
           workbox: {
             maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
-            globPatterns: ['**/*.{js,css,html,ico,png,jpg,webp,svg,woff,woff2}'],
-            globIgnores: ['**/assets/aistudio/**'],
+            // Precache hashed static assets only (not mutable HTML pages) so new deploys load immediately in installed PWAs
+            globPatterns: ['**/*.{js,css,ico,png,jpg,webp,svg,woff,woff2}'],
+            globIgnores: ['**/assets/aistudio/**', '**/dslink.html', '**/devsparksoft.html'],
             cleanupOutdatedCaches: true,
             clientsClaim: true,
             skipWaiting: true,
@@ -55,12 +58,13 @@ export default defineConfig(({ command }) => {
               /^\/sitemap\.xml$/i,
               /^\/manifest\.json$/i,
               /^\/retailer-manifest\.json$/i,
-              /^\/(bn|my|zh-hans)(\/|$)/i,
+              /^\/sw\.js$/i,
+              /^\/workbox-/i,
             ],
             runtimeCaching: [
               {
-                // STRICT PRIVACY & FRESHNESS: Never cache APIs (orders, KYC, pricing, checkout, payment links, courier/Steadfast)
-                // or authenticated/transactional app routes in service worker caches.
+                // STRICT PRIVACY & FRESHNESS: Never cache APIs, DSLink Pay, checkout, cart,
+                // retailer login/portal, or SEO/manifest endpoints in Service Worker caches.
                 urlPattern: ({ url }) =>
                   /^\/api\//i.test(url.pathname) ||
                   /^\/pay(\/|$)/i.test(url.pathname) ||
@@ -69,28 +73,45 @@ export default defineConfig(({ command }) => {
                   /^\/checkout(\/|$)/i.test(url.pathname) ||
                   /^\/account(\/|$)/i.test(url.pathname) ||
                   /^\/track(\/|$)/i.test(url.pathname) ||
-                  /^\/retailer\/(portal|login|set-password)(\/|$)/i.test(url.pathname),
+                  /^\/retailer\/(portal|login|set-password)(\/|$)/i.test(url.pathname) ||
+                  /^\/(robots\.txt|sitemap\.xml|manifest\.json|retailer-manifest\.json)$/i.test(
+                    url.pathname
+                  ),
                 handler: 'NetworkOnly',
               },
               {
-                // Public informational storefront & public retailer landing pages: network-first with 3s timeout
+                // All public SPA navigations (/, /retailer, /kits/*, /rental, /BD/*, /bn/*, etc.):
+                // Network-first so installed PWAs always receive fresh deploys, and NEVER cache redirect responses.
                 urlPattern: ({ request, url }) =>
                   request.mode === 'navigate' &&
-                  (/^\/($|bn|my|zh-hans|rental|promos|legal|rental-policy|kits|packages|retailer$)/i.test(
-                    url.pathname
-                  ) ||
-                    /^\/BD(\/(en|bn))?\/?$/i.test(url.pathname)),
+                  !/^\/(api|pay|admin|cart|checkout|account|track)(\/|$)/i.test(url.pathname) &&
+                  !/^\/retailer\/(portal|login|set-password)(\/|$)/i.test(url.pathname),
                 handler: 'NetworkFirst',
                 options: {
-                  cacheName: 'dslink-public-pages-v2',
-                  networkTimeoutSeconds: 3,
+                  cacheName: 'dslink-public-pages-v3',
+                  networkTimeoutSeconds: 4,
                   expiration: {
-                    maxEntries: 25,
-                    maxAgeSeconds: 60 * 60 * 24 * 3, // 3 days
+                    maxEntries: 30,
+                    maxAgeSeconds: 60 * 60 * 24, // 24 hours max fallback
                   },
                   cacheableResponse: {
                     statuses: [200],
                   },
+                  plugins: [
+                    {
+                      cacheWillUpdate: async ({ response }: { response: Response }) => {
+                        if (
+                          !response ||
+                          response.status !== 200 ||
+                          response.type !== 'basic' ||
+                          response.redirected
+                        ) {
+                          return null;
+                        }
+                        return response;
+                      },
+                    },
+                  ],
                 },
               },
               {
@@ -104,10 +125,10 @@ export default defineConfig(({ command }) => {
                   !url.pathname.startsWith('/api/'),
                 handler: 'StaleWhileRevalidate',
                 options: {
-                  cacheName: 'dslink-public-media-v2',
+                  cacheName: 'dslink-public-media-v3',
                   expiration: {
                     maxEntries: 60,
-                    maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
+                    maxAgeSeconds: 60 * 60 * 24 * 14, // 14 days
                   },
                   cacheableResponse: {
                     statuses: [200],
