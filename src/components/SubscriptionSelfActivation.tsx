@@ -1,6 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { doc, updateDoc, collection, query, where, getDocs, setDoc, getDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { formatStarlinkKitNumber, scanKitNumberFromImage, isValidKitNumber } from '../utils/kitOcrService';
@@ -104,33 +102,35 @@ export const SubscriptionSelfActivation: React.FC = () => {
       return;
     }
 
+    const storageKey = `dslink_self_activation_${String(user.uid || user.email).toLowerCase()}`;
     const fetchSubData = async () => {
       setLoading(true);
       try {
-        const docId = user.uid || user.email || 'anonymous';
-        const subDocRef = doc(db, 'subscriptions', docId);
-        const subSnap = await getDoc(subDocRef).catch(() => null);
-
-        if (subSnap && subSnap.exists()) {
-          const data = subSnap.data();
+        const cachedRaw = typeof window !== 'undefined' ? window.localStorage.getItem(storageKey) : null;
+        if (cachedRaw) {
+          const data = JSON.parse(cachedRaw);
           setSubData(data);
           if (data.starlinkKitNumber) setKitNumberInput(data.starlinkKitNumber);
           if (data.phone) setUserPhone(data.phone);
           if (data.address) setAddress(data.address);
           if (data.planId) setSelectedPlanId(data.planId);
         } else {
-          // Check orders collection for existing kit numbers or orders
-          const ordersQ = query(collection(db, 'orders'), where('email', '==', user.email));
-          const orderSnap = await getDocs(ordersQ).catch(() => ({ docs: [] } as any));
-
-          if (orderSnap.docs && orderSnap.docs.length > 0) {
-            const latestOrder = orderSnap.docs[0].data();
-            if (latestOrder.kitNumber || latestOrder.starlinkKitNumber) {
-              const kit = latestOrder.kitNumber || latestOrder.starlinkKitNumber;
-              setKitNumberInput(kit);
+          const res = await fetch('/api/orders').catch(() => null);
+          const json = res && res.ok ? await res.json().catch(() => null) : null;
+          const orders = Array.isArray(json?.orders) ? json.orders : [];
+          const matchedOrder = orders.find(
+            (o: any) =>
+              String(o.email || o.customerEmail || '').toLowerCase() ===
+              String(user.email || '').toLowerCase()
+          );
+          if (matchedOrder) {
+            if (matchedOrder.kitNumber || matchedOrder.starlinkKitNumber) {
+              setKitNumberInput(matchedOrder.kitNumber || matchedOrder.starlinkKitNumber);
             }
-            if (latestOrder.phone) setUserPhone(latestOrder.phone);
-            if (latestOrder.address) setAddress(latestOrder.address);
+            if (matchedOrder.phone || matchedOrder.customerPhone) {
+              setUserPhone(matchedOrder.phone || matchedOrder.customerPhone);
+            }
+            if (matchedOrder.address) setAddress(matchedOrder.address);
           }
         }
       } catch (err) {
@@ -219,20 +219,9 @@ export const SubscriptionSelfActivation: React.FC = () => {
         updatedAt: now.toISOString()
       };
 
-      // Persist to Firestore
-      const subDocRef = doc(db, 'subscriptions', user?.uid || user?.email || 'guest');
-      await setDoc(subDocRef, subscriptionRecord, { merge: true });
-
-      // Update User Profile Status
-      if (user?.uid) {
-        const userDocRef = doc(db, 'users', user.uid);
-        await updateDoc(userDocRef, {
-          starlinkKitNumber: formattedKit,
-          subscriptionStatus: 'active',
-          subscriptionExpiresAt: expiresAt.toISOString(),
-          phone: userPhone.trim(),
-          address: address.trim()
-        }).catch(() => null);
+      const storageKey = `dslink_self_activation_${String(user?.uid || user?.email || 'guest').toLowerCase()}`;
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(storageKey, JSON.stringify(subscriptionRecord));
       }
 
       setSubData(subscriptionRecord);
@@ -250,10 +239,12 @@ export const SubscriptionSelfActivation: React.FC = () => {
     if (!subData) return;
     setUpdatingAction(true);
     try {
-      const newStatus = !subData.autoRenew;
-      const subDocRef = doc(db, 'subscriptions', user?.uid || user?.email || 'guest');
-      await updateDoc(subDocRef, { autoRenew: newStatus, updatedAt: new Date().toISOString() });
-      setSubData((prev: any) => ({ ...prev, autoRenew: newStatus }));
+      const next = { ...subData, autoRenew: !subData.autoRenew, updatedAt: new Date().toISOString() };
+      const storageKey = `dslink_self_activation_${String(user?.uid || user?.email || 'guest').toLowerCase()}`;
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(storageKey, JSON.stringify(next));
+      }
+      setSubData(next);
     } catch (err) {
       console.warn(err);
     } finally {
@@ -267,9 +258,12 @@ export const SubscriptionSelfActivation: React.FC = () => {
     setUpdatingAction(true);
     try {
       const nextStatus = subData.status === 'active' ? 'paused' : 'active';
-      const subDocRef = doc(db, 'subscriptions', user?.uid || user?.email || 'guest');
-      await updateDoc(subDocRef, { status: nextStatus, updatedAt: new Date().toISOString() });
-      setSubData((prev: any) => ({ ...prev, status: nextStatus }));
+      const next = { ...subData, status: nextStatus, updatedAt: new Date().toISOString() };
+      const storageKey = `dslink_self_activation_${String(user?.uid || user?.email || 'guest').toLowerCase()}`;
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(storageKey, JSON.stringify(next));
+      }
+      setSubData(next);
     } catch (err) {
       console.warn(err);
     } finally {
@@ -283,17 +277,17 @@ export const SubscriptionSelfActivation: React.FC = () => {
     setUpdatingAction(true);
     try {
       const newPlan = STARLINK_PLANS.find(p => p.id === selectedPlanId);
-      const subDocRef = doc(db, 'subscriptions', user?.uid || user?.email || 'guest');
-      await updateDoc(subDocRef, { 
+      const next = {
+        ...subData,
         planId: selectedPlanId,
         planName: newPlan?.nameBn || 'Standard Plan',
-        updatedAt: new Date().toISOString()
-      });
-      setSubData((prev: any) => ({ 
-        ...prev, 
-        planId: selectedPlanId, 
-        planName: newPlan?.nameBn || 'Standard Plan' 
-      }));
+        updatedAt: new Date().toISOString(),
+      };
+      const storageKey = `dslink_self_activation_${String(user?.uid || user?.email || 'guest').toLowerCase()}`;
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(storageKey, JSON.stringify(next));
+      }
+      setSubData(next);
       setShowPlanChangeModal(false);
       setSuccessMsg('আপনার প্যাকেজ সফলভাবে আপডেট করা হয়েছে।');
     } catch (err) {

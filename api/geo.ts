@@ -1,11 +1,46 @@
-import { normalizeValidIsoCountry } from '../src/lib/heroGeoCopy';
-
 const VARY_GEO_HEADERS =
   'cf-ipcountry, x-vercel-ip-country, x-appengine-country, cloudfront-viewer-country, fastly-client-country, x-country-code';
 
+const INVALID_COUNTRY_SENTINELS = new Set([
+  'XX',
+  'ZZ',
+  'T1',
+  'A1',
+  'A2',
+  'O1',
+  'EU',
+  'UN',
+  'QO',
+  'EZ',
+  'XA',
+  'XB',
+  'AN',
+  'AP',
+]);
+
+function normalizeValidIsoCountry(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const code = raw.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return null;
+  if (INVALID_COUNTRY_SENTINELS.has(code)) return null;
+  try {
+    if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+      const enNames = new Intl.DisplayNames(['en'], { type: 'region' });
+      const resolved = enNames.of(code);
+      if (resolved && resolved.toUpperCase() !== code && !/unknown region/i.test(resolved)) {
+        return code;
+      }
+      return null;
+    }
+  } catch {
+    // fallback below
+  }
+  return code;
+}
+
 /**
  * Edge / serverless country-level geolocation endpoint.
- * Reads ONLY trusted hosting platform headers (never collects, logs, or returns raw IP addresses).
+ * Self-contained (zero relative TS imports) for reliable Node ESM execution on Vercel.
  */
 export default function handler(req: any, res: any) {
   const headers = req?.headers || {};

@@ -516,6 +516,11 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
           'Low DC power consumption for portable, travel, and field deployments',
           'IP67 weather-resistant enclosure built for outdoor reliability',
         ]
+      : activeMediaRecord?.specsSummary && activeMediaRecord.specsSummary.length > 0
+      ? [
+          ...activeMediaRecord.specsSummary,
+          'Genuine Starlink hardware supplied by Dev Spark Soft Limited (DSLink) with official PDF sales invoice',
+        ]
       : [
           'Genuine Starlink hardware supplied by Dev Spark Soft Limited (DSLink)',
           'Server-validated pricing with official PDF sales invoice',

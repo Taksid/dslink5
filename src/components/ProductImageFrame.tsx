@@ -217,7 +217,9 @@ export const ProductImageFrame: React.FC<ProductImageFrameProps> = ({
   }
 
   const useWebpPicture =
-    Boolean(activePhoto?.webpSrcSet) && activeSrc === activePhoto?.fallbackSrc;
+    Boolean(activePhoto?.webpSrcSet && /\.webp/i.test(activePhoto.webpSrcSet)) &&
+    activeSrc === activePhoto?.fallbackSrc;
+  const isDarkSurface = activePhoto?.surface === 'dark';
 
   return (
     <div
@@ -225,7 +227,11 @@ export const ProductImageFrame: React.FC<ProductImageFrameProps> = ({
       data-product-image-frame="true"
       data-approved-photo="true"
     >
-      <div className="w-full h-full flex items-center justify-center bg-white">
+      <div
+        className={`w-full h-full flex items-center justify-center ${
+          isDarkSurface ? 'bg-[#1c1e22]' : 'bg-white'
+        }`}
+      >
         {useWebpPicture && activePhoto ? (
           <picture className="w-full h-full flex items-center justify-center">
             <source type="image/webp" srcSet={activePhoto.webpSrcSet} sizes={sizes} />
@@ -253,7 +259,7 @@ export const ProductImageFrame: React.FC<ProductImageFrameProps> = ({
             fetchPriority={eager ? 'high' : undefined}
             referrerPolicy="no-referrer"
             onError={handleImageError}
-            className={`w-full h-full ${fit === 'cover' ? 'object-cover' : `object-contain ${paddingClass}`} select-none`}
+            className={`w-full h-full ${fit === 'cover' ? 'object-cover' : `object-contain ${isDarkSurface ? 'p-1' : paddingClass}`} select-none`}
           />
         )}
       </div>

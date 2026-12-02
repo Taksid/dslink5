@@ -3,6 +3,32 @@ import express from "express";
 import path from "path";
 import { GoogleGenAI } from "@google/genai";
 import { Resend } from "resend";
+import {
+  createSignedPaymentProofUrl,
+  fetchCheckoutDraftFromSupabase,
+  fetchCustomerOrdersFromSupabase,
+  fetchOrderFromSupabase,
+  fetchOrdersFromSupabase,
+  fetchPaymentProofByIdFromSupabase,
+  fetchPaymentRequestByTokenFromSupabase,
+  findOrderByIdempotencyKeyInSupabase,
+  findPaymentRequestByIdempotencyKeyFromSupabase,
+  getSupabaseAdminClient,
+  getSupabasePublicServerClient,
+  getSupabaseServerConfig,
+  isSupabaseServerConfigured,
+  persistCheckoutDraftToSupabase,
+  persistOrderToSupabase,
+  persistPaymentAuditLogToSupabase,
+  persistPaymentProofToSupabase,
+  persistPaymentRequestToSupabase,
+  persistSupportTicketToSupabase,
+  PRIVATE_PAYMENT_PROOFS_BUCKET,
+  updatePaymentProofStatusInSupabase,
+  uploadPaymentProofToPrivateStorage,
+  verifySupabaseBearerAdmin,
+  verifySupabaseBearerUser,
+} from "./src/lib/supabaseServer";
 import fs from "fs";
 import os from "os";
 import crypto from "crypto";
@@ -225,7 +251,9 @@ const configuredFirestoreDatabaseId =
     : "(default)";
 
 let firestoreDbInstance: Firestore | null = null;
-let firestoreAvailability: "unknown" | "available" | "unavailable" = "unknown";
+// Supabase is now the primary backend; keep legacy Firestore disabled unless explicitly opted in.
+let firestoreAvailability: "unknown" | "available" | "unavailable" =
+  process.env.ENABLE_LEGACY_FIRESTORE === "true" ? "unknown" : "unavailable";
 let firestoreProbePromise: Promise<Firestore | null> | null = null;
 
 const disableFirestoreGracefully = (reason: string) => {
@@ -442,8 +470,149 @@ interface ServerPaymentRequestRecord {
     paymentPurpose: string;
     idempotencyKey?: string;
   };
+  customerUserId?: string;
+  customerEmail?: string;
+  paymentProofs?: Array<{
+    id: string;
+    fileName: string;
+    mimeType: string;
+    fileSizeBytes: number;
+    status: "pending_verification" | "verified" | "rejected";
+    uploadedAt: string;
+    verifiedBy?: string;
+    verifiedAt?: string;
+    rejectionReason?: string;
+    storageBacked: boolean;
+  }>;
   createdAt: string;
   updatedAt: string;
+}
+
+interface ServerPaymentProofRecord {
+  id: string;
+  paymentRequestId: string;
+  orderId?: string;
+  draftId?: string;
+  customerUserId?: string;
+  customerEmail?: string;
+  storageBucket: string;
+  storagePath: string;
+  fileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  trxId?: string;
+  paymentMethod?: string;
+  expectedAmount: number;
+  currency: string;
+  status: "pending_verification" | "verified" | "rejected";
+  verifiedBy?: string;
+  verifiedAt?: string;
+  rejectionReason?: string;
+  storageBacked: boolean;
+  localPreviewDataUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const inMemoryPaymentProofs: ServerPaymentProofRecord[] = [];
+
+const ALLOWED_PROOF_MIME_TYPES: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "application/pdf": "pdf",
+};
+const MAX_PAYMENT_PROOF_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function matchesProofMagicBytes(buf: Buffer, mimeType: string): boolean {
+  if (!buf || buf.length < 4) return false;
+  if (mimeType === "image/jpeg") {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mimeType === "image/png") {
+    return (
+      buf.length >= 8 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
+  }
+  if (mimeType === "image/webp") {
+    return (
+      buf.length >= 12 &&
+      buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buf.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  if (mimeType === "application/pdf") {
+    return buf.subarray(0, 5).toString("ascii") === "%PDF-";
+  }
+  return false;
+}
+
+function parseAndValidatePaymentProofUpload(input: any):
+  | { ok: true; buffer: Buffer; mimeType: string; safeFileName: string; displayFileName: string; fileSizeBytes: number }
+  | { ok: false; error: string } {
+  if (!input || typeof input !== "object") {
+    return { ok: false, error: "Invalid payment proof payload." };
+  }
+  const rawDataUrl = String(input.dataUrl || input.base64 || "").trim();
+  const declaredMime = String(input.mimeType || "").trim().toLowerCase();
+  const rawName = String(input.fileName || "payment-proof").trim();
+
+  let mimeType = declaredMime;
+  let base64Body = rawDataUrl;
+  const dataUrlMatch = /^data:([a-z0-9/+.-]+);base64,([a-z0-9+/=\s]+)$/i.exec(rawDataUrl);
+  if (dataUrlMatch) {
+    mimeType = dataUrlMatch[1].toLowerCase();
+    base64Body = dataUrlMatch[2].replace(/\s+/g, "");
+  } else {
+    base64Body = rawDataUrl.replace(/\s+/g, "");
+  }
+
+  const ext = ALLOWED_PROOF_MIME_TYPES[mimeType];
+  if (!ext) {
+    return {
+      ok: false,
+      error: "Only JPG, PNG, WebP screenshots or PDF receipts are allowed for payment proof.",
+    };
+  }
+  if (!base64Body || base64Body.length > 7_500_000) {
+    return { ok: false, error: "Payment proof file is missing or exceeds the 5 MB size limit." };
+  }
+
+  const buffer = Buffer.from(base64Body, "base64");
+  if (!buffer.length || buffer.length > MAX_PAYMENT_PROOF_BYTES) {
+    return { ok: false, error: "Payment proof file must be between 1 byte and 5 MB." };
+  }
+  if (!matchesProofMagicBytes(buffer, mimeType)) {
+    return {
+      ok: false,
+      error: "Uploaded file contents do not match a valid JPG, PNG, WebP, or PDF payment receipt.",
+    };
+  }
+
+  const baseName = path
+    .basename(rawName)
+    .replace(/\.[^.]+$/, "")
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .replace(/_+/g, "_")
+    .slice(0, 64) || "payment_proof";
+  const safeFileName = `${baseName}.${ext}`;
+
+  return {
+    ok: true,
+    buffer,
+    mimeType,
+    safeFileName,
+    displayFileName: safeFileName,
+    fileSizeBytes: buffer.length,
+  };
 }
 
 let manualPayAdminPasswordRecord: { salt: string; hash: string } | null = null;
@@ -973,7 +1142,7 @@ const loadLocalStore = () => {
               variantType: canonical.variantType,
               detailUrl: canonical.detailUrl,
               price: normalizedPrice,
-              // Enforce approved DSLink product media only — scrub all legacy/mock/unapproved URLs
+              // Enforce approved DSLink product media only — scrub all legacy/mock/external hotlink URLs
               image: (() => {
                 const rawImg = typeof prod.image === "string" ? prod.image.trim() : "";
                 if (canonical.awaitingApprovedPhoto) {
@@ -982,7 +1151,8 @@ const loadLocalStore = () => {
                 if (
                   !rawImg ||
                   rawImg === "/assets/catalog/starlink-standard-4x-bd-residential.jpg" ||
-                  (!rawImg.startsWith("/assets/catalog/") && !rawImg.startsWith("https://i.ibb.co.com/")) ||
+                  rawImg.includes("i.ibb.co.com") ||
+                  (!rawImg.startsWith("/assets/catalog/") && !rawImg.includes(".supabase.co/storage/")) ||
                   rawImg.includes("/assets/products/") ||
                   rawImg.includes("starlink_rental_kit_showcase") ||
                   rawImg.includes("starlink_mini_rental_kit") ||
@@ -997,6 +1167,7 @@ const loadLocalStore = () => {
               parentImage: canonical.parentImage,
               fallbackImage: canonical.fallbackImage,
               imageAlt: canonical.imageAlt || prod.imageAlt,
+              officialSourceUrl: canonical.officialSourceUrl || prod.officialSourceUrl,
               referencePrice: canonical.referencePrice ?? prod.referencePrice,
             };
           } else {
@@ -1254,9 +1425,7 @@ const hydratePricingFromFirestore = async () => {
       }
     });
   } catch (err: any) {
-    if (isFirestoreUnavailableError(err)) {
-      disableFirestoreGracefully(err?.message || "hydration failed");
-    }
+    disableFirestoreGracefully(err?.message || "hydration failed");
   }
 };
 
@@ -1338,12 +1507,101 @@ const isAuthorizedAdminRequest = (req: express.Request): boolean => {
   if (adminEmail && AUTHORIZED_ADMIN_EMAILS.has(adminEmail)) {
     return true;
   }
-  const envSecret = process.env.ADMIN_API_SECRET;
+  const envSecret = String(process.env.ADMIN_API_SECRET || "").trim();
   const reqSecret = String(req.headers["x-admin-secret"] || "").trim();
-  if (envSecret && reqSecret && reqSecret === envSecret) {
-    return true;
+  if (envSecret && reqSecret && reqSecret.length === envSecret.length) {
+    try {
+      if (crypto.timingSafeEqual(Buffer.from(reqSecret), Buffer.from(envSecret))) {
+        return true;
+      }
+    } catch {
+      // ignore
+    }
   }
   return false;
+};
+
+/**
+ * Strict server-side admin verification for privileged account & staff endpoints.
+ * - If Authorization: Bearer <jwt> is present, verifies cryptographically via Supabase Auth + staff_profiles role.
+ *   A valid JWT for a non-admin role (e.g. agent/customer) is ALWAYS rejected (never falls back to header email).
+ * - Supports ADMIN_API_SECRET via x-admin-secret header (timing-safe).
+ * - In production on Vercel with Supabase configured, requires a verified Supabase Admin JWT or ADMIN_API_SECRET.
+ * - In local/preview dev (non-Vercel) without Authorization header, allows authorized admin email header.
+ */
+const verifyStrictAdminCaller = async (
+  req: express.Request
+): Promise<{
+  authorized: boolean;
+  actorEmail?: string;
+  actorUserId?: string;
+  role?: string;
+  authMethod?: "supabase_jwt" | "admin_secret" | "preview_admin_email";
+  error?: string;
+}> => {
+  const authHeader = String(req.headers.authorization || "").trim();
+  if (authHeader.toLowerCase().startsWith("bearer ")) {
+    const verified = await verifySupabaseBearerAdmin(authHeader, AUTHORIZED_ADMIN_EMAILS);
+    if (verified.ok) {
+      return {
+        authorized: true,
+        actorEmail: verified.email,
+        actorUserId: verified.userId,
+        role: verified.role || "admin",
+        authMethod: "supabase_jwt",
+      };
+    }
+    return {
+      authorized: false,
+      error: "Admin permission required. Your account does not have admin privileges.",
+    };
+  }
+
+  const envSecret = String(process.env.ADMIN_API_SECRET || "").trim();
+  const reqSecret = String(req.headers["x-admin-secret"] || "").trim();
+  if (envSecret && reqSecret && reqSecret.length === envSecret.length) {
+    try {
+      if (crypto.timingSafeEqual(Buffer.from(reqSecret), Buffer.from(envSecret))) {
+        return {
+          authorized: true,
+          actorEmail: String(req.headers["x-admin-email"] || ADMIN_NOTIFICATION_EMAIL)
+            .trim()
+            .toLowerCase(),
+          role: "admin",
+          authMethod: "admin_secret",
+        };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // On Vercel production with Supabase configured, require real Supabase Auth JWT or ADMIN_API_SECRET
+  const requireStrictToken =
+    process.env.VERCEL === "1" && isSupabaseServerConfigured() && process.env.ALLOW_HEADER_ADMIN_FALLBACK !== "true";
+  if (requireStrictToken) {
+    return {
+      authorized: false,
+      error: "Admin sign-in required. Sign in with an authorized Supabase admin account.",
+    };
+  }
+
+  const adminEmail = String(req.headers["x-admin-email"] || "")
+    .trim()
+    .toLowerCase();
+  if (adminEmail && AUTHORIZED_ADMIN_EMAILS.has(adminEmail)) {
+    return {
+      authorized: true,
+      actorEmail: adminEmail,
+      role: "admin",
+      authMethod: "preview_admin_email",
+    };
+  }
+
+  return {
+    authorized: false,
+    error: "Admin authorization required.",
+  };
 };
 
 const escapeEmailHtml = (val: unknown): string =>
@@ -1563,7 +1821,7 @@ async function startServer() {
     }
   );
 
-  app.use(express.json({ limit: "5mb" }));
+  app.use(express.json({ limit: "8mb" }));
 
   // Trusted-origin CORS & preflight handling for DSLink storefront/admin domains (never wildcard on authenticated routes)
   app.use("/api", (req, res, next) => {
@@ -1945,33 +2203,217 @@ async function startServer() {
     });
   });
 
-  // Safe non-PII Order Status Lookup (used by checkout return URLs & tracking; never mutates payment state)
-  app.get("/api/orders/:orderId/status", (req, res) => {
+  const isOrderOwnedByCustomer = (
+    order: any,
+    identity: { userId?: string; email?: string }
+  ): boolean => {
+    if (!order) return false;
+    const orderUid = String(order.customerUserId || order.customer_user_id || "").trim();
+    if (identity.userId && orderUid && orderUid === identity.userId) return true;
+    const orderEmail = String(order.customerEmail || order.email || "").trim().toLowerCase();
+    const userEmail = String(identity.email || "").trim().toLowerCase();
+    if (userEmail && orderEmail && orderEmail === userEmail) return true;
+    return false;
+  };
+
+  const toSafeCustomerOrderSummary = (order: any) => {
+    const linkedReqs = inMemoryPaymentRequests.filter((r) => r.orderId === order.orderId);
+    const proofs = linkedReqs.flatMap((r) => (Array.isArray(r.paymentProofs) ? r.paymentProofs : []));
+    return {
+      orderId: order.orderId,
+      invoiceNumber: order.invoiceNumber,
+      status: order.status,
+      paymentStatus: order.paymentStatus,
+      fulfillmentStatus: order.fulfillmentStatus || "Pending",
+      paymentMethod: order.paymentMethod,
+      countryCode: order.countryCode,
+      currency: order.currency || "BDT",
+      carriers: order.carriers || [],
+      productId: order.productId,
+      productName: order.productName,
+      items: order.items || [],
+      subtotal: order.subtotal,
+      shippingFee: order.shippingFee,
+      totalAmount: order.totalAmount,
+      paidAmount: order.paidAmount || 0,
+      remainingBalanceAmount: order.remainingBalanceAmount ?? order.totalAmount,
+      stripePaymentStatus: order.stripePaymentStatus,
+      paymentProofs: proofs,
+      createdAt: order.createdAt,
+    };
+  };
+
+  // Authenticated Customer "My Orders" endpoint (strictly returns ONLY the signed-in customer's own orders)
+  app.get("/api/my-orders", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const authUser = await verifySupabaseBearerUser(
+      req.headers.authorization,
+      AUTHORIZED_ADMIN_EMAILS
+    );
+    if (!authUser.authenticated) {
+      return res.status(401).json({
+        success: false,
+        error: "Sign in to view your orders.",
+      });
+    }
+
+    const dbOrders = await fetchCustomerOrdersFromSupabase({
+      userId: authUser.userId,
+      email: authUser.email,
+      limit: 50,
+    });
+    const seen = new Set(dbOrders.map((o: any) => o.orderId));
+    const localOwned = inMemoryOrders.filter(
+      (o) => !seen.has(o.orderId) && isOrderOwnedByCustomer(o, authUser)
+    );
+    const combined = [...localOwned, ...dbOrders].sort((a, b) =>
+      String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+    );
+
+    return res.json({
+      success: true,
+      orders: combined.map(toSafeCustomerOrderSummary),
+    });
+  });
+
+  // Customer-isolated short-lived signed URL for viewing ONLY their own uploaded payment proof
+  app.get("/api/my-orders/:orderId/proofs/:proofId/signed-url", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
     const orderId = String(req.params.orderId || "").trim();
-    const order = inMemoryOrders.find((o) => o.orderId === orderId);
+    const proofId = String(req.params.proofId || "").trim();
+    const isAdminHeader = isAuthorizedAdminRequest(req);
+    const authUser = await verifySupabaseBearerUser(
+      req.headers.authorization,
+      AUTHORIZED_ADMIN_EMAILS
+    );
+    if (!isAdminHeader && !authUser.authenticated) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+
+    let order = inMemoryOrders.find((o) => o.orderId === orderId);
+    if (!order && orderId) {
+      order = await fetchOrderFromSupabase(orderId);
+    }
     if (!order) {
       return res.status(404).json({ success: false, error: "Order not found." });
     }
-    res.setHeader("Cache-Control", "no-store");
+
+    const isStaff = isAdminHeader || authUser.isStaff;
+    if (!isStaff && !isOrderOwnedByCustomer(order, authUser)) {
+      return res.status(403).json({
+        success: false,
+        error: "You do not have permission to access payment proofs for another customer's order.",
+      });
+    }
+
+    let proof: any = inMemoryPaymentProofs.find((p) => p.id === proofId);
+    if (!proof) {
+      const dbProof = await fetchPaymentProofByIdFromSupabase(proofId);
+      if (dbProof) {
+        proof = {
+          id: dbProof.id,
+          orderId: dbProof.order_id,
+          paymentRequestId: dbProof.payment_request_id,
+          storagePath: dbProof.storage_path,
+          fileName: dbProof.file_name,
+          mimeType: dbProof.mime_type,
+          status: dbProof.status,
+          storageBacked: true,
+        };
+      }
+    }
+    if (!proof || (proof.orderId && proof.orderId !== orderId)) {
+      return res.status(404).json({ success: false, error: "Payment proof not found for this order." });
+    }
+
+    if (proof.storageBacked && proof.storagePath) {
+      const signed = await createSignedPaymentProofUrl(proof.storagePath, 300);
+      if (!signed.success || !signed.signedUrl) {
+        return res.status(500).json({
+          success: false,
+          error: signed.error || "Could not generate signed URL for payment proof.",
+        });
+      }
+      return res.json({
+        success: true,
+        proofId: proof.id,
+        fileName: proof.fileName,
+        mimeType: proof.mimeType,
+        status: proof.status,
+        signedUrl: signed.signedUrl,
+        expiresIn: signed.expiresIn || 300,
+      });
+    }
+
+    if (proof.localPreviewDataUrl) {
+      return res.json({
+        success: true,
+        proofId: proof.id,
+        fileName: proof.fileName,
+        mimeType: proof.mimeType,
+        status: proof.status,
+        signedUrl: proof.localPreviewDataUrl,
+        expiresIn: 300,
+      });
+    }
+
+    return res.status(404).json({ success: false, error: "Payment proof file is unavailable." });
+  });
+
+  // Safe Order Status Lookup with owner/token/contact verification (blocks unauthorized order enumeration)
+  app.get("/api/orders/:orderId/status", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const orderId = String(req.params.orderId || "").trim();
+    let order = inMemoryOrders.find((o) => o.orderId === orderId);
+    if (!order && orderId) {
+      const fromSupabase = await fetchOrderFromSupabase(orderId);
+      if (fromSupabase) {
+        order = fromSupabase;
+        if (!inMemoryOrders.some((o) => o.orderId === fromSupabase.orderId)) {
+          inMemoryOrders.unshift(fromSupabase);
+        }
+      }
+    }
+    if (!order) {
+      return res.status(404).json({ success: false, error: "Order not found." });
+    }
+
+    // Verify caller authorization: staff/admin, authenticated order owner, orderAccessToken, or matching phone/email
+    const isAdminHeader = isAuthorizedAdminRequest(req);
+    const authUser = !isAdminHeader
+      ? await verifySupabaseBearerUser(req.headers.authorization, AUTHORIZED_ADMIN_EMAILS)
+      : { authenticated: true, isStaff: true, isAdmin: true, role: "admin" };
+
+    const providedToken = String(req.query.token || "").trim();
+    const providedPhoneDigits = String(req.query.phone || "").replace(/[^0-9]/g, "");
+    const providedEmail = String(req.query.email || "").trim().toLowerCase();
+
+    const orderPhoneDigits = String(order.customerPhone || order.phone || "").replace(/[^0-9]/g, "");
+    const orderEmail = String(order.customerEmail || order.email || "").trim().toLowerCase();
+
+    const tokenMatches = Boolean(
+      providedToken && order.orderAccessToken && providedToken === String(order.orderAccessToken)
+    );
+    const phoneMatches = Boolean(
+      providedPhoneDigits.length >= 8 &&
+        orderPhoneDigits.length >= 8 &&
+        orderPhoneDigits.slice(-8) === providedPhoneDigits.slice(-8)
+    );
+    const emailMatches = Boolean(providedEmail && orderEmail && providedEmail === orderEmail);
+    const ownerMatches = authUser.authenticated && isOrderOwnedByCustomer(order, authUser);
+
+    if (!isAdminHeader && !authUser.isStaff && !ownerMatches && !tokenMatches && !phoneMatches && !emailMatches) {
+      return res.status(403).json({
+        success: false,
+        code: "ORDER_VERIFICATION_REQUIRED",
+        error:
+          "Please sign in or enter the mobile number / email used when placing this order to view its status.",
+      });
+    }
+
     return res.json({
       success: true,
-      order: {
-        orderId: order.orderId,
-        status: order.status,
-        paymentStatus: order.paymentStatus,
-        fulfillmentStatus: order.fulfillmentStatus || "Pending",
-        paymentMethod: order.paymentMethod,
-        countryCode: order.countryCode,
-        carriers: order.carriers || [],
-        productId: order.productId,
-        productName: order.productName,
-        items: order.items || [],
-        subtotal: order.subtotal,
-        shippingFee: order.shippingFee,
-        totalAmount: order.totalAmount,
-        stripePaymentStatus: order.stripePaymentStatus,
-        createdAt: order.createdAt,
-      },
+      order: toSafeCustomerOrderSummary(order),
     });
   });
 
@@ -2735,14 +3177,21 @@ async function startServer() {
   });
 
   app.get("/api/admin/overview", async (req, res) => {
-    if (!isAuthorizedAdminRequest(req)) {
+    const strictCheck = await verifyStrictAdminCaller(req);
+    if (!strictCheck.authorized && !isAuthorizedAdminRequest(req)) {
       return res.status(403).json({ success: false, error: "Admin authorization required." });
     }
-    await hydratePricingFromFirestore();
+    const supabaseOrders = await fetchOrdersFromSupabase(200);
+    const seenOrderIds = new Set(supabaseOrders.map((o: any) => o.orderId || o.id));
+    const mergedOrders = [
+      ...inMemoryOrders.filter((o) => !seenOrderIds.has(o.orderId)),
+      ...supabaseOrders,
+    ];
     res.json({
       success: true,
+      supabaseConfigured: isSupabaseServerConfigured(),
       counts: {
-        orders: inMemoryOrders.length,
+        orders: mergedOrders.length,
         inquiries: inMemoryInquiries.length,
         warrantyRegistrations: warrantyRegistrations.length,
         warrantyClaims: warrantyClaims.length,
@@ -2758,11 +3207,429 @@ async function startServer() {
       warrantyClaims: warrantyClaims.slice(0, 100),
       refundClaims: refundClaims.slice(0, 100),
       inquiries: inMemoryInquiries.slice(0, 100),
-      orders: inMemoryOrders.slice(0, 200),
+      orders: mergedOrders.slice(0, 200),
       subscribers: subscriberBillingStore.subscribers.slice(0, 300),
       invoices: subscriberBillingStore.invoices.slice(0, 300),
       auditLogs: serverAuditLogs.slice(0, 100),
     });
+  });
+
+  // ============================================================================
+  // SUPABASE ADMIN AUTH & STAFF / AGENT MANAGEMENT (SERVER-VERIFIED RBAC)
+  // ============================================================================
+  app.post("/api/admin/login", rateLimitMutation(15), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = String(req.body?.password || "");
+    if (!email || !password) {
+      return res.status(400).json({
+        success: false,
+        error: "Email and password are required.",
+      });
+    }
+    const pubClient = getSupabasePublicServerClient();
+    const adminClient = getSupabaseAdminClient();
+    if (!pubClient || !adminClient) {
+      return res.status(503).json({
+        success: false,
+        error: "Supabase Auth is not configured on this server (missing SUPABASE_URL or keys).",
+      });
+    }
+    try {
+      const { data, error } = await pubClient.auth.signInWithPassword({ email, password });
+      if (error || !data?.session?.access_token || !data?.user?.id) {
+        return res.status(401).json({
+          success: false,
+          error: "Invalid email or password.",
+        });
+      }
+      const userId = data.user.id;
+      const { data: profile } = await adminClient
+        .from("staff_profiles")
+        .select("role, status, full_name")
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      const isAdminRole =
+        (profile &&
+          profile.status === "active" &&
+          (profile.role === "admin" || profile.role === "superadmin")) ||
+        AUTHORIZED_ADMIN_EMAILS.has(email);
+
+      if (!isAdminRole) {
+        return res.status(403).json({
+          success: false,
+          error: "Access denied. This account does not have admin privileges.",
+        });
+      }
+
+      return res.json({
+        success: true,
+        accessToken: data.session.access_token,
+        expiresAt: data.session.expires_at,
+        user: {
+          id: userId,
+          email,
+          fullName: profile?.full_name || data.user.user_metadata?.full_name || email,
+          role: profile?.role || "admin",
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Admin sign-in failed.",
+      });
+    }
+  });
+
+  app.get("/api/admin/me", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const check = await verifyStrictAdminCaller(req);
+    if (!check.authorized) {
+      return res.status(401).json({
+        authenticated: false,
+        error: check.error || "Not authenticated.",
+      });
+    }
+    return res.json({
+      authenticated: true,
+      email: check.actorEmail,
+      userId: check.actorUserId || null,
+      role: check.role || "admin",
+      authMethod: check.authMethod,
+      supabaseConfigured: isSupabaseServerConfigured(),
+    });
+  });
+
+  app.get("/api/admin/agents", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const caller = await verifyStrictAdminCaller(req);
+    if (!caller.authorized) {
+      return res.status(403).json({
+        success: false,
+        error: caller.error || "Only authorized admins can view staff accounts.",
+      });
+    }
+    const adminClient = getSupabaseAdminClient();
+    const cfg = getSupabaseServerConfig();
+    if (!adminClient) {
+      return res.status(503).json({
+        success: false,
+        supabaseConfigured: false,
+        missingEnvVars: [
+          ...(!cfg.hasUrl ? ["SUPABASE_URL"] : []),
+          ...(!cfg.hasServiceRoleKey ? ["SUPABASE_SERVICE_ROLE_KEY"] : []),
+        ],
+        agents: [],
+        error: "Supabase server credentials (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY) are not configured on this server.",
+      });
+    }
+    try {
+      const { data, error } = await adminClient
+        .from("staff_profiles")
+        .select("user_id, email, full_name, role, status, created_by, created_at, updated_at")
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (error) {
+        return res.status(500).json({
+          success: false,
+          supabaseConfigured: true,
+          error: `Could not load staff profiles from Supabase: ${error.message}`,
+        });
+      }
+      return res.json({
+        success: true,
+        supabaseConfigured: true,
+        agents: data || [],
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        supabaseConfigured: true,
+        error: err?.message || "Failed to load staff accounts.",
+      });
+    }
+  });
+
+  app.post("/api/admin/agents", rateLimitMutation(20), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const caller = await verifyStrictAdminCaller(req);
+    if (!caller.authorized) {
+      return res.status(403).json({
+        success: false,
+        code: "FORBIDDEN_ADMIN_ONLY",
+        error: caller.error || "Only authorized admins can create staff or agent accounts.",
+      });
+    }
+
+    const fullName = String(req.body?.fullName || req.body?.name || "").trim().slice(0, 120);
+    const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 160);
+    const password = String(req.body?.password || "");
+    const requestedRole = String(req.body?.role || "agent").trim().toLowerCase();
+    const ALLOWED_STAFF_ROLES = new Set(["agent", "support_agent", "admin", "retailer"]);
+    const role = ALLOWED_STAFF_ROLES.has(requestedRole) ? requestedRole : "";
+
+    if (!fullName || fullName.length < 2) {
+      return res.status(400).json({
+        success: false,
+        code: "INVALID_FULL_NAME",
+        error: "Full name is required (at least 2 characters).",
+      });
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        success: false,
+        code: "INVALID_EMAIL",
+        error: "A valid email address is required.",
+      });
+    }
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({
+        success: false,
+        code: "INVALID_PASSWORD",
+        error: "Password must be between 8 and 128 characters.",
+      });
+    }
+    if (!role) {
+      return res.status(400).json({
+        success: false,
+        code: "INVALID_ROLE",
+        error: "Invalid role. Allowed roles: agent, support_agent, admin, retailer.",
+      });
+    }
+
+    const adminClient = getSupabaseAdminClient();
+    const cfg = getSupabaseServerConfig();
+    if (!adminClient) {
+      return res.status(503).json({
+        success: false,
+        code: "SUPABASE_NOT_CONFIGURED",
+        missingEnvVars: [
+          ...(!cfg.hasUrl ? ["SUPABASE_URL"] : []),
+          ...(!cfg.hasServiceRoleKey ? ["SUPABASE_SERVICE_ROLE_KEY"] : []),
+        ],
+        error:
+          "Supabase Admin API is not configured on the server. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel environment variables.",
+      });
+    }
+
+    try {
+      let targetUserId = "";
+      let recoveredFromPartialFailure = false;
+
+      // 1. Check if a staff_profiles row already exists for this email before creating Auth user
+      const { data: existingProfileByEmail, error: preCheckErr } = await adminClient
+        .from("staff_profiles")
+        .select("user_id, email, role, status")
+        .eq("email", email)
+        .maybeSingle();
+
+      if (preCheckErr && !/does not exist/i.test(preCheckErr.message || "")) {
+        return res.status(500).json({
+          success: false,
+          code: "PROFILE_CHECK_FAILED",
+          error: `Could not verify existing staff profile: ${preCheckErr.message}`,
+        });
+      }
+      if (preCheckErr && /does not exist/i.test(preCheckErr.message || "")) {
+        return res.status(503).json({
+          success: false,
+          code: "MIGRATION_REQUIRED",
+          error:
+            "The staff_profiles table does not exist in Supabase yet. Apply supabase/migrations/002_dslink_production_schema_and_rls.sql first.",
+        });
+      }
+
+      if (existingProfileByEmail) {
+        return res.status(409).json({
+          success: false,
+          code: "DUPLICATE_EMAIL",
+          error: `A staff account for ${email} already exists (${existingProfileByEmail.role}).`,
+        });
+      }
+
+      // 2. Create user in Supabase Auth
+      const { data: createdAuth, error: createAuthError } = await adminClient.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: fullName,
+          role,
+        },
+        app_metadata: {
+          role,
+        },
+      });
+
+      if (createAuthError) {
+        const msg = String(createAuthError.message || "").toLowerCase();
+        const isDuplicateAuthEmail =
+          msg.includes("already been registered") ||
+          msg.includes("already exists") ||
+          msg.includes("duplicate") ||
+          createAuthError.status === 422;
+
+        if (isDuplicateAuthEmail) {
+          // Recover cleanly if a previous attempt created the Auth user but failed writing staff_profiles
+          const { data: listedUsers, error: listErr } = await adminClient.auth.admin.listUsers({
+            page: 1,
+            perPage: 1000,
+          });
+          const existingAuthUser =
+            !listErr && Array.isArray(listedUsers?.users)
+              ? listedUsers.users.find((u: any) => String(u.email || "").toLowerCase() === email)
+              : null;
+
+          if (!existingAuthUser?.id) {
+            return res.status(409).json({
+              success: false,
+              code: "DUPLICATE_EMAIL",
+              error: `An account with email ${email} already exists in Supabase Auth.`,
+            });
+          }
+
+          const { data: existingProfileByUid } = await adminClient
+            .from("staff_profiles")
+            .select("user_id, email, role")
+            .eq("user_id", existingAuthUser.id)
+            .maybeSingle();
+
+          if (existingProfileByUid) {
+            return res.status(409).json({
+              success: false,
+              code: "DUPLICATE_EMAIL",
+              error: `A staff account for ${email} already exists (${existingProfileByUid.role}).`,
+            });
+          }
+
+          // Auth user exists without a staff_profiles row -> retryable partial-failure recovery!
+          targetUserId = existingAuthUser.id;
+          recoveredFromPartialFailure = true;
+          await adminClient.auth.admin.updateUserById(targetUserId, {
+            user_metadata: { full_name: fullName, role },
+            app_metadata: { role },
+          });
+        } else {
+          return res.status(400).json({
+            success: false,
+            code: "AUTH_CREATE_FAILED",
+            error: createAuthError.message || "Could not create Supabase Auth account.",
+          });
+        }
+      } else {
+        targetUserId = createdAuth?.user?.id || "";
+      }
+
+      if (!targetUserId) {
+        return res.status(500).json({
+          success: false,
+          code: "AUTH_USER_ID_MISSING",
+          error: "Supabase Auth did not return a user ID.",
+        });
+      }
+
+      // 3. Upsert server-controlled role in public.staff_profiles
+      const nowIso = new Date().toISOString();
+      const { data: savedProfile, error: profileError } = await adminClient
+        .from("staff_profiles")
+        .upsert(
+          {
+            user_id: targetUserId,
+            email,
+            full_name: fullName,
+            role,
+            status: "active",
+            created_by: caller.actorUserId || null,
+            updated_at: nowIso,
+          },
+          { onConflict: "user_id" }
+        )
+        .select("user_id, email, full_name, role, status, created_by, created_at, updated_at")
+        .single();
+
+      if (profileError) {
+        return res.status(500).json({
+          success: false,
+          code: "PROFILE_WRITE_FAILED",
+          retryable: true,
+          userId: targetUserId,
+          error: `Auth account was created, but saving the staff profile failed (${profileError.message}). Submit the form again with the same email to retry profile setup safely.`,
+        });
+      }
+
+      recordAuditLog(
+        recoveredFromPartialFailure ? "staff_agent_profile_recovered" : "staff_agent_created",
+        caller.actorEmail || "admin",
+        email,
+        { userId: targetUserId, role, recovered: recoveredFromPartialFailure },
+        extractClientIp(req)
+      );
+
+      return res.status(recoveredFromPartialFailure ? 200 : 201).json({
+        success: true,
+        recovered: recoveredFromPartialFailure,
+        agent: savedProfile,
+        message: recoveredFromPartialFailure
+          ? `Recovered existing account for ${email} and saved ${role} role.`
+          : `Staff account created for ${email} with role "${role}".`,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        code: "AGENT_CREATE_EXCEPTION",
+        error: err?.message || "Unexpected error while creating staff account.",
+      });
+    }
+  });
+
+  app.patch("/api/admin/agents/:userId", rateLimitMutation(20), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const caller = await verifyStrictAdminCaller(req);
+    if (!caller.authorized) {
+      return res.status(403).json({
+        success: false,
+        error: caller.error || "Only authorized admins can update staff accounts.",
+      });
+    }
+    const userId = String(req.params.userId || "").trim();
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) {
+      return res.status(400).json({ success: false, error: "Invalid user ID." });
+    }
+    const adminClient = getSupabaseAdminClient();
+    if (!adminClient) {
+      return res.status(503).json({ success: false, error: "Supabase admin client not configured." });
+    }
+    const updates: Record<string, any> = { updated_at: new Date().toISOString() };
+    if (req.body?.role) {
+      const role = String(req.body.role).trim().toLowerCase();
+      if (!["agent", "support_agent", "admin", "retailer"].includes(role)) {
+        return res.status(400).json({ success: false, error: "Invalid role." });
+      }
+      updates.role = role;
+    }
+    if (req.body?.status) {
+      const status = String(req.body.status).trim().toLowerCase();
+      if (!["active", "suspended"].includes(status)) {
+        return res.status(400).json({ success: false, error: "Invalid status." });
+      }
+      updates.status = status;
+    }
+    const { data, error } = await adminClient
+      .from("staff_profiles")
+      .update(updates)
+      .eq("user_id", userId)
+      .select("user_id, email, full_name, role, status, created_by, created_at, updated_at")
+      .single();
+    if (error) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+    if (updates.role) {
+      await adminClient.auth.admin
+        .updateUserById(userId, { app_metadata: { role: updates.role } })
+        .catch(() => {});
+    }
+    return res.json({ success: true, agent: data });
   });
 
   app.get("/api/admin/backup", async (req, res) => {
@@ -2796,32 +3663,56 @@ async function startServer() {
     });
   });
 
-  // Get all orders (combines Firestore when available + local persistent orders)
-  app.get("/api/orders", async (_req, res) => {
-    try {
-      const activeDb = await getActiveFirestoreDb();
-      if (!activeDb) {
+  // Get orders (strictly scoped: authorized staff/admin receive all orders; signed-in customers receive ONLY their own orders)
+  app.get("/api/orders", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const isAdminHeader = isAuthorizedAdminRequest(req);
+    const authUser = !isAdminHeader
+      ? await verifySupabaseBearerUser(req.headers.authorization, AUTHORIZED_ADMIN_EMAILS)
+      : { authenticated: true, isAdmin: true, isStaff: true, role: "admin" };
+
+    if (!isAdminHeader && !authUser.authenticated) {
+      return res.status(401).json({
+        success: false,
+        error: "Authentication required to access orders.",
+      });
+    }
+
+    if (!isAdminHeader && !authUser.isStaff) {
+      try {
+        const customerOrders = await fetchCustomerOrdersFromSupabase({
+          userId: authUser.userId,
+          email: authUser.email,
+          limit: 50,
+        });
+        const seenIds = new Set(customerOrders.map((o: any) => o.orderId || o.id));
+        const localOwned = inMemoryOrders.filter(
+          (o) => !seenIds.has(o.orderId) && isOrderOwnedByCustomer(o, authUser)
+        );
         return res.json({
           success: true,
-          orders: inMemoryOrders,
-          inquiries: inMemoryInquiries,
+          orders: [...localOwned, ...customerOrders].map(toSafeCustomerOrderSummary),
+          inquiries: [],
+        });
+      } catch {
+        return res.json({
+          success: true,
+          orders: inMemoryOrders
+            .filter((o) => isOrderOwnedByCustomer(o, authUser))
+            .map(toSafeCustomerOrderSummary),
+          inquiries: [],
         });
       }
+    }
 
-      const ordersRef = collection(activeDb, "orders");
-      const q = query(ordersRef, orderBy("createdAt", "desc"));
-      const querySnapshot = await getDocs(q);
-      const firestoreOrders = querySnapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      }));
-
+    try {
+      const supabaseOrders = await fetchOrdersFromSupabase(250);
       const existingOrderIds = new Set(
-        firestoreOrders.map((o: any) => o.orderId || o.id)
+        supabaseOrders.map((o: any) => o.orderId || o.id)
       );
       const mergedOrders = [
         ...inMemoryOrders.filter((o) => !existingOrderIds.has(o.orderId)),
-        ...firestoreOrders,
+        ...supabaseOrders,
       ];
 
       res.json({
@@ -2829,10 +3720,7 @@ async function startServer() {
         orders: mergedOrders,
         inquiries: inMemoryInquiries,
       });
-    } catch (error: any) {
-      if (isFirestoreUnavailableError(error)) {
-        disableFirestoreGracefully(error?.message || "orders query failed");
-      }
+    } catch {
       res.json({
         success: true,
         orders: inMemoryOrders,
@@ -2931,6 +3819,7 @@ async function startServer() {
 
       inMemoryInquiries.unshift(record);
       persistLocalStore();
+      await persistSupportTicketToSupabase(record);
 
       const customerMail = buildSupportTicketTransactionalEmailContent({
         recipientRole: "customer",
@@ -3068,9 +3957,17 @@ async function startServer() {
         createdAt: order.createdAt || new Date().toISOString(),
       };
 
+      const saveResult = await persistOrderToSupabase(record);
+      if (saveResult.configured && !saveResult.success) {
+        return res.status(500).json({
+          success: false,
+          error: `Could not save your order to the database right now (${saveResult.error || "storage error"}). Please try again.`,
+        });
+      }
       if (!inMemoryOrders.some((o) => o.orderId === orderId)) {
         inMemoryOrders.unshift(record);
       }
+      persistLocalStore();
 
       recordAuditLog("order_processed", order.email || order.phone || "customer", orderId, {
         productId: matchedProduct.id,
@@ -4416,6 +5313,7 @@ async function startServer() {
       invoiceNumber: carriedInvoiceNumber,
       orderAccessToken: generateOrderAccessToken(),
       checkoutIdempotencyKey: draft.checkoutIdempotencyKey,
+      ...((draft as any).customerUserId ? { customerUserId: (draft as any).customerUserId } : {}),
       customerName: draft.customerName,
       fullName: draft.fullName,
       customerPhone: draft.customerPhone,
@@ -4792,20 +5690,55 @@ async function startServer() {
       badge = updatedSummary.remainingBalanceAmount > 0 ? "PARTIALLY PAID" : "PAID";
     }
 
-    // Commit verified payment & order state FIRST so a PDF or email error can never undo a verified payment
-    persistLocalStore();
-
-    const activeDb = await getActiveFirestoreDb();
-    if (activeDb) {
-      try {
-        await setDoc(doc(activeDb, "orders", order.orderId), order, { merge: true });
-        await setDoc(doc(activeDb, "payment_requests", reqRec.id), reqRec, { merge: true });
-      } catch (dbErr: any) {
-        if (isFirestoreUnavailableError(dbErr)) {
-          disableFirestoreGracefully(dbErr?.message || "finalize payment write failed");
-        }
+    // Update any attached payment proofs to verified & append Supabase payment audit log
+    if (Array.isArray(reqRec.paymentProofs) && reqRec.paymentProofs.length > 0) {
+      reqRec.paymentProofs = reqRec.paymentProofs.map((p) => ({
+        ...p,
+        status: "verified",
+        verifiedBy: params.verifiedBy,
+        verifiedAt: nowIso,
+      }));
+    }
+    for (const proof of inMemoryPaymentProofs) {
+      if (proof.paymentRequestId === reqRec.id) {
+        proof.orderId = order.orderId;
+        proof.status = "verified";
+        proof.verifiedBy = params.verifiedBy;
+        proof.verifiedAt = nowIso;
+        proof.updatedAt = nowIso;
       }
     }
+
+    // Commit verified payment & order state FIRST so a PDF or email error can never undo a verified payment
+    persistLocalStore();
+    await persistOrderToSupabase(order);
+    if (ctx.draft) {
+      await persistCheckoutDraftToSupabase(ctx.draft);
+    }
+    await persistPaymentRequestToSupabase(reqRec);
+    await updatePaymentProofStatusInSupabase({
+      paymentRequestId: reqRec.id,
+      orderId: order.orderId,
+      status: "verified",
+      verifiedBy: params.verifiedBy,
+    });
+    await persistPaymentAuditLogToSupabase({
+      paymentRequestId: reqRec.id,
+      orderId: order.orderId,
+      draftId: reqRec.draftId,
+      eventType: params.isStripeVerified ? "stripe_payment_verified" : "staff_payment_verified",
+      actor: params.verifiedBy,
+      previousStatus: "under_review",
+      nextStatus: "paid",
+      expectedAmount: expectedAmt,
+      verifiedAmount: verifiedAmt,
+      currency,
+      paymentMethod: params.isStripeVerified ? "stripe" : reqRec.submittedMethod || "bangla_qr",
+      reference: String(
+        reqRec.stripePaymentIntentId || reqRec.submittedTrxId || reqRec.stripeSessionId || ""
+      ).trim(),
+      metadata: { amountMismatch, note: params.note || null },
+    });
 
     const paymentReference = String(
       reqRec.stripePaymentIntentId || reqRec.submittedTrxId || reqRec.stripeSessionId || ""
@@ -5424,6 +6357,12 @@ async function startServer() {
       ...(Array.isArray(reqRec.reviewHistory) && reqRec.reviewHistory.length > 0
         ? { reviewHistory: reqRec.reviewHistory }
         : {}),
+      ...(Array.isArray(reqRec.paymentProofs) && reqRec.paymentProofs.length > 0
+        ? {
+            paymentProofs: reqRec.paymentProofs,
+            latestPaymentProof: reqRec.paymentProofs[reqRec.paymentProofs.length - 1],
+          }
+        : {}),
       merchant: {
         name: VERIFIED_BANGLA_QR_MERCHANT_NAME,
         banglaQrMerchantId:
@@ -5581,16 +6520,41 @@ async function startServer() {
 
   const persistPaymentRequestRecord = async (record: ServerPaymentRequestRecord) => {
     persistLocalStore();
-    const activeDb = await getActiveFirestoreDb();
-    if (activeDb) {
-      try {
-        await setDoc(doc(activeDb, "payment_requests", record.id), record, { merge: true });
-      } catch (dbErr: any) {
-        if (isFirestoreUnavailableError(dbErr)) {
-          disableFirestoreGracefully(dbErr?.message || "payment_request write failed");
+    return await persistPaymentRequestToSupabase(record);
+  };
+
+  /**
+   * Hydrates a payment request and its associated checkout draft / order from Supabase
+   * on serverless cold starts when the in-memory cache does not yet hold the record.
+   */
+  const hydratePaymentRequestByToken = async (
+    token: string
+  ): Promise<ServerPaymentRequestRecord | undefined> => {
+    let reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
+    if (!reqRec) {
+      const fromDb = await fetchPaymentRequestByTokenFromSupabase(token);
+      if (fromDb && fromDb.id) {
+        reqRec = fromDb as ServerPaymentRequestRecord;
+        if (!inMemoryPaymentRequests.some((r) => r.id === reqRec!.id)) {
+          inMemoryPaymentRequests.unshift(reqRec);
         }
       }
     }
+    if (!reqRec) return undefined;
+
+    if (reqRec.draftId && !inMemoryCheckoutDrafts.some((d) => d.draftId === reqRec!.draftId)) {
+      const draftFromDb = await fetchCheckoutDraftFromSupabase(reqRec.draftId);
+      if (draftFromDb?.draftId) {
+        inMemoryCheckoutDrafts.unshift(draftFromDb);
+      }
+    }
+    if (reqRec.orderId && !inMemoryOrders.some((o) => o.orderId === reqRec!.orderId)) {
+      const orderFromDb = await fetchOrderFromSupabase(reqRec.orderId);
+      if (orderFromDb?.orderId) {
+        inMemoryOrders.unshift(orderFromDb);
+      }
+    }
+    return reqRec;
   };
 
   const createPaymentRequestForDraft = async (opts: {
@@ -6103,7 +7067,7 @@ async function startServer() {
         .join(",");
       const recentDuplicateCutoffMs = Date.now() - 60_000;
 
-      const existingReq = inMemoryPaymentRequests.find((r) => {
+      let existingReq = inMemoryPaymentRequests.find((r) => {
         evaluateRequestExpiry(r);
         if (r.status !== "pending" && r.status !== "under_review" && r.status !== "cod_selected") {
           return false;
@@ -6147,6 +7111,55 @@ async function startServer() {
         }
         return false;
       });
+
+      // Cross-instance serverless idempotency check in Supabase
+      if (!existingReq && cleanIdempotencyKey.length >= 8) {
+        const dbPayReq = await findPaymentRequestByIdempotencyKeyFromSupabase(cleanIdempotencyKey);
+        if (dbPayReq?.token) {
+          const hydrated = await hydratePaymentRequestByToken(dbPayReq.token);
+          if (hydrated) {
+            evaluateRequestExpiry(hydrated);
+            if (
+              hydrated.status === "pending" ||
+              hydrated.status === "under_review" ||
+              hydrated.status === "cod_selected"
+            ) {
+              existingReq = hydrated;
+            }
+          }
+        } else {
+          const dbOrder = await findOrderByIdempotencyKeyInSupabase(cleanIdempotencyKey);
+          if (dbOrder?.orderId) {
+            if (!inMemoryOrders.some((o) => o.orderId === dbOrder.orderId)) {
+              inMemoryOrders.unshift(dbOrder);
+            }
+            return res.json({
+              success: true,
+              reused: true,
+              isDraftOnly: false,
+              orderId: dbOrder.orderId,
+              invoiceNumber: dbOrder.invoiceNumber,
+              requestRef: dbOrder.orderId,
+              status: dbOrder.status || "Confirmed",
+              paymentStatus: dbOrder.paymentStatus || "Pending COD Collection",
+              fulfillmentStatus: dbOrder.fulfillmentStatus || "Pending",
+              countryCode: dbOrder.countryCode || evaluation.countryCode,
+              carriers: dbOrder.carriers || getCarriersForCountry(evaluation.countryCode),
+              codAvailable: evaluation.codAvailable,
+              currency: dbOrder.currency || evaluation.currency,
+              paymentMethod: dbOrder.paymentMethod || paymentMethod,
+              productId: dbOrder.productId,
+              productName: dbOrder.productName,
+              items: dbOrder.items || evaluation.items,
+              quantity: dbOrder.quantity || 1,
+              subtotal: dbOrder.subtotal ?? evaluation.subtotalAmount,
+              shippingFee: dbOrder.shippingFee ?? evaluation.shippingFeeAmount,
+              totalAmount: dbOrder.totalAmount ?? evaluation.orderTotalAmount,
+              message: "Reused existing saved order (duplicate submission prevented).",
+            });
+          }
+        }
+      }
 
       if (existingReq) {
         const ctx = resolveRequestContext(existingReq);
@@ -6247,20 +7260,29 @@ async function startServer() {
           requestedPlanMode === "advance_30"
             ? advCalc.remainingAfterAdvanceAmount
             : evaluation.remainingDueLaterAmount;
+        const verifiedBuyer = await verifySupabaseBearerUser(
+          req.headers.authorization,
+          AUTHORIZED_ADMIN_EMAILS
+        );
+        const resolvedCustomerEmail = email || verifiedBuyer.email || "";
         const draft: ServerCheckoutDraft & {
+          customerUserId?: string;
           servicePlanId?: string | null;
           servicePlanName?: string | null;
           servicePlanFeeBdt?: number;
         } = {
           draftId,
           invoiceNumber: uniqueInvoiceNumber,
+          ...(verifiedBuyer.authenticated && verifiedBuyer.userId
+            ? { customerUserId: verifiedBuyer.userId }
+            : {}),
           ...(cleanIdempotencyKey ? { checkoutIdempotencyKey: cleanIdempotencyKey } : {}),
           customerName: fullName,
           fullName,
           customerPhone: phone,
           phone,
-          customerEmail: email,
-          email,
+          customerEmail: resolvedCustomerEmail,
+          email: resolvedCustomerEmail,
           address,
           district,
           shippingAddress: normalizedAddressObj,
@@ -6310,6 +7332,14 @@ async function startServer() {
           updatedAt: nowIso,
         };
 
+        const draftSave = await persistCheckoutDraftToSupabase(draft);
+        if (draftSave.configured && !draftSave.success) {
+          return res.status(500).json({
+            success: false,
+            code: "SUPABASE_DRAFT_SAVE_FAILED",
+            error: `Could not save your checkout order right now (${draftSave.error || "database error"}). Please try again.`,
+          });
+        }
         inMemoryCheckoutDrafts.unshift(draft);
         const payRequest = await createPaymentRequestForDraft({
           draft,
@@ -6327,10 +7357,22 @@ async function startServer() {
             evaluation.currency === "BDT"
               ? Math.round(advCalc.advanceAmount)
               : Math.round((evaluation.orderTotalBdt * advPercent) / 100);
-          await persistPaymentRequestRecord(payRequest);
         } else {
           payRequest.paymentPlanMode = "full";
           payRequest.advancePercent = advPercent;
+        }
+        const payReqSave = await persistPaymentRequestRecord(payRequest);
+        if (payReqSave.configured && !payReqSave.success) {
+          // Roll back in-memory caches so user can retry cleanly without phantom state
+          const dIdx = inMemoryCheckoutDrafts.findIndex((d) => d.draftId === draft.draftId);
+          if (dIdx >= 0) inMemoryCheckoutDrafts.splice(dIdx, 1);
+          const pIdx = inMemoryPaymentRequests.findIndex((p) => p.id === payRequest.id);
+          if (pIdx >= 0) inMemoryPaymentRequests.splice(pIdx, 1);
+          return res.status(500).json({
+            success: false,
+            code: "SUPABASE_PAYMENT_REQUEST_SAVE_FAILED",
+            error: `Could not create your checkout payment link in the database (${payReqSave.error || "storage error"}). Please try again.`,
+          });
         }
         const payAdminMeta = toAdminPaymentRequest(payRequest, undefined, draft);
 
@@ -6525,6 +7567,16 @@ async function startServer() {
         source: evaluation.items.length > 1 ? "cart_checkout" : "promos_or_dslink",
         createdAt: new Date().toISOString(),
       };
+
+      // Save order to Supabase FIRST — never show order confirmation if database save fails!
+      const orderSaveResult = await persistOrderToSupabase(orderDoc);
+      if (orderSaveResult.configured && !orderSaveResult.success) {
+        return res.status(500).json({
+          success: false,
+          code: "SUPABASE_ORDER_SAVE_FAILED",
+          error: `Could not save your order to Supabase right now (${orderSaveResult.error || "database error"}). Your order has not been confirmed—please try again.`,
+        });
+      }
 
       inMemoryOrders.unshift(orderDoc);
       persistLocalStore();
@@ -6793,7 +7845,7 @@ async function startServer() {
     if (!PAY_TOKEN_REGEX.test(token)) {
       return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
     }
-    const reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
+    const reqRec = await hydratePaymentRequestByToken(token);
     if (!reqRec) {
       return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
     }
@@ -6872,7 +7924,7 @@ async function startServer() {
     if (!PAY_TOKEN_REGEX.test(token)) {
       return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
     }
-    const reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
+    const reqRec = await hydratePaymentRequestByToken(token);
     if (!reqRec) {
       return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
     }
@@ -6945,14 +7997,14 @@ async function startServer() {
     }
   });
 
-  app.get("/api/pay/:token", (req, res) => {
+  app.get("/api/pay/:token", async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     const token = String(req.params.token || "").trim();
     if (!PAY_TOKEN_REGEX.test(token)) {
       return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
     }
-    const reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
+    const reqRec = await hydratePaymentRequestByToken(token);
     if (!reqRec) {
       return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
     }
@@ -6973,7 +8025,7 @@ async function startServer() {
     if (!PAY_TOKEN_REGEX.test(token)) {
       return res.status(404).json({ success: false, error: "Invalid payment link." });
     }
-    const reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
+    const reqRec = await hydratePaymentRequestByToken(token);
     if (!reqRec) {
       return res.status(404).json({ success: false, error: "Payment link not found." });
     }
@@ -7028,6 +8080,7 @@ async function startServer() {
       institutionId = "",
       institutionName = "",
       senderHint = "",
+      proofFile = null,
     } = req.body || {};
 
     const isNpsbSubmission = String(institutionId || "").trim().toLowerCase() === "npsb-city-bank";
@@ -7071,6 +8124,22 @@ async function startServer() {
       });
     }
 
+    // Validate optional payment proof screenshot/receipt BEFORE mutating payment status
+    let parsedProof:
+      | { buffer: Buffer; mimeType: string; safeFileName: string; displayFileName: string; fileSizeBytes: number }
+      | null = null;
+    if (proofFile) {
+      const validatedProof = parseAndValidatePaymentProofUpload(proofFile);
+      if (!validatedProof.ok) {
+        return res.status(400).json({
+          success: false,
+          code: "INVALID_PAYMENT_PROOF",
+          error: validatedProof.error,
+        });
+      }
+      parsedProof = validatedProof;
+    }
+
     const duplicate = findDuplicateTrxIdConflict(normTrx, {
       excludeRequestId: reqRec.id,
       excludeOrderId: ctx.order?.orderId,
@@ -7107,8 +8176,8 @@ async function startServer() {
       expectedAmount: reqRec.requestedAmount,
       reference: reqRec.submittedTrxId,
       note: isNpsbSubmission
-        ? `NPSB — City Bank Transfer${cleanSenderBank ? ` (Sender Bank: ${cleanSenderBank})` : ""}`
-        : reqRec.selectedInstitutionName || "Bangla QR",
+        ? `NPSB — City Bank Transfer${cleanSenderBank ? ` (Sender Bank: ${cleanSenderBank})` : ""}${parsedProof ? ` · Proof: ${parsedProof.displayFileName}` : ""}`
+        : `${reqRec.selectedInstitutionName || "Bangla QR"}${parsedProof ? ` · Proof: ${parsedProof.displayFileName}` : ""}`,
     });
 
     let verifiedPaidSoFar = 0;
@@ -7224,7 +8293,132 @@ async function startServer() {
         : "MFS / Bangla QR",
     });
 
+    // Upload validated payment proof screenshot/PDF to private Supabase Storage ('payment-proofs' bucket)
+    if (parsedProof) {
+      const proofId = `PRF-${Date.now()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+      const uploadRes = await uploadPaymentProofToPrivateStorage({
+        buffer: parsedProof.buffer,
+        mimeType: parsedProof.mimeType,
+        safeFileName: parsedProof.safeFileName,
+        paymentRequestId: reqRec.id,
+        orderId: order?.orderId || reqRec.orderId || undefined,
+        draftId: ctx.draft?.draftId || reqRec.draftId || undefined,
+      });
+
+      if (uploadRes.configured && !uploadRes.success) {
+        return res.status(500).json({
+          success: false,
+          code: "PAYMENT_PROOF_UPLOAD_FAILED",
+          error: `Could not upload your payment proof securely (${uploadRes.error || "storage error"}). Please try again.`,
+        });
+      }
+
+      const customerUid =
+        (order as any)?.customerUserId || (ctx.draft as any)?.customerUserId || reqRec.customerUserId;
+      const customerEmail = String(
+        order?.customerEmail || order?.email || ctx.draft?.customerEmail || ctx.draft?.email || ""
+      ).trim();
+
+      const proofRecord: ServerPaymentProofRecord = {
+        id: proofId,
+        paymentRequestId: reqRec.id,
+        orderId: order?.orderId || reqRec.orderId || undefined,
+        draftId: ctx.draft?.draftId || reqRec.draftId || undefined,
+        customerUserId: customerUid,
+        customerEmail: customerEmail || undefined,
+        storageBucket: uploadRes.storageBucket || PRIVATE_PAYMENT_PROOFS_BUCKET,
+        storagePath: uploadRes.storagePath,
+        fileName: parsedProof.displayFileName,
+        mimeType: parsedProof.mimeType,
+        fileSizeBytes: parsedProof.fileSizeBytes,
+        trxId: reqRec.submittedTrxId,
+        paymentMethod: isNpsbSubmission ? "npsb_city_bank" : resolvedMethod,
+        expectedAmount: reqRec.requestedAmount,
+        currency: reqRec.currency,
+        status: "pending_verification",
+        storageBacked: uploadRes.success,
+        ...(!uploadRes.configured
+          ? {
+              localPreviewDataUrl: `data:${parsedProof.mimeType};base64,${parsedProof.buffer.toString("base64")}`,
+            }
+          : {}),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      inMemoryPaymentProofs.unshift(proofRecord);
+
+      if (!Array.isArray(reqRec.paymentProofs)) reqRec.paymentProofs = [];
+      reqRec.paymentProofs.push({
+        id: proofRecord.id,
+        fileName: proofRecord.fileName,
+        mimeType: proofRecord.mimeType,
+        fileSizeBytes: proofRecord.fileSizeBytes,
+        status: "pending_verification",
+        uploadedAt: nowIso,
+        storageBacked: proofRecord.storageBacked,
+      });
+
+      await persistPaymentProofToSupabase({
+        id: proofRecord.id,
+        paymentRequestId: proofRecord.paymentRequestId,
+        orderId: proofRecord.orderId,
+        draftId: proofRecord.draftId,
+        customerUserId: proofRecord.customerUserId,
+        customerEmail: proofRecord.customerEmail,
+        storageBucket: proofRecord.storageBucket,
+        storagePath: proofRecord.storagePath,
+        fileName: proofRecord.fileName,
+        mimeType: proofRecord.mimeType,
+        fileSizeBytes: proofRecord.fileSizeBytes,
+        trxId: proofRecord.trxId,
+        paymentMethod: proofRecord.paymentMethod,
+        expectedAmount: proofRecord.expectedAmount,
+        currency: proofRecord.currency,
+        status: "pending_verification",
+        auditHistory: [
+          {
+            at: nowIso,
+            event: "proof_uploaded",
+            actor: "customer",
+            trxId: proofRecord.trxId,
+          },
+        ],
+        createdAt: nowIso,
+      });
+    }
+
+    if (order) {
+      const orderPersist = await persistOrderToSupabase(order);
+      if (orderPersist.configured && !orderPersist.success) {
+        return res.status(500).json({
+          success: false,
+          code: "SUPABASE_ORDER_SAVE_FAILED",
+          error: `Could not save your order to Supabase (${orderPersist.error || "storage error"}). Please try submitting again.`,
+        });
+      }
+    }
+    if (ctx.draft) {
+      await persistCheckoutDraftToSupabase(ctx.draft);
+    }
     await persistPaymentRequestRecord(reqRec);
+    await persistPaymentAuditLogToSupabase({
+      paymentRequestId: reqRec.id,
+      orderId: order?.orderId || reqRec.orderId || undefined,
+      draftId: ctx.draft?.draftId || reqRec.draftId || undefined,
+      eventType: parsedProof ? "customer_payment_and_proof_submitted" : "customer_payment_submitted",
+      actor: "customer",
+      previousStatus: "pending",
+      nextStatus: "under_review",
+      expectedAmount: reqRec.requestedAmount,
+      currency: reqRec.currency,
+      paymentMethod: isNpsbSubmission ? "npsb_city_bank" : resolvedMethod,
+      reference: reqRec.submittedTrxId,
+      metadata: {
+        hasProofUpload: Boolean(parsedProof),
+        proofFileName: parsedProof?.displayFileName || null,
+        institutionId: reqRec.selectedInstitutionId || null,
+      },
+    });
 
     recordAuditLog(
       "dslink_pay_reference_submitted",
@@ -7298,7 +8492,7 @@ async function startServer() {
     if (!PAY_TOKEN_REGEX.test(token)) {
       return res.status(404).json({ success: false, error: "Invalid payment link." });
     }
-    const reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
+    const reqRec = await hydratePaymentRequestByToken(token);
     if (!reqRec) {
       return res.status(404).json({ success: false, error: "Payment link not found." });
     }
@@ -7337,7 +8531,7 @@ async function startServer() {
     if (!PAY_TOKEN_REGEX.test(token)) {
       return res.status(404).json({ success: false, error: "Invalid payment link." });
     }
-    const reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
+    const reqRec = await hydratePaymentRequestByToken(token);
     if (!reqRec) {
       return res.status(404).json({ success: false, error: "Payment link not found." });
     }
@@ -7451,6 +8645,19 @@ async function startServer() {
       paymentMethodLabel: "Cash on Delivery (COD)",
     });
 
+    if (order) {
+      const codSave = await persistOrderToSupabase(order);
+      if (codSave.configured && !codSave.success) {
+        return res.status(500).json({
+          success: false,
+          code: "SUPABASE_ORDER_SAVE_FAILED",
+          error: `Could not confirm your COD order in Supabase (${codSave.error || "storage error"}). Please try again.`,
+        });
+      }
+    }
+    if (ctx.draft) {
+      await persistCheckoutDraftToSupabase(ctx.draft);
+    }
     await persistPaymentRequestRecord(reqRec);
 
     recordAuditLog(
@@ -7519,7 +8726,7 @@ async function startServer() {
     if (!PAY_TOKEN_REGEX.test(token)) {
       return res.status(404).json({ success: false, error: "Invalid payment link." });
     }
-    const reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
+    const reqRec = await hydratePaymentRequestByToken(token);
     if (!reqRec) {
       return res.status(404).json({ success: false, error: "Payment link not found." });
     }
@@ -7617,7 +8824,7 @@ async function startServer() {
     if (!PAY_TOKEN_REGEX.test(token)) {
       return res.status(404).json({ success: false, error: "Invalid payment link." });
     }
-    const reqRec = inMemoryPaymentRequests.find((r) => r.token === token);
+    const reqRec = await hydratePaymentRequestByToken(token);
     if (!reqRec) {
       return res.status(404).json({ success: false, error: "Payment link not found." });
     }
@@ -8969,8 +10176,48 @@ async function startServer() {
       reason,
     });
 
+    if (Array.isArray(reqRec.paymentProofs) && reqRec.paymentProofs.length > 0) {
+      reqRec.paymentProofs = reqRec.paymentProofs.map((p) => ({
+        ...p,
+        status: "rejected",
+        verifiedBy: adminEmail,
+        verifiedAt: nowIso,
+        rejectionReason: reason,
+      }));
+    }
+    for (const proof of inMemoryPaymentProofs) {
+      if (proof.paymentRequestId === reqRec.id) {
+        proof.status = "rejected";
+        proof.verifiedBy = adminEmail;
+        proof.verifiedAt = nowIso;
+        proof.rejectionReason = reason;
+        proof.updatedAt = nowIso;
+      }
+    }
+
     if (ctx.order) recomputeOrderPaymentSummary(ctx.order);
     await persistPaymentRequestRecord(reqRec);
+    await updatePaymentProofStatusInSupabase({
+      paymentRequestId: reqRec.id,
+      orderId: reqRec.orderId || undefined,
+      status: "rejected",
+      verifiedBy: adminEmail,
+      rejectionReason: reason,
+    });
+    await persistPaymentAuditLogToSupabase({
+      paymentRequestId: reqRec.id,
+      orderId: reqRec.orderId || undefined,
+      draftId: reqRec.draftId,
+      eventType: "staff_payment_rejected",
+      actor: adminEmail,
+      previousStatus: "under_review",
+      nextStatus: "rejected",
+      expectedAmount: reqRec.requestedAmount,
+      currency: reqRec.currency,
+      paymentMethod: reqRec.submittedMethod || "bangla_qr",
+      reference: reqRec.submittedTrxId,
+      metadata: { reason },
+    });
 
     const refNo = reqRec.orderId || reqRec.requestRef;
     const customerEmail = String(
@@ -9013,6 +10260,76 @@ async function startServer() {
       success: true,
       paymentRequest: toAdminPaymentRequest(reqRec, ctx.order, ctx.draft),
     });
+  });
+
+  // Authorized Staff/Admin short-lived signed URL for inspecting private customer payment proofs
+  app.get("/api/admin/dslink-pay/proofs/:proofId/signed-url", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const isAdminHeader = isAuthorizedAdminRequest(req);
+    const authUser = !isAdminHeader
+      ? await verifySupabaseBearerUser(req.headers.authorization, AUTHORIZED_ADMIN_EMAILS)
+      : { authenticated: true, isStaff: true, isAdmin: true, role: "admin" };
+
+    if (!isAdminHeader && !authUser.isStaff) {
+      return res.status(403).json({
+        success: false,
+        error: "Authorized DSLink staff or admin required to inspect payment proofs.",
+      });
+    }
+
+    const proofId = String(req.params.proofId || "").trim();
+    let proof: any = inMemoryPaymentProofs.find((p) => p.id === proofId);
+    if (!proof && proofId) {
+      const dbProof = await fetchPaymentProofByIdFromSupabase(proofId);
+      if (dbProof) {
+        proof = {
+          id: dbProof.id,
+          orderId: dbProof.order_id,
+          paymentRequestId: dbProof.payment_request_id,
+          storagePath: dbProof.storage_path,
+          fileName: dbProof.file_name,
+          mimeType: dbProof.mime_type,
+          status: dbProof.status,
+          storageBacked: true,
+        };
+      }
+    }
+    if (!proof) {
+      return res.status(404).json({ success: false, error: "Payment proof not found." });
+    }
+
+    if (proof.storageBacked && proof.storagePath) {
+      const signed = await createSignedPaymentProofUrl(proof.storagePath, 300);
+      if (!signed.success || !signed.signedUrl) {
+        return res.status(500).json({
+          success: false,
+          error: signed.error || "Could not create signed URL for payment proof.",
+        });
+      }
+      return res.json({
+        success: true,
+        proofId: proof.id,
+        fileName: proof.fileName,
+        mimeType: proof.mimeType,
+        status: proof.status,
+        signedUrl: signed.signedUrl,
+        expiresIn: signed.expiresIn || 300,
+      });
+    }
+
+    if (proof.localPreviewDataUrl) {
+      return res.json({
+        success: true,
+        proofId: proof.id,
+        fileName: proof.fileName,
+        mimeType: proof.mimeType,
+        status: proof.status,
+        signedUrl: proof.localPreviewDataUrl,
+        expiresIn: 300,
+      });
+    }
+
+    return res.status(404).json({ success: false, error: "Payment proof file is unavailable." });
   });
 
   app.post("/api/admin/dslink-pay/requests/:id/cancel", rateLimitMutation(40), async (req, res) => {

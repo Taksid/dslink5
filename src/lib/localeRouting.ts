@@ -348,10 +348,12 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/rental-plan',
   '/rent',
   '/roaming-packages',
+  '/roaming',
   '/money-back',
   '/refund-policy',
   '/guarantee',
   '/worldwide-delivery',
+  '/delivery',
   '/starlink-bangladesh',
   '/starlink-myanmar',
   '/warranty',
@@ -388,6 +390,7 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/terms/billing-policy',
   '/legal/billing-policy',
   '/top-up-starlink',
+  '/top-up',
   '/order-canceled',
 ]);
 

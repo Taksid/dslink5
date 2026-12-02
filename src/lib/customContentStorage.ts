@@ -1,5 +1,3 @@
-import { collection, addDoc } from 'firebase/firestore';
-import { db } from './firebase';
 import { BlogPost } from '../data/blogPosts';
 import { GalleryImage } from '../data/imageGallery';
 
@@ -103,13 +101,6 @@ export async function addBlogAndGalleryItem(data: {
     localStorage.setItem(LOCAL_CUSTOM_GALLERY, JSON.stringify([newGalleryItem, ...existingGallery]));
   } catch (e) {
     console.warn('LocalStorage save error:', e);
-  }
-
-  try {
-    await addDoc(collection(db, 'blog_posts'), { ...newPost, createdAt: new Date().toISOString() });
-    await addDoc(collection(db, 'gallery_images'), { ...newGalleryItem, createdAt: new Date().toISOString() });
-  } catch (e) {
-    console.warn('Firestore save warning:', e);
   }
 
   return { newPost, newGalleryItem };

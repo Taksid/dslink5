@@ -25,6 +25,10 @@ import {
   type DSLinkSupportTicketStatus,
   type DSLinkWebsiteToolExecutionSummary,
 } from './supportTicketTypes';
+import {
+  fetchPublishedFaqsFromSupabase,
+  type SupabaseKnowledgeBaseFaq,
+} from './supabaseServer';
 
 export interface DSLinkAIChatOrderSummary {
   productId: string;
@@ -451,6 +455,7 @@ export function buildDeterministicKnowledgeBaseAnswer(
 ): {
   reply: string;
   clarifyingQuestionAsked: boolean;
+  matchedSpecificIntent?: boolean;
   orderSummary?: DSLinkAIChatOrderSummary;
 } {
   const lower = String(userMessage || '').toLowerCase();
@@ -535,7 +540,7 @@ export function buildDeterministicKnowledgeBaseAnswer(
   const isSpecificMiniPriceQuery =
     !isOrderIntent &&
     !isRentalIntent &&
-    /\b(mini|মিনি)\b/i.test(lower) &&
+    /(?:\bmini\b|মিনি)/i.test(lower) &&
     /(দাম|কত|price|cost|koto|dam|daam|কেমন|ভ্যারিয়েন্ট|variant)/i.test(lower);
 
   const isSpecificStandard4xPriceQuery =
@@ -1127,7 +1132,11 @@ export function buildDeterministicKnowledgeBaseAnswer(
       ``,
       `আপনার জন্য সবচেয়ে উপযুক্ত কিট ও প্ল্যান সুপারিশ করার জন্য জানাবেন কি আপনি Starlink **কোথায় এবং কীভাবে ব্যবহার করতে চাচ্ছেন** (বাসা/অফিসে স্থায়ীভাবে, বাংলাদেশের ভেতরে ভ্রমণে, নাকি আন্তর্জাতিক ভ্রমণে)?`,
     ].join('\n');
-    return { reply: scrubOutdatedPriceMentions(reply), clarifyingQuestionAsked: true };
+    return {
+      reply: scrubOutdatedPriceMentions(reply),
+      clarifyingQuestionAsked: true,
+      matchedSpecificIntent: false,
+    };
   }
 
   const replyEn = [
@@ -1153,7 +1162,125 @@ export function buildDeterministicKnowledgeBaseAnswer(
     `Before I recommend a specific product, **where and how do you intend to use Starlink** (fixed home/office, travelling inside Bangladesh, short-term international travel, or long-term international travel)?`,
   ].join('\n');
 
-  return { reply: scrubOutdatedPriceMentions(replyEn), clarifyingQuestionAsked: true };
+  return {
+    reply: scrubOutdatedPriceMentions(replyEn),
+    clarifyingQuestionAsked: true,
+    matchedSpecificIntent: false,
+  };
+}
+
+interface UnifiedPublishedFaq {
+  id: string;
+  questionBn: string;
+  questionEn: string;
+  answerBn: string;
+  answerEn: string;
+  keywords: string[];
+}
+
+const FAQ_STOPWORDS = new Set([
+  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'what', 'when', 'where',
+  'how', 'can', 'does', 'are', 'you', 'your', 'about', 'have', 'will', 'please',
+  'tell', 'need', 'want', 'starlink', 'dslink', 'কি', 'কী', 'কিভাবে', 'কীভাবে',
+  'কত', 'করে', 'করব', 'হবে', 'আছে', 'জন্য', 'এবং', 'থেকে', 'নিয়ে', 'সম্পর্কে',
+]);
+
+function matchPublishedFaqs(
+  faqs: UnifiedPublishedFaq[],
+  userMessage: string,
+): Array<{ faq: UnifiedPublishedFaq; score: number }> {
+  const normalized = String(userMessage || '').toLowerCase().trim();
+  if (!normalized || faqs.length === 0) return [];
+
+  const tokens = normalized
+    .replace(/[?!.,।:;()[\]{}"']/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 2 && !FAQ_STOPWORDS.has(t));
+
+  const scored: Array<{ faq: UnifiedPublishedFaq; score: number }> = [];
+
+  for (const faq of faqs) {
+    let score = 0;
+    const qAll = `${faq.questionBn} ${faq.questionEn}`.toLowerCase();
+    const aAll = `${faq.answerBn} ${faq.answerEn}`.toLowerCase();
+
+    for (const kw of faq.keywords) {
+      const cleanKw = String(kw || '').toLowerCase().trim();
+      if (!cleanKw || cleanKw.length < 2) continue;
+      if (normalized.includes(cleanKw)) {
+        score += 5;
+      }
+    }
+
+    for (const tok of tokens) {
+      if (qAll.includes(tok)) {
+        score += 3;
+      } else if (aAll.includes(tok)) {
+        score += 1;
+      }
+    }
+
+    if (score >= 4) {
+      scored.push({ faq, score });
+    }
+  }
+
+  return scored.sort((a, b) => b.score - a.score).slice(0, 2);
+}
+
+function buildFaqFallbackReply(
+  matched: Array<{ faq: UnifiedPublishedFaq; score: number }>,
+  language: 'bn' | 'en',
+  whatsappUrl: string,
+): string {
+  if (matched.length > 0) {
+    if (language === 'bn') {
+      const blocks = matched.map(
+        ({ faq }) => `**${faq.questionBn || faq.questionEn}**\n${faq.answerBn || faq.answerEn}`,
+      );
+      return [
+        `আমি DEVSPARK LINK (DSLink)-এর সাপোর্ট সহকারী। আমাদের প্রকাশিত FAQ অনুযায়ী আপনার প্রশ্নের উত্তর নিচে দেওয়া হলো:`,
+        ``,
+        ...blocks,
+        ``,
+        `আরও নির্দিষ্ট সহায়তা বা ব্যক্তিগত অর্ডার/অ্যাকাউন্ট সহায়তার জন্য আপনি আমাদের লিখিত সাপোর্ট ফর্ম (https://devsparksoft.com.bd/support) বা WhatsApp (${whatsappUrl}) ব্যবহার করতে পারেন।`,
+      ].join('\n');
+    }
+    const blocks = matched.map(
+      ({ faq }) => `**${faq.questionEn || faq.questionBn}**\n${faq.answerEn || faq.answerBn}`,
+    );
+    return [
+      `I am DEVSPARK LINK (DSLink)'s Support Assistant. Here is the answer from our published DSLink FAQs:`,
+      ``,
+      ...blocks,
+      ``,
+      `If you need further help with a specific order or technical request, you can submit a written support ticket at https://devsparksoft.com.bd/support or message us on WhatsApp (${whatsappUrl}).`,
+    ].join('\n');
+  }
+
+  if (language === 'bn') {
+    return [
+      `আমি DEVSPARK LINK (DSLink)-এর সাপোর্ট সহকারী। আপনার প্রশ্নটির সাথে সরাসরি মিলে এমন কোনো প্রকাশিত FAQ আমাদের নলেজ বেসে পাওয়া যায়নি।`,
+      ``,
+      `আমি নিচের বিষয়গুলোতে তাৎক্ষণিক উত্তর দিতে পারি:`,
+      `• **Starlink কিটের দাম:** Mini ও Standard 4X (Bangladesh ও International Variant)`,
+      `• **মাসিক প্ল্যান ও রোমিং:** Residential Lite, Residential, Normal Roam ও Special Long-Term Roam`,
+      `• **রেন্টাল প্যাকেজ, ডেলিভারি, ওয়ারেন্টি ও পেমেন্ট পদ্ধতি**`,
+      ``,
+      `**লিখিত সাপোর্ট (Written Support):** আপনার বিষয়টি আমাদের টিমের কাছে লিখিতভাবে পাঠাতে চাইলে https://devsparksoft.com.bd/support পেজ থেকে সাপোর্ট টিকিট জমা দিন অথবা **"টিকিট খুলুন"** লিখুন—আমি সরাসরি আপনার জন্য সাপোর্ট টিকিট তৈরি করে দেব।`,
+    ].join('\n');
+  }
+
+  return [
+    `I am DEVSPARK LINK (DSLink)'s Support Assistant. I could not find an exact match for that question in our published DSLink FAQs.`,
+    ``,
+    `I can immediately answer questions about:`,
+    `• **Starlink Hardware Prices:** Mini & Standard 4X (Bangladesh & International Variants)`,
+    `• **Monthly Plans & Roaming:** Residential Lite, Residential, Normal Roam, and Special Long-Term Roam`,
+    `• **Rental Packages, Delivery Timelines, Warranty, and Payment Methods**`,
+    ``,
+    `**Written Support:** To reach our team directly in writing, please submit a support ticket at https://devsparksoft.com.bd/support, or reply **"open ticket"** here and I will create a support ticket for you right away.`,
+  ].join('\n');
 }
 
 export function registerKnowledgeBaseAndAISupportRoutes(params: {
@@ -2811,7 +2938,7 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
       return res.json(payload);
     }
 
-    // STEP 3: Knowledge Base Q&A, Pricing, Plan Comparison & Kit Recommendation
+    // STEP 3: Knowledge Base Q&A, Published Supabase FAQs, Pricing, Plan Comparison & Kit Recommendation
     const deterministic = buildDeterministicKnowledgeBaseAnswer(
       activeKb,
       message,
@@ -2820,8 +2947,46 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
     );
     const contextualCards = buildContextualDynamicCards(activeKb, message);
 
+    // Load published FAQs from Supabase (cached & fault-tolerant; never requires Gemini)
+    const supabaseFaqs: SupabaseKnowledgeBaseFaq[] = await fetchPublishedFaqsFromSupabase().catch(() => []);
+    const unifiedFaqs: UnifiedPublishedFaq[] = [
+      ...supabaseFaqs.map((f) => ({
+        id: f.id,
+        questionBn: f.question_bn,
+        questionEn: f.question_en,
+        answerBn: f.answer_bn,
+        answerEn: f.answer_en,
+        keywords: f.keywords || [],
+      })),
+      ...buildDynamicPublicFaqs(activeKb).map((f) => ({
+        id: f.id,
+        questionBn: f.qBn,
+        questionEn: f.qEn,
+        answerBn: f.aBn,
+        answerEn: f.aEn,
+        keywords: [],
+      })),
+    ];
+
+    const matchedFaqs = matchPublishedFaqs(unifiedFaqs, message);
+    const matchedSpecificRule = deterministic.matchedSpecificIntent !== false;
+
+    // If no specific catalog rule matched, answer directly from published FAQs when matched,
+    // or offer written support if neither a published FAQ nor Gemini can answer.
+    let baselineReply = deterministic.reply;
+    let answeredFromPublishedFaq = false;
+    if (!matchedSpecificRule) {
+      if (matchedFaqs.length > 0) {
+        baselineReply = buildFaqFallbackReply(matchedFaqs, language, activeKb.brand.whatsappUrl);
+        answeredFromPublishedFaq = true;
+      } else {
+        baselineReply = buildFaqFallbackReply([], language, activeKb.brand.whatsappUrl);
+      }
+    }
+
     const geminiApiKey = String(process.env.GEMINI_API_KEY || '').trim();
     const isGreetingOrExactCatalogQuery =
+      answeredFromPublishedFaq ||
       /^(hello|hi|hey|good morning|good afternoon|good evening|assalamu alaikum|salam|slm|hlw|আসসালামু আলাইকুম|সালাম|হ্যালো|হাই|কেমন আছেন|কি অবস্থা|ভাই|হেল্প|help)$/i.test(
         message.replace(/[?!.,।]/g, '').trim(),
       ) ||
@@ -2845,13 +3010,13 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         `8. Authoritative Published Knowledge Base (v${activeKb.version}):`,
         publicTxtContext,
         `9. Verified Baseline Answer (preserve all exact prices and policy facts from this verified calculation):`,
-        deterministic.reply,
+        baselineReply,
       ].join('\n');
     };
 
     const basePayload: DSLinkAIChatResponsePayload = {
       success: true,
-      reply: scrubOutdatedPriceMentions(deterministic.reply),
+      reply: scrubOutdatedPriceMentions(baselineReply),
       language,
       inputScript,
       clarifyingQuestionAsked: deterministic.clarifyingQuestionAsked,
@@ -2863,8 +3028,12 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
       ...(contextualCards ? { dynamicCards: contextualCards } : {}),
       toolExecuted: {
         toolName: 'search_knowledge_base',
-        titleBn: 'নলেজ বেস ও লাইভ ক্যাটালগ যাচাইকৃত',
-        titleEn: 'Knowledge Base & Live Catalog Verified',
+        titleBn: answeredFromPublishedFaq
+          ? 'প্রকাশিত DSLink FAQ থেকে যাচাইকৃত উত্তর'
+          : 'নলেজ বেস ও লাইভ ক্যাটালগ যাচাইকৃত',
+        titleEn: answeredFromPublishedFaq
+          ? 'Answered from Published DSLink FAQs'
+          : 'Knowledge Base & Live Catalog Verified',
         confirmedByBackend: true,
       },
       whatsappSalesUrl: activeKb.brand.whatsappUrl,
@@ -2913,7 +3082,7 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
       return streamPayloadViaSse(req, res, basePayload);
     }
 
-    let finalReply = deterministic.reply;
+    let finalReply = baselineReply;
     if (
       geminiApiKey &&
       !explicitOrderRequest &&
@@ -2943,7 +3112,7 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
           finalReply = candidateText;
         }
       } catch {
-        finalReply = deterministic.reply;
+        finalReply = baselineReply;
       }
     }
 

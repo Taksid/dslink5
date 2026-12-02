@@ -17,6 +17,7 @@ import {
   matchBrandIdFromName,
 } from '../components/BrandLogo';
 import { formatBdt } from '../lib/pricingConfig';
+import { getSupabaseBrowserClient } from '../lib/supabaseBrowser';
 
 interface TrackOrderPageProps {
   onNavigate?: (path: string) => void;
@@ -43,14 +44,29 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({
   onBackToMainSite,
 }) => {
   const [orderIdInput, setOrderIdInput] = useState('');
+  const [contactInput, setContactInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [order, setOrder] = useState<TrackedOrderStatus | null>(null);
+  const [myOrders, setMyOrders] = useState<TrackedOrderStatus[]>([]);
+  const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
 
-  const lookupOrder = async (rawId: string) => {
+  const getBearerHeaders = async (): Promise<Record<string, string>> => {
+    try {
+      const sb = getSupabaseBrowserClient();
+      if (!sb) return {};
+      const { data } = await sb.auth.getSession();
+      const token = data?.session?.access_token;
+      return token ? { Authorization: `Bearer ${token}` } : {};
+    } catch {
+      return {};
+    }
+  };
+
+  const lookupOrder = async (rawId: string, rawContact?: string, accessTokenParam?: string) => {
     const cleaned = rawId.trim();
     if (!cleaned) {
-      setError('অনুগ্রহ করে আপনার Order ID লিখুন (যেমন: ORD-XXXX)।');
+      setError('অনুগ্রহ করে আপনার Order ID লিখুন (যেমন: DSL-XXXX)।');
       setOrder(null);
       return;
     }
@@ -59,14 +75,28 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({
     setError(null);
     setOrder(null);
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(cleaned)}/status`, {
+      const params = new URLSearchParams();
+      const contact = String(rawContact ?? contactInput).trim();
+      if (accessTokenParam) {
+        params.set('token', accessTokenParam);
+      } else if (contact) {
+        if (contact.includes('@')) {
+          params.set('email', contact);
+        } else {
+          params.set('phone', contact);
+        }
+      }
+      const query = params.toString() ? `?${params.toString()}` : '';
+      const headers = await getBearerHeaders();
+      const res = await fetch(`/api/orders/${encodeURIComponent(cleaned)}/status${query}`, {
+        headers,
         cache: 'no-store',
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success || !data?.order) {
         setError(
           data?.error ||
-            'এই Order ID খুঁজে পাওয়া যায়নি। অর্ডার নম্বরটি পুনরায় যাচাই করুন অথবা WhatsApp সাপোর্টে যোগাযোগ করুন।'
+            'এই Order ID খুঁজে পাওয়া যায়নি। অর্ডার নম্বর ও মোবাইল নম্বর পুনরায় যাচাই করুন অথবা WhatsApp সাপোর্টে যোগাযোগ করুন।'
         );
         return;
       }
@@ -82,15 +112,42 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const initialId = params.get('orderId') || params.get('id') || '';
+    const initialContact = params.get('phone') || params.get('email') || '';
+    const initialToken = params.get('token') || '';
+    if (initialContact.trim()) {
+      setContactInput(initialContact.trim());
+    }
     if (initialId.trim()) {
       setOrderIdInput(initialId.trim());
-      lookupOrder(initialId.trim());
+      lookupOrder(initialId.trim(), initialContact.trim(), initialToken.trim());
     }
+
+    // Load authenticated customer's own orders if signed in with Supabase Auth
+    (async () => {
+      try {
+        const sb = getSupabaseBrowserClient();
+        if (!sb) return;
+        const { data } = await sb.auth.getSession();
+        const session = data?.session;
+        if (!session?.access_token) return;
+        setSignedInEmail(session.user?.email || null);
+        const res = await fetch('/api/my-orders', {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          cache: 'no-store',
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (res.ok && payload?.success && Array.isArray(payload.orders)) {
+          setMyOrders(payload.orders);
+        }
+      } catch {
+        // Silent fallback for guest visitors
+      }
+    })();
   }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    lookupOrder(orderIdInput);
+    lookupOrder(orderIdInput, contactInput);
   };
 
   const isBangladeshOrder = !order?.countryCode || order.countryCode.toUpperCase() === 'BD';
@@ -116,13 +173,13 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({
               Track Your Starlink Order
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
-              Enter your DSLink Order ID to check live payment verification, dispatch progress, and
-              assigned courier status for Bangladesh and worldwide deliveries.
+              Enter your DSLink Order ID and the mobile number or email used at checkout to securely
+              check live payment verification, dispatch progress, and courier status.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1 min-w-0">
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div className="relative sm:col-span-5 min-w-0">
               <Search
                 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
@@ -131,20 +188,62 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({
                 type="text"
                 value={orderIdInput}
                 onChange={(e) => setOrderIdInput(e.target.value)}
-                placeholder="Enter Order ID (e.g. ORD-2026...)"
+                placeholder="Order ID (e.g. DSL-10001)"
                 aria-label="Order ID"
                 className="w-full min-h-[48px] pl-10 pr-4 rounded-xl border border-slate-700 bg-[#04070c] text-sm font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+              />
+            </div>
+            <div className="sm:col-span-4 min-w-0">
+              <input
+                type="text"
+                value={contactInput}
+                onChange={(e) => setContactInput(e.target.value)}
+                placeholder="Mobile Number or Email"
+                aria-label="Order Mobile Number or Email"
+                className="w-full min-h-[48px] px-4 rounded-xl border border-slate-700 bg-[#04070c] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
               />
             </div>
             <button
               type="submit"
               disabled={loading}
-              className="min-h-[48px] px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-60 text-[#04131a] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
+              className="sm:col-span-3 min-h-[48px] px-5 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-60 text-[#04131a] font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
             >
               <Package className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{loading ? 'Checking...' : 'Track Order'}</span>
             </button>
           </form>
+
+          {signedInEmail && myOrders.length > 0 && (
+            <div className="rounded-xl border border-slate-800 bg-[#04070c] p-4 space-y-3">
+              <div className="text-xs font-mono uppercase tracking-wider text-cyan-300">
+                Your Orders ({signedInEmail})
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {myOrders.map((item) => (
+                  <button
+                    key={item.orderId}
+                    type="button"
+                    onClick={() => {
+                      setOrderIdInput(item.orderId);
+                      setOrder(item);
+                      setError(null);
+                    }}
+                    className="text-left rounded-lg border border-slate-800 hover:border-cyan-500/40 bg-[#0b0f17] p-3 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-cyan-300">{item.orderId}</span>
+                      <span className="text-[11px] font-mono text-emerald-300">
+                        {item.paymentStatus || item.status || 'Pending'}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-200 truncate mt-1">
+                      {item.productName || 'Starlink Hardware Order'}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {error && (
             <div

@@ -1,15 +1,65 @@
-import app, { serverReady } from '../server';
+import { createRequire } from 'module';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+// Ensure server.cjs knows it is running inside a serverless runtime before module load
+if (!process.env.VERCEL) {
+  process.env.VERCEL = '1';
+}
+
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const requireFn = createRequire(import.meta.url);
+
+let cachedServerModule: { default?: any; app?: any; serverReady?: Promise<any> } | null = null;
+
+function loadBundledServer() {
+  if (cachedServerModule) return cachedServerModule;
+
+  const candidates = [
+    path.resolve(process.cwd(), 'dist', 'server.cjs'),
+    path.resolve(currentDir, '..', 'dist', 'server.cjs'),
+    path.resolve(currentDir, 'dist', 'server.cjs'),
+  ];
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      cachedServerModule = requireFn(candidate);
+      return cachedServerModule!;
+    }
+  }
+
+  throw new Error(
+    `Bundled Express server (dist/server.cjs) not found. Checked: ${candidates.join(', ')}`
+  );
+}
 
 export default async function handler(req: any, res: any) {
+  let serverMod: { default?: any; app?: any; serverReady?: Promise<any> };
   try {
-    await serverReady;
+    serverMod = loadBundledServer();
+    if (serverMod.serverReady) {
+      await serverMod.serverReady;
+    }
   } catch (err: any) {
-    console.error('[Vercel API] serverReady error:', err?.message || err);
+    console.error('[Vercel API] Server bootstrap error:', err?.message || err);
     if (!res.headersSent) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.status(500).json({
         success: false,
         error: 'Server initialization error. Please retry shortly.',
+      });
+    }
+    return;
+  }
+
+  const expressApp = serverMod.app || serverMod.default;
+  if (typeof expressApp !== 'function') {
+    if (!res.headersSent) {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.status(500).json({
+        success: false,
+        error: 'Express handler unavailable.',
       });
     }
     return;
@@ -51,7 +101,7 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    return app(req, res);
+    return expressApp(req, res);
   } catch (err: any) {
     console.error('[Vercel API] Express dispatch error:', err?.message || err);
     if (!res.headersSent) {

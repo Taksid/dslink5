@@ -296,6 +296,19 @@ export interface DSLinkPayReviewEntry {
   note?: string;
 }
 
+export interface DSLinkPaymentProofSummary {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  status: 'pending_verification' | 'verified' | 'rejected';
+  uploadedAt: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  rejectionReason?: string;
+  storageBacked: boolean;
+}
+
 export interface DSLinkPayRequestPublic {
   id: string;
   token: string;
@@ -368,6 +381,8 @@ export interface DSLinkPayRequestPublic {
   confirmationRef?: string;
   storefrontReturnUrl?: string;
   reviewHistory?: DSLinkPayReviewEntry[];
+  paymentProofs?: DSLinkPaymentProofSummary[];
+  latestPaymentProof?: DSLinkPaymentProofSummary;
   merchant: {
     name: string;
     banglaQrMerchantId: string;

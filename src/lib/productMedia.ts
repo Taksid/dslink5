@@ -2,12 +2,16 @@ export type ProductAltLocale = 'en' | 'bn' | 'my' | 'zh-CN';
 
 export interface ProductGalleryPhoto {
   id: string;
-  /** Descriptive local path on devsparksoft.com.bd (JPEG fallback) */
+  /** Descriptive local path on devsparksoft.com.bd (PNG/JPEG/WebP primary fallback) */
   fallbackSrc: string;
-  /** Responsive WebP srcSet (480w, 800w, 1200w) */
+  /** Responsive WebP srcSet (populated ONLY when real .webp files exist) */
   webpSrcSet: string;
-  /** Primary WebP URL */
+  /** Primary WebP URL (when available) */
   webpSrc: string;
+  /** Official Starlink.com reference URL for this hardware model/variant */
+  officialSourceUrl: string;
+  /** Studio backdrop surface matching the product artwork ('light' for white cards, 'dark' for dark Starlink renders) */
+  surface?: 'light' | 'dark';
   width: number;
   height: number;
   displayOrder: number;
@@ -17,13 +21,15 @@ export interface ProductGalleryPhoto {
 export interface ProductMediaRecord {
   productId: string;
   sku: string;
-  /** True only when matched to one of the 5 verified approved DSLink photos */
+  /** Official Starlink.com product/specifications source URL */
+  officialSourceUrl: string;
+  /** True only when matched to a verified local production catalog image */
   hasApprovedPhoto: boolean;
   /** True when the SKU is flagged for a real photo and renders text-only specs */
   awaitingApprovedPhoto: boolean;
   primaryPhoto: ProductGalleryPhoto | null;
   gallery: ProductGalleryPhoto[];
-  /** Hardware specification summary shown on text-only fallback cards/panels */
+  /** Hardware specification summary shown on text-only fallback cards/panels & detail specs */
   specsSummary: string[];
 }
 
@@ -94,6 +100,17 @@ export const OFFICIAL_APPLE_TOUCH_ICON = `/apple-touch-icon.png?v=${OFFICIAL_FAV
 
 export const CANONICAL_DOMAIN_ORIGIN = 'https://devsparksoft.com.bd';
 
+export const STARLINK_OFFICIAL_SPEC_URLS = {
+  mini: 'https://www.starlink.com/specifications?spec=5',
+  standardGen3: 'https://www.starlink.com/specifications?spec=4',
+  flatHighPerformance: 'https://www.starlink.com/specifications?spec=3',
+  routerMini: 'https://www.starlink.com/specifications?spec=6',
+  routerGen3: 'https://www.starlink.com/specifications?spec=4',
+  ethernetAdapter: 'https://www.starlink.com/shop',
+  cable15m: 'https://www.starlink.com/specifications?spec=4',
+  cable30m: 'https://www.starlink.com/shop',
+} as const;
+
 export function toAbsoluteMediaUrl(pathOrUrl: string, origin = CANONICAL_DOMAIN_ORIGIN): string {
   if (!pathOrUrl) return '';
   if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
@@ -103,18 +120,39 @@ export function toAbsoluteMediaUrl(pathOrUrl: string, origin = CANONICAL_DOMAIN_
 
 function makeApprovedPhoto(
   id: string,
-  externalUrl: string,
+  localSrc: string,
   slug: string,
   displayOrder: number,
-  alt: Record<ProductAltLocale, string>
+  alt: Record<ProductAltLocale, string>,
+  options: {
+    officialSourceUrl: string;
+    hasResponsiveWebp?: boolean;
+    surface?: 'light' | 'dark';
+    width?: number;
+    height?: number;
+  }
 ): ProductGalleryPhoto {
+  const isNativeWebp = /\.webp(\?.*)?$/i.test(localSrc);
+  const webpSrcSet = options.hasResponsiveWebp
+    ? `/assets/catalog/${slug}-480.webp 480w, /assets/catalog/${slug}-800.webp 800w, /assets/catalog/${slug}-1200.webp 1200w`
+    : isNativeWebp
+    ? `${localSrc} ${options.width || 1200}w`
+    : '';
+  const webpSrc = options.hasResponsiveWebp
+    ? `/assets/catalog/${slug}-1200.webp`
+    : isNativeWebp
+    ? localSrc
+    : '';
+
   return {
     id,
-    fallbackSrc: externalUrl,
-    webpSrc: externalUrl,
-    webpSrcSet: `${externalUrl} 1254w`,
-    width: 1254,
-    height: 1254,
+    fallbackSrc: localSrc,
+    webpSrc,
+    webpSrcSet,
+    officialSourceUrl: options.officialSourceUrl,
+    surface: options.surface || 'light',
+    width: options.width || 1254,
+    height: options.height || 1254,
     displayOrder,
     alt,
   };
@@ -122,7 +160,7 @@ function makeApprovedPhoto(
 
 const PHOTO_STD4X_BD_RESIDENTIAL = makeApprovedPhoto(
   'std4x-bd-res-front',
-  'https://i.ibb.co.com/QFkdCKxh/396ed6d3-664a-496a-b378-b6d648d741db.png',
+  '/assets/catalog/starlink-standard-4x-bd-residential.png',
   'starlink-standard-4x-bd-residential',
   1,
   {
@@ -130,6 +168,11 @@ const PHOTO_STD4X_BD_RESIDENTIAL = makeApprovedPhoto(
     bn: 'Starlink Standard 4X বাংলাদেশ রেসিডেন্সিয়াল কিট — Gen 3 ডিশ, কিকস্ট্যান্ড ও Wi-Fi 6 রাউটার',
     my: 'Starlink Standard 4X Bangladesh Residential Kit — Gen 3 dish နှင့် Wi-Fi 6 router',
     'zh-CN': 'Starlink Standard 4X 孟加拉国住宅版套件（含 Gen 3 接收器、支架及 Wi-Fi 6 路由器）',
+  },
+  {
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.standardGen3,
+    hasResponsiveWebp: false,
+    surface: 'light',
   }
 );
 
@@ -143,6 +186,11 @@ const PHOTO_STD4X_GLOBAL = makeApprovedPhoto(
     bn: 'Starlink Standard 4X গ্লোবাল ও USA Roam Unlimited কিট — Gen 3 ডিশ, কিকস্ট্যান্ড ও Wi-Fi 6 রাউটার',
     my: 'Starlink Standard 4X Global / USA Roam Unlimited Kit — Gen 3 dish နှင့် Wi-Fi 6 router',
     'zh-CN': 'Starlink Standard 4X 全球 / 美国漫游版套件（含 Gen 3 接收器、支架及 Wi-Fi 6 路由器）',
+  },
+  {
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.standardGen3,
+    hasResponsiveWebp: true,
+    surface: 'light',
   }
 );
 
@@ -156,6 +204,11 @@ const PHOTO_MINI_BD_RESIDENTIAL = makeApprovedPhoto(
     bn: 'Starlink Mini বাংলাদেশ রেসিডেন্সিয়াল কম্প্যাক্ট ডিশ — অফিসিয়াল বক্স, পাওয়ার সাপ্লাই ও মাউন্ট অ্যাডাপ্টারসহ',
     my: 'Starlink Mini Bangladesh Residential Kit — ပေါ့ပါးသော စလောင်း၊ ပါဝါအဒက်တာနှင့် မူရင်းဘူး',
     'zh-CN': 'Starlink Mini 孟加拉国住宅版便携套件（原厂开箱含一体式路由器、电源与支架配件）',
+  },
+  {
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.mini,
+    hasResponsiveWebp: true,
+    surface: 'light',
   }
 );
 
@@ -169,6 +222,11 @@ const PHOTO_MINI_GLOBAL_ROAM = makeApprovedPhoto(
     bn: 'Starlink Mini গ্লোবাল রোম পোর্টেবল স্যাটেলাইট কিট — বিল্ট-ইন Wi-Fi রাউটার, পাওয়ার অ্যাডাপ্টার ও মাউন্টসহ',
     my: 'Starlink Mini Global Roam Kit — ပေါ့ပါးသော စလောင်းနှင့် Wi-Fi router တစ်ပါတည်း',
     'zh-CN': 'Starlink Mini 全球漫游便携套件（原厂盒装含内置 Wi-Fi 路由器、电源和安装座）',
+  },
+  {
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.mini,
+    hasResponsiveWebp: true,
+    surface: 'light',
   }
 );
 
@@ -182,6 +240,11 @@ const PHOTO_STD4X_RENTAL = makeApprovedPhoto(
     bn: 'Starlink Standard 4X বাংলাদেশ রেন্টাল কিট — Gen 3 ডিশ, কিকস্ট্যান্ড ও Gen 3 Wi-Fi 6 রাউটার',
     my: 'Starlink Standard 4X Bangladesh Rental Kit — Gen 3 dish နှင့် Wi-Fi 6 router',
     'zh-CN': 'Starlink Standard 4X 孟加拉国租赁套件（Gen 3 接收器、支架与 Wi-Fi 6 路由器）',
+  },
+  {
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.standardGen3,
+    hasResponsiveWebp: true,
+    surface: 'light',
   }
 );
 
@@ -191,10 +254,17 @@ const PHOTO_FLAT_HIGH_PERFORMANCE = makeApprovedPhoto(
   'starlink-high-performance',
   1,
   {
-    en: 'Official Starlink Flat High Performance satellite terminal kit from starlink.com',
-    bn: 'অফিসিয়াল Starlink Flat High Performance স্যাটেলাইট টার্মিনাল কিট',
+    en: 'Starlink Flat High Performance wide-field-of-view phased array satellite terminal with wedge mount',
+    bn: 'Starlink Flat High Performance স্যাটেলাইট টার্মিনাল কিট ও ওয়েজ মাউন্ট',
     my: 'Starlink Flat High Performance Kit',
     'zh-CN': 'Starlink Flat High Performance 高性能卫星终端套件',
+  },
+  {
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.flatHighPerformance,
+    hasResponsiveWebp: false,
+    surface: 'light',
+    width: 1024,
+    height: 768,
   }
 );
 
@@ -204,10 +274,17 @@ const PHOTO_ROUTER_MINI = makeApprovedPhoto(
   'router-mini',
   1,
   {
-    en: 'Official Starlink Router Mini Wi-Fi mesh extender from starlink.com',
-    bn: 'অফিসিয়াল Starlink Router Mini ওয়াই-ফাই মেশ এক্সটেন্ডার',
+    en: 'Starlink Router Mini compact dual-band Wi-Fi mesh extender with stand',
+    bn: 'Starlink Router Mini কম্প্যাক্ট ওয়াই-ফাই মেশ এক্সটেন্ডার',
     my: 'Starlink Router Mini Wi-Fi mesh extender',
     'zh-CN': 'Starlink Router Mini 无线 Mesh 扩展路由器',
+  },
+  {
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.routerMini,
+    hasResponsiveWebp: false,
+    surface: 'dark',
+    width: 500,
+    height: 500,
   }
 );
 
@@ -217,10 +294,17 @@ const PHOTO_ROUTER_GEN3 = makeApprovedPhoto(
   'router-3',
   1,
   {
-    en: 'Official Starlink Gen 3 Tri-Band Wi-Fi 6 Router from starlink.com',
-    bn: 'অফিসিয়াল Starlink Gen 3 ট্রাই-ব্যান্ড Wi-Fi 6 রাউটার',
+    en: 'Starlink Gen 3 Tri-Band Wi-Fi 6 Router with two latching Gigabit Ethernet LAN ports',
+    bn: 'Starlink Gen 3 ট্রাই-ব্যান্ড Wi-Fi 6 রাউটার (২টি গিগাবিট ইথারনেট পোর্টসহ)',
     my: 'Starlink Gen 3 Tri-Band Wi-Fi 6 Router',
     'zh-CN': 'Starlink Gen 3 三频 Wi-Fi 6 路由器',
+  },
+  {
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.routerGen3,
+    hasResponsiveWebp: false,
+    surface: 'dark',
+    width: 500,
+    height: 500,
   }
 );
 
@@ -230,10 +314,17 @@ const PHOTO_ETHERNET_ADAPTER = makeApprovedPhoto(
   'ethernet-adapter',
   1,
   {
-    en: 'Official Starlink Ethernet Adapter with Gigabit RJ45 port from starlink.com',
-    bn: 'অফিসিয়াল Starlink Ethernet Adapter (গিগাবিট RJ45 ল্যান পোর্ট)',
+    en: 'Starlink wired Gigabit RJ45 Ethernet Adapter for direct router and switch connections',
+    bn: 'Starlink Ethernet Adapter (গিগাবিট RJ45 ল্যান পোর্ট)',
     my: 'Starlink Ethernet Adapter',
     'zh-CN': 'Starlink 官方千兆以太网适配器',
+  },
+  {
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.ethernetAdapter,
+    hasResponsiveWebp: false,
+    surface: 'dark',
+    width: 500,
+    height: 500,
   }
 );
 
@@ -243,10 +334,17 @@ const PHOTO_CABLE_15M = makeApprovedPhoto(
   'cable-15m',
   1,
   {
-    en: 'Official Starlink 15m Shielded Cable from starlink.com',
-    bn: 'অফিসিয়াল Starlink ১৫ মিটার শিল্ডেড কেবল',
+    en: 'Starlink 15m shielded weatherproof latching RJ45 outdoor cable for Standard Gen 3 / 4X',
+    bn: 'Starlink ১৫ মিটার ওয়েদারপ্রুফ শিল্ডেড কেবল (Standard Gen 3 / 4X)',
     my: 'Starlink 15m Shielded Cable',
     'zh-CN': 'Starlink 官方 15 米户外屏蔽连接线',
+  },
+  {
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.cable15m,
+    hasResponsiveWebp: false,
+    surface: 'dark',
+    width: 500,
+    height: 500,
   }
 );
 
@@ -256,10 +354,17 @@ const PHOTO_CABLE_30M = makeApprovedPhoto(
   'cable-30m',
   1,
   {
-    en: 'Official Starlink 30m Extended Cable from starlink.com',
-    bn: 'অফিসিয়াল Starlink ৩০ মিটার এক্সটেন্ডেড কেবল',
+    en: 'Starlink 30m extended weatherproof outdoor cable with sealed connectors',
+    bn: 'Starlink ৩০ মিটার এক্সটেন্ডেড ওয়েদারপ্রুফ কেবল',
     my: 'Starlink 30m Extended Cable',
     'zh-CN': 'Starlink 官方 30 米加长户外连接线',
+  },
+  {
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.cable30m,
+    hasResponsiveWebp: false,
+    surface: 'dark',
+    width: 500,
+    height: 500,
   }
 );
 
@@ -267,6 +372,7 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
   'starlink-standard-4x-bd-residential': {
     productId: 'starlink-standard-4x-bd-residential',
     sku: 'DSL-SL-STD4X-BD',
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.standardGen3,
     hasApprovedPhoto: true,
     awaitingApprovedPhoto: false,
     primaryPhoto: PHOTO_STD4X_BD_RESIDENTIAL,
@@ -283,6 +389,7 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
   'starlink-mini-bd-residential': {
     productId: 'starlink-mini-bd-residential',
     sku: 'DSL-SL-MINI-BD',
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.mini,
     hasApprovedPhoto: true,
     awaitingApprovedPhoto: false,
     primaryPhoto: PHOTO_MINI_BD_RESIDENTIAL,
@@ -299,6 +406,7 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
   'starlink-standard-4x': {
     productId: 'starlink-standard-4x',
     sku: 'DSL-SL-STD4X-GLB',
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.standardGen3,
     hasApprovedPhoto: true,
     awaitingApprovedPhoto: false,
     primaryPhoto: PHOTO_STD4X_GLOBAL,
@@ -315,6 +423,7 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
   'starlink-mini-kit': {
     productId: 'starlink-mini-kit',
     sku: 'DSL-SL-MINI-GLB',
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.mini,
     hasApprovedPhoto: true,
     awaitingApprovedPhoto: false,
     primaryPhoto: PHOTO_MINI_GLOBAL_ROAM,
@@ -331,6 +440,7 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
   'starlink-rental-kit': {
     productId: 'starlink-rental-kit',
     sku: 'DSL-SL-STD4X-RENT',
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.standardGen3,
     hasApprovedPhoto: true,
     awaitingApprovedPhoto: false,
     primaryPhoto: PHOTO_STD4X_RENTAL,
@@ -347,45 +457,49 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
   'starlink-high-performance': {
     productId: 'starlink-high-performance',
     sku: 'DSL-SL-FHP',
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.flatHighPerformance,
     hasApprovedPhoto: true,
     awaitingApprovedPhoto: false,
     primaryPhoto: PHOTO_FLAT_HIGH_PERFORMANCE,
     gallery: [PHOTO_FLAT_HIGH_PERFORMANCE],
     specsSummary: [
       'Wide-field-of-view Flat High Performance Phased Array Terminal',
-      'In-motion, maritime, and enterprise backhaul rated (IP56)',
+      'In-motion, maritime, and enterprise backhaul rated (IP69K with cables)',
       'Includes Wedge Mount Kit, Dedicated Power Supply & 25m Cable',
     ],
   },
   'router-mini': {
     productId: 'router-mini',
     sku: 'DSL-ACC-RTR-MINI',
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.routerMini,
     hasApprovedPhoto: true,
     awaitingApprovedPhoto: false,
     primaryPhoto: PHOTO_ROUTER_MINI,
     gallery: [PHOTO_ROUTER_MINI],
     specsSummary: [
       'Compact Starlink Router Mini Wi-Fi Mesh Node',
-      'Dual-Band Wi-Fi 5 Coverage Extension for Starlink Networks',
-      '1× LAN / WAN Ethernet Port · Compact Wall/Desk Footprint',
+      'Dual-Band Wi-Fi Coverage Extension up to 112 m² (1,200 ft²)',
+      'Built-in LAN / WAN Ethernet Port · Compact Desk/Wall Stand',
     ],
   },
   'router-3': {
     productId: 'router-3',
     sku: 'DSL-ACC-RTR-GEN3',
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.routerGen3,
     hasApprovedPhoto: true,
     awaitingApprovedPhoto: false,
     primaryPhoto: PHOTO_ROUTER_GEN3,
     gallery: [PHOTO_ROUTER_GEN3],
     specsSummary: [
       'Official Starlink Gen 3 Tri-Band Wi-Fi 6 (802.11ax) Router',
-      '2× Latching Gigabit RJ45 Ethernet LAN Ports',
-      'Mesh-Compatible · Up to 297 m² Indoor Coverage',
+      '2× Latching Gigabit RJ45 Ethernet LAN Ports · Up to 235 Devices',
+      'Mesh-Compatible · Up to 297 m² Indoor Coverage · IP56 Rated',
     ],
   },
   'ethernet-adapter': {
     productId: 'ethernet-adapter',
     sku: 'DSL-ACC-ETH-ADP',
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.ethernetAdapter,
     hasApprovedPhoto: true,
     awaitingApprovedPhoto: false,
     primaryPhoto: PHOTO_ETHERNET_ADAPTER,
@@ -399,27 +513,29 @@ export const PRODUCT_MEDIA_REGISTRY: Record<string, ProductMediaRecord> = {
   'cable-15m': {
     productId: 'cable-15m',
     sku: 'DSL-ACC-CBL-15M',
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.cable15m,
     hasApprovedPhoto: true,
     awaitingApprovedPhoto: false,
     primaryPhoto: PHOTO_CABLE_15M,
     gallery: [PHOTO_CABLE_15M],
     specsSummary: [
       '15-Meter (49.2 ft) Shielded Outdoor Starlink Replacement Cable',
-      'Weatherproof IP67 Connectors · UV & Moisture Resistant Jacket',
+      'Weatherproof IP67 Latching RJ45 Connectors · UV & Moisture Resistant Jacket',
       'Compatible with Starlink Standard Gen 3 / 4X Installations',
     ],
   },
   'cable-30m': {
     productId: 'cable-30m',
     sku: 'DSL-ACC-CBL-30M',
+    officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.cable30m,
     hasApprovedPhoto: true,
     awaitingApprovedPhoto: false,
     primaryPhoto: PHOTO_CABLE_30M,
     gallery: [PHOTO_CABLE_30M],
     specsSummary: [
       '30-Meter (98.4 ft) Extended Shielded Outdoor Starlink Cable',
-      'Weatherproof IP67 Connectors for Long Rooftop-to-Router Runs',
-      'Compatible with Starlink Standard Gen 3 / 4X & Mini Installations',
+      'Weatherproof Sealed Connectors for Long Rooftop-to-Power/Router Runs',
+      'Confirm Gen 3 RJ45 vs Mini DC Connector Variant with DSLink Support Before Dispatch',
     ],
   },
 };

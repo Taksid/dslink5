@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
   FileText,
   Link2,
   Mail,
@@ -17,6 +18,7 @@ import {
   RotateCcw,
   Send,
   ShieldCheck,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -109,6 +111,41 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
   const [quoteReasonInput, setQuoteReasonInput] = useState('');
   const [updatingQuote, setUpdatingQuote] = useState(false);
   const [selectedRevisionMap, setSelectedRevisionMap] = useState<Record<string, number>>({});
+  const [loadingProofId, setLoadingProofId] = useState<string | null>(null);
+  const [viewingProof, setViewingProof] = useState<{
+    fileName: string;
+    mimeType: string;
+    signedUrl: string;
+    status: string;
+  } | null>(null);
+
+  const handleViewPaymentProof = async (proofId: string) => {
+    const email = adminEmail.trim();
+    if (!email || !proofId) return;
+    setLoadingProofId(proofId);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/dslink-pay/proofs/${encodeURIComponent(proofId)}/signed-url`, {
+        headers: { 'x-admin-email': email },
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success || !data?.signedUrl) {
+        setError(data?.error || 'Could not load signed URL for payment proof.');
+        return;
+      }
+      setViewingProof({
+        fileName: data.fileName || 'payment-proof',
+        mimeType: data.mimeType || 'image/png',
+        signedUrl: data.signedUrl,
+        status: data.status || 'pending_verification',
+      });
+    } catch {
+      setError('Network error while requesting payment proof signed URL.');
+    } finally {
+      setLoadingProofId(null);
+    }
+  };
 
   const fetchDSLinkPayData = useCallback(async () => {
     const email = adminEmail.trim();
@@ -725,6 +762,30 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
                         {customerEmail ? ` · ${customerEmail}` : ''}
                       </div>
                       {pr.draft?.address && <div className="text-slate-400">{pr.draft.address}</div>}
+                    </div>
+                  )}
+
+                  {Array.isArray(pr.paymentProofs) && pr.paymentProofs.length > 0 && (
+                    <div className="rounded-lg border border-cyan-500/30 bg-cyan-950/20 p-3 space-y-2">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-200">
+                        Uploaded Payment Proof ({pr.paymentProofs.length}) · Private Storage
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {pr.paymentProofs.map((proof) => (
+                          <button
+                            key={proof.id}
+                            type="button"
+                            disabled={loadingProofId === proof.id}
+                            onClick={() => handleViewPaymentProof(proof.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-400/40 bg-[#04070c] hover:bg-cyan-950/60 text-cyan-200 font-semibold text-xs cursor-pointer transition-colors"
+                          >
+                            <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>
+                              {loadingProofId === proof.id ? 'Loading…' : `View Proof: ${proof.fileName}`}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   )}
 
@@ -1486,6 +1547,51 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
           </div>
         )}
       </section>
+      {viewingProof && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Payment Proof Preview"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setViewingProof(null);
+          }}
+        >
+          <div className="w-full max-w-2xl rounded-2xl border border-slate-700 bg-[#0b0f17] overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-white truncate">{viewingProof.fileName}</div>
+                <div className="text-[11px] font-mono text-slate-400">
+                  Private Signed URL (5-min expiry) · Status: {viewingProof.status}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingProof(null)}
+                className="p-2 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
+                aria-label="Close proof preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-[#04070c] max-h-[75vh] overflow-auto flex items-center justify-center">
+              {viewingProof.mimeType === 'application/pdf' ? (
+                <iframe
+                  src={viewingProof.signedUrl}
+                  title={viewingProof.fileName}
+                  className="w-full h-[65vh] rounded-lg border border-slate-800 bg-white"
+                />
+              ) : (
+                <img
+                  src={viewingProof.signedUrl}
+                  alt={viewingProof.fileName}
+                  className="max-w-full max-h-[68vh] object-contain rounded-lg border border-slate-800"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

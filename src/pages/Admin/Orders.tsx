@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { getSupabaseBrowserClient } from '../../lib/supabaseBrowser';
 
 const AdminOrders = () => {
   const [orders, setOrders] = useState<any[]>([]);
@@ -7,22 +8,31 @@ const AdminOrders = () => {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/orders', { signal: controller.signal })
-      .then(res => res.json())
-      .then(data => {
+    (async () => {
+      try {
+        const headers: Record<string, string> = {};
+        const sb = getSupabaseBrowserClient();
+        if (sb) {
+          const { data } = await sb.auth.getSession();
+          if (data?.session?.access_token) {
+            headers.Authorization = `Bearer ${data.session.access_token}`;
+          }
+        }
+        const res = await fetch('/api/orders', { headers, signal: controller.signal });
+        const data = await res.json();
         if (data.success) {
           setOrders(data.orders);
         } else {
           setError(data.error);
         }
         setLoading(false);
-      })
-      .catch(err => {
-        if (err.name !== 'AbortError') {
-          setError(err.message);
+      } catch (err: any) {
+        if (err?.name !== 'AbortError') {
+          setError(err?.message || 'Failed to load orders');
           setLoading(false);
         }
-      });
+      }
+    })();
     return () => controller.abort();
   }, []);
 

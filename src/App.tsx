@@ -439,13 +439,15 @@ export default function App() {
     normalizedPath === '/warranty' ||
     normalizedPath === '/warranty-claim' ||
     normalizedPath === '/warranty-policy';
-  const isRoamingRoute = normalizedPath === '/roaming-packages';
+  const isRoamingRoute =
+    normalizedPath === '/roaming-packages' || normalizedPath === '/roaming';
   const isRefundRoute =
     normalizedPath === '/money-back' ||
     normalizedPath === '/refund-claim' ||
     normalizedPath === '/refund-policy' ||
     normalizedPath === '/guarantee';
-  const isWorldwideDeliveryRoute = normalizedPath === '/worldwide-delivery';
+  const isWorldwideDeliveryRoute =
+    normalizedPath === '/worldwide-delivery' || normalizedPath === '/delivery';
   const isBangladeshRoute = normalizedPath === '/starlink-bangladesh';
   const isMyanmarRoute = normalizedPath === '/starlink-myanmar';
   const isCartRoute = normalizedPath === '/cart' || normalizedPath === '/checkout';
@@ -455,7 +457,12 @@ export default function App() {
     : null;
   const isPayRootRoute = normalizedPath === '/pay';
   const isAdminGlobalRoute =
-    normalizedPath === '/admin/global' || normalizedPath === '/admin/knowledge';
+    normalizedPath === '/admin' ||
+    normalizedPath === '/admin/global' ||
+    normalizedPath === '/admin/knowledge' ||
+    normalizedPath === '/admin/users' ||
+    normalizedPath === '/admin/agents' ||
+    normalizedPath === '/admin/staff';
   const isUnifiedSupportRoute = normalizedPath === '/support';
   const isKnowledgeBaseFaqRoute =
     normalizedPath === '/faq' ||
@@ -470,7 +477,8 @@ export default function App() {
     normalizedPath === '/billing-policy' ||
     normalizedPath === '/terms/billing-policy' ||
     normalizedPath === '/legal/billing-policy';
-  const isTopUpStarlinkRoute = normalizedPath === '/top-up-starlink';
+  const isTopUpStarlinkRoute =
+    normalizedPath === '/top-up-starlink' || normalizedPath === '/top-up';
   const isOrderCanceledRoute = normalizedPath === '/order-canceled';
   const isTrackOrderRoute = normalizedPath === '/track' || normalizedPath === '/track-order';
   const subscriberInvoiceId = normalizedPath.startsWith('/invoice/')

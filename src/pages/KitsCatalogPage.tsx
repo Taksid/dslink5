@@ -235,8 +235,10 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
               </div>
               <p className="text-slate-200 leading-relaxed">
                 <strong className="text-white">Starlink Standard 4X Bangladesh</strong> at{' '}
-                <strong className="text-white">৳26,000</strong>. FREE delivery &amp; COD across
-                Bangladesh.
+                <strong className="text-white">
+                  {formatBdt(pricing.products['starlink-standard-4x-bd-residential']?.price ?? 25000)}
+                </strong>
+                . FREE delivery &amp; COD across Bangladesh.
               </p>
             </div>
             <div className="rounded-xl border border-slate-700/80 bg-[#0b0f17] p-4 space-y-1.5">
@@ -528,7 +530,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
                     lang={language}
                     variantImage={product.image}
                     alt={product.imageAlt || product.name}
-                    aspectClass="min-h-[168px]"
+                    aspectClass="aspect-[4/3]"
                   />
                   <div className="min-w-0 space-y-1">
                     <div className="text-xs font-mono uppercase text-cyan-300">

@@ -36,6 +36,7 @@ import {
   getOrCreateOrderIdempotencyKey,
   validateCustomerOrderFields,
 } from '../lib/orderFormValidation';
+import { getSupabaseBrowserClient } from '../lib/supabaseBrowser';
 
 interface CartCheckoutPageProps {
   onNavigate?: (path: string) => void;
@@ -515,9 +516,23 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
 
       const checkoutIdempotencyKey = getCheckoutIdempotencyKey(cleanPhone);
 
+      const authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      try {
+        const sb = getSupabaseBrowserClient();
+        if (sb) {
+          const { data: sessionData } = await sb.auth.getSession();
+          const accessToken = sessionData?.session?.access_token;
+          if (accessToken) {
+            authHeaders.Authorization = `Bearer ${accessToken}`;
+          }
+        }
+      } catch {
+        // Proceed cleanly as guest checkout
+      }
+
       const res = await fetch('/api/promos/order', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           fullName: cleanName,
           phone: cleanPhone,

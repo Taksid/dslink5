@@ -23,8 +23,7 @@ export const officialStarlinkProducts: Product[] = [
       'Coverage': 'Up to 128 m² (1,400 sq ft)'
     },
     images: [
-      '/assets/aistudio/image_15947ec0.png',
-      '/assets/aistudio/image_2166da21.png'
+      '/assets/catalog/starlink-mini-global-roam.jpg'
     ],
     stock: 25,
     active: true
@@ -52,8 +51,7 @@ export const officialStarlinkProducts: Product[] = [
       'Cable Length': '15m (50 ft) Shielded Starlink Cable Included'
     },
     images: [
-      '/assets/aistudio/image_04b54f7a.png',
-      '/assets/aistudio/image_141981d5.png'
+      '/assets/catalog/starlink-standard-4x-global.jpg'
     ],
     stock: 35,
     active: true
@@ -79,7 +77,7 @@ export const officialStarlinkProducts: Product[] = [
       'Cable Length': '15m (50 ft) Shielded Starlink Cable Included'
     },
     images: [
-      'https://i.ibb.co.com/QFkdCKxh/396ed6d3-664a-496a-b378-b6d648d741db.png'
+      '/assets/catalog/starlink-standard-4x-bd-residential.png'
     ],
     stock: 40,
     active: true
@@ -105,7 +103,7 @@ export const officialStarlinkProducts: Product[] = [
       'Supported Payment': 'Bangla QR (bKash, Nagad, Rocket, Any Bank)'
     },
     images: [
-      'https://i.ibb.co.com/QFkdCKxh/396ed6d3-664a-496a-b378-b6d648d741db.png'
+      '/assets/catalog/starlink-standard-4x-rental-kit.jpg'
     ],
     stock: 50,
     active: true
@@ -131,7 +129,7 @@ export const officialStarlinkProducts: Product[] = [
       'Mount Included': 'Heavy-Duty Wedge Mount Kit'
     },
     images: [
-      '/assets/aistudio/image_257a9e66.png'
+      '/assets/catalog/starlink-high-performance.webp'
     ],
     stock: 8,
     active: true

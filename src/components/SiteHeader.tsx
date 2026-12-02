@@ -66,7 +66,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
     { path: '/worldwide-delivery', label: t('nav.delivery', 'Delivery') },
     { path: '/warranty', label: t('nav.warranty', 'Warranty') },
     { path: '/retailer', label: language === 'bn' ? 'রিটেইলার' : 'Retailer' },
-    { path: '/Legal', label: t('nav.legal', 'Legal') },
+    { path: '/legal', label: t('nav.legal', 'Legal') },
   ];
 
   const isNavActive = (path: string) => {
