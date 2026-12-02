@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -7,6 +8,23 @@ export default defineConfig(({ command }) => {
   const isBuild = command === 'build';
   return {
     plugins: [
+      {
+        name: 'dslink-shared-firebase-config',
+        enforce: 'pre',
+        transform(code, id) {
+          if (!id.split('?')[0].endsWith('/src/lib/index-COMOowaA.jsx')) return null;
+          // The legacy app contains its own Firebase SDK and an inlined config.
+          // Keep its single app/auth instance, but use the same config as the server.
+          const legacyConfig = 'HM={projectId:_te,appId:Ete,apiKey:Ate,authDomain:kte,storageBucket:Dte,messagingSenderId:Tte,measurementId:Ite,oAuthClientId:Rte,recaptchaSiteKey:Pte}';
+          if (code.split(legacyConfig).length !== 2) {
+            throw new Error('Legacy Firebase config changed; update the shared-config transform.');
+          }
+          const config = JSON.parse(
+            readFileSync(new URL('./firebase-applet-config.json', import.meta.url), 'utf8')
+          );
+          return { code: code.replace(legacyConfig, `HM=${JSON.stringify(config)}`), map: null };
+        },
+      },
       react({
         exclude: [/index-COMOowaA\.jsx$/],
       }),
