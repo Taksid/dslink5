@@ -526,6 +526,125 @@ export function buildDeterministicKnowledgeBaseAnswer(
       lower,
     );
 
+  const trimmedClean = lower.replace(/[?!.,।]/g, '').trim();
+  const isPureGreetingIntent =
+    /^(hello|hi|hey|good morning|good afternoon|good evening|assalamu alaikum|salam|slm|hlw|আসসালামু আলাইকুম|সালাম|হ্যালো|হাই|কেমন আছেন|কি অবস্থা|ভাই|হেল্প|help)(\s+(ভাই|াপু|dslink|support|সিাপোর্ট|ভাইয়া))?$/i.test(
+      trimmedClean,
+    );
+
+  const isSpecificMiniPriceQuery =
+    !isOrderIntent &&
+    !isRentalIntent &&
+    /\b(mini|মিনি)\b/i.test(lower) &&
+    /(দাম|কত|price|cost|koto|dam|daam|কেমন|ভ্যারিয়েন্ট|variant)/i.test(lower);
+
+  const isSpecificStandard4xPriceQuery =
+    !isOrderIntent &&
+    !isRentalIntent &&
+    /(standard\s*4x|4x|স্ট্যান্ডার্ড)/i.test(lower) &&
+    /(দাম|কত|price|cost|koto|dam|daam|international|ইন্টারন্যাশনাল|ভ্যারিয়েন্ট|variant)/i.test(
+      lower,
+    );
+
+  // 0A. Natural Greeting Response
+  if (isPureGreetingIntent) {
+    if (language === 'bn') {
+      const isSalam = /(আসসালামু|সালাম|assalamu|salam|slm)/i.test(trimmedClean);
+      const reply = [
+        `${isSalam ? 'ওয়ালাইকুম আসসালাম!' : 'হ্যালো!'} আমি **DEVSPARK LINK (DSLink)**-এর AI সাপোর্ট সহকারী।`,
+        ``,
+        `আমি আপনাকে নিচের বিষয়গুলোতে তাৎক্ষণিক সাহায্য করতে পারি:`,
+        `• **Starlink কিটের বর্তমান দাম:** Starlink Mini ও Standard 4X (Bangladesh ও International Variant)`,
+        `• **মাসিক প্ল্যান ও রোমিং:** Residential Lite, Residential, Normal Roam ও Special Long-Term Roam`,
+        `• **রেন্টাল প্যাকেজ:** বাংলাদেশে ফিক্সড লোকেশনে ভাড়ায় Starlink কিট`,
+        `• **অর্ডার, পেমেন্ট ও টেকনিক্যাল সাপোর্ট:** অর্ডার ট্র্যাকিং, ইনভয়েস যাচাই ও সংযোগ সমস্যার সমাধান`,
+        ``,
+        `আজ আপনাকে কীভাবে সাহায্য করতে পারি?`,
+      ].join('\n');
+      return { reply: scrubOutdatedPriceMentions(reply), clarifyingQuestionAsked: true };
+    } else {
+      const isSalam = /(assalamu|salam|slm)/i.test(trimmedClean);
+      const reply = [
+        `${isSalam ? 'Wa Alaikum Assalam!' : 'Hello!'} I am **DEVSPARK LINK (DSLink)**'s AI Support Assistant.`,
+        ``,
+        `I can help you right here in the chat with:`,
+        `• **Official Starlink Hardware Pricing:** Starlink Mini & Standard 4X (Bangladesh & International Variants)`,
+        `• **Monthly Plans & Roaming:** Residential Lite, Residential, Normal Roam Unlimited & Special Long-Term Roam`,
+        `• **Rental Packages:** Fixed-location Starlink rental inside Bangladesh`,
+        `• **Order, Payment & Technical Support:** Live order lookup, invoice check, and troubleshooting`,
+        ``,
+        `How can I assist you today?`,
+      ].join('\n');
+      return { reply: scrubOutdatedPriceMentions(reply), clarifyingQuestionAsked: true };
+    }
+  }
+
+  // 0B. Focused Starlink Mini Price Response
+  if (isSpecificMiniPriceQuery) {
+    if (language === 'bn') {
+      const reply = [
+        `আমি DEVSPARK LINK (DSLink)-এর AI সহকারী। ২ ডিসেম্বর ২০২৬-এর আপডেট অনুযায়ী **Starlink Mini**-এর দুটি অফিসিয়াল ভ্যারিয়েন্টের এককালীন হার্ডওয়্যার দাম নিচে দেওয়া হলো (মাসিক সাবস্ক্রিপশন আলাদা):`,
+        ``,
+        `• **Starlink Mini (Bangladesh Variant):** **${formatBdt(miniBdKit.oneTimePriceBdt)}** (এককালীন হার্ডওয়্যার দাম — বাংলাদেশের ভেতরে বাসা/অফিস বা অভ্যন্তরীণ ভ্রমণের জন্য উপযুক্ত)`,
+        `• **Starlink Mini (International Variant):** **${formatBdt(miniIntlKit.oneTimePriceBdt)}** (এককালীন হার্ডওয়্যার দাম — আন্তর্জাতিক ভ্রমণ, সমুদ্রযাত্রা ও গ্লোবাল রোমিংয়ের জন্য উপযুক্ত)`,
+        ``,
+        `**প্রযোজ্য মাসিক সাবস্ক্রিপশন প্ল্যান (হার্ডওয়্যার দাম আলাদা):**`,
+        `• **${litePlan.nameBn}:** **${formatBdt(litePlan.monthlyPriceBdt)}/মাস** (বাংলাদেশে ফিক্সড লোকেশনে)`,
+        `• **${resPlan.nameBn}:** **${formatBdt(resPlan.monthlyPriceBdt)}/মাস** (বাংলাদেশে ফিক্সড লোকেশনে)`,
+        `• **Normal Roam Unlimited:** **${formatBdt(stdRoamPlan.monthlyPriceBdt)}/মাস** (স্বল্পমেয়াদি আন্তর্জাতিক ভ্রমণ বা বাংলাদেশের ভেতরে ভ্রমণ)`,
+        `• **Special Long-Term Roam Unlimited:** **${formatBdt(specialRoamPlan.monthlyPriceBdt)}/মাস** (দীর্ঘমেয়াদি আন্তর্জাতিক রোমিং — এর জন্য Mini International **${formatBdt(miniIntlKit.oneTimePriceBdt)}** প্রয়োজন)`,
+        ``,
+        `আপনার জন্য সঠিক ভ্যারিয়েন্টটি সুপারিশ করার জন্য জানাবেন কি আপনি **Starlink Mini কোথায় এবং কীভাবে ব্যবহার করতে চাচ্ছেন** (বাংলাদেশের ভেতরে নাকি আন্তর্জাতিক ভ্রমণে)?`,
+      ].join('\n');
+      return { reply: scrubOutdatedPriceMentions(reply), clarifyingQuestionAsked: true };
+    } else {
+      const reply = [
+        `I am DEVSPARK LINK (DSLink)'s AI Assistant. Effective 2 December 2026, here are the official one-time hardware prices for **Starlink Mini** (monthly subscription billed separately):`,
+        ``,
+        `• **Starlink Mini (Bangladesh Variant):** **${formatBdt(miniBdKit.oneTimePriceBdt)}** (One-time hardware price — ideal for fixed use or travel inside Bangladesh)`,
+        `• **Starlink Mini (International Variant):** **${formatBdt(miniIntlKit.oneTimePriceBdt)}** (One-time hardware price — ideal for international travel and global roaming, includes special lifetime support on new International Travel Kits)`,
+        ``,
+        `**Eligible Monthly Subscription Plans (Separate from Hardware):**`,
+        `• **${litePlan.nameEn}:** **${formatBdt(litePlan.monthlyPriceBdt)}/month** (Fixed location in Bangladesh)`,
+        `• **${resPlan.nameEn}:** **${formatBdt(resPlan.monthlyPriceBdt)}/month** (Fixed location in Bangladesh)`,
+        `• **Normal Roam Unlimited:** **${formatBdt(stdRoamPlan.monthlyPriceBdt)}/month** (Short-term international travel or domestic BD travel)`,
+        `• **Special Long-Term Roam Unlimited:** **${formatBdt(specialRoamPlan.monthlyPriceBdt)}/month** (Continuous long-term international roaming — requires Mini International **${formatBdt(miniIntlKit.oneTimePriceBdt)}**)`,
+        ``,
+        `To recommend the right variant, **where and how do you intend to use Starlink Mini** (inside Bangladesh or for international travel)?`,
+      ].join('\n');
+      return { reply: scrubOutdatedPriceMentions(reply), clarifyingQuestionAsked: true };
+    }
+  }
+
+  // 0C. Focused Starlink Standard 4X (Bangladesh & International) Price Response
+  if (isSpecificStandard4xPriceQuery) {
+    if (language === 'bn') {
+      const reply = [
+        `আমি DEVSPARK LINK (DSLink)-এর AI সহকারী। ২ ডিসেম্বর ২০২৬-এর আপডেট অনুযায়ী **Starlink Standard 4X**-এর অফিসিয়াল এককালীন হার্ডওয়্যার দাম নিচে দেওয়া হলো (মাসিক সাবস্ক্রিপশন আলাদা):`,
+        ``,
+        `• **Starlink Standard 4X (International Variant):** **${formatBdt(std4xIntlKit.oneTimePriceBdt)}** (এককালীন হার্ডওয়্যার দাম — আন্তর্জাতিক ভ্রমণ, সমুদ্রযাত্রা, Normal Roam **${formatBdt(stdRoamPlan.monthlyPriceBdt)}/মাস** এবং Special Long-Term Roam **${formatBdt(specialRoamPlan.monthlyPriceBdt)}/মাস**-এর জন্য উপযুক্ত; নতুন International কিটে বিশেষ লাইফটাইম সাপোর্ট উপলব্ধ)`,
+        `• **Starlink Standard 4X (Bangladesh Variant):** **${formatBdt(std4xBdKit.oneTimePriceBdt)}** (এককালীন হার্ডওয়্যার দাম — বাংলাদেশের ভেতরে বাসা, অফিস বা অভ্যন্তরীণ ব্যবহারের জন্য; Residential Lite **${formatBdt(litePlan.monthlyPriceBdt)}/মাস** বা Residential **${formatBdt(resPlan.monthlyPriceBdt)}/মাস**)`,
+        ``,
+        `*(বি.দ্র.: পুরনো বিজ্ঞাপনের মূল্য বর্তমানে সম্পূর্ণ অকার্যকর ও বাতিল। কেনা কিটে কোনো মাসিক হার্ডওয়্যার ভাড়া নেই।)*`,
+        ``,
+        `আপনি কি **Standard 4X** বাংলাদেশের ভেতরে স্থায়ীভাবে ব্যবহার করবেন নাকি আন্তর্জাতিক রোমিংয়ের জন্য নিতে চাচ্ছেন?`,
+      ].join('\n');
+      return { reply: scrubOutdatedPriceMentions(reply), clarifyingQuestionAsked: true };
+    } else {
+      const reply = [
+        `I am DEVSPARK LINK (DSLink)'s AI Assistant. Effective 2 December 2026, here are the official one-time hardware prices for **Starlink Standard 4X** (monthly subscription billed separately):`,
+        ``,
+        `• **Starlink Standard 4X (International Variant):** **${formatBdt(std4xIntlKit.oneTimePriceBdt)}** (One-time hardware price — eligible for international travel, Normal Roam Unlimited **${formatBdt(stdRoamPlan.monthlyPriceBdt)}/month**, and Special Long-Term Roam Unlimited **${formatBdt(specialRoamPlan.monthlyPriceBdt)}/month**; includes special lifetime support on new International Travel Kits)`,
+        `• **Starlink Standard 4X (Bangladesh Variant):** **${formatBdt(std4xBdKit.oneTimePriceBdt)}** (One-time hardware price — primarily for use inside Bangladesh with Residential Lite **${formatBdt(litePlan.monthlyPriceBdt)}/month** or Residential **${formatBdt(resPlan.monthlyPriceBdt)}/month**)`,
+        ``,
+        `*(Note: Any older promotional advertisement price is outdated and invalid. Purchased hardware has ৳0 monthly hardware rent.)*`,
+        ``,
+        `Where and how do you intend to use **Starlink Standard 4X** (inside Bangladesh or for international travel)?`,
+      ].join('\n');
+      return { reply: scrubOutdatedPriceMentions(reply), clarifyingQuestionAsked: true };
+    }
+  }
+
   // 0. Strict Price Correction Guard
   if (isOutdatedPriceOrAdQuery) {
     if (language === 'bn') {
@@ -2590,10 +2709,33 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         conversationHistory,
       });
 
-      const escalationReply = buildHumanEscalationAnnouncementText(
+      const baseEscalationText = buildHumanEscalationAnnouncementText(
         ticket.ticketId,
         language,
       );
+
+      const escalationReply =
+        escalationEval.issueCategory === 'Technical Troubleshooting'
+          ? language === 'bn'
+            ? [
+                `আমি DEVSPARK LINK (DSLink)-এর AI সহকারী। আপনার Starlink কাজ না করলে প্রাথমিক ট্রাবলশুটিং হিসেবে নিচের ৩টি বিষয় দ্রুত যাচাই করুন:`,
+                ``,
+                `১. **আকাশের ক্লিয়ার ভিউ (Obstructions):** Starlink App-এর *Obstructions* অপশনে দেখুন অ্যান্টেনার উপরে গাছ, ছাদ বা দেয়ালের কোনো বাধা আছে কি না (১১০° উন্মুক্ত আকাশ প্রয়োজন)।`,
+                `২. **কেবল ল্যাচ ও পাওয়ার রিস্টার্ট:** অ্যান্টেনা এবং রাউটারের নিচের কেবলটি শক্তভাবে লক আছে কি না দেখুন, এরপর পাওয়ার প্লাগ খুলে ৩০ সেকেন্ড অপেক্ষা করে পুনরায় চালু করুন।`,
+                `৩. **Starlink App স্ট্যাটাস:** অ্যাপে *Offline*, *Searching*, নাকি *Disconnected* দেখাচ্ছে তা লক্ষ্য করুন।`,
+                ``,
+                baseEscalationText,
+              ].join('\n')
+            : [
+                `I am DEVSPARK LINK (DSLink)'s AI Assistant. Since your Starlink is not working, please check these 3 immediate troubleshooting steps:`,
+                ``,
+                `1. **Clear Sky View (Obstructions):** Open the Starlink App → *Obstructions* to ensure the dish has an unobstructed 110° view of the sky.`,
+                `2. **Cable Latch & Power Cycle:** Verify the cable is firmly seated at both the dish and router, then unplug power for 30 seconds and plug it back in.`,
+                `3. **Starlink App Status:** Check whether the app shows *Offline*, *Searching*, or *Disconnected*.`,
+                ``,
+                baseEscalationText,
+              ].join('\n')
+          : baseEscalationText;
 
       const payload: DSLinkAIChatResponsePayload = {
         success: true,
@@ -2679,6 +2821,14 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
     const contextualCards = buildContextualDynamicCards(activeKb, message);
 
     const geminiApiKey = String(process.env.GEMINI_API_KEY || '').trim();
+    const isGreetingOrExactCatalogQuery =
+      /^(hello|hi|hey|good morning|good afternoon|good evening|assalamu alaikum|salam|slm|hlw|আসসালামু আলাইকুম|সালাম|হ্যালো|হাই|কেমন আছেন|কি অবস্থা|ভাই|হেল্প|help)$/i.test(
+        message.replace(/[?!.,।]/g, '').trim(),
+      ) ||
+      /(mini|মিনি|standard\s*4x|4x|স্ট্যান্ডার্ড|rental|রেন্টাল|ভাড়া|roam|রোম|রোমিং)/i.test(
+        message,
+      );
+
     const buildSystemInstruction = () => {
       const publicTxtContext = formatPublicKnowledgeBaseTxt(activeKb);
       return [
@@ -2722,7 +2872,11 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
     };
 
     if (wantsStream) {
-      if (geminiApiKey && !explicitOrderRequest) {
+      if (
+        geminiApiKey &&
+        !explicitOrderRequest &&
+        !isGreetingOrExactCatalogQuery
+      ) {
         const liveGenerator = async function* (): AsyncGenerator<
           string,
           string,
@@ -2732,13 +2886,18 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
             apiKey: geminiApiKey,
             httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
           });
-          const streamResp = await ai.models.generateContentStream({
-            model: 'gemini-4-hydrogen',
-            contents: message,
-            config: {
-              systemInstruction: buildSystemInstruction(),
-            },
-          });
+          const streamResp = await Promise.race([
+            ai.models.generateContentStream({
+              model: 'gemini-4-hydrogen',
+              contents: message,
+              config: {
+                systemInstruction: buildSystemInstruction(),
+              },
+            }),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error('GEMINI_STREAM_TIMEOUT')), 2800),
+            ),
+          ]);
           let total = '';
           for await (const chunk of streamResp) {
             const piece = scrubOutdatedPriceMentions(String(chunk?.text || ''));
@@ -2755,19 +2914,28 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
     }
 
     let finalReply = deterministic.reply;
-    if (geminiApiKey && !explicitOrderRequest) {
+    if (
+      geminiApiKey &&
+      !explicitOrderRequest &&
+      !isGreetingOrExactCatalogQuery
+    ) {
       try {
         const ai = new GoogleGenAI({
           apiKey: geminiApiKey,
           httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
         });
-        const response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: message,
-          config: {
-            systemInstruction: buildSystemInstruction(),
-          },
-        });
+        const response = await Promise.race([
+          ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: message,
+            config: {
+              systemInstruction: buildSystemInstruction(),
+            },
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('GEMINI_CALL_TIMEOUT')), 2800),
+          ),
+        ]);
         const candidateText = scrubOutdatedPriceMentions(
           String(response?.text || '').trim(),
         );
@@ -2785,10 +2953,32 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
     });
   };
 
-  app.post('/api/ai/chat', (req, res) =>
-    handleUnifiedAIChatRequest(req, res, false),
-  );
-  app.post('/api/ai/chat/stream', (req, res) =>
-    handleUnifiedAIChatRequest(req, res, true),
-  );
+  app.post('/api/ai/chat', async (req, res) => {
+    try {
+      await handleUnifiedAIChatRequest(req, res, false);
+    } catch (err: any) {
+      console.error('[DSLink AI Chat Error]:', err?.message || err);
+      if (!res.headersSent) {
+        res.status(500).json({
+          success: false,
+          error:
+            'সার্ভারে সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে পুনরায় চেষ্টা করুন। / Temporary server error. Please retry.',
+        });
+      }
+    }
+  });
+  app.post('/api/ai/chat/stream', async (req, res) => {
+    try {
+      await handleUnifiedAIChatRequest(req, res, true);
+    } catch (err: any) {
+      console.error('[DSLink AI Stream Error]:', err?.message || err);
+      if (!res.headersSent) {
+        res.status(500).json({
+          success: false,
+          error:
+            'স্ট্রিমিং সংযোগে সমস্যা হয়েছে। অনুগ্রহ করে পুনরায় চেষ্টা করুন। / Streaming error. Please retry.',
+        });
+      }
+    }
+  });
 }

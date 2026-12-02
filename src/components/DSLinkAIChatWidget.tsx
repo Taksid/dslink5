@@ -52,6 +52,7 @@ export interface ChatMessageItem {
   text: string;
   timestamp: string;
   isStreaming?: boolean;
+  hasError?: boolean;
   promptText?: string;
   orderSummary?: DSLinkAIChatOrderSummary;
   ticket?: DSLinkSupportTicketRecord;
@@ -127,12 +128,22 @@ function loadStoredSessions(): {
     // ignore storage read errors
   }
   const fresh = createFreshSession();
+  try {
+    window.localStorage.setItem(
+      SUPPORT_SESSIONS_STORAGE_KEY,
+      JSON.stringify([fresh]),
+    );
+    window.localStorage.setItem(SUPPORT_ACTIVE_SESSION_ID_KEY, fresh.id);
+  } catch {
+    // ignore storage write errors
+  }
   return { sessions: [fresh], activeId: fresh.id };
 }
 
 function saveStoredSessions(
   sessions: SupportConversationSession[],
   activeId: string,
+  sourceInstanceId?: string,
 ) {
   if (typeof window === 'undefined') return;
   try {
@@ -141,7 +152,11 @@ function saveStoredSessions(
       JSON.stringify(sessions.slice(0, 20)),
     );
     window.localStorage.setItem(SUPPORT_ACTIVE_SESSION_ID_KEY, activeId);
-    window.dispatchEvent(new CustomEvent(SUPPORT_CHAT_SYNC_EVENT));
+    window.dispatchEvent(
+      new CustomEvent(SUPPORT_CHAT_SYNC_EVENT, {
+        detail: { sourceInstanceId },
+      }),
+    );
   } catch {
     // ignore storage write errors
   }
@@ -361,11 +376,17 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
   const [isExpandedDesktop, setIsExpandedDesktop] = useState<boolean>(false);
   const [showHistoryMenu, setShowHistoryMenu] = useState<boolean>(false);
 
+  const instanceIdRef = useRef<string>(
+    `inst-${Math.random().toString(36).slice(2, 9)}`,
+  );
+  const isStreamingRef = useRef<boolean>(false);
+
+  const [initialStored] = useState(() => loadStoredSessions());
   const [sessions, setSessions] = useState<SupportConversationSession[]>(
-    () => loadStoredSessions().sessions,
+    initialStored.sessions,
   );
   const [activeSessionId, setActiveSessionId] = useState<string>(
-    () => loadStoredSessions().activeId,
+    initialStored.activeId,
   );
 
   const [input, setInput] = useState('');
@@ -404,8 +425,15 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
 
   // Sync sessions across tabs / between floating drawer and /support route
   useEffect(() => {
-    const handleSync = () => {
-      if (isStreaming) return;
+    const handleSync = (ev?: Event) => {
+      const customEv = ev as CustomEvent<{ sourceInstanceId?: string }>;
+      if (
+        customEv?.detail?.sourceInstanceId &&
+        customEv.detail.sourceInstanceId === instanceIdRef.current
+      ) {
+        return;
+      }
+      if (isStreamingRef.current) return;
       const loaded = loadStoredSessions();
       setSessions(loaded.sessions);
       setActiveSessionId(loaded.activeId);
@@ -416,7 +444,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       window.removeEventListener(SUPPORT_CHAT_SYNC_EVENT, handleSync);
       window.removeEventListener('storage', handleSync);
     };
-  }, [isStreaming]);
+  }, []);
 
   const updateActiveSessionMessages = useCallback(
     (
@@ -424,8 +452,14 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       firstUserPromptForTitle?: string,
     ) => {
       setSessions((prevSessions) => {
-        const nextSessions = prevSessions.map((sess) => {
-          if (sess.id !== activeSessionId) return sess;
+        const list =
+          prevSessions.length > 0 ? prevSessions : [createFreshSession()];
+        const targetId = list.some((s) => s.id === activeSessionId)
+          ? activeSessionId
+          : list[0].id;
+
+        const nextSessions = list.map((sess) => {
+          if (sess.id !== targetId) return sess;
           const nextMsgs = updater(sess.messages);
           const nextTitle =
             firstUserPromptForTitle &&
@@ -439,7 +473,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             messages: nextMsgs,
           };
         });
-        saveStoredSessions(nextSessions, activeSessionId);
+        saveStoredSessions(nextSessions, targetId, instanceIdRef.current);
         return nextSessions;
       });
     },
@@ -553,6 +587,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
+    isStreamingRef.current = false;
     setIsStreaming(false);
     setWaitingFirstToken(false);
     updateActiveSessionMessages((prev) =>
@@ -561,6 +596,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
   };
 
   // Send message & consume real-time SSE token stream from /api/ai/chat/stream
+  // with automatic non-streaming fallback to /api/ai/chat if streaming fails
   const sendChatMessage = useCallback(
     async (
       rawText: string,
@@ -570,7 +606,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
     ) => {
       const trimmed = rawText.trim();
       const attachmentToSend = pendingAttachment;
-      if ((!trimmed && !attachmentToSend) || isStreaming) return;
+      if ((!trimmed && !attachmentToSend) || isStreamingRef.current) return;
 
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
@@ -589,21 +625,23 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           } (${Math.max(1, Math.round(attachmentToSend.sizeBytes / 1024))} KB)]`
         : trimmed;
 
+      const uniqueBase = Date.now();
       const userMsg: ChatMessageItem = {
-        id: `u-${Date.now()}`,
+        id: `u-${uniqueBase}`,
         sender: 'user',
         text: userDisplay,
         timestamp: nowTime,
         ...(attachmentToSend ? { attachment: attachmentToSend } : {}),
       };
 
-      const assistantMsgId = `a-${Date.now() + 1}`;
+      const assistantMsgId = `a-${uniqueBase + 1}`;
       const placeholderAssistantMsg: ChatMessageItem = {
         id: assistantMsgId,
         sender: 'assistant',
         text: '',
         timestamp: nowTime,
         isStreaming: true,
+        hasError: false,
         promptText: effectiveMessage,
       };
 
@@ -611,7 +649,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         ...messages,
         ...(options?.skipAddingUserBubble ? [] : [userMsg]),
       ]
-        .filter((m) => m.text.trim().length > 0)
+        .filter((m) => m.text.trim().length > 0 && !m.hasError)
         .slice(-14)
         .map((m) => ({
           id: m.id,
@@ -621,6 +659,10 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         }));
 
       isNearBottomRef.current = true;
+      isStreamingRef.current = true;
+      setIsStreaming(true);
+      setWaitingFirstToken(true);
+
       updateActiveSessionMessages(
         (prev) => [
           ...prev,
@@ -635,99 +677,204 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         setPendingAttachment(null);
       }
 
-      setIsStreaming(true);
-      setWaitingFirstToken(true);
-
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
-      try {
-        const res = await fetch('/api/ai/chat/stream', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'text/event-stream',
-          },
-          body: JSON.stringify({
-            message: effectiveMessage,
-            stream: true,
-            conversationReference: activeSession.id,
-            conversationHistory: historySnapshot,
-          }),
-          signal: controller.signal,
-        });
+      let streamedText = '';
+      let completedViaStream = false;
+      let toolActionApplied = false;
 
-        if (!res.ok || !res.body) {
-          throw new Error(`HTTP ${res.status}`);
+      const applyCompletedPayload = (
+        finalPayload: DSLinkAIChatResponsePayload,
+        fallbackText?: string,
+      ) => {
+        setWaitingFirstToken(false);
+        if (finalPayload.clientAction && !toolActionApplied) {
+          toolActionApplied = true;
+          executeClientAction(finalPayload.clientAction);
         }
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder('utf-8');
-        let sseBuffer = '';
-        let streamedText = '';
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          sseBuffer += decoder.decode(value, { stream: true });
-
-          const events = sseBuffer.split('\n\n');
-          sseBuffer = events.pop() || '';
-
-          for (const evtBlock of events) {
-            const dataLine = evtBlock
-              .split('\n')
-              .find((l) => l.startsWith('data:'));
-            if (!dataLine) continue;
-
-            const rawJson = dataLine.slice(5).trim();
-            if (!rawJson) continue;
-
-            try {
-              const parsed = JSON.parse(rawJson);
-              if (parsed.type === 'delta' && typeof parsed.text === 'string') {
-                streamedText += parsed.text;
-                setWaitingFirstToken(false);
-                updateActiveSessionMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === assistantMsgId ? { ...m, text: streamedText } : m,
-                  ),
-                );
-              } else if (parsed.type === 'done' && parsed.payload) {
-                const finalPayload: DSLinkAIChatResponsePayload =
-                  parsed.payload;
-                setWaitingFirstToken(false);
-                if (finalPayload.clientAction) {
-                  executeClientAction(finalPayload.clientAction);
+        updateActiveSessionMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsgId
+              ? {
+                  ...m,
+                  text:
+                    finalPayload.reply ||
+                    fallbackText ||
+                    streamedText ||
+                    'আপনার প্রশ্নের উত্তর নিচে দেওয়া হলো।',
+                  isStreaming: false,
+                  hasError: false,
+                  ...(finalPayload.orderSummary
+                    ? { orderSummary: finalPayload.orderSummary }
+                    : {}),
+                  ...(finalPayload.ticket
+                    ? { ticket: finalPayload.ticket }
+                    : {}),
+                  ...(finalPayload.dynamicCards
+                    ? { dynamicCards: finalPayload.dynamicCards }
+                    : {}),
                 }
-                updateActiveSessionMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === assistantMsgId
-                      ? {
-                          ...m,
-                          text: finalPayload.reply || streamedText,
-                          isStreaming: false,
-                          ...(finalPayload.orderSummary
-                            ? { orderSummary: finalPayload.orderSummary }
-                            : {}),
-                          ...(finalPayload.ticket
-                            ? { ticket: finalPayload.ticket }
-                            : {}),
-                          ...(finalPayload.dynamicCards
-                            ? { dynamicCards: finalPayload.dynamicCards }
-                            : {}),
-                        }
-                      : m,
-                  ),
-                );
+              : m,
+          ),
+        );
+      };
+
+      const processSseBlock = (evtBlock: string) => {
+        const dataLines = evtBlock
+          .split(/\r?\n/)
+          .filter((l) => l.startsWith('data:'))
+          .map((l) => l.slice(5).trim());
+        if (dataLines.length === 0) return;
+
+        const rawJson = dataLines.join('\n').trim();
+        if (!rawJson) return;
+
+        try {
+          const parsed = JSON.parse(rawJson);
+          if (parsed.type === 'delta' && typeof parsed.text === 'string') {
+            streamedText += parsed.text;
+            setWaitingFirstToken(false);
+            updateActiveSessionMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsgId
+                  ? { ...m, text: streamedText, hasError: false }
+                  : m,
+              ),
+            );
+          } else if (parsed.type === 'done' && parsed.payload) {
+            completedViaStream = true;
+            applyCompletedPayload(parsed.payload, streamedText);
+          }
+        } catch {
+          // ignore malformed SSE chunk
+        }
+      };
+
+      try {
+        // Attempt 1: Real-time SSE Streaming (/api/ai/chat/stream)
+        let streamAttemptFailed = false;
+        try {
+          const res = await fetch('/api/ai/chat/stream', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'text/event-stream',
+            },
+            body: JSON.stringify({
+              message: effectiveMessage,
+              stream: true,
+              conversationReference: activeSession.id,
+              conversationHistory: historySnapshot,
+            }),
+            signal: controller.signal,
+          });
+
+          if (!res.ok || !res.body) {
+            throw new Error(`STREAM_HTTP_${res.status}`);
+          }
+
+          const contentType = String(
+            res.headers.get('content-type') || '',
+          ).toLowerCase();
+
+          // If a proxy returned application/json directly instead of text/event-stream, parse it cleanly
+          if (contentType.includes('application/json')) {
+            const jsonData = await res.json();
+            if (jsonData?.success && jsonData?.reply) {
+              completedViaStream = true;
+              applyCompletedPayload(jsonData);
+            } else {
+              streamAttemptFailed = true;
+            }
+          } else {
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder('utf-8');
+            let sseBuffer = '';
+
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) {
+                sseBuffer += decoder.decode();
+                break;
               }
-            } catch {
-              // ignore malformed SSE chunk
+              sseBuffer += decoder.decode(value, { stream: true });
+
+              const events = sseBuffer.split(/\r?\n\r?\n/);
+              sseBuffer = events.pop() || '';
+
+              for (const evtBlock of events) {
+                processSseBlock(evtBlock);
+              }
+            }
+
+            if (sseBuffer.trim()) {
+              processSseBlock(sseBuffer.trim());
             }
           }
+        } catch (streamErr: any) {
+          if (
+            streamErr?.name === 'AbortError' ||
+            controller.signal.aborted
+          ) {
+            throw streamErr;
+          }
+          streamAttemptFailed = true;
+        }
+
+        // If stream ended with partial text but no 'done' event, finalize the streamed text
+        if (!completedViaStream && streamedText.trim().length > 0) {
+          setWaitingFirstToken(false);
+          updateActiveSessionMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsgId
+                ? {
+                    ...m,
+                    text: streamedText,
+                    isStreaming: false,
+                    hasError: false,
+                  }
+                : m,
+            ),
+          );
+          completedViaStream = true;
+        }
+
+        // Attempt 2: Automatic Non-Streaming Fallback (/api/ai/chat) if streaming failed before displaying any response
+        if (
+          (streamAttemptFailed || !completedViaStream) &&
+          !streamedText.trim() &&
+          !controller.signal.aborted
+        ) {
+          const fallbackRes = await fetch('/api/ai/chat', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              message: effectiveMessage,
+              stream: false,
+              conversationReference: activeSession.id,
+              conversationHistory: historySnapshot,
+            }),
+            signal: controller.signal,
+          });
+
+          if (!fallbackRes.ok) {
+            throw new Error(`FALLBACK_HTTP_${fallbackRes.status}`);
+          }
+
+          const fallbackData: DSLinkAIChatResponsePayload =
+            await fallbackRes.json();
+          if (!fallbackData?.success && !fallbackData?.reply) {
+            throw new Error('INVALID_AI_PAYLOAD');
+          }
+
+          applyCompletedPayload(fallbackData);
         }
       } catch (err: any) {
-        if (err?.name === 'AbortError') {
+        if (err?.name === 'AbortError' || controller.signal.aborted) {
           return;
         }
         setWaitingFirstToken(false);
@@ -737,14 +884,16 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               ? {
                   ...m,
                   isStreaming: false,
+                  hasError: !m.text?.trim(),
                   text:
-                    m.text ||
-                    'সংযোগে সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।',
+                    m.text?.trim() ||
+                    'সংযোগে সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে নিচের Retry বাটনে ক্লিক করে আবার চেষ্টা করুন।',
                 }
               : m,
           ),
         );
       } finally {
+        isStreamingRef.current = false;
         setIsStreaming(false);
         setWaitingFirstToken(false);
         abortControllerRef.current = null;
@@ -753,7 +902,6 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
     [
       activeSession.id,
       executeClientAction,
-      isStreaming,
       messages,
       pendingAttachment,
       updateActiveSessionMessages,
@@ -789,23 +937,23 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
   }, [mode, navigateHelper, sendChatMessage]);
 
   const handleStartNewConversation = () => {
-    if (isStreaming) {
+    if (isStreamingRef.current) {
       handleStopStreaming();
     }
     const fresh = createFreshSession();
     const nextList = [fresh, ...sessions];
     setSessions(nextList);
     setActiveSessionId(fresh.id);
-    saveStoredSessions(nextList, fresh.id);
+    saveStoredSessions(nextList, fresh.id, instanceIdRef.current);
     setShowHistoryMenu(false);
   };
 
   const handleSelectSession = (sessionId: string) => {
-    if (isStreaming) {
+    if (isStreamingRef.current) {
       handleStopStreaming();
     }
     setActiveSessionId(sessionId);
-    saveStoredSessions(sessions, sessionId);
+    saveStoredSessions(sessions, sessionId, instanceIdRef.current);
     setShowHistoryMenu(false);
   };
 
@@ -1338,6 +1486,20 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
 
                   {/* Dynamic Product / Plan / Payment Cards (Section 8) */}
                   {renderDynamicCards(msg.dynamicCards)}
+
+                  {/* Error Retry Action Button (Section 5) */}
+                  {msg.hasError && !msg.isStreaming && (
+                    <div className="mt-3">
+                      <button
+                        type="button"
+                        onClick={() => handleRegenerateMessage(msg, idx)}
+                        className="py-1.5 px-3.5 rounded-xl bg-cyan-400/15 hover:bg-cyan-400/25 border border-cyan-400/30 text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>পুনরায় চেষ্টা করুন (Retry)</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Subtle Copy & Regenerate Controls */}
