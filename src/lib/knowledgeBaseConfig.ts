@@ -2,6 +2,7 @@ import {
   DEFAULT_CENTRAL_PRODUCTS,
   type CentralProductPrice,
 } from './pricingConfig';
+import { LEGAL_POLICIES } from '../data/legalPolicies';
 
 export type PricingCatalogMap = Record<string, CentralProductPrice>;
 
@@ -357,6 +358,22 @@ export function buildDynamicPublicFaqs(
       qEn: 'How do payments, monthly billing, and order confirmation work?',
       aEn: `${kb.policies.paymentEn} For Special Long-Term Roam Unlimited, monthly subscription payments are made directly through the customer's Starlink account. For top-up support visit ${kb.brand.topUpUrl}, and when ready to order, connect with our WhatsApp sales team at ${kb.brand.whatsappNumber} (${kb.brand.whatsappUrl}).`,
     },
+    ...LEGAL_POLICIES.map((pol) => ({
+      id: `faq-legal-${pol.slug}`,
+      category: (pol.slug.includes('rental')
+        ? 'rental'
+        : pol.slug.includes('shipping')
+          ? 'delivery'
+          : pol.slug.includes('payment')
+            ? 'payment'
+            : pol.slug.includes('warranty') || pol.slug.includes('return')
+              ? 'warranty'
+              : 'pricing') as any,
+      qBn: `${pol.titleBn} সম্পর্কে জানতে চাই / নিয়ম কী?`,
+      aBn: `${pol.titleBn}: ${pol.introBn} প্রধান শর্তাবলি: ${pol.conditionsBn.join('; ')}. বিস্তারিত জানতে ভিজিট করুন: https://devsparksoft.com.bd${pol.path}`,
+      qEn: `What is the policy for ${pol.titleEn}? / What are the rules?`,
+      aEn: `${pol.titleEn}: ${pol.introEn} Key conditions: ${pol.conditionsEn.join('; ')}. Learn more at https://devsparksoft.com.bd${pol.path}`,
+    })),
   ];
 
   if (!customFaqs || customFaqs.length === 0) {

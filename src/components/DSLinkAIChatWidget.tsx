@@ -40,6 +40,69 @@ const SUPPORT_CHAT_SYNC_EVENT = 'dslink:support-chat-synced';
 export const WELCOME_GREETING_BN =
   'আসসালামু আলাইকুম! আমি DSLink-এর AI সাপোর্ট সহকারী। আজ আপনাকে কীভাবে সাহায্য করতে পারি?';
 
+export const WELCOME_GREETING_EN =
+  'Hello! I am DSLink AI Support Assistant. How can I help you today?';
+
+export const CHAT_UI_STRINGS = {
+  bn: {
+    welcome: WELCOME_GREETING_BN,
+    newChat: 'নতুন চ্যাট',
+    inputPlaceholder: 'আপনার প্রশ্ন বা সমস্যাটি লিখুন...',
+    send: 'পাঠান',
+    stop: 'বন্ধ করুন',
+    retry: 'পুনরায় চেষ্টা করুন (Retry)',
+    attach: 'ফাইল বা স্ক্রিনশট যুক্ত করুন',
+    copy: 'কপি করুন',
+    copied: 'কপি হয়েছে!',
+    regenerate: 'আবার উত্তর দিন',
+    errorDefault: 'সংযোগে সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে নিচের Retry বাটনে ক্লিক করে আবার চেষ্টা করুন।',
+    checkoutButton: 'চেকআউট করুন',
+    whatsappButton: 'WhatsApp-এ কথা বলুন',
+  },
+  en: {
+    welcome: WELCOME_GREETING_EN,
+    newChat: 'New chat',
+    inputPlaceholder: 'Type your question or issue...',
+    send: 'Send',
+    stop: 'Stop',
+    retry: 'Retry',
+    attach: 'Attach file or screenshot',
+    copy: 'Copy',
+    copied: 'Copied!',
+    regenerate: 'Regenerate',
+    errorDefault: 'Temporary connection issue. Please click Retry below to try again.',
+    checkoutButton: 'Proceed to Checkout',
+    whatsappButton: 'Chat on WhatsApp',
+  },
+};
+
+export function detectBrowserPreferredLanguage(): 'bn' | 'en' {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return 'en';
+  }
+  const langs: string[] = [];
+  if (Array.isArray(navigator.languages)) {
+    langs.push(...navigator.languages);
+  }
+  if (navigator.language) {
+    langs.push(navigator.language);
+  }
+
+  for (const raw of langs) {
+    if (!raw || typeof raw !== 'string') continue;
+    const clean = raw.toLowerCase().trim();
+    // Match base language e.g. bn-BD, bn -> bn; en-US, en-GB, en -> en
+    if (clean.startsWith('bn')) {
+      return 'bn';
+    }
+    if (clean.startsWith('en')) {
+      return 'en';
+    }
+  }
+
+  return 'en';
+}
+
 export interface ChatAttachmentMeta {
   name: string;
   sizeBytes: number;
@@ -67,34 +130,34 @@ export interface SupportConversationSession {
   messages: ChatMessageItem[];
 }
 
-function createInitialWelcomeMessage(): ChatMessageItem {
+function createInitialWelcomeMessage(lang: 'bn' | 'en'): ChatMessageItem {
   return {
     id: 'welcome-msg',
     sender: 'assistant',
-    text: WELCOME_GREETING_BN,
+    text: CHAT_UI_STRINGS[lang].welcome,
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };
 }
 
-function createFreshSession(): SupportConversationSession {
+function createFreshSession(lang: 'bn' | 'en'): SupportConversationSession {
   const id = `CONV-${Date.now().toString(36).toUpperCase()}-${Math.random()
     .toString(36)
     .slice(2, 6)
     .toUpperCase()}`;
   return {
     id,
-    title: 'নতুন কথোপকথন',
+    title: lang === 'bn' ? 'নতুন কথোপকথন' : 'New Conversation',
     updatedAt: new Date().toISOString(),
-    messages: [createInitialWelcomeMessage()],
+    messages: [createInitialWelcomeMessage(lang)],
   };
 }
 
-function loadStoredSessions(): {
+function loadStoredSessions(browserLang: 'bn' | 'en'): {
   sessions: SupportConversationSession[];
   activeId: string;
 } {
   if (typeof window === 'undefined') {
-    const fresh = createFreshSession();
+    const fresh = createFreshSession(browserLang);
     return { sessions: [fresh], activeId: fresh.id };
   }
   try {
@@ -105,7 +168,7 @@ function loadStoredSessions(): {
       if (Array.isArray(parsed) && parsed.length > 0) {
         const sanitized: SupportConversationSession[] = parsed.map((s: any) => ({
           id: String(s.id || `CONV-${Date.now()}`),
-          title: String(s.title || 'কথোপকথন'),
+          title: String(s.title || (browserLang === 'bn' ? 'কথোপকথন' : 'Conversation')),
           updatedAt: String(s.updatedAt || new Date().toISOString()),
           messages:
             Array.isArray(s.messages) && s.messages.length > 0
@@ -114,10 +177,10 @@ function loadStoredSessions(): {
                   isStreaming: false,
                   text:
                     m.id === 'welcome-msg'
-                      ? WELCOME_GREETING_BN
+                      ? CHAT_UI_STRINGS[browserLang].welcome
                       : String(m.text || ''),
                 }))
-              : [createInitialWelcomeMessage()],
+              : [createInitialWelcomeMessage(browserLang)],
         }));
         const matchedActive =
           sanitized.find((s) => s.id === activeRaw)?.id || sanitized[0].id;
@@ -127,7 +190,7 @@ function loadStoredSessions(): {
   } catch {
     // ignore storage read errors
   }
-  const fresh = createFreshSession();
+  const fresh = createFreshSession(browserLang);
   try {
     window.localStorage.setItem(
       SUPPORT_SESSIONS_STORAGE_KEY,
@@ -381,7 +444,10 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
   );
   const isStreamingRef = useRef<boolean>(false);
 
-  const [initialStored] = useState(() => loadStoredSessions());
+  const [browserLang] = useState<'bn' | 'en'>(() => detectBrowserPreferredLanguage());
+  const uiStrings = CHAT_UI_STRINGS[browserLang];
+
+  const [initialStored] = useState(() => loadStoredSessions(browserLang));
   const [sessions, setSessions] = useState<SupportConversationSession[]>(
     initialStored.sessions,
   );
@@ -408,7 +474,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
   const activeSession =
     sessions.find((s) => s.id === activeSessionId) ||
     sessions[0] ||
-    createFreshSession();
+    createFreshSession(browserLang);
   const messages = activeSession.messages;
 
   const navigateHelper = useCallback(
@@ -434,7 +500,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         return;
       }
       if (isStreamingRef.current) return;
-      const loaded = loadStoredSessions();
+      const loaded = loadStoredSessions(browserLang);
       setSessions(loaded.sessions);
       setActiveSessionId(loaded.activeId);
     };
@@ -453,7 +519,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
     ) => {
       setSessions((prevSessions) => {
         const list =
-          prevSessions.length > 0 ? prevSessions : [createFreshSession()];
+          prevSessions.length > 0 ? prevSessions : [createFreshSession(browserLang)];
         const targetId = list.some((s) => s.id === activeSessionId)
           ? activeSessionId
           : list[0].id;
@@ -887,7 +953,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                   hasError: !m.text?.trim(),
                   text:
                     m.text?.trim() ||
-                    'সংযোগে সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে নিচের Retry বাটনে ক্লিক করে আবার চেষ্টা করুন।',
+                    uiStrings.errorDefault,
                 }
               : m,
           ),
@@ -940,7 +1006,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
     if (isStreamingRef.current) {
       handleStopStreaming();
     }
-    const fresh = createFreshSession();
+    const fresh = createFreshSession(browserLang);
     const nextList = [fresh, ...sessions];
     setSessions(nextList);
     setActiveSessionId(fresh.id);
@@ -1291,7 +1357,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             title="New conversation"
           >
             <Plus className="w-4 h-4" />
-            <span className="hidden sm:inline">New chat</span>
+            <span className="hidden sm:inline">{uiStrings.newChat}</span>
           </button>
 
           <button
@@ -1343,13 +1409,13 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         {showHistoryMenu && (
           <div className="absolute top-14 right-3 w-72 rounded-2xl bg-[#0D131F] border border-white/10 shadow-2xl p-2 z-30 space-y-1">
             <div className="px-2.5 py-1.5 flex items-center justify-between text-xs text-slate-400">
-              <span>সাম্প্রতিক কথোপকথন</span>
+              <span>{browserLang === 'bn' ? 'সাম্প্রতিক কথোপকথন' : 'Recent Conversations'}</span>
               <button
                 type="button"
                 onClick={handleStartNewConversation}
                 className="text-cyan-400 hover:text-cyan-300 font-medium cursor-pointer"
               >
-                + নতুন চ্যাট
+                + {uiStrings.newChat}
               </button>
             </div>
             <div className="max-h-60 overflow-y-auto space-y-0.5">
@@ -1425,7 +1491,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                     <div className="mt-4 rounded-2xl bg-[#0D1422] border border-white/10 p-4 space-y-3 text-[13.5px]">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-white">
-                          অর্ডার কনফার্মেশন সামারি
+                          {browserLang === 'bn' ? 'অর্ডার কনফার্মেশন সামারি' : 'Order Confirmation Summary'}
                         </span>
                         <span className="text-xs text-slate-400">
                           {msg.orderSummary.createdOrderId ||
@@ -1434,18 +1500,18 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                       </div>
                       <div className="space-y-1 text-slate-300 text-xs">
                         <div>
-                          পণ্য:{' '}
+                          {browserLang === 'bn' ? 'পণ্য' : 'Product'}:{' '}
                           <strong className="text-white">
-                            {msg.orderSummary.productNameBn}
+                            {browserLang === 'bn' ? msg.orderSummary.productNameBn : msg.orderSummary.productNameEn}
                           </strong>{' '}
                           × {msg.orderSummary.quantity}
                         </div>
                         <div>
-                          মাসিক প্ল্যান: {msg.orderSummary.planNameBn} (
-                          {formatBdt(msg.orderSummary.monthlyPlanTotalBdt)}/মাস)
+                          {browserLang === 'bn' ? 'মাসিক প্ল্যান' : 'Monthly Plan'}: {browserLang === 'bn' ? msg.orderSummary.planNameBn : msg.orderSummary.planNameEn} (
+                          {formatBdt(msg.orderSummary.monthlyPlanTotalBdt)}/{browserLang === 'bn' ? 'মাস' : 'mo'})
                         </div>
                         <div className="pt-1 text-cyan-300 font-semibold">
-                          মোট দেয়:{' '}
+                          {browserLang === 'bn' ? 'মোট দেয়' : 'Total Payable'}:{' '}
                           {formatBdt(msg.orderSummary.firstMonthPayableBdt)}
                         </div>
                       </div>
@@ -1469,7 +1535,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                           }}
                           className="flex-1 py-2 px-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold text-xs transition-colors duration-150 cursor-pointer"
                         >
-                          চেকআউট করুন
+                          {uiStrings.checkoutButton}
                         </button>
                         <a
                           href={msg.orderSummary.whatsappHandoffUrl}
@@ -1477,7 +1543,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                           rel="noopener noreferrer"
                           className="py-2 px-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-slate-200 font-medium text-xs inline-flex items-center gap-1.5 transition-colors duration-150"
                         >
-                          <span>WhatsApp-এ অর্ডার পাঠান</span>
+                          <span>{uiStrings.whatsappButton}</span>
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       </div>
@@ -1496,7 +1562,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                         className="py-1.5 px-3.5 rounded-xl bg-cyan-400/15 hover:bg-cyan-400/25 border border-cyan-400/30 text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>পুনরায় চেষ্টা করুন (Retry)</span>
+                        <span>{uiStrings.retry}</span>
                       </button>
                     </div>
                   )}
@@ -1574,7 +1640,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               onClick={() => fileInputRef.current?.click()}
               className="w-9 h-9 rounded-xl hover:bg-white/[0.06] flex items-center justify-center text-slate-400 hover:text-slate-200 transition-colors duration-150 shrink-0 cursor-pointer"
               aria-label="Attach file"
-              title="ফাইল বা স্ক্রিনশট যুক্ত করুন"
+              title={uiStrings.attach}
             >
               <Paperclip className="w-4 h-4" />
             </button>
@@ -1590,7 +1656,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                   sendChatMessage(input);
                 }
               }}
-              placeholder="আপনার প্রশ্ন বা সমস্যাটি লিখুন..."
+              placeholder={uiStrings.inputPlaceholder}
               className="flex-1 max-h-[132px] py-1.5 bg-transparent text-[15px] text-white placeholder:text-slate-500 focus:outline-none resize-none leading-[1.5]"
             />
 
@@ -1600,7 +1666,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                 onClick={handleStopStreaming}
                 className="w-9 h-9 rounded-xl bg-white text-slate-950 hover:bg-slate-200 flex items-center justify-center transition-colors duration-150 shrink-0 cursor-pointer"
                 aria-label="Stop generation"
-                title="Stop generation"
+                title={uiStrings.stop}
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
               </button>
@@ -1610,7 +1676,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                 disabled={!input.trim() && !pendingAttachment}
                 className="w-9 h-9 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-white/[0.06] disabled:text-slate-600 text-slate-950 flex items-center justify-center transition-colors duration-150 shrink-0 cursor-pointer"
                 aria-label="Send message"
-                title="পাঠান"
+                title={uiStrings.send}
               >
                 <ArrowUp className="w-4 h-4 stroke-[2.5]" />
               </button>
