@@ -382,6 +382,7 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/affiliate',
   '/support',
   '/faq',
+  '/help',
   '/privacy',
   '/billing-policy',
   '/terms/billing-policy',

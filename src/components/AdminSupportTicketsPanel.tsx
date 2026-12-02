@@ -1,0 +1,662 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  MessageSquare,
+  RefreshCw,
+  Search,
+  Send,
+  ShieldCheck,
+  Ticket,
+  UserCheck,
+} from 'lucide-react';
+import {
+  DSLINK_TICKET_STATUSES,
+  type DSLinkSupportTicketRecord,
+  type DSLinkSupportTicketStatus,
+} from '../lib/supportTicketTypes';
+
+interface AdminSupportTicketsPanelProps {
+  adminHeaders: () => Record<string, string>;
+}
+
+function getStatusBadgeClass(status: DSLinkSupportTicketStatus): string {
+  switch (status) {
+    case 'AI Resolved':
+    case 'Resolved':
+      return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+    case 'WhatsApp Handoff Initiated':
+      return 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40';
+    case 'Human Support In Progress':
+      return 'bg-blue-500/20 text-blue-300 border-blue-400/40';
+    case 'Closed':
+      return 'bg-slate-700/40 text-slate-300 border-slate-600';
+    case 'Awaiting Human Support':
+    case 'AI Investigating':
+    default:
+      return 'bg-amber-500/20 text-amber-300 border-amber-400/40';
+  }
+}
+
+export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> = ({
+  adminHeaders,
+}) => {
+  const [tickets, setTickets] = useState<DSLinkSupportTicketRecord[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('ticket') || '';
+    }
+    return '';
+  });
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+
+  // Edit controls for selected ticket
+  const [agentInput, setAgentInput] = useState<string>('');
+  const [statusInput, setStatusInput] = useState<DSLinkSupportTicketStatus>('Awaiting Human Support');
+  const [internalNoteInput, setInternalNoteInput] = useState<string>('');
+  const [saving, setSaving] = useState<boolean>(false);
+
+  const loadTickets = async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const params = new URLSearchParams();
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      if (statusFilter && statusFilter !== 'ALL') params.set('status', statusFilter);
+
+      const res = await fetch(`/api/admin/support/tickets?${params.toString()}`, {
+        headers: {
+          ...adminHeaders(),
+          Accept: 'application/json',
+        },
+        cache: 'no-store',
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setErrorMsg(data?.error || 'Could not load support tickets.');
+      } else {
+        const list: DSLinkSupportTicketRecord[] = Array.isArray(data.tickets)
+          ? data.tickets
+          : [];
+        setTickets(list);
+        if (list.length > 0) {
+          const currentExists = list.some((t) => t.ticketId === selectedTicketId);
+          const nextSelected = currentExists ? selectedTicketId! : list[0].ticketId;
+          setSelectedTicketId(nextSelected);
+          const activeObj = list.find((t) => t.ticketId === nextSelected);
+          if (activeObj) {
+            setAgentInput(activeObj.assignedAgent || 'Unassigned');
+            setStatusInput(activeObj.status);
+          }
+        } else {
+          setSelectedTicketId(null);
+        }
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to connect to Support Ticket API.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadTickets();
+  }, [statusFilter]);
+
+  const selectedTicket = useMemo(
+    () => tickets.find((t) => t.ticketId === selectedTicketId) || null,
+    [tickets, selectedTicketId],
+  );
+
+  useEffect(() => {
+    if (selectedTicket) {
+      setAgentInput(selectedTicket.assignedAgent || '');
+      setStatusInput(selectedTicket.status);
+    }
+  }, [selectedTicket?.ticketId]);
+
+  const handleUpdateTicket = async (
+    ticketId: string,
+    payload: {
+      status?: DSLinkSupportTicketStatus;
+      assignedAgent?: string;
+      internalNote?: string;
+    },
+  ) => {
+    setSaving(true);
+    setStatusFeedback(null);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(
+        `/api/admin/support/tickets/${encodeURIComponent(ticketId)}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            ...adminHeaders(),
+          },
+          body: JSON.stringify(payload),
+        },
+      );
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setErrorMsg(data?.error || 'Could not update support ticket.');
+      } else {
+        setStatusFeedback(
+          `Ticket ${data.ticket.ticketId} updated (Status: ${data.ticket.status}, Agent: ${data.ticket.assignedAgent}).`,
+        );
+        if (payload.internalNote) {
+          setInternalNoteInput('');
+        }
+        await loadTickets();
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Network error while updating ticket.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Summary metrics
+  const metrics = useMemo(() => {
+    const awaitingCount = tickets.filter(
+      (t) =>
+        t.status === 'Awaiting Human Support' ||
+        t.status === 'WhatsApp Handoff Initiated',
+    ).length;
+    const inProgressCount = tickets.filter(
+      (t) =>
+        t.status === 'Human Support In Progress' ||
+        t.status === 'AI Investigating',
+    ).length;
+    const resolvedCount = tickets.filter(
+      (t) => t.status === 'Resolved' || t.status === 'AI Resolved' || t.status === 'Closed',
+    ).length;
+    return {
+      total: tickets.length,
+      awaitingCount,
+      inProgressCount,
+      resolvedCount,
+    };
+  }, [tickets]);
+
+  return (
+    <div className="space-y-6 text-xs">
+      {/* Top Banner & Metrics */}
+      <div className="rounded-2xl border border-cyan-500/30 bg-[#070E1B] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[10px] font-mono uppercase tracking-wider">
+              <Ticket className="w-3.5 h-3.5" />
+              <span>HUMAN SUPPORT ESCALATION &amp; WHATSAPP HANDOFF DASHBOARD</span>
+            </div>
+            <h2 className="text-lg sm:text-xl font-extrabold text-white mt-1.5">
+              DEVSPARK LINK — AI Support Tickets &amp; WhatsApp Escalation Queue
+            </h2>
+            <p className="text-slate-400 mt-0.5">
+              Review AI-generated issue summaries, conversation history, troubleshooting performed, assign support agents, update ticket status, and add internal notes.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={loadTickets}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold cursor-pointer transition"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>{loading ? 'Refreshing...' : 'Refresh Tickets'}</span>
+          </button>
+        </div>
+
+        {/* Summary KPI Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800">
+            <div className="text-slate-400">Total Escalated Tickets</div>
+            <div className="text-2xl font-mono font-extrabold text-white mt-1">
+              {metrics.total}
+            </div>
+          </div>
+          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-amber-500/30">
+            <div className="text-amber-300">Awaiting Human / WhatsApp Handoff</div>
+            <div className="text-2xl font-mono font-extrabold text-amber-300 mt-1">
+              {metrics.awaitingCount}
+            </div>
+          </div>
+          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-blue-500/30">
+            <div className="text-blue-300">Human Support In Progress</div>
+            <div className="text-2xl font-mono font-extrabold text-blue-300 mt-1">
+              {metrics.inProgressCount}
+            </div>
+          </div>
+          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-emerald-500/30">
+            <div className="text-emerald-300">Resolved / Closed</div>
+            <div className="text-2xl font-mono font-extrabold text-emerald-300 mt-1">
+              {metrics.resolvedCount}
+            </div>
+          </div>
+        </div>
+
+        {/* Search by Ticket ID & Status Filter Bar */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            loadTickets();
+          }}
+          className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1"
+        >
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by Ticket ID (e.g. DSL-SUP-20261202-0001), Customer Name, Order ID, or Issue..."
+              className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+            />
+          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold"
+          >
+            <option value="ALL">All Statuses ({DSLINK_TICKET_STATUSES.length})</option>
+            {DSLINK_TICKET_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer"
+          >
+            Search
+          </button>
+        </form>
+
+        {errorMsg && (
+          <div className="p-3 rounded-xl bg-red-950/50 border border-red-500/40 text-red-200">
+            {errorMsg}
+          </div>
+        )}
+        {statusFeedback && (
+          <div className="p-3 rounded-xl bg-emerald-950/50 border border-emerald-500/40 text-emerald-200">
+            {statusFeedback}
+          </div>
+        )}
+      </div>
+
+      {/* Main Split View: Ticket List (Left) + Ticket Detail Inspector (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Left Column: Escalated Tickets List */}
+        <div className="lg:col-span-5 rounded-2xl border border-slate-800 bg-[#070E1B] p-4 space-y-3 max-h-[780px] overflow-y-auto">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+            <h3 className="font-bold text-white text-sm">
+              Escalated Support Tickets ({tickets.length})
+            </h3>
+          </div>
+
+          {tickets.length === 0 ? (
+            <div className="py-12 text-center text-slate-400 space-y-2">
+              <Ticket className="w-8 h-8 text-slate-600 mx-auto" />
+              <p>No support tickets match the current search/filter.</p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {tickets.map((t) => {
+                const isSelected = t.ticketId === selectedTicketId;
+                return (
+                  <button
+                    key={t.ticketId}
+                    type="button"
+                    onClick={() => setSelectedTicketId(t.ticketId)}
+                    className={`w-full text-left p-3.5 rounded-xl border transition cursor-pointer space-y-2 ${
+                      isSelected
+                        ? 'bg-cyan-950/40 border-cyan-400/60 shadow-lg'
+                        : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-bold text-cyan-300 text-xs">
+                        {t.ticketId}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded border text-[10px] font-bold ${getStatusBadgeClass(
+                          t.status,
+                        )}`}
+                      >
+                        {t.status}
+                      </span>
+                    </div>
+
+                    <div className="font-bold text-white line-clamp-1">
+                      {t.issueCategory} — {t.productOrService}
+                    </div>
+                    <p className="text-slate-300 line-clamp-2 leading-snug">
+                      {t.issueSummary}
+                    </p>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-400 border-t border-slate-800/80">
+                      <span>
+                        Customer: <strong className="text-slate-200">{t.customerName}</strong>
+                      </span>
+                      <span>
+                        Agent: <strong className="text-cyan-300">{t.assignedAgent}</strong>
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right Column: Ticket Detail, AI Summary, Conversation History, Assignment & Notes */}
+        <div className="lg:col-span-7 rounded-2xl border border-slate-800 bg-[#070E1B] p-5 space-y-5">
+          {!selectedTicket ? (
+            <div className="py-20 text-center text-slate-400">
+              Select a support ticket on the left to inspect its AI summary, conversation history, and management controls.
+            </div>
+          ) : (
+            <>
+              {/* Ticket Header & Quick Resolve Action */}
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-extrabold text-base text-white">
+                      {selectedTicket.ticketId}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-md border text-[11px] font-bold ${getStatusBadgeClass(
+                        selectedTicket.status,
+                      )}`}
+                    >
+                      {selectedTicket.status}
+                    </span>
+                  </div>
+                  <p className="text-slate-400 mt-1">
+                    Created: {new Date(selectedTicket.createdAt).toLocaleString()} • Last Updated:{' '}
+                    {new Date(selectedTicket.updatedAt).toLocaleString()}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedTicket.status !== 'Resolved' && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() =>
+                        handleUpdateTicket(selectedTicket.ticketId, {
+                          status: 'Resolved',
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer transition"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Mark as Resolved</span>
+                    </button>
+                  )}
+                  <a
+                    href={selectedTicket.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-emerald-500/40 text-emerald-300 font-bold"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>WhatsApp Link</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Customer, Order & Product Metadata Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <div className="text-[11px] text-slate-400">Customer &amp; Account</div>
+                  <div className="font-bold text-white">{selectedTicket.customerName}</div>
+                  <div className="text-[11px] font-mono text-slate-400">
+                    ID: {selectedTicket.authenticatedCustomerId}
+                  </div>
+                  {selectedTicket.customerPhone && (
+                    <div className="text-[11px] text-cyan-300">
+                      Phone: {selectedTicket.customerPhone}
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <div className="text-[11px] text-slate-400">Order / Kit Reference</div>
+                  <div className="font-mono font-bold text-white">
+                    {selectedTicket.orderId || 'N/A'}
+                  </div>
+                  <div className="text-[11px] text-slate-300">
+                    {selectedTicket.productOrService}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <div className="text-[11px] text-slate-400">Issue Category &amp; Ref</div>
+                  <div className="font-bold text-cyan-300">
+                    {selectedTicket.issueCategory}
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-400 truncate">
+                    Conv: {selectedTicket.conversationReference}
+                  </div>
+                </div>
+              </div>
+
+              {/* AI-Generated Issue Summary & Troubleshooting Performed */}
+              <div className="p-4 rounded-xl bg-slate-900/95 border border-cyan-500/30 space-y-3">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-300 mb-1">
+                    AI-Generated Issue Summary
+                  </div>
+                  <p className="text-white text-sm leading-relaxed">
+                    {selectedTicket.issueSummary}
+                  </p>
+                </div>
+
+                <div className="pt-2 border-t border-slate-800">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300 mb-1">
+                    Troubleshooting Performed by AI Agent
+                  </div>
+                  <p className="text-slate-200 leading-relaxed">
+                    {selectedTicket.troubleshootingPerformed}
+                  </p>
+                </div>
+
+                {selectedTicket.relevantErrorMessages &&
+                  selectedTicket.relevantErrorMessages !== 'None reported' && (
+                    <div className="pt-2 border-t border-slate-800">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-1 flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        <span>Relevant Error Messages</span>
+                      </div>
+                      <p className="font-mono text-amber-200">
+                        {selectedTicket.relevantErrorMessages}
+                      </p>
+                    </div>
+                  )}
+              </div>
+
+              {/* Ticket Assignment & Status Management Controls */}
+              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3">
+                <h4 className="font-bold text-white flex items-center gap-1.5">
+                  <UserCheck className="w-4 h-4 text-cyan-400" />
+                  <span>Assign Support Agent &amp; Update Ticket Status</span>
+                </h4>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Ticket Status
+                    </label>
+                    <select
+                      value={statusInput}
+                      onChange={(e) =>
+                        setStatusInput(e.target.value as DSLinkSupportTicketStatus)
+                      }
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-semibold"
+                    >
+                      {DSLINK_TICKET_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Assigned Support Agent
+                    </label>
+                    <input
+                      type="text"
+                      value={agentInput}
+                      onChange={(e) => setAgentInput(e.target.value)}
+                      placeholder="e.g. Tanvir (Senior Support)"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                    />
+                  </div>
+
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() =>
+                        handleUpdateTicket(selectedTicket.ticketId, {
+                          status: statusInput,
+                          assignedAgent: agentInput.trim() || 'Unassigned',
+                        })
+                      }
+                      className="w-full py-2 px-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold cursor-pointer transition"
+                    >
+                      {saving ? 'Saving...' : 'Save Assignment & Status'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Internal Support Notes */}
+              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3">
+                <h4 className="font-bold text-white flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <span>
+                    Internal Agent Notes ({selectedTicket.internalNotes?.length || 0})
+                  </span>
+                </h4>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={internalNoteInput}
+                    onChange={(e) => setInternalNoteInput(e.target.value)}
+                    placeholder="Add an internal support note (never exposed publicly)..."
+                    className="flex-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={saving || !internalNoteInput.trim()}
+                    onClick={() =>
+                      handleUpdateTicket(selectedTicket.ticketId, {
+                        internalNote: internalNoteInput.trim(),
+                      })
+                    }
+                    className="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Add Note</span>
+                  </button>
+                </div>
+
+                {Array.isArray(selectedTicket.internalNotes) &&
+                  selectedTicket.internalNotes.length > 0 && (
+                    <div className="space-y-2 pt-1 max-h-40 overflow-y-auto">
+                      {selectedTicket.internalNotes.map((n) => (
+                        <div
+                          key={n.id}
+                          className="p-2.5 rounded-lg bg-slate-950 border border-slate-800"
+                        >
+                          <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+                            <span className="font-bold text-cyan-300">{n.author}</span>
+                            <span>{new Date(n.createdAt).toLocaleString()}</span>
+                          </div>
+                          <p className="text-slate-200">{n.note}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+              </div>
+
+              {/* Conversation History & Handoff Audit Trail */}
+              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3">
+                <h4 className="font-bold text-white flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-cyan-400" />
+                  <span>
+                    Customer &amp; AI Conversation History (
+                    {selectedTicket.conversationHistory?.length || 0} turns)
+                  </span>
+                </h4>
+
+                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                  {Array.isArray(selectedTicket.conversationHistory) &&
+                  selectedTicket.conversationHistory.length > 0 ? (
+                    selectedTicket.conversationHistory.map((turn, idx) => (
+                      <div
+                        key={idx}
+                        className={`p-2.5 rounded-lg border ${
+                          turn.sender === 'user'
+                            ? 'bg-cyan-950/30 border-cyan-500/30 text-cyan-100'
+                            : 'bg-slate-950 border-slate-800 text-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+                          <span className="font-bold uppercase">
+                            {turn.sender === 'user' ? 'Customer' : 'DSLink AI Assistant'}
+                          </span>
+                          <span>{turn.timestamp}</span>
+                        </div>
+                        <p className="whitespace-pre-line leading-relaxed">{turn.text}</p>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-slate-500">No prior conversation turns recorded.</p>
+                  )}
+                </div>
+
+                {Array.isArray(selectedTicket.handoffEvents) &&
+                  selectedTicket.handoffEvents.length > 0 && (
+                    <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                      <div className="text-[11px] font-bold text-slate-400">
+                        Handoff Event Log:
+                      </div>
+                      {selectedTicket.handoffEvents.map((ev, i) => (
+                        <div
+                          key={i}
+                          className="text-[11px] text-slate-300 flex items-center justify-between gap-2 bg-slate-950 px-2.5 py-1.5 rounded border border-slate-800"
+                        >
+                          <span>
+                            [{ev.channel.toUpperCase()}] {ev.note}
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                            {new Date(ev.timestamp).toLocaleTimeString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

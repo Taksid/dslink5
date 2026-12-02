@@ -26,6 +26,8 @@ import AdminSubscriberBillingPanel from '../components/AdminSubscriberBillingPan
 import { AdminTopUpFulfillmentPanel } from '../components/AdminTopUpFulfillmentPanel';
 import { AdminRetailerHubPanel } from '../components/AdminRetailerHubPanel';
 import { AdminThermalPrinterHub } from '../components/AdminThermalPrinterHub';
+import { AdminKnowledgeBasePanel } from '../components/AdminKnowledgeBasePanel';
+import { AdminSupportTicketsPanel } from '../components/AdminSupportTicketsPanel';
 import { syncAdminProductPriceToServer, useCentralPricing, formatBdt } from '../lib/pricingConfig';
 
 interface AdminGlobalHubProps {
@@ -66,6 +68,8 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
   });
 
   const [activeSection, setActiveSection] = useState<
+    | 'support-tickets'
+    | 'knowledge-base'
     | 'retailer-applications'
     | 'retailer-accounts'
     | 'retailer-orders'
@@ -87,7 +91,16 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     | 'global-operations'
   >(() => {
     if (typeof window !== 'undefined') {
-      const tabParam = new URLSearchParams(window.location.search).get('tab');
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get('tab');
+      if (
+        tabParam === 'support-tickets' ||
+        tabParam === 'tickets' ||
+        Boolean(params.get('ticket'))
+      ) {
+        return 'support-tickets';
+      }
+      if (tabParam === 'knowledge-base' || tabParam === 'kb' || tabParam === 'ai-support' || window.location.pathname.includes('/admin/knowledge')) return 'knowledge-base';
       if (tabParam === 'retailer-applications') return 'retailer-applications';
       if (tabParam === 'retailer-accounts') return 'retailer-accounts';
       if (tabParam === 'retailer-orders') return 'retailer-orders';
@@ -104,7 +117,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       if (tabParam === 'pending-reseller-orders') return 'pending-reseller-orders';
       if (tabParam === 'reseller-management') return 'reseller-management';
     }
-    return 'retailer-applications';
+    return 'knowledge-base';
   });
 
   const [loading, setLoading] = useState(false);
@@ -479,6 +492,8 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         <div className="flex flex-wrap gap-2 bg-[#0b0b0e] p-2 rounded-xl border border-white/15 print:hidden">
           {(
             [
+              { id: 'support-tickets', label: 'AI Support Tickets & Escalation' },
+              { id: 'knowledge-base', label: 'Knowledge Base & AI Support (/faq)' },
               { id: 'retailer-applications', label: 'Retailer Applications' },
               { id: 'retailer-accounts', label: 'Retailer Accounts' },
               { id: 'retailer-orders', label: 'Retailer Orders' },
@@ -508,6 +523,20 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             </button>
           ))}
         </div>
+
+        {/* ================= SECTION: AI SUPPORT TICKETS & WHATSAPP ESCALATION DASHBOARD ================= */}
+        {activeSection === 'support-tickets' && (
+          <AdminSupportTicketsPanel
+            adminHeaders={() => ({ 'x-admin-email': adminEmail })}
+          />
+        )}
+
+        {/* ================= SECTION: KNOWLEDGE BASE & AI SUPPORT AGENT STUDIO ================= */}
+        {activeSection === 'knowledge-base' && (
+          <AdminKnowledgeBasePanel
+            adminHeaders={() => ({ 'x-admin-email': adminEmail })}
+          />
+        )}
 
         {/* ================= SECTION: RETAILER, DROPSHIPPING & ACTIVATION HUB ================= */}
         {activeSection === 'retailer-applications' && (

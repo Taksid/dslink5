@@ -114,7 +114,7 @@ const EN_PACK: RetailerTranslationPack = {
   commissionPurchaseDesc:
     'Earn 10% of the live DSLink hardware list price plus 100% of any markup you add above list price. Shipping, tax, subscriptions, and activation charges are excluded from hardware commission.',
   commissionPurchaseExample:
-    'Example: List price ৳12,500 sold at ৳14,000 → 10% (৳1,250) + markup (৳1,500) = ৳2,750 commission.',
+    'Example: List price ৳25,000 sold at ৳27,000 → 10% (৳2,500) + markup (৳2,000) = ৳4,500 commission.',
   commissionRentalTitle: 'Bangladesh Rental Commission',
   commissionRentalDesc:
     'Commission equals your rental package selling price minus ৳2,800 one-time activation and the selected first month’s subscription.',

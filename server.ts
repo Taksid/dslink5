@@ -200,6 +200,12 @@ import {
 } from "./src/lib/subscriberBillingEngine";
 import { renderSubscriberBillingInvoicePdfBuffer } from "./src/lib/subscriberPdfServer";
 import { buildWhiteEmailTemplate } from "./src/lib/whiteEmailTemplates";
+import {
+  createDefaultKnowledgeBaseRecord,
+  syncKnowledgeBaseWithPricingCatalog,
+  type DSLinkKnowledgeBaseRecord,
+} from "./src/lib/knowledgeBaseConfig";
+import { registerKnowledgeBaseAndAISupportRoutes } from "./src/lib/knowledgeBaseServer";
 
 // Suppress internal @firebase/firestore gRPC retry chatter in Node.js
 setLogLevel("silent");
@@ -866,6 +872,15 @@ const AUTHORIZED_ADMIN_EMAILS = new Set([
 // Centralized authoritative server-side pricing store (hydrated from local store & Firestore when available)
 const serverPricingCatalog: CentralPricingSnapshot = createDefaultPricingSnapshot();
 const retailerSystemState: RetailerSystemState = createInitialRetailerSystemState();
+let knowledgeBasePublished: DSLinkKnowledgeBaseRecord = createDefaultKnowledgeBaseRecord(
+  serverPricingCatalog.products
+);
+let knowledgeBaseDraft: DSLinkKnowledgeBaseRecord = {
+  ...createDefaultKnowledgeBaseRecord(serverPricingCatalog.products),
+  status: "draft",
+};
+const inMemorySupportTickets: any[] = [];
+let supportTicketSequenceCounter = 1;
 let hasHydratedPricingFromDb = false;
 
 const loadLocalStore = () => {
@@ -941,8 +956,11 @@ const loadLocalStore = () => {
             }
             const normalizedPrice =
               id === "starlink-standard-4x-bd-residential" &&
-              (Math.round(prod.price) === 11500 || Math.round(prod.price) === 12500 || Math.round(prod.price) === 18500)
-                ? 26000
+              (Math.round(prod.price) === 11500 ||
+                Math.round(prod.price) === 12500 ||
+                Math.round(prod.price) === 18500 ||
+                Math.round(prod.price) === 26000)
+                ? 25000
                 : Math.round(prod.price);
             serverPricingCatalog.products[id] = {
               ...canonical,
@@ -1078,6 +1096,42 @@ const loadLocalStore = () => {
         hash: parsed.manualPayAdminPasswordRecord.hash,
       };
     }
+    if (parsed?.knowledgeBasePublished && typeof parsed.knowledgeBasePublished === "object") {
+      knowledgeBasePublished = syncKnowledgeBaseWithPricingCatalog(
+        {
+          ...createDefaultKnowledgeBaseRecord(serverPricingCatalog.products),
+          ...parsed.knowledgeBasePublished,
+        },
+        serverPricingCatalog.products
+      );
+    } else {
+      knowledgeBasePublished = syncKnowledgeBaseWithPricingCatalog(
+        knowledgeBasePublished,
+        serverPricingCatalog.products
+      );
+    }
+    if (parsed?.knowledgeBaseDraft && typeof parsed.knowledgeBaseDraft === "object") {
+      knowledgeBaseDraft = {
+        ...knowledgeBasePublished,
+        ...parsed.knowledgeBaseDraft,
+        status: "draft",
+      };
+    } else {
+      knowledgeBaseDraft = {
+        ...knowledgeBasePublished,
+        status: "draft",
+      };
+    }
+    if (Array.isArray(parsed?.supportTickets)) {
+      inMemorySupportTickets.length = 0;
+      inMemorySupportTickets.push(...parsed.supportTickets.slice(0, 1000));
+    }
+    if (
+      typeof parsed?.supportTicketSequenceCounter === "number" &&
+      parsed.supportTicketSequenceCounter > supportTicketSequenceCounter
+    ) {
+      supportTicketSequenceCounter = parsed.supportTicketSequenceCounter;
+    }
   } catch {
     // Ignore corrupt or unreadable temp store and keep canonical defaults
   }
@@ -1121,6 +1175,10 @@ const persistLocalStore = () => {
         payouts: retailerSystemState.payouts.slice(0, 1000),
         emailJobs: retailerSystemState.emailJobs.slice(0, 500),
       },
+      knowledgeBasePublished,
+      knowledgeBaseDraft,
+      supportTickets: inMemorySupportTickets.slice(0, 1000),
+      supportTicketSequenceCounter,
       ...(manualPayAdminPasswordRecord ? { manualPayAdminPasswordRecord } : {}),
     };
     fs.writeFileSync(LOCAL_STORE_PATH, JSON.stringify(payload), "utf-8");
@@ -1162,7 +1220,7 @@ const hydratePricingFromFirestore = async () => {
       const legacyOutdatedCorePrices: Record<string, number[]> = {
         "starlink-rental-kit": [0, 2700, 2800],
         "starlink-standard-4x": [39999, 40500, 47000, 49500],
-        "starlink-standard-4x-bd-residential": [11500, 12500, 18500],
+        "starlink-standard-4x-bd-residential": [11500, 12500, 18500, 26000],
         "starlink-mini-kit": [22500, 26500],
       };
       if (legacyOutdatedCorePrices[id]?.includes(Math.round(numericPrice))) {
@@ -1981,6 +2039,24 @@ async function startServer() {
     if (productId === "starlink-standard-4x") {
       serverFbAdsConfig.productValue = roundedPrice;
     }
+
+    // Automatically synchronize published & draft Knowledge Base with central pricing update
+    knowledgeBasePublished = syncKnowledgeBaseWithPricingCatalog(
+      {
+        ...knowledgeBasePublished,
+        version: (knowledgeBasePublished.version || 1) + 1,
+        updatedAt: nowIso,
+        publishedAt: nowIso,
+      },
+      serverPricingCatalog.products
+    );
+    knowledgeBaseDraft = syncKnowledgeBaseWithPricingCatalog(
+      {
+        ...knowledgeBaseDraft,
+        updatedAt: nowIso,
+      },
+      serverPricingCatalog.products
+    );
 
     persistLocalStore();
 
@@ -12852,6 +12928,33 @@ async function startServer() {
     },
     onAuditLog: (action, target, details) => {
       recordAuditLog(action, "admin", target, details);
+    },
+  });
+
+  // Register unified DSLink Knowledge Base (/api/knowledge-base, /api/knowledge-base/export.txt, /api/admin/knowledge-base/*), Support Tickets (/api/support/tickets/*, /api/admin/support/tickets/*) & AI Support Agent (/api/ai/chat)
+  registerKnowledgeBaseAndAISupportRoutes({
+    app,
+    serverPricingCatalog,
+    isAuthorizedAdminRequest,
+    getKnowledgeBasePublished: () => knowledgeBasePublished,
+    setKnowledgeBasePublished: (next) => {
+      knowledgeBasePublished = next;
+    },
+    getKnowledgeBaseDraft: () => knowledgeBaseDraft,
+    setKnowledgeBaseDraft: (next) => {
+      knowledgeBaseDraft = next;
+    },
+    getSupportTickets: () => inMemorySupportTickets,
+    getNextSupportTicketSeq: () => supportTicketSequenceCounter++,
+    getInMemoryOrders: () => inMemoryOrders,
+    getInMemoryPaymentRequests: () => inMemoryPaymentRequests,
+    getInMemoryInvoices: () => inMemoryInvoices,
+    getWarrantyRegistrations: () => warrantyRegistrations,
+    getWarrantyClaims: () => warrantyClaims,
+    getSubscriberBillingStore: () => subscriberBillingStore,
+    persistLocalStore,
+    recordAuditLog: (action, actor, target, details) => {
+      recordAuditLog(action, actor, target, details || {});
     },
   });
 

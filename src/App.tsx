@@ -23,6 +23,8 @@ import SubscriberInvoiceViewPage from './pages/SubscriberInvoiceViewPage';
 import TopUpStarlinkPage from './pages/TopUpStarlinkPage';
 import { OrderCanceledPage } from './pages/OrderCanceledPage';
 import { TrackOrderPage } from './pages/TrackOrderPage';
+import { KnowledgeBaseFaqPage } from './pages/KnowledgeBaseFaqPage';
+import { DSLinkAIChatWidget } from './components/DSLinkAIChatWidget';
 import {
   buildCountryRetailerPath,
   getRetailerLanguageMeta,
@@ -453,7 +455,12 @@ export default function App() {
     ? rawPayPath.slice('/pay/'.length).split('/')[0] || ''
     : null;
   const isPayRootRoute = normalizedPath === '/pay';
-  const isAdminGlobalRoute = normalizedPath === '/admin/global';
+  const isAdminGlobalRoute =
+    normalizedPath === '/admin/global' || normalizedPath === '/admin/knowledge';
+  const isUnifiedSupportRoute = normalizedPath === '/support';
+  const isKnowledgeBaseFaqRoute =
+    normalizedPath === '/faq' ||
+    normalizedPath === '/help';
   const isKitsCatalogRoute = normalizedPath === '/kits' || normalizedPath === '/products';
   const kitDetailProductId = normalizedPath.startsWith('/kits/')
     ? normalizedPath.slice('/kits/'.length)
@@ -511,6 +518,7 @@ export default function App() {
     isKnownSiteRoute(currentPath);
   const hideFloatingPwaButton =
     isCartRoute ||
+    isUnifiedSupportRoute ||
     Boolean(payToken) ||
     isPayRootRoute ||
     isPromoRoute ||
@@ -526,10 +534,13 @@ export default function App() {
       <Preloader3D disabled={Boolean(subscriberInvoiceId)} />
       <BrandingFixer />
       <OfflineIndicator />
-      {!payToken && !isPayRootRoute && !isAdminGlobalRoute && (
+      {!payToken && !isPayRootRoute && !isAdminGlobalRoute && !isUnifiedSupportRoute && (
         <OrderConfirmedPopup onNavigate={navigateTo} />
       )}
       {!hideFloatingPwaButton && <PWAInstallButton variant="floating" />}
+      {!payToken && !isPayRootRoute && !subscriberInvoiceId && !isUnifiedSupportRoute && (
+        <DSLinkAIChatWidget mode="widget" onNavigate={navigateTo} />
+      )}
       {!isKnownCurrentRoute ? (
         <div className="min-h-screen bg-[#04070c] text-slate-100 flex flex-col">
           <SiteHeader onNavigate={navigateTo} />
@@ -624,6 +635,10 @@ export default function App() {
         />
       ) : isAdminGlobalRoute ? (
         <AdminGlobalHubPage onNavigate={navigateTo} />
+      ) : isUnifiedSupportRoute ? (
+        <DSLinkAIChatWidget mode="page" onNavigate={navigateTo} />
+      ) : isKnowledgeBaseFaqRoute ? (
+        <KnowledgeBaseFaqPage onNavigate={navigateTo} />
       ) : isRentalPolicyRoute ? (
         <RentalPolicyPage
           onBackToMainSite={() => navigateTo('/')}

@@ -279,7 +279,7 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     variantLabel: 'Bangladesh Only',
     variantType: 'bd_residential',
     category: 'purchase',
-    price: 26000,
+    price: 25000,
     referencePrice: 48000,
     billingType: 'purchase',
     codEligible: true,
@@ -540,7 +540,7 @@ export function createDefaultPricingSnapshot(): CentralPricingSnapshot {
     products[key] = { ...item };
   }
   return {
-    version: 8,
+    version: 9,
     updatedAt: new Date().toISOString(),
     currency: 'BDT',
     currencySymbol: '৳',
@@ -549,7 +549,7 @@ export function createDefaultPricingSnapshot(): CentralPricingSnapshot {
 }
 
 export const PRICING_UPDATED_EVENT = 'dslink-pricing-updated';
-const PRICING_STORAGE_KEY = 'dslink_central_pricing_cache_v8';
+const PRICING_STORAGE_KEY = 'dslink_central_pricing_cache_v9';
 
 let livePricingSnapshot: CentralPricingSnapshot = createDefaultPricingSnapshot();
 let hasFetchedInitialPricing = false;
@@ -597,10 +597,14 @@ function mergePricingSnapshot(incoming?: Partial<CentralPricingSnapshot> | null)
           ? canonical.image
           : incomingImage;
 
-        // Normalize legacy price for starlink-standard-4x-bd-residential to 26000
+        // Normalize legacy prices for starlink-standard-4x-bd-residential to 25000
         const resolvedPrice =
-          id === 'starlink-standard-4x-bd-residential' && (Math.round(numericPrice) === 11500 || Math.round(numericPrice) === 12500)
-            ? 26000
+          id === 'starlink-standard-4x-bd-residential' &&
+          (Math.round(numericPrice) === 11500 ||
+            Math.round(numericPrice) === 12500 ||
+            Math.round(numericPrice) === 18500 ||
+            Math.round(numericPrice) === 26000)
+            ? 25000
             : Math.round(numericPrice);
 
         base.products[id] = {
