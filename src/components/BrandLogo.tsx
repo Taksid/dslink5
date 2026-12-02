@@ -344,14 +344,15 @@ export function resolveBrandLogoUrl(domain: string, size = 128): string {
   if (!cleanDomain) return '';
 
   const envToken =
-    typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_LOGO_DEV_TOKEN
-      ? String((import.meta as any).env.VITE_LOGO_DEV_TOKEN).trim()
-      : '';
+    typeof import.meta !== 'undefined' && (import.meta as any).env
+      ? String(
+          (import.meta as any).env.VITE_LOGO_DEV_PUBLISHABLE_KEY ||
+          (import.meta as any).env.VITE_LOGO_DEV_TOKEN ||
+          'pk_SGCX8xLAT3u5sjZWxTawpA'
+        ).trim()
+      : 'pk_SGCX8xLAT3u5sjZWxTawpA';
 
-  if (envToken) {
-    return `https://img.logo.dev/${encodeURIComponent(cleanDomain)}?token=${encodeURIComponent(envToken)}&size=${size}&format=png&retina=true`;
-  }
-  return getBanglaQrLogoDevUrl(cleanDomain, size);
+  return `https://img.logo.dev/${encodeURIComponent(cleanDomain)}?token=${encodeURIComponent(envToken)}&size=${size}&format=png&retina=true`;
 }
 
 /**

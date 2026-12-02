@@ -361,14 +361,17 @@ export const ALL_VERIFIED_PAYMENT_INSTITUTIONS: readonly PaymentInstitution[] = 
  * /api/logo/<domain> which checks server-side LOGO_DEV_TOKEN and falls back to the
  * verified official institution brand asset.
  */
-export function getLogoDevUrl(domain: string, size: number = 128): string {
+export function getLogoDevUrl(domain: string, size: number = 128, explicitToken?: string): string {
   const cleanDomain = domain.trim().toLowerCase();
   const envToken =
-    typeof process !== 'undefined' && process.env?.VITE_LOGO_DEV_TOKEN
-      ? String(process.env.VITE_LOGO_DEV_TOKEN).trim()
-      : typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_LOGO_DEV_TOKEN
-      ? String((import.meta as any).env.VITE_LOGO_DEV_TOKEN).trim()
-      : '';
+    explicitToken ||
+    (typeof process !== 'undefined' &&
+      (process.env?.VITE_LOGO_DEV_PUBLISHABLE_KEY ||
+       process.env?.VITE_LOGO_DEV_TOKEN ||
+       process.env?.VITE_LOGO_DEV_PUBLIC_KEY ||
+       process.env?.LOGO_DEV_TOKEN ||
+       process.env?.LOGO_DEV_PUBLIC_KEY)) ||
+    'pk_SGCX8xLAT3u5sjZWxTawpA';
 
   if (envToken) {
     return `https://img.logo.dev/${encodeURIComponent(cleanDomain)}?token=${encodeURIComponent(

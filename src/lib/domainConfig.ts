@@ -1170,23 +1170,27 @@ export function generateServerRenderedBodyHtml(
   }).join('\n');
 
   return `
-    <div class="min-h-screen bg-[#04070c] text-slate-100" style="min-height:100vh;background:#04070c;color:#f8fafc;font-family:'Plus Jakarta Sans','Hind Siliguri',system-ui,sans-serif;">
-      <header class="flex items-center justify-between gap-8 px-6 py-4 border-b border-slate-800 max-w-[1280px] mx-auto" style="max-width:1280px;margin:0 auto;padding:16px 24px;border-bottom:1px solid rgba(148,163,184,0.2);display:flex;align-items:center;justify-content:space-between;">
+    <div class="min-h-[100dvh] bg-[#04070c] text-slate-100 font-sans flex flex-col overflow-x-clip" style="min-height:100vh;background:#04070c;color:#f8fafc;font-family:'Plus Jakarta Sans','Hind Siliguri',system-ui,sans-serif;">
+      <header class="sticky top-0 z-50 border-b border-slate-800 bg-[#04070c]/95 backdrop-blur px-4 sm:px-6 py-3.5 flex items-center justify-between max-w-[1240px] mx-auto w-full" style="max-width:1240px;margin:0 auto;padding:14px 24px;border-bottom:1px solid rgba(148,163,184,0.2);display:flex;align-items:center;justify-content:space-between;background:rgba(4,7,12,0.95);">
         <a href="${locLink('/')}" class="text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0" style="color:#ffffff;font-weight:800;text-decoration:none;">DEVSPARK LINK</a>
         <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300" aria-label="Main Navigation" style="display:flex;gap:20px;font-size:0.875rem;">
-          <a href="${locLink('/kits')}" class="hover:text-white" style="color:#cbd5e1;text-decoration:none;">Starlink Kits</a>
-          <a href="${locLink('/rental')}" class="hover:text-white" style="color:#cbd5e1;text-decoration:none;">Rental</a>
-          <a href="${locLink('/roaming-packages')}" class="hover:text-white" style="color:#cbd5e1;text-decoration:none;">Roaming</a>
-          <a href="${locLink('/worldwide-delivery')}" class="hover:text-white" style="color:#cbd5e1;text-decoration:none;">Delivery</a>
-          <a href="${locLink('/warranty')}" class="hover:text-white" style="color:#cbd5e1;text-decoration:none;">Warranty</a>
+          <a href="${locLink('/kits')}" style="color:#cbd5e1;text-decoration:none;">Starlink Kits</a>
+          <a href="${locLink('/rental')}" style="color:#cbd5e1;text-decoration:none;">Rental</a>
+          <a href="${locLink('/roaming-packages')}" style="color:#cbd5e1;text-decoration:none;">Roaming</a>
+          <a href="${locLink('/worldwide-delivery')}" style="color:#cbd5e1;text-decoration:none;">Delivery</a>
+          <a href="${locLink('/warranty')}" style="color:#cbd5e1;text-decoration:none;">Warranty</a>
         </nav>
       </header>
-      <main class="max-w-[1280px] mx-auto px-6 py-12 space-y-10" style="max-width:1280px;margin:0 auto;padding:40px 24px;">
-        <section aria-labelledby="dslink-hero-heading" class="space-y-4">
-          <h1 id="dslink-hero-heading" data-ssr-hero-heading="true" class="text-3xl md:text-5xl font-bold text-white tracking-tight" style="font-size:2.25rem;font-weight:800;color:#ffffff;margin:0 0 12px;">${escapeHtmlAttr(heroCopy.heading)}</h1>
-          <p data-ssr-hero-description="true" class="text-base text-slate-300 max-w-2xl" style="color:#cbd5e1;max-width:42rem;margin:0 0 20px;">${escapeHtmlAttr(heroCopy.description)}</p>
-          <a href="${locLink('/kits')}" style="display:inline-block;background:#22d3ee;color:#04131a;font-weight:700;padding:12px 20px;border-radius:8px;text-decoration:none;margin-bottom:28px;">View Starlink Kits</a>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;">
+      <main class="flex-1 w-full max-w-[1240px] mx-auto px-2.5 sm:px-6 py-4 sm:py-8 space-y-8 sm:space-y-12" style="max-width:1240px;margin:0 auto;padding:32px 24px;">
+        <section aria-labelledby="home-products-heading" class="space-y-4 sm:space-y-6">
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px;">
+            <div>
+              <h1 id="home-products-heading" class="text-lg sm:text-2xl font-bold text-white tracking-tight" style="font-size:1.5rem;font-weight:700;color:#ffffff;margin:0 0 4px;">Starlink Kits</h1>
+              <p class="text-[11px] sm:text-sm text-slate-400" style="font-size:0.875rem;color:#94a3b8;margin:0;">One-time hardware prices below. Monthly Starlink subscription fees are billed separately.</p>
+            </div>
+            <a href="${locLink('/kits')}" style="color:#22d3ee;font-size:0.875rem;font-weight:600;text-decoration:none;">All kits & accessories →</a>
+          </div>
+          <div class="grid grid-cols-3 gap-2 sm:gap-4 lg:gap-5 items-stretch" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;">
             ${homeOfferCardsHtml}
           </div>
         </section>

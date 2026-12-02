@@ -111,7 +111,6 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 30,
-      "memory": 1024,
       "includeFiles": "{firebase-applet-config.json,public/assets/brand/**,public/assets/payments/**}"
     },
     "api/geo.ts": {

@@ -2888,7 +2888,7 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
           });
           const streamResp = await Promise.race([
             ai.models.generateContentStream({
-              model: 'gemini-4-hydrogen',
+              model: 'gemini-2.5-flash',
               contents: message,
               config: {
                 systemInstruction: buildSystemInstruction(),
@@ -2926,7 +2926,7 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         });
         const response = await Promise.race([
           ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
+            model: 'gemini-2.5-flash',
             contents: message,
             config: {
               systemInstruction: buildSystemInstruction(),

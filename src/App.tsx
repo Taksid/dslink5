@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { OriginalApp } from './lib/index-COMOowaA';
 import { PromosCheckoutPage } from './pages/PromosCheckout';
 import { RedPolicyAlertPage } from './pages/RedPolicyAlert';
 import { PriceSyndicateAlertPage } from './pages/PriceSyndicateAlert';
@@ -479,6 +478,7 @@ export default function App() {
     : null;
   const isStorefrontHomeRoute =
     normalizedPath === '/' ||
+    normalizedPath === '' ||
     normalizedPath === '/dslink' ||
     normalizedPath === '/devsparksoft';
 
@@ -671,10 +671,8 @@ export default function App() {
           onNavigate={navigateTo}
           onBackToMainSite={() => navigateTo('/')}
         />
-      ) : isStorefrontHomeRoute ? (
-        <StorefrontHomePage onNavigate={navigateTo} />
       ) : (
-        <OriginalApp />
+        <StorefrontHomePage onNavigate={navigateTo} />
       )}
     </>
   );

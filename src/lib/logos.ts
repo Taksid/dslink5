@@ -7,11 +7,12 @@
 const metaEnv = typeof import.meta !== 'undefined' ? (import.meta as any).env : undefined;
 const LOGO_DEV_TOKEN =
   (metaEnv &&
-    (metaEnv.VITE_LOGO_DEV_TOKEN ||
+    (metaEnv.VITE_LOGO_DEV_PUBLISHABLE_KEY ||
+      metaEnv.VITE_LOGO_DEV_TOKEN ||
       metaEnv.VITE_LOGO_DEV_PUBLIC_KEY ||
       metaEnv.LOGO_DEV_TOKEN ||
       metaEnv.LOGO_DEV_PUBLIC_KEY)) ||
-  '';
+  'pk_SGCX8xLAT3u5sjZWxTawpA';
 const LOCAL_STORAGE_CACHE_KEY = 'dslink_logo_cache_v1';
 
 export interface LogoOptions {

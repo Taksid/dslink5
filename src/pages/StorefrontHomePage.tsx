@@ -256,6 +256,7 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
                         brands={['steadfast', 'pathao', 'dhl', 'fedex']}
                         size="xs"
                         surface="dark"
+                        showLabels
                         ariaLabel="Delivery Couriers"
                       />
                     )}
