@@ -12,6 +12,9 @@ Disallow: /admin/
 Disallow: /api/
 Disallow: /account
 Disallow: /account/
+Disallow: /cart
+Disallow: /checkout
+Disallow: /track
 Disallow: /reseller
 Disallow: /reseller/
 Disallow: /resell
