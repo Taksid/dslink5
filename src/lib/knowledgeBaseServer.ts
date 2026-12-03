@@ -11,7 +11,7 @@ import {
   type DSLinkKnowledgeBaseRecord,
   type PublicKnowledgeBaseResponse,
 } from './knowledgeBaseConfig';
-import type { CentralPricingSnapshot } from './pricingConfig';
+import type { CentralPricingSnapshot } from './pricingShared';
 import {
   DSLINK_TICKET_STATUSES,
   buildHumanEscalationAnnouncementText,
@@ -3227,6 +3227,16 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
               }
             }
             if (!total.trim()) {
+              res.write(
+                `data: ${JSON.stringify({
+                  type: 'error',
+                  code: 'AI_EMPTY_RESPONSE',
+                  error:
+                    language === 'bn'
+                      ? 'AI সহকারী থেকে সম্পূর্ণ উত্তর আসেনি। অনুগ্রহ করে Retry করুন।'
+                      : 'AI assistant returned an empty response. Please retry.',
+                })}\n\n`,
+              );
               return res.end();
             }
             res.write(
@@ -3246,6 +3256,18 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
                     ? 'AI সার্ভার থেকে উত্তর পাওয়া যায়নি। অনুগ্রহ করে Retry করুন।'
                     : 'Could not reach AI assistant right now. Please click Retry.',
               });
+            }
+            if (!res.writableEnded) {
+              res.write(
+                `data: ${JSON.stringify({
+                  type: 'error',
+                  code: 'AI_STREAM_INTERRUPTED',
+                  error:
+                    language === 'bn'
+                      ? 'AI সার্ভার থেকে উত্তর মাঝপথে থেমে গেছে। অনুগ্রহ করে Retry করুন।'
+                      : 'AI response stream was interrupted. Please click Retry.',
+                })}\n\n`,
+              );
             }
             return res.end();
           }

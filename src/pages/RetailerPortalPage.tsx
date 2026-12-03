@@ -91,6 +91,29 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
     if (typeof window !== 'undefined') {
       const t = new URLSearchParams(window.location.search).get('tab') as PortalTab | null;
       if (t) return t;
+      const segments = window.location.pathname
+        .toLowerCase()
+        .replace(/\/+$/, '')
+        .split('/')
+        .filter(Boolean);
+      const last = segments[segments.length - 1] || '';
+      const tabFromPath: Record<string, PortalTab> = {
+        overview: 'overview',
+        catalog: 'catalog',
+        'create-order': 'create_order',
+        create_order: 'create_order',
+        orders: 'my_orders',
+        'my-orders': 'my_orders',
+        my_orders: 'my_orders',
+        activation: 'activation',
+        commission: 'commission',
+        payouts: 'payouts',
+        profile: 'profile_kyc',
+        kyc: 'profile_kyc',
+        profile_kyc: 'profile_kyc',
+        support: 'support',
+      };
+      if (tabFromPath[last]) return tabFromPath[last];
     }
     return 'overview';
   });

@@ -261,9 +261,9 @@ export const StripeInlineCardForm: React.FC<StripeInlineCardFormProps> = ({
   }, [token, requestedAmountMinor, currency]);
 
   const stripePromise = useMemo(() => {
-    if (!publishableKey || !publishableKey.startsWith('pk_')) return null;
+    if (!clientSecret || !publishableKey || !publishableKey.startsWith('pk_')) return null;
     return getCachedStripePromise(publishableKey);
-  }, [publishableKey]);
+  }, [clientSecret, publishableKey]);
 
   const payButtonLabel = `${formatPayAmount(requestedAmount, currency)} কার্ডে পরিশোধ করুন`;
 

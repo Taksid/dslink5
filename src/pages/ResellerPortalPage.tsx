@@ -283,7 +283,7 @@ export const ResellerPortalPage: React.FC<{ onNavigate?: (path: string) => void 
 
   // Apply strict noindex to private portal
   useEffect(() => {
-    document.title = 'DSLink Reseller & Partner Portal | retailer.devsparksoft.com.bd';
+    document.title = 'DSLink Reseller & Partner Portal | devsparksoft.com.bd/retailer';
     let robotsMeta = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
     if (!robotsMeta) {
       robotsMeta = document.createElement('meta');
@@ -688,7 +688,7 @@ export const ResellerPortalPage: React.FC<{ onNavigate?: (path: string) => void 
               <div className="flex items-center gap-2">
                 <span className="font-bold text-sm tracking-tight">DSLink Reseller & Partner Portal</span>
                 <span className="text-[11px] font-mono bg-slate-800 text-emerald-400 px-2 py-0.5 rounded border border-slate-700">
-                  retailer.devsparksoft.com.bd
+                  devsparksoft.com.bd/retailer
                 </span>
               </div>
               <p className="text-xs text-slate-400">

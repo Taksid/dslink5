@@ -757,6 +757,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
 
       let streamedText = '';
       let completedViaStream = false;
+      let streamExplicitError: string | null = null;
       let toolActionApplied = false;
 
       const applyCompletedPayload = (
@@ -822,6 +823,8 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                   : m,
               ),
             );
+          } else if (parsed.type === 'error') {
+            streamExplicitError = String(parsed.error || uiStrings.errorDefault);
           } else if (parsed.type === 'done' && parsed.payload) {
             completedViaStream = true;
             applyCompletedPayload(parsed.payload, streamedText);
@@ -852,6 +855,10 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           });
 
           if (!res.ok || !res.body) {
+            if (res.status === 500 || res.status === 503) {
+              const errJson = await res.json().catch(() => null);
+              streamExplicitError = String(errJson?.error || uiStrings.errorDefault);
+            }
             throw new Error(`STREAM_HTTP_${res.status}`);
           }
 
@@ -866,6 +873,9 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               completedViaStream = true;
               applyCompletedPayload(jsonData);
             } else {
+              if (jsonData?.error) {
+                streamExplicitError = String(jsonData.error);
+              }
               streamAttemptFailed = true;
             }
           } else {
@@ -903,7 +913,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           streamAttemptFailed = true;
         }
 
-        // If stream ended with partial text but no 'done' event, finalize the streamed text
+        // If stream ended with partial text (even after mid-stream interruption), preserve it without retrying a second turn
         if (!completedViaStream && streamedText.trim().length > 0) {
           setWaitingFirstToken(false);
           updateActiveSessionMessages((prev) =>
@@ -921,10 +931,15 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           completedViaStream = true;
         }
 
-        // Attempt 2: Automatic Non-Streaming Fallback (/api/ai/chat) if streaming failed before displaying any response
+        if (streamExplicitError && !completedViaStream) {
+          throw new Error(streamExplicitError);
+        }
+
+        // Attempt 2: Non-Streaming Fallback (/api/ai/chat) ONLY if no response or explicit server failure occurred
         if (
           (streamAttemptFailed || !completedViaStream) &&
           !streamedText.trim() &&
+          !streamExplicitError &&
           !controller.signal.aborted
         ) {
           const fallbackRes = await fetch('/api/ai/chat', {
@@ -944,7 +959,8 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           });
 
           if (!fallbackRes.ok) {
-            throw new Error(`FALLBACK_HTTP_${fallbackRes.status}`);
+            const fallbackErr = await fallbackRes.json().catch(() => null);
+            throw new Error(fallbackErr?.error || `FALLBACK_HTTP_${fallbackRes.status}`);
           }
 
           const fallbackData: DSLinkAIChatResponsePayload =
@@ -969,6 +985,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                   hasError: !m.text?.trim(),
                   text:
                     m.text?.trim() ||
+                    streamExplicitError ||
                     uiStrings.errorDefault,
                 }
               : m,

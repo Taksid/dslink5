@@ -295,13 +295,13 @@ export const ResellPublicHubPage: React.FC<ResellPublicHubPageProps> = ({
 
           <div className="flex items-center gap-2">
             <a
-              href={`/reseller/portal?type=${pageMeta.portalTypeParam}`}
-              onClick={(e) => navigateInternal(e, `/reseller/portal?type=${pageMeta.portalTypeParam}`)}
+              href={`/retailer/portal?type=${pageMeta.portalTypeParam}`}
+              onClick={(e) => navigateInternal(e, `/retailer/portal?type=${pageMeta.portalTypeParam}`)}
               data-testid="open-reseller-portal-btn"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold shadow-2xs whitespace-nowrap"
             >
               <LogIn className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Reseller Portal &amp; Sign In (retailer.devsparksoft.com.bd)</span>
+              <span>Reseller Portal &amp; Sign In (devsparksoft.com.bd/retailer)</span>
             </a>
           </div>
         </div>

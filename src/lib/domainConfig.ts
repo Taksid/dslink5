@@ -22,7 +22,7 @@ import {
   GLOBAL_DELIVERY_COPY,
   RENTAL_TERMS_SUMMARY,
   formatBdt,
-} from './pricingConfig';
+} from './pricingShared';
 import {
   ISO_COUNTRIES,
   buildCountryRetailerPath,

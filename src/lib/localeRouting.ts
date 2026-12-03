@@ -1,5 +1,5 @@
 import type { AppLanguage } from './i18n';
-import { DEFAULT_CENTRAL_PRODUCTS } from './pricingConfig';
+import { DEFAULT_CENTRAL_PRODUCTS } from './pricingShared';
 import { resolveLegalPolicyBySlug } from '../data/legalPolicies';
 import { parsePublicRetailerRoute } from '../data/isoCountries';
 
@@ -309,6 +309,12 @@ export function isPrivateOrNonIndexablePath(pathnameInput?: string | null): bool
     '/retailer/login',
     '/retailer/set-password',
     '/retailer/reset-password',
+    '/sub',
+    '/sub/portal',
+    '/sub/dashboard',
+    '/sub/login',
+    '/sub/set-password',
+    '/sub/reset-password',
     '/order-success',
     '/invoice',
     '/invoices',
@@ -330,9 +336,8 @@ export function isPrivateOrNonIndexablePath(pathnameInput?: string | null): bool
     '/api/',
     '/reseller/',
     '/resell/confirmation/',
-    '/retailer/portal/',
-    '/retailer/login/',
-    '/retailer/set-password/',
+    '/retailer/',
+    '/sub/',
   ];
 
   return prefixNonIndexable.some((p) => lower.startsWith(p));
@@ -369,6 +374,7 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/syndicate-alert',
   '/rental-kit-alert',
   '/retailer',
+  '/sub',
   '/resell',
   '/resell/authorized-retailer',
   '/resell/business-partnership',
@@ -411,6 +417,10 @@ export function isKnownSiteRoute(pathnameInput?: string | null): boolean {
 
   if (KNOWN_PUBLIC_EXACT_ROUTES.has(lower)) return true;
   if (isPrivateOrNonIndexablePath(basePath)) return true;
+
+  if (lower.startsWith('/retailer/') || lower === '/sub' || lower.startsWith('/sub/')) {
+    return true;
+  }
 
   if (lower.startsWith('/kits/') || lower.startsWith('/products/')) {
     const slug = lower.startsWith('/kits/')

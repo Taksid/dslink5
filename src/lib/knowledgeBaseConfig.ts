@@ -1,7 +1,7 @@
 import {
   DEFAULT_CENTRAL_PRODUCTS,
   type CentralProductPrice,
-} from './pricingConfig';
+} from './pricingShared';
 import { LEGAL_POLICIES } from '../data/legalPolicies';
 
 export type PricingCatalogMap = Record<string, CentralProductPrice>;

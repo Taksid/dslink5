@@ -496,24 +496,23 @@ export default function App() {
       (retailerPublicRoute.kind === 'worldwide' || retailerPublicRoute.kind === 'country')
   );
 
-  // Private Retailer Portal Routes (retailer.devsparksoft.com.bd root, /retailer/portal, /retailer/login, /retailer/set-password)
+  // Private Retailer Portal Routes (/retailer/portal, /retailer/login, /retailer/set-password, /retailer/*, /sub, /sub/*)
   const isRetailerSubdomainRoot =
     typeof window !== 'undefined' &&
-    window.location.hostname.toLowerCase().startsWith('retailer.') &&
+    (window.location.hostname.toLowerCase().startsWith('retailer.') ||
+      window.location.hostname.toLowerCase().startsWith('reseller.') ||
+      window.location.hostname.toLowerCase().startsWith('sub.')) &&
     normalizedPath === '/';
 
   const isRetailerPortalRoute =
     isRetailerSubdomainRoot ||
-    normalizedPath === '/retailer/portal' ||
-    normalizedPath === '/retailer/login' ||
-    normalizedPath === '/retailer/set-password' ||
-    normalizedPath === '/retailer/dashboard' ||
-    normalizedPath === '/reseller/portal' ||
-    normalizedPath === '/reseller/login' ||
-    normalizedPath === '/reseller/set-password';
+    normalizedPath === '/sub' ||
+    normalizedPath.startsWith('/sub/') ||
+    normalizedPath.startsWith('/retailer/') ||
+    normalizedPath.startsWith('/reseller/');
 
   const retailerPortalInitialView: 'portal' | 'login' | 'set_password' =
-    normalizedPath.endsWith('/set-password')
+    normalizedPath.endsWith('/set-password') || normalizedPath.endsWith('/reset-password')
       ? 'set_password'
       : normalizedPath.endsWith('/login')
       ? 'login'

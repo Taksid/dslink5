@@ -7,8 +7,8 @@
  * - Never depends on browser geolocation, display currency switcher, or "Global/Roam" marketing copy.
  */
 
-import { CentralProductPrice } from './pricingConfig';
-import { getCountryConfig, isCarrierSupported, normalizeCountryCode } from './shippingConfig';
+import { CentralProductPrice } from './pricingShared';
+import { getCountryConfig, isCarrierSupported, normalizeCountryCode } from './shippingShared';
 import { DSLinkPayCurrency, DSLinkPayMethod, DSLinkPayType } from './dslinkPayConfig';
 
 export type ProductClass = 'rental' | 'bd_residential' | 'roam_premium';

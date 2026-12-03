@@ -9,7 +9,7 @@ import {
   isPrivateOrNonIndexablePath,
   parseLocalePath,
 } from './localeRouting';
-import { DEFAULT_CENTRAL_PRODUCTS, formatBdt } from './pricingConfig';
+import { DEFAULT_CENTRAL_PRODUCTS, formatBdt } from './pricingShared';
 
 export interface LocaleSeoMeta {
   code: AppLanguage;

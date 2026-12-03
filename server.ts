@@ -36,20 +36,6 @@ import {
 import fs from "fs";
 import os from "os";
 import crypto from "crypto";
-import { initializeApp } from "firebase/app";
-import {
-  getFirestore,
-  collection,
-  getDocs,
-  addDoc,
-  query,
-  orderBy,
-  doc,
-  setDoc,
-  setLogLevel,
-  terminate,
-  type Firestore,
-} from "firebase/firestore";
 
 const loadFirebaseConfigSafe = (): Record<string, any> => {
   const candidates = [
@@ -71,7 +57,6 @@ const loadFirebaseConfigSafe = (): Record<string, any> => {
     firestoreDatabaseId: process.env.FIREBASE_DATABASE_ID || "(default)",
   };
 };
-const firebaseConfig = loadFirebaseConfigSafe();
 import {
   GSC_VERIFICATION_CODE,
   buildDomainHtmlDocument,
@@ -83,7 +68,7 @@ import {
   CentralPricingSnapshot,
   createDefaultPricingSnapshot,
   resolveRetiredProductId,
-} from "./src/lib/pricingConfig";
+} from "./src/lib/pricingShared";
 import {
   INTERNATIONAL_SHIPPING_FEE_BDT,
   SHIPPING_COUNTRIES,
@@ -93,12 +78,12 @@ import {
   isCODAvailable,
   isCarrierSupported,
   normalizeCountryCode,
-} from "./src/lib/shippingConfig";
+} from "./src/lib/shippingShared";
 import {
   convertFromBdt,
   getFallbackRatesMap,
   normalizeCurrencyCode,
-} from "./src/lib/currencyConfig";
+} from "./src/lib/currencyShared";
 import { normalizeValidIsoCountry } from "./src/lib/heroGeoCopy";
 import {
   generateManualPaymentInvoicePdfBuffer,
@@ -237,40 +222,40 @@ import {
 } from "./src/lib/knowledgeBaseConfig";
 import { registerKnowledgeBaseAndAISupportRoutes } from "./src/lib/knowledgeBaseServer";
 
-// Suppress internal @firebase/firestore gRPC retry chatter in Node.js
-setLogLevel("silent");
-
-let firebaseApp: ReturnType<typeof initializeApp> | null = null;
-try {
-  if (firebaseConfig && (firebaseConfig.projectId || firebaseConfig.apiKey)) {
-    firebaseApp = initializeApp(firebaseConfig);
-  }
-} catch (err: any) {
-  console.warn("[Firestore] Firebase app init skipped:", err?.message || err);
-}
-const configuredFirestoreDatabaseId =
-  typeof (firebaseConfig as any)?.firestoreDatabaseId === "string" &&
-  (firebaseConfig as any).firestoreDatabaseId.trim()
-    ? (firebaseConfig as any).firestoreDatabaseId.trim()
-    : "(default)";
-
-let firestoreDbInstance: Firestore | null = null;
-// Supabase is now the primary backend; keep legacy Firestore disabled unless explicitly opted in.
+// Legacy Firestore is disabled by default (Supabase is primary) and only loaded dynamically if opted in.
+let legacyFirebaseApp: any = null;
+let firestoreDbInstance: any = null;
+let legacyFirestoreSdk: any = null;
 let firestoreAvailability: "unknown" | "available" | "unavailable" =
   process.env.ENABLE_LEGACY_FIRESTORE === "true" ? "unknown" : "unavailable";
-let firestoreProbePromise: Promise<Firestore | null> | null = null;
+let firestoreProbePromise: Promise<any | null> | null = null;
+
+const loadLegacyFirestoreSdk = async () => {
+  if (legacyFirestoreSdk) return legacyFirestoreSdk;
+  const appModuleName = "firebase/" + "app";
+  const firestoreModuleName = "firebase/" + "firestore";
+  const [appMod, firestoreMod] = await Promise.all([
+    import(appModuleName),
+    import(firestoreModuleName),
+  ]);
+  if (typeof firestoreMod.setLogLevel === "function") {
+    firestoreMod.setLogLevel("silent");
+  }
+  legacyFirestoreSdk = { appMod, firestoreMod };
+  return legacyFirestoreSdk;
+};
 
 const disableFirestoreGracefully = (reason: string) => {
   if (firestoreAvailability !== "unavailable") {
     firestoreAvailability = "unavailable";
     console.info(
-      `[Firestore] Server-side Firestore disabled (${reason}); using local persistent store.`
+      `[Firestore] Server-side Firestore disabled (${reason}); using primary Supabase/local store.`
     );
   }
   const activeDb = firestoreDbInstance;
   firestoreDbInstance = null;
-  if (activeDb) {
-    terminate(activeDb).catch(() => {});
+  if (activeDb && legacyFirestoreSdk?.firestoreMod?.terminate) {
+    legacyFirestoreSdk.firestoreMod.terminate(activeDb).catch(() => {});
   }
 };
 
@@ -287,7 +272,8 @@ const isFirestoreUnavailableError = (err: any): boolean => {
   );
 };
 
-const getActiveFirestoreDb = async (): Promise<Firestore | null> => {
+const getActiveFirestoreDb = async (): Promise<any | null> => {
+  if (process.env.ENABLE_LEGACY_FIRESTORE !== "true") return null;
   if (firestoreAvailability === "unavailable") return null;
   if (firestoreAvailability === "available" && firestoreDbInstance) {
     return firestoreDbInstance;
@@ -296,15 +282,20 @@ const getActiveFirestoreDb = async (): Promise<Firestore | null> => {
 
   firestoreProbePromise = (async () => {
     try {
+      const firebaseConfig = loadFirebaseConfigSafe();
       const projectId = (firebaseConfig as any)?.projectId;
       const apiKey = (firebaseConfig as any)?.apiKey;
-      if (!firebaseApp || !projectId || !apiKey) {
-        disableFirestoreGracefully("missing firebaseApp/projectId/apiKey");
+      const configuredFirestoreDatabaseId =
+        typeof (firebaseConfig as any)?.firestoreDatabaseId === "string" &&
+        (firebaseConfig as any).firestoreDatabaseId.trim()
+          ? (firebaseConfig as any).firestoreDatabaseId.trim()
+          : "(default)";
+
+      if (!projectId || !apiKey) {
+        disableFirestoreGracefully("missing firebase projectId/apiKey");
         return null;
       }
 
-      // Lightweight HTTPS probe prevents Node.js @firebase/firestore from opening a
-      // doomed gRPC Listen stream when the target Firestore database is not provisioned.
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 2500);
       const probeUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
@@ -329,9 +320,15 @@ const getActiveFirestoreDb = async (): Promise<Firestore | null> => {
         }
       }
 
-      // 200 OK or 403 PERMISSION_DENIED both confirm the Firestore database exists
       if (resp.ok || resp.status === 403) {
-        firestoreDbInstance = getFirestore(firebaseApp, configuredFirestoreDatabaseId);
+        const sdk = await loadLegacyFirestoreSdk();
+        if (!legacyFirebaseApp) {
+          legacyFirebaseApp = sdk.appMod.initializeApp(firebaseConfig);
+        }
+        firestoreDbInstance = sdk.firestoreMod.getFirestore(
+          legacyFirebaseApp,
+          configuredFirestoreDatabaseId
+        );
         firestoreAvailability = "available";
         return firestoreDbInstance;
       }
@@ -878,15 +875,17 @@ const refundClaims: Array<{
 let exchangeRatesCache: {
   base: "BDT";
   rates: Record<string, number>;
-  source: "live" | "fallback";
+  source: "live" | "cached_live" | "fallback";
   updatedAt: string;
   fetchedAtMs: number;
+  lastLiveAtMs: number;
 } = {
   base: "BDT",
   rates: getFallbackRatesMap(),
   source: "fallback",
-  updatedAt: new Date().toISOString(),
+  updatedAt: "",
   fetchedAtMs: 0,
+  lastLiveAtMs: 0,
 };
 
 const ALLOWED_EVIDENCE_MIMES = new Set([
@@ -971,11 +970,39 @@ const rateLimitMutation = (maxPerMinute = 40): express.RequestHandler => (req, r
   next();
 };
 
-const getLiveExchangeRates = async () => {
+const getLiveExchangeRates = async (): Promise<
+  | {
+      ok: true;
+      base: "BDT";
+      rates: Record<string, number>;
+      source: "live" | "cached_live";
+      stale: boolean;
+      updatedAt: string;
+    }
+  | {
+      ok: false;
+      code: "EXCHANGE_RATE_UPSTREAM_UNAVAILABLE";
+      error: string;
+    }
+> => {
+  const now = Date.now();
   const sixHoursMs = 6 * 60 * 60 * 1000;
-  if (exchangeRatesCache.fetchedAtMs && Date.now() - exchangeRatesCache.fetchedAtMs < sixHoursMs) {
-    return exchangeRatesCache;
+  const maxStaleLiveMs = 24 * 60 * 60 * 1000;
+
+  if (
+    exchangeRatesCache.lastLiveAtMs > 0 &&
+    now - exchangeRatesCache.lastLiveAtMs < sixHoursMs
+  ) {
+    return {
+      ok: true,
+      base: "BDT",
+      rates: exchangeRatesCache.rates,
+      source: "live",
+      stale: false,
+      updatedAt: exchangeRatesCache.updatedAt,
+    };
   }
+
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
@@ -984,26 +1011,48 @@ const getLiveExchangeRates = async () => {
     if (resp.ok) {
       const json: any = await resp.json();
       if (json?.rates && typeof json.rates === "object") {
+        const updatedAt = new Date().toISOString();
         exchangeRatesCache = {
           base: "BDT",
           rates: { ...getFallbackRatesMap(), ...json.rates, BDT: 1 },
           source: "live",
-          updatedAt: new Date().toISOString(),
-          fetchedAtMs: Date.now(),
+          updatedAt,
+          fetchedAtMs: now,
+          lastLiveAtMs: now,
         };
-        return exchangeRatesCache;
+        return {
+          ok: true,
+          base: "BDT",
+          rates: exchangeRatesCache.rates,
+          source: "live",
+          stale: false,
+          updatedAt,
+        };
       }
     }
   } catch {
-    // Fallback rates remain active without breaking storefront
+    // Upstream rate provider error handled explicitly below
   }
-  exchangeRatesCache = {
-    ...exchangeRatesCache,
-    rates: getFallbackRatesMap(),
-    source: "fallback",
-    fetchedAtMs: Date.now(),
+
+  if (
+    exchangeRatesCache.lastLiveAtMs > 0 &&
+    now - exchangeRatesCache.lastLiveAtMs < maxStaleLiveMs
+  ) {
+    return {
+      ok: true,
+      base: "BDT",
+      rates: exchangeRatesCache.rates,
+      source: "cached_live",
+      stale: true,
+      updatedAt: exchangeRatesCache.updatedAt,
+    };
+  }
+
+  return {
+    ok: false,
+    code: "EXCHANGE_RATE_UPSTREAM_UNAVAILABLE",
+    error: "Live currency exchange rates are temporarily unavailable.",
   };
-  return exchangeRatesCache;
 };
 
 // In-memory store for Facebook Ads / Pixel & CAPI config
@@ -1371,10 +1420,11 @@ const hydratePricingFromFirestore = async () => {
   hasHydratedPricingFromDb = true;
   try {
     const activeDb = await getActiveFirestoreDb();
-    if (!activeDb) return;
+    if (!activeDb || !legacyFirestoreSdk?.firestoreMod) return;
 
+    const { getDocs, collection } = legacyFirestoreSdk.firestoreMod;
     const snap = await getDocs(collection(activeDb, "products"));
-    snap.forEach((docSnap) => {
+    snap.forEach((docSnap: any) => {
       const data = docSnap.data() as any;
       const id = docSnap.id;
       const numericPrice = Number(data?.price);
@@ -1739,6 +1789,24 @@ export const app = express();
 async function startServer() {
   const PORT = Number(process.env.PORT) || 3000;
 
+  // Normalize subpath API and asset requests (/retailer/api/*, /sub/api/*, /retailer/assets/*, /sub/assets/*)
+  // so subpath apps served at https://devsparksoft.com.bd/retailer or /sub hit the canonical backend & assets cleanly.
+  app.use((req, _res, next) => {
+    if (/^\/(retailer|sub)\/api(\/|\?|$)/i.test(req.url)) {
+      req.url = req.url.replace(/^\/(retailer|sub)\/api/i, "/api");
+    }
+    if (
+      typeof req.originalUrl === "string" &&
+      /^\/(retailer|sub)\/api(\/|\?|$)/i.test(req.originalUrl)
+    ) {
+      req.originalUrl = req.originalUrl.replace(/^\/(retailer|sub)\/api/i, "/api");
+    }
+    if (/^\/(retailer|sub)\/assets\//i.test(req.url)) {
+      req.url = req.url.replace(/^\/(retailer|sub)\/assets\//i, "/assets/");
+    }
+    next();
+  });
+
   // Trusted-origin CORS & preflight handling for DSLink storefront/admin domains (never wildcard on authenticated routes)
   app.use("/api", (req, res, next) => {
     const origin = String(req.headers.origin || "").trim();
@@ -1794,9 +1862,16 @@ async function startServer() {
     | null = null;
 
   // Stripe Webhook MUST receive the untouched raw Buffer body BEFORE express.json() parses requests
+  const rawWebhookParser = express.raw({ type: "application/json", limit: "2mb" });
   app.post(
     "/api/stripe/webhook",
-    express.raw({ type: "application/json", limit: "2mb" }),
+    (req, res, next) => {
+      if (req.body !== undefined) {
+        (req as any)._body = true;
+        return next();
+      }
+      return rawWebhookParser(req, res, next);
+    },
     async (req, res) => {
       const signatureHeader =
         typeof req.headers["stripe-signature"] === "string"
@@ -1857,8 +1932,9 @@ async function startServer() {
           );
           if (order) {
             const activeDb = await getActiveFirestoreDb();
-            if (activeDb) {
+            if (activeDb && legacyFirestoreSdk?.firestoreMod) {
               try {
+                const { setDoc, doc } = legacyFirestoreSdk.firestoreMod;
                 await setDoc(doc(activeDb, "orders", order.orderId), order, { merge: true });
               } catch (dbErr: any) {
                 if (isFirestoreUnavailableError(dbErr)) {
@@ -1874,7 +1950,27 @@ async function startServer() {
     }
   );
 
-  app.use(express.json({ limit: "8mb" }));
+  const jsonBodyParser = express.json({ limit: "8mb" });
+  app.use((req, res, next) => {
+    if (req.body !== undefined) {
+      if (typeof req.body === "string" && req.body.trim()) {
+        try {
+          req.body = JSON.parse(req.body);
+        } catch {
+          // leave string body as-is
+        }
+      } else if (Buffer.isBuffer(req.body) && req.body.length > 0) {
+        try {
+          req.body = JSON.parse(req.body.toString("utf-8"));
+        } catch {
+          // leave buffer body as-is
+        }
+      }
+      (req as any)._body = true;
+      return next();
+    }
+    return jsonBodyParser(req, res, next);
+  });
 
   // Pre-verify Supabase Admin Bearer JWTs once per API request so synchronous & async admin guards share cryptographic verification
   app.use("/api", async (req, _res, next) => {
@@ -1994,7 +2090,8 @@ async function startServer() {
 
   // Permanent 301 redirects:
   // 0) www.devsparksoft.com.bd, dslink.cyou, www.dslink.cyou -> https://devsparksoft.com.bd (single hop, preserves path + query)
-  // 1) reseller.devsparksoft.com.bd -> https://retailer.devsparksoft.com.bd...
+  // 1) retailer.devsparksoft.com.bd, reseller.devsparksoft.com.bd -> https://devsparksoft.com.bd/retailer... (without double-prefixing)
+  // 1b) sub.devsparksoft.com.bd -> https://devsparksoft.com.bd/sub... (without double-prefixing)
   // 2) /resell, /resell/*, /reseller -> /retailer (and /reseller/portal|login|set-password -> /retailer/...)
   // 3) Country/language slug canonicalization (/us/ -> /USA/, /bd -> /BD/, /BD/bn/ -> /BD/)
   // 4) Non-canonical locale aliases (/en -> /, /zh-cn -> /zh-hans)
@@ -2028,9 +2125,61 @@ async function startServer() {
       return res.redirect(301, `https://${CANONICAL_PRIMARY_HOST}${safeOriginalUrl}`);
     }
 
-    if (rawHost === "reseller.devsparksoft.com.bd" || rawHost.startsWith("reseller.")) {
+    if (
+      rawHost === "retailer.devsparksoft.com.bd" ||
+      rawHost === "reseller.devsparksoft.com.bd" ||
+      rawHost.startsWith("retailer.") ||
+      rawHost.startsWith("reseller.")
+    ) {
+      const pathOnly = req.path.replace(/\/+$/, "") || "/";
+      const lowerPath = pathOnly.toLowerCase();
+      let targetPath = "/retailer";
+      if (
+        lowerPath === "/" ||
+        lowerPath === "/retailer" ||
+        lowerPath === "/reseller" ||
+        lowerPath === "/resell"
+      ) {
+        targetPath = "/retailer";
+      } else if (
+        lowerPath === "/reseller/reset-password" ||
+        lowerPath === "/reseller/set-password" ||
+        lowerPath === "/set-password" ||
+        lowerPath === "/reset-password"
+      ) {
+        targetPath = "/retailer/set-password";
+      } else if (lowerPath === "/reseller/login" || lowerPath === "/login") {
+        targetPath = "/retailer/login";
+      } else if (
+        lowerPath === "/reseller/portal" ||
+        lowerPath === "/portal" ||
+        lowerPath === "/dashboard"
+      ) {
+        targetPath = "/retailer/portal";
+      } else if (lowerPath.startsWith("/retailer/")) {
+        targetPath = pathOnly;
+      } else if (lowerPath.startsWith("/reseller/")) {
+        targetPath = `/retailer/${pathOnly.slice("/reseller/".length)}`;
+      } else {
+        targetPath = `/retailer${pathOnly.startsWith("/") ? pathOnly : `/${pathOnly}`}`;
+      }
       res.setHeader("Cache-Control", "public, max-age=3600");
-      return res.redirect(301, `https://retailer.devsparksoft.com.bd${safeOriginalUrl}`);
+      return res.redirect(301, `https://${CANONICAL_PRIMARY_HOST}${targetPath}${qs}`);
+    }
+
+    if (rawHost === "sub.devsparksoft.com.bd" || rawHost.startsWith("sub.")) {
+      const pathOnly = req.path.replace(/\/+$/, "") || "/";
+      const lowerPath = pathOnly.toLowerCase();
+      let targetPath = "/sub";
+      if (lowerPath === "/" || lowerPath === "/sub") {
+        targetPath = "/sub";
+      } else if (lowerPath.startsWith("/sub/")) {
+        targetPath = pathOnly;
+      } else {
+        targetPath = `/sub${pathOnly.startsWith("/") ? pathOnly : `/${pathOnly}`}`;
+      }
+      res.setHeader("Cache-Control", "public, max-age=3600");
+      return res.redirect(301, `https://${CANONICAL_PRIMARY_HOST}${targetPath}${qs}`);
     }
 
     const lowerNoTrail = req.path.toLowerCase().replace(/\/+$/, "") || "/";
@@ -2533,8 +2682,9 @@ async function startServer() {
     persistLocalStore();
 
     const activeDb = await getActiveFirestoreDb();
-    if (activeDb) {
+    if (activeDb && legacyFirestoreSdk?.firestoreMod) {
       try {
+        const { setDoc, doc } = legacyFirestoreSdk.firestoreMod;
         await setDoc(
           doc(activeDb, "products", productId),
           {
@@ -2559,15 +2709,24 @@ async function startServer() {
     });
   });
 
-  // Global Exchange Rates API (6h server cache + resilient fallback)
+  // Global Exchange Rates API (6h live cache; explicit 503 when upstream fails and no live cache exists)
   app.get("/api/exchange-rates", async (_req, res) => {
     const rates = await getLiveExchangeRates();
-    res.setHeader("Cache-Control", "public, max-age=1800");
+    if (!rates.ok) {
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(503).json({
+        success: false,
+        code: rates.code,
+        error: rates.error,
+      });
+    }
+    res.setHeader("Cache-Control", rates.stale ? "no-store" : "public, max-age=1800");
     return res.json({
       success: true,
       base: rates.base,
       rates: rates.rates,
       source: rates.source,
+      ...(rates.stale ? { stale: true } : {}),
       updatedAt: rates.updatedAt,
     });
   });
@@ -11213,7 +11372,7 @@ async function startServer() {
         used: false,
       });
 
-      const resetUrl = `https://retailer.devsparksoft.com.bd/reseller/reset-password?token=${encodeURIComponent(resetToken)}`;
+      const resetUrl = `https://devsparksoft.com.bd/retailer/set-password?token=${encodeURIComponent(resetToken)}`;
       try {
         await sendResendEmailSafe({
           to: account.businessEmail,

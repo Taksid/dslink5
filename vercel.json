@@ -82,7 +82,7 @@
       ]
     },
     {
-      "source": "/(admin|cart|checkout|account|track|promos|pay|invoice|invoices|retailer/portal|retailer/login|retailer/set-password)(.*)",
+      "source": "/(admin|cart|checkout|account|track|promos|pay|invoice|invoices|retailer/portal|retailer/login|retailer/set-password|sub)(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -95,7 +95,7 @@
       ]
     },
     {
-      "source": "/(bn|my|zh-hans)/(admin|cart|checkout|account|track|promos|pay|invoice|invoices|retailer/portal|retailer/login|retailer/set-password)(.*)",
+      "source": "/(bn|my|zh-hans)/(admin|cart|checkout|account|track|promos|pay|invoice|invoices|retailer/portal|retailer/login|retailer/set-password|sub)(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -160,6 +160,127 @@
       "permanent": true
     },
     {
+      "source": "/retailer",
+      "has": [
+        {
+          "type": "host",
+          "value": "retailer.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/retailer",
+      "permanent": true
+    },
+    {
+      "source": "/retailer/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "retailer.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/retailer/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/reseller/reset-password",
+      "has": [
+        {
+          "type": "host",
+          "value": "retailer.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/retailer/set-password",
+      "permanent": true
+    },
+    {
+      "source": "/reseller/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "retailer.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/retailer/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "retailer.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/retailer",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "retailer.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/retailer/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/retailer",
+      "has": [
+        {
+          "type": "host",
+          "value": "reseller.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/retailer",
+      "permanent": true
+    },
+    {
+      "source": "/retailer/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "reseller.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/retailer/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/reseller/reset-password",
+      "has": [
+        {
+          "type": "host",
+          "value": "reseller.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/retailer/set-password",
+      "permanent": true
+    },
+    {
+      "source": "/reseller/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "reseller.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/retailer/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "reseller.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/retailer",
+      "permanent": true
+    },
+    {
       "source": "/:path*",
       "has": [
         {
@@ -167,7 +288,51 @@
           "value": "reseller.devsparksoft.com.bd"
         }
       ],
-      "destination": "https://retailer.devsparksoft.com.bd/:path*",
+      "destination": "https://devsparksoft.com.bd/retailer/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/sub",
+      "has": [
+        {
+          "type": "host",
+          "value": "sub.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/sub",
+      "permanent": true
+    },
+    {
+      "source": "/sub/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "sub.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/sub/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "sub.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/sub",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "sub.devsparksoft.com.bd"
+        }
+      ],
+      "destination": "https://devsparksoft.com.bd/sub/:path*",
       "permanent": true
     },
     {
@@ -231,6 +396,11 @@
       "permanent": true
     },
     {
+      "source": "/reseller/reset-password",
+      "destination": "/retailer/set-password",
+      "permanent": true
+    },
+    {
       "source": "/(bn|my|zh-hans)/resell",
       "destination": "/$1/retailer",
       "permanent": true
@@ -248,11 +418,43 @@
   ],
   "rewrites": [
     {
+      "source": "/retailer/api/(.*)",
+      "destination": "/api/index?__api_path=$1"
+    },
+    {
+      "source": "/sub/api/(.*)",
+      "destination": "/api/index?__api_path=$1"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index?__api_path=$1"
     },
     {
-      "source": "/((?!api/|assets/|sw\\.js$|workbox-|manifest\\.json$|retailer-manifest\\.json$|offline\\.html$|robots\\.txt$|sitemap\\.xml$|favicon|apple-touch-icon|google2d34e96e89254a29\\.html$|.*\\.ico$|.*\\.png$|.*\\.jpg$|.*\\.jpeg$|.*\\.webp$|.*\\.svg$|.*\\.css$|.*\\.js$|.*\\.map$|.*\\.txt$|.*\\.xml$|.*\\.pdf$|.*\\.json$).*)",
+      "source": "/retailer/assets/(.*)",
+      "destination": "/assets/$1"
+    },
+    {
+      "source": "/sub/assets/(.*)",
+      "destination": "/assets/$1"
+    },
+    {
+      "source": "/retailer",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/retailer/((?!api/|assets/).*)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/sub",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/sub/((?!api/|assets/).*)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/((?!api/|retailer/api/|sub/api/|assets/|sw\\.js$|workbox-|manifest\\.json$|retailer-manifest\\.json$|offline\\.html$|robots\\.txt$|sitemap\\.xml$|favicon|apple-touch-icon|google2d34e96e89254a29\\.html$|.*\\.ico$|.*\\.png$|.*\\.jpg$|.*\\.jpeg$|.*\\.webp$|.*\\.svg$|.*\\.css$|.*\\.js$|.*\\.map$|.*\\.txt$|.*\\.xml$|.*\\.pdf$|.*\\.json$).*)",
       "destination": "/index.html"
     }
   ]

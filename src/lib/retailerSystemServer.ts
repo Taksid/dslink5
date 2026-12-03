@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import type { Express, Request, Response } from 'express';
 import { getCountryByIso2, getCountryBySlug, ISO_COUNTRIES } from '../data/isoCountries';
-import { DEFAULT_CENTRAL_PRODUCTS } from './pricingConfig';
+import { DEFAULT_CENTRAL_PRODUCTS } from './pricingShared';
 import { PRODUCT_MEDIA_REGISTRY, toAbsoluteMediaUrl } from './productMedia';
 import {
   EMAIL_ADMIN_INBOX,
@@ -816,12 +816,27 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
   };
 
   const getPublicOrigin = (req: Request) => {
-    const host = (req.headers['x-forwarded-host'] || req.headers.host || 'devsparksoft.com.bd').toString();
-    const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https').toString();
-    if (host.includes('localhost') || host.includes('127.0.0.1')) {
-      return `http://${host}`;
+    const rawHost = (req.headers['x-forwarded-host'] || req.headers.host || 'devsparksoft.com.bd')
+      .toString()
+      .split(',')[0]
+      .trim();
+    const hostWithoutPort = rawHost.split(':')[0].toLowerCase();
+    const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https')
+      .toString()
+      .split(',')[0]
+      .trim();
+    if (hostWithoutPort === 'localhost' || hostWithoutPort === '127.0.0.1') {
+      return `http://${rawHost}`;
     }
-    return `${proto}://${host}`;
+    if (
+      hostWithoutPort === 'devsparksoft.com.bd' ||
+      hostWithoutPort.endsWith('.devsparksoft.com.bd') ||
+      hostWithoutPort === 'dslink.cyou' ||
+      hostWithoutPort.endsWith('.dslink.cyou')
+    ) {
+      return 'https://devsparksoft.com.bd';
+    }
+    return `${proto}://${rawHost}`;
   };
 
   const authenticateActiveRetailer = (

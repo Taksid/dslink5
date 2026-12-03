@@ -12,8 +12,6 @@ import { Resend } from 'resend';
 import { createClient } from '@supabase/supabase-js';
 import Stripe from 'stripe';
 import PDFDocument from 'pdfkit';
-import { initializeApp } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
 
 export const SERVERLESS_EXTERNAL_RUNTIME_REFS = [
   express,
@@ -22,8 +20,6 @@ export const SERVERLESS_EXTERNAL_RUNTIME_REFS = [
   createClient,
   Stripe,
   PDFDocument,
-  initializeApp,
-  getFirestore,
 ] as const;
 
 // Ensure server.cjs knows it is running inside a serverless runtime before module load
@@ -38,6 +34,17 @@ let cachedServerModule: { default?: any; app?: any; serverReady?: Promise<any> }
 
 function makeSafeErrorRef(): string {
   return `ERR-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+function extractSafeMissingModule(message: string): string | undefined {
+  const match = message.match(/Cannot find (?:module|package)\s+['"]([^'"\s]+)['"]/i);
+  if (!match) return undefined;
+  const mod = match[1];
+  // Omit absolute filesystem paths from logs; return bare package names or relative leaf only
+  if (mod.startsWith('/') || mod.includes(':\\')) {
+    return path.basename(mod);
+  }
+  return mod;
 }
 
 function loadBundledServer() {
@@ -59,23 +66,30 @@ function loadBundledServer() {
   }
 
   throw new Error(
-    `Bundled Express server (_server.cjs / dist/server.cjs) not found. Checked: ${candidates.join(', ')}`
+    `Bundled Express server (_server.cjs / dist/server.cjs) not found.`
   );
 }
 
 export default async function handler(req: any, res: any) {
   let serverMod: { default?: any; app?: any; serverReady?: Promise<any> };
+  let stage: 'bundle_load' | 'server_ready' = 'bundle_load';
   try {
     serverMod = loadBundledServer();
+    stage = 'server_ready';
     if (serverMod.serverReady) {
       await serverMod.serverReady;
     }
   } catch (err: any) {
     const errorRef = makeSafeErrorRef();
+    const rawMsg = String(err?.message || err || 'Unknown bootstrap error');
+    const missingModule = extractSafeMissingModule(rawMsg);
     console.error('[Vercel API] Server bootstrap error:', {
       errorRef,
+      stage,
       code: err?.code || 'BOOTSTRAP_ERROR',
-      message: err?.message || String(err),
+      errorName: err?.name || 'Error',
+      ...(missingModule ? { missingModule } : {}),
+      message: rawMsg.split('\n')[0].slice(0, 240),
     });
     if (!res.headersSent) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -120,14 +134,22 @@ export default async function handler(req: any, res: any) {
       const restoredUrl = `/api/${cleanSubpath}${remainingSearch ? `?${remainingSearch}` : ''}`;
       req.url = restoredUrl;
       req.originalUrl = restoredUrl;
+    } else if (/^\/(retailer|sub)\/api(\/|$)/i.test(pathname)) {
+      const normalizedPath = pathname.replace(/^\/(retailer|sub)\/api/i, '/api');
+      const restoredUrl = `${normalizedPath}${rawSearch ? `?${rawSearch}` : ''}`;
+      req.url = restoredUrl;
+      req.originalUrl = restoredUrl;
     } else if (pathname === '/api/index' || pathname === '/index') {
       const forwardedUri =
         req.headers?.['x-matched-path'] ||
         req.headers?.['x-forwarded-uri'] ||
         req.headers?.['x-original-url'];
-      if (typeof forwardedUri === 'string' && forwardedUri.startsWith('/api/')) {
-        req.url = forwardedUri;
-        req.originalUrl = forwardedUri;
+      if (typeof forwardedUri === 'string') {
+        const normalizedForwarded = forwardedUri.replace(/^\/(retailer|sub)\/api(\/|\?|$)/i, '/api$2');
+        if (normalizedForwarded.startsWith('/api/')) {
+          req.url = normalizedForwarded;
+          req.originalUrl = normalizedForwarded;
+        }
       }
     } else if (!pathname.startsWith('/api/')) {
       const restoredUrl = `/api${pathname.startsWith('/') ? pathname : `/${pathname}`}${

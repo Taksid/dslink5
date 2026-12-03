@@ -1,5 +1,5 @@
-import { resolveCurrencyFromCountry } from './currencyConfig';
-import { normalizeCountryCode, SHIPPING_COUNTRY_MAP } from './shippingConfig';
+import { resolveCurrencyFromCountry } from './currencyShared';
+import { normalizeCountryCode, SHIPPING_COUNTRY_MAP } from './shippingShared';
 
 export type AppLanguage =
   | 'en'
