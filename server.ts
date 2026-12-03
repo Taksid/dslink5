@@ -10,9 +10,13 @@ import {
   fetchOrderFromSupabase,
   fetchOrdersFromSupabase,
   fetchPaymentProofByIdFromSupabase,
+  fetchPaymentRequestByIdFromSupabase,
   fetchPaymentRequestByTokenFromSupabase,
+  fetchPaymentRequestsFromSupabase,
   findOrderByIdempotencyKeyInSupabase,
+  findPaymentRequestByConfirmationRefFromSupabase,
   findPaymentRequestByIdempotencyKeyFromSupabase,
+  findPaymentRequestByOrderIdFromSupabase,
   getSupabaseAdminClient,
   getSupabasePublicServerClient,
   getSupabaseServerConfig,
@@ -683,6 +687,9 @@ const issueCheckoutConfirmationRef = (
   completionType: "manual" | "card" | "cod"
 ): string => {
   const existingRef = reqRec.confirmationRef;
+  const nowIso = new Date().toISOString();
+  (reqRec as any).confirmationCompletionType = completionType;
+  (reqRec as any).confirmationIssuedAt = nowIso;
   if (existingRef && inMemoryConfirmations.has(existingRef)) {
     const existing = inMemoryConfirmations.get(existingRef)!;
     existing.orderId = order?.orderId || reqRec.orderId || existing.orderId;
@@ -692,7 +699,6 @@ const issueCheckoutConfirmationRef = (
     return existingRef;
   }
   const ref = crypto.randomBytes(16).toString("hex");
-  const nowIso = new Date().toISOString();
   reqRec.confirmationRef = ref;
   inMemoryConfirmations.set(ref, {
     ref,
@@ -1501,11 +1507,9 @@ const resolveAuthoritativeProduct = (
 };
 
 const isAuthorizedAdminRequest = (req: express.Request): boolean => {
-  const adminEmail = String(req.headers["x-admin-email"] || req.body?.adminEmail || "")
-    .trim()
-    .toLowerCase();
-  if (adminEmail && AUTHORIZED_ADMIN_EMAILS.has(adminEmail)) {
-    return true;
+  const verifiedJwt = (req as any)?.__supabaseAdminVerified;
+  if (verifiedJwt && typeof verifiedJwt.ok === "boolean") {
+    return verifiedJwt.ok;
   }
   const envSecret = String(process.env.ADMIN_API_SECRET || "").trim();
   const reqSecret = String(req.headers["x-admin-secret"] || "").trim();
@@ -1517,6 +1521,19 @@ const isAuthorizedAdminRequest = (req: express.Request): boolean => {
     } catch {
       // ignore
     }
+  }
+  const requireStrictToken =
+    process.env.VERCEL === "1" &&
+    isSupabaseServerConfigured() &&
+    process.env.ALLOW_HEADER_ADMIN_FALLBACK !== "true";
+  if (requireStrictToken) {
+    return false;
+  }
+  const adminEmail = String(req.headers["x-admin-email"] || req.body?.adminEmail || "")
+    .trim()
+    .toLowerCase();
+  if (adminEmail && AUTHORIZED_ADMIN_EMAILS.has(adminEmail)) {
+    return true;
   }
   return false;
 };
@@ -1722,8 +1739,44 @@ export const app = express();
 async function startServer() {
   const PORT = Number(process.env.PORT) || 3000;
 
+  // Trusted-origin CORS & preflight handling for DSLink storefront/admin domains (never wildcard on authenticated routes)
+  app.use("/api", (req, res, next) => {
+    const origin = String(req.headers.origin || "").trim();
+    if (origin) {
+      try {
+        const parsedOrigin = new URL(origin);
+        const host = parsedOrigin.hostname.toLowerCase();
+        const isTrusted =
+          host === "devsparksoft.com.bd" ||
+          host.endsWith(".devsparksoft.com.bd") ||
+          host === "dslink.cyou" ||
+          host.endsWith(".dslink.cyou") ||
+          host.endsWith(".vercel.app") ||
+          host.endsWith(".run.app") ||
+          host === "localhost" ||
+          host === "127.0.0.1";
+        if (isTrusted) {
+          res.setHeader("Access-Control-Allow-Origin", origin);
+          res.setHeader("Vary", "Origin");
+          res.setHeader("Access-Control-Allow-Credentials", "true");
+          res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+          res.setHeader(
+            "Access-Control-Allow-Headers",
+            "Content-Type, Authorization, x-admin-email, x-admin-secret, x-retailer-token, x-requested-with"
+          );
+        }
+      } catch {
+        // Ignore malformed Origin header
+      }
+    }
+    if (req.method === "OPTIONS") {
+      return res.status(204).end();
+    }
+    next();
+  });
+
   app.get("/api/health", (_req, res) => {
-    res.status(200).json({ ok: true });
+    res.status(200).json({ ok: true, status: "ok" });
   });
 
   let onDSLinkPayRequestPaidViaStripe:
@@ -1823,38 +1876,19 @@ async function startServer() {
 
   app.use(express.json({ limit: "8mb" }));
 
-  // Trusted-origin CORS & preflight handling for DSLink storefront/admin domains (never wildcard on authenticated routes)
-  app.use("/api", (req, res, next) => {
-    const origin = String(req.headers.origin || "").trim();
-    if (origin) {
-      try {
-        const parsedOrigin = new URL(origin);
-        const host = parsedOrigin.hostname.toLowerCase();
-        const isTrusted =
-          host === "devsparksoft.com.bd" ||
-          host.endsWith(".devsparksoft.com.bd") ||
-          host === "dslink.cyou" ||
-          host.endsWith(".dslink.cyou") ||
-          host.endsWith(".vercel.app") ||
-          host.endsWith(".run.app") ||
-          host === "localhost" ||
-          host === "127.0.0.1";
-        if (isTrusted) {
-          res.setHeader("Access-Control-Allow-Origin", origin);
-          res.setHeader("Vary", "Origin");
-          res.setHeader("Access-Control-Allow-Credentials", "true");
-          res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-          res.setHeader(
-            "Access-Control-Allow-Headers",
-            "Content-Type, Authorization, x-admin-email, x-admin-secret, x-retailer-token, x-requested-with"
-          );
+  // Pre-verify Supabase Admin Bearer JWTs once per API request so synchronous & async admin guards share cryptographic verification
+  app.use("/api", async (req, _res, next) => {
+    const authHeader = String(req.headers.authorization || "").trim();
+    if (authHeader.toLowerCase().startsWith("bearer ")) {
+      const token = authHeader.slice(7).trim();
+      if (token.split(".").length === 3) {
+        try {
+          const verified = await verifySupabaseBearerAdmin(authHeader, AUTHORIZED_ADMIN_EMAILS);
+          (req as any).__supabaseAdminVerified = verified;
+        } catch {
+          (req as any).__supabaseAdminVerified = { ok: false };
         }
-      } catch {
-        // Ignore malformed Origin header
       }
-    }
-    if (req.method === "OPTIONS") {
-      return res.status(204).end();
     }
     next();
   });
@@ -2097,10 +2131,6 @@ async function startServer() {
       countryCode: visitorCountry.countryCode,
       source: visitorCountry.source,
     });
-  });
-
-  app.get("/api/health", (_req, res) => {
-    res.json({ status: "ok" });
   });
 
   // Public safe payment & checkout rules configuration (never exposes secrets; stripeEnabled defaults to false)
@@ -3178,8 +3208,11 @@ async function startServer() {
 
   app.get("/api/admin/overview", async (req, res) => {
     const strictCheck = await verifyStrictAdminCaller(req);
-    if (!strictCheck.authorized && !isAuthorizedAdminRequest(req)) {
-      return res.status(403).json({ success: false, error: "Admin authorization required." });
+    if (!strictCheck.authorized) {
+      return res.status(403).json({
+        success: false,
+        error: strictCheck.error || "Admin authorization required.",
+      });
     }
     const supabaseOrders = await fetchOrdersFromSupabase(200);
     const seenOrderIds = new Set(supabaseOrders.map((o: any) => o.orderId || o.id));
@@ -4771,6 +4804,9 @@ async function startServer() {
       remainingBalanceBdt,
     };
   };
+
+  const makeSafeErrorRef = () =>
+    `ERR-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 
   // ============================================================================
   // AUTOMATIC A4 PDF INVOICES & TRANSACTIONAL EMAIL OUTBOX (CUSTOMER + ADMIN)
@@ -6557,6 +6593,74 @@ async function startServer() {
     return reqRec;
   };
 
+  const hydrateOrderByOrderId = async (orderId: string): Promise<any | undefined> => {
+    const clean = String(orderId || "").trim();
+    if (!clean) return undefined;
+    let order = inMemoryOrders.find((o) => o.orderId === clean);
+    if (!order) {
+      const fromDb = await fetchOrderFromSupabase(clean);
+      if (fromDb?.orderId) {
+        order = fromDb;
+        if (!inMemoryOrders.some((o) => o.orderId === fromDb.orderId)) {
+          inMemoryOrders.unshift(fromDb);
+        }
+      }
+    }
+    if (order) {
+      const linkedReq = await findPaymentRequestByOrderIdFromSupabase(order.orderId);
+      if (linkedReq?.id && !inMemoryPaymentRequests.some((r) => r.id === linkedReq.id)) {
+        inMemoryPaymentRequests.unshift(linkedReq);
+      }
+    }
+    return order;
+  };
+
+  const hydratePaymentRequestById = async (
+    id: string
+  ): Promise<ServerPaymentRequestRecord | undefined> => {
+    const clean = String(id || "").trim();
+    if (!clean) return undefined;
+    let reqRec = inMemoryPaymentRequests.find((r) => r.id === clean);
+    if (!reqRec) {
+      const fromDb = await fetchPaymentRequestByIdFromSupabase(clean);
+      if (fromDb?.id) {
+        reqRec = fromDb as ServerPaymentRequestRecord;
+        if (!inMemoryPaymentRequests.some((r) => r.id === reqRec!.id)) {
+          inMemoryPaymentRequests.unshift(reqRec);
+        }
+      }
+    }
+    if (!reqRec) return undefined;
+    if (reqRec.draftId && !inMemoryCheckoutDrafts.some((d) => d.draftId === reqRec!.draftId)) {
+      const draftFromDb = await fetchCheckoutDraftFromSupabase(reqRec.draftId);
+      if (draftFromDb?.draftId) {
+        inMemoryCheckoutDrafts.unshift(draftFromDb);
+      }
+    }
+    if (reqRec.orderId) {
+      await hydrateOrderByOrderId(reqRec.orderId);
+    }
+    return reqRec;
+  };
+
+  const hydrateAdminPaySnapshotFromSupabase = async (): Promise<void> => {
+    if (!isSupabaseServerConfigured()) return;
+    const [dbOrders, dbPayReqs] = await Promise.all([
+      fetchOrdersFromSupabase(200),
+      fetchPaymentRequestsFromSupabase(300),
+    ]);
+    for (const o of dbOrders) {
+      if (o?.orderId && !inMemoryOrders.some((m) => m.orderId === o.orderId)) {
+        inMemoryOrders.push(o);
+      }
+    }
+    for (const r of dbPayReqs) {
+      if (r?.id && !inMemoryPaymentRequests.some((m) => m.id === r.id)) {
+        inMemoryPaymentRequests.push(r as ServerPaymentRequestRecord);
+      }
+    }
+  };
+
   const createPaymentRequestForDraft = async (opts: {
     draft: ServerCheckoutDraft;
     expiresInHours?: number;
@@ -7133,15 +7237,51 @@ async function startServer() {
             if (!inMemoryOrders.some((o) => o.orderId === dbOrder.orderId)) {
               inMemoryOrders.unshift(dbOrder);
             }
+            let linkedReq = inMemoryPaymentRequests.find((r) => {
+              evaluateRequestExpiry(r);
+              return (
+                r.orderId === dbOrder.orderId &&
+                (r.status === "pending" || r.status === "under_review" || r.status === "cod_selected")
+              );
+            });
+            if (!linkedReq) {
+              const dbReqByOrder = await findPaymentRequestByOrderIdFromSupabase(dbOrder.orderId);
+              if (dbReqByOrder?.id) {
+                evaluateRequestExpiry(dbReqByOrder);
+                if (
+                  dbReqByOrder.status === "pending" ||
+                  dbReqByOrder.status === "under_review" ||
+                  dbReqByOrder.status === "cod_selected"
+                ) {
+                  linkedReq = dbReqByOrder;
+                  if (!inMemoryPaymentRequests.some((r) => r.id === dbReqByOrder.id)) {
+                    inMemoryPaymentRequests.unshift(dbReqByOrder);
+                  }
+                }
+              }
+            }
+            if (!linkedReq) {
+              linkedReq = await createPaymentRequestForOrder({
+                order: dbOrder,
+                paymentType: "full",
+                requestedAmount: dbOrder.orderTotalAmount ?? dbOrder.totalAmount ?? evaluation.orderTotalAmount,
+                currency: (dbOrder.currency || evaluation.currency) as DSLinkPayCurrency,
+                expiresInHours: 72,
+                createdBy: "customer_checkout_retry",
+                checkoutIdempotencyKey: cleanIdempotencyKey || undefined,
+              });
+            }
+            const retryPayMeta = toAdminPaymentRequest(linkedReq, dbOrder);
             return res.json({
               success: true,
               reused: true,
               isDraftOnly: false,
               orderId: dbOrder.orderId,
+              orderAccessToken: dbOrder.orderAccessToken,
               invoiceNumber: dbOrder.invoiceNumber,
               requestRef: dbOrder.orderId,
-              status: dbOrder.status || "Confirmed",
-              paymentStatus: dbOrder.paymentStatus || "Pending COD Collection",
+              status: dbOrder.status || "Awaiting Payment",
+              paymentStatus: dbOrder.paymentStatus || "Awaiting Payment",
               fulfillmentStatus: dbOrder.fulfillmentStatus || "Pending",
               countryCode: dbOrder.countryCode || evaluation.countryCode,
               carriers: dbOrder.carriers || getCarriersForCountry(evaluation.countryCode),
@@ -7150,11 +7290,32 @@ async function startServer() {
               paymentMethod: dbOrder.paymentMethod || paymentMethod,
               productId: dbOrder.productId,
               productName: dbOrder.productName,
+              servicePlanId: dbOrder.servicePlanId ?? (resolvedServicePlan ? resolvedServicePlan.id : null),
+              servicePlanName: dbOrder.servicePlanName ?? (resolvedServicePlan ? resolvedServicePlan.name : null),
+              servicePlanFeeBdt: dbOrder.servicePlanFeeBdt ?? (resolvedServicePlan ? resolvedServicePlan.monthlyFeeBdt : 0),
               items: dbOrder.items || evaluation.items,
               quantity: dbOrder.quantity || 1,
               subtotal: dbOrder.subtotal ?? evaluation.subtotalAmount,
               shippingFee: dbOrder.shippingFee ?? evaluation.shippingFeeAmount,
               totalAmount: dbOrder.totalAmount ?? evaluation.orderTotalAmount,
+              payableNowAmount: retryPayMeta.requestedAmount,
+              rentalBreakdown: dbOrder.rentalBreakdown ?? evaluation.rentalBreakdown,
+              eligibleMethods: retryPayMeta.eligibleMethods,
+              cardUnavailableForDestination: retryPayMeta.cardUnavailableForDestination,
+              paymentRequest: {
+                id: retryPayMeta.id,
+                token: retryPayMeta.token,
+                requestRef: retryPayMeta.requestRef,
+                payPath: retryPayMeta.payPath,
+                payUrl: retryPayMeta.payUrl,
+                status: retryPayMeta.status,
+                requestedAmount: retryPayMeta.requestedAmount,
+                requestedAmountBdt: retryPayMeta.requestedAmountBdt,
+                currency: retryPayMeta.currency,
+                eligibleMethods: retryPayMeta.eligibleMethods,
+                cardUnavailableForDestination: retryPayMeta.cardUnavailableForDestination,
+                expiresAt: retryPayMeta.expiresAt,
+              },
               message: "Reused existing saved order (duplicate submission prevented).",
             });
           }
@@ -7173,9 +7334,10 @@ async function startServer() {
             invoiceNumber: adminPay.invoiceNumber,
             requestRef: adminPay.requestRef,
             orderId: adminPay.orderId,
-            status: ctx.order?.status || "Draft Awaiting Payment",
+            ...(ctx.order?.orderAccessToken ? { orderAccessToken: ctx.order.orderAccessToken } : {}),
+            status: ctx.order?.status || "Awaiting Payment",
             paymentStatus: ctx.order?.paymentStatus || "Awaiting Payment",
-            fulfillmentStatus: ctx.order?.fulfillmentStatus || "Draft",
+            fulfillmentStatus: ctx.order?.fulfillmentStatus || "Pending",
             countryCode: evaluation.countryCode,
             carriers: ctx.entity.carriers,
             codAvailable: evaluation.codAvailable,
@@ -7191,7 +7353,7 @@ async function startServer() {
             subtotal: evaluation.subtotalAmount,
             shippingFee: evaluation.shippingFeeAmount,
             totalAmount: evaluation.orderTotalAmount,
-            payableNowAmount: evaluation.payableNowAmount,
+            payableNowAmount: adminPay.requestedAmount,
             rentalBreakdown: evaluation.rentalBreakdown,
             eligibleMethods: adminPay.eligibleMethods,
             cardUnavailableForDestination: adminPay.cardUnavailableForDestination,
@@ -7235,12 +7397,13 @@ async function startServer() {
           ? evaluation.items.map((i) => `${i.name} ×${i.quantity}`).join(", ")
           : primaryItem.name;
 
-      // DRAFT-FIRST PREPAID CHECKOUT FLOW:
-      // For dslink_pay (default cart checkout), save a checkout draft and create its shareable DSLink Pay link.
-      // Do NOT create a final order prematurely — final order is created atomically upon verified payment or eligible COD selection!
+      // ORDER-FIRST DSLINK PAY FLOW:
+      // Persist the authoritative order & order_items directly to Supabase when customer clicks Continue Pay,
+      // then attach the scoped DSLink Pay link to that exact order so tracking, retries, COD, and online payments share one record.
       if (paymentMethod === "dslink_pay" || paymentMethod === "bangla_qr" || paymentMethod === "international_prepaid") {
-        const draftId = `DRF-${Math.floor(100000 + Math.random() * 900000)}`;
+        const orderId = String(requestedOrderId || allocateNextOrderNumber()).trim();
         const uniqueInvoiceNumber = allocateNextInvoiceNumber();
+        const orderAccessToken = generateOrderAccessToken();
         const nowIso = new Date().toISOString();
         const requestedPlanMode =
           String(req.body?.paymentPlanMode || "").trim() === "advance_30" && !evaluation.hasRental
@@ -7256,23 +7419,28 @@ async function startServer() {
           requestedPlanMode === "advance_30"
             ? advCalc.advanceAmount
             : evaluation.payableNowAmount;
-        const effectiveRemainingLater =
-          requestedPlanMode === "advance_30"
-            ? advCalc.remainingAfterAdvanceAmount
-            : evaluation.remainingDueLaterAmount;
         const verifiedBuyer = await verifySupabaseBearerUser(
           req.headers.authorization,
           AUTHORIZED_ADMIN_EMAILS
         );
         const resolvedCustomerEmail = email || verifiedBuyer.email || "";
-        const draft: ServerCheckoutDraft & {
-          customerUserId?: string;
-          servicePlanId?: string | null;
-          servicePlanName?: string | null;
-          servicePlanFeeBdt?: number;
-        } = {
-          draftId,
+        const rentalBreakdownPayload = evaluation.rentalBreakdown
+          ? {
+              ...evaluation.rentalBreakdown,
+              ...(resolvedServicePlan
+                ? {
+                    monthlyPlanId: resolvedServicePlan.id,
+                    monthlyPlanName: resolvedServicePlan.name,
+                    monthlyPlanFeeBdt: resolvedServicePlan.monthlyFeeBdt,
+                  }
+                : {}),
+            }
+          : undefined;
+
+        const orderDoc: any = {
+          orderId,
           invoiceNumber: uniqueInvoiceNumber,
+          orderAccessToken,
           ...(verifiedBuyer.authenticated && verifiedBuyer.userId
             ? { customerUserId: verifiedBuyer.userId }
             : {}),
@@ -7291,58 +7459,85 @@ async function startServer() {
           carriers: getCarriersForCountry(evaluation.countryCode),
           currency: evaluation.currency,
           isRentalOrder: evaluation.hasRental,
-          hasBdResidential: evaluation.hasBdResidential,
+          ...(rentalBreakdownPayload ? { rentalBreakdown: rentalBreakdownPayload } : {}),
           codAvailable: evaluation.codAvailable,
           codAdvanceRequiredAmount: evaluation.codAdvanceRequiredAmount,
           codRemainingOnDeliveryAmount: evaluation.codRemainingOnDeliveryAmount,
-          ...(evaluation.rentalBreakdown
-            ? {
-                rentalBreakdown: {
-                  ...evaluation.rentalBreakdown,
-                  ...(resolvedServicePlan
-                    ? {
-                        monthlyPlanId: resolvedServicePlan.id,
-                        monthlyPlanName: resolvedServicePlan.name,
-                        monthlyPlanFeeBdt: resolvedServicePlan.monthlyFeeBdt,
-                      }
-                    : {}),
-                },
-              }
-            : {}),
+          paymentMethod: "dslink_pay",
+          paymentStatus: "Awaiting Payment",
+          fulfillmentStatus: "Pending",
+          paidAmount: 0,
+          remainingBalanceAmount: evaluation.orderTotalAmount,
+          paidAmountBdt: 0,
+          remainingBalanceBdt: evaluation.orderTotalBdt,
+          codAmountToCollectBdt: 0,
+          trxId: "",
+          senderBankName: "",
+          senderNumber: "",
           productId: primaryItem.productId,
-          productName: kitSummary,
           kitName: evaluation.items.map((i) => `${i.name} ×${i.quantity}`).join(", "),
+          productName: kitSummary,
           servicePlanId: resolvedServicePlan ? resolvedServicePlan.id : null,
           servicePlanName: resolvedServicePlan ? resolvedServicePlan.name : null,
           servicePlanFeeBdt: resolvedServicePlan ? resolvedServicePlan.monthlyFeeBdt : 0,
           items: evaluation.items,
+          unitPrice: primaryItem.unitPrice,
           quantity: totalQty,
+          subtotal: evaluation.subtotalAmount,
           subtotalBdt: evaluation.subtotalBdt,
+          shippingFee: evaluation.shippingFeeAmount,
           shippingFeeBdt: evaluation.shippingFeeBdt,
-          orderTotalBdt: evaluation.orderTotalBdt,
-          subtotalAmount: evaluation.subtotalAmount,
-          shippingFeeAmount: evaluation.shippingFeeAmount,
+          discount: 0,
+          totalAmount: evaluation.orderTotalAmount,
           orderTotalAmount: evaluation.orderTotalAmount,
-          payableNowAmount: effectivePayableNow,
-          remainingDueLaterAmount: effectiveRemainingLater,
+          orderTotalBdt: evaluation.orderTotalBdt,
+          price: evaluation.orderTotalAmount,
           displayCurrency: targetCurrency,
           estimatedConvertedTotal: converted.amount,
-          status: "draft",
+          status: "Awaiting Payment",
+          source: evaluation.hasRental
+            ? "rental_checkout"
+            : evaluation.items.length > 1
+            ? "cart_checkout"
+            : "promos_or_dslink",
           createdAt: nowIso,
           updatedAt: nowIso,
         };
 
-        const draftSave = await persistCheckoutDraftToSupabase(draft);
-        if (draftSave.configured && !draftSave.success) {
-          return res.status(500).json({
+        const orderSaveResult = await persistOrderToSupabase(orderDoc);
+        if (process.env.VERCEL === "1" && !orderSaveResult.configured) {
+          const errorRef = makeSafeErrorRef();
+          console.error("[Checkout] Supabase not configured in Vercel production:", { errorRef, orderId });
+          return res.status(503).json({
             success: false,
-            code: "SUPABASE_DRAFT_SAVE_FAILED",
-            error: `Could not save your checkout order right now (${draftSave.error || "database error"}). Please try again.`,
+            code: "SUPABASE_NOT_CONFIGURED",
+            errorRef,
+            error: "Order database is temporarily unavailable. Please retry shortly.",
           });
         }
-        inMemoryCheckoutDrafts.unshift(draft);
-        const payRequest = await createPaymentRequestForDraft({
-          draft,
+        if (orderSaveResult.configured && !orderSaveResult.success) {
+          const errorRef = makeSafeErrorRef();
+          console.error("[Checkout] Supabase order save failed:", {
+            errorRef,
+            orderId,
+            error: orderSaveResult.error,
+          });
+          return res.status(500).json({
+            success: false,
+            code: "SUPABASE_ORDER_SAVE_FAILED",
+            errorRef,
+            error: "Could not save your order right now. Please retry shortly.",
+          });
+        }
+
+        inMemoryOrders.unshift(orderDoc);
+
+        const requestedPayType: DSLinkPayType = requestedPlanMode === "advance_30" ? "advance" : "full";
+        const payRequest = await createPaymentRequestForOrder({
+          order: orderDoc,
+          paymentType: requestedPayType,
+          requestedAmount: effectivePayableNow,
+          currency: evaluation.currency,
           expiresInHours: 72,
           createdBy: "customer_checkout",
           checkoutIdempotencyKey: cleanIdempotencyKey || undefined,
@@ -7362,32 +7557,38 @@ async function startServer() {
           payRequest.advancePercent = advPercent;
         }
         const payReqSave = await persistPaymentRequestRecord(payRequest);
-        if (payReqSave.configured && !payReqSave.success) {
-          // Roll back in-memory caches so user can retry cleanly without phantom state
-          const dIdx = inMemoryCheckoutDrafts.findIndex((d) => d.draftId === draft.draftId);
-          if (dIdx >= 0) inMemoryCheckoutDrafts.splice(dIdx, 1);
+        if ((process.env.VERCEL === "1" && !payReqSave.configured) || (payReqSave.configured && !payReqSave.success)) {
+          const oIdx = inMemoryOrders.findIndex((o) => o.orderId === orderDoc.orderId);
+          if (oIdx >= 0) inMemoryOrders.splice(oIdx, 1);
           const pIdx = inMemoryPaymentRequests.findIndex((p) => p.id === payRequest.id);
           if (pIdx >= 0) inMemoryPaymentRequests.splice(pIdx, 1);
-          return res.status(500).json({
+          const errorRef = makeSafeErrorRef();
+          console.error("[Checkout] Supabase payment request save failed:", {
+            errorRef,
+            orderId,
+            error: payReqSave.error,
+          });
+          return res.status(payReqSave.configured ? 500 : 503).json({
             success: false,
-            code: "SUPABASE_PAYMENT_REQUEST_SAVE_FAILED",
-            error: `Could not create your checkout payment link in the database (${payReqSave.error || "storage error"}). Please try again.`,
+            code: payReqSave.configured ? "SUPABASE_PAYMENT_REQUEST_SAVE_FAILED" : "SUPABASE_NOT_CONFIGURED",
+            errorRef,
+            error: "Could not initialize your payment link right now. Please retry shortly.",
           });
         }
-        const payAdminMeta = toAdminPaymentRequest(payRequest, undefined, draft);
+        const payAdminMeta = toAdminPaymentRequest(payRequest, orderDoc);
 
-        // At order/checkout draft creation, issue Revision #1 Pending Payment PDF invoice & send customer + admin emails
+        // Issue Revision #1 Pending Payment PDF invoice & send customer + admin emails
         try {
           const { revisionRecord, pdfBuffer } = await issueOrUpdateInvoiceRevision({
             invoicesStore: inMemoryInvoices,
-            entity: draft,
-            draft,
+            entity: orderDoc,
+            order: orderDoc,
             paymentRequest: payRequest,
             triggerEvent: "order_created",
             paymentStatusBadge: "PENDING PAYMENT",
             verifiedAmountReceived: 0,
             currentAmountDue: payRequest.requestedAmount,
-            remainingBalanceAmount: draft.orderTotalAmount,
+            remainingBalanceAmount: orderDoc.orderTotalAmount,
             paymentMethodLabel:
               payRequest.currency === "USD"
                 ? "Card (Stripe)"
@@ -7399,48 +7600,50 @@ async function startServer() {
             eventType: "admin_invoice_issued",
             recipientRole: "customer",
             revision: revisionRecord,
+            order: orderDoc,
             paymentRequest: payRequest,
           });
           const adminMail = buildInvoiceTransactionalEmailContent({
             eventType: "admin_invoice_issued",
             recipientRole: "admin",
             revision: revisionRecord,
+            order: orderDoc,
             paymentRequest: payRequest,
           });
 
           await enqueueTransactionalEmailPair({
             eventType: "admin_invoice_issued",
             recordId: payRequest.id,
-            requestRef: draft.draftId,
+            requestRef: orderDoc.orderId,
             paymentRequestId: payRequest.id,
-            draftId: draft.draftId,
-            customerEmail: email,
-            customerSubject: `DSLink Invoice ${uniqueInvoiceNumber} (Pending Payment) — Reference #${draftId}`,
+            orderId: orderDoc.orderId,
+            customerEmail: resolvedCustomerEmail,
+            customerSubject: `DSLink Invoice ${uniqueInvoiceNumber} (Pending Payment) — Order #${orderId}`,
             customerHtml: customerMail.html,
-            adminSubject: `[ADMIN] Pending Payment Invoice ${uniqueInvoiceNumber} Issued — #${draftId}`,
+            adminSubject: `[ADMIN] New Order ${orderId} (${uniqueInvoiceNumber}) Awaiting Payment`,
             adminHtml: adminMail.html,
             invoiceRevision: revisionRecord,
             pdfBuffer,
           });
         } catch (pendingInvErr: any) {
           recordAuditLog(
-            "checkout_draft_pending_invoice_error",
-            email || phone || "customer",
-            draftId,
+            "checkout_order_pending_invoice_error",
+            "customer_checkout",
+            orderId,
             { error: pendingInvErr?.message || "Pending payment invoice generation error" },
             extractClientIp(req)
           );
         }
 
         recordAuditLog(
-          "checkout_draft_created",
-          email || phone || "customer",
-          draftId,
+          "checkout_order_created",
+          "customer_checkout",
+          orderId,
           {
             invoiceNumber: uniqueInvoiceNumber,
             countryCode: evaluation.countryCode,
             currency: evaluation.currency,
-            payableNowAmount: evaluation.payableNowAmount,
+            payableNowAmount: payAdminMeta.requestedAmount,
             orderTotalAmount: evaluation.orderTotalAmount,
             isRentalOrder: evaluation.hasRental,
             productId: primaryItem.productId,
@@ -7453,16 +7656,16 @@ async function startServer() {
         return res.json({
           success: true,
           reused: false,
-          isDraftOnly: true,
-          draftId,
+          isDraftOnly: false,
+          orderId,
+          orderAccessToken,
           invoiceNumber: uniqueInvoiceNumber,
-          requestRef: draftId,
-          orderId: "",
-          status: "Draft Awaiting Payment",
-          paymentStatus: "Awaiting Payment",
-          fulfillmentStatus: "Draft",
+          requestRef: orderId,
+          status: orderDoc.status,
+          paymentStatus: orderDoc.paymentStatus,
+          fulfillmentStatus: orderDoc.fulfillmentStatus,
           countryCode: evaluation.countryCode,
-          carriers: draft.carriers,
+          carriers: orderDoc.carriers,
           codAvailable: evaluation.codAvailable,
           currency: evaluation.currency,
           paymentMethod: "dslink_pay",
@@ -7477,8 +7680,8 @@ async function startServer() {
           subtotal: evaluation.subtotalAmount,
           shippingFee: evaluation.shippingFeeAmount,
           totalAmount: evaluation.orderTotalAmount,
-          payableNowAmount: evaluation.payableNowAmount,
-          rentalBreakdown: draft.rentalBreakdown,
+          payableNowAmount: payAdminMeta.requestedAmount,
+          rentalBreakdown: orderDoc.rentalBreakdown,
           eligibleMethods: payAdminMeta.eligibleMethods,
           cardUnavailableForDestination: payAdminMeta.cardUnavailableForDestination,
           displayCurrency: targetCurrency,
@@ -7497,7 +7700,7 @@ async function startServer() {
             cardUnavailableForDestination: payAdminMeta.cardUnavailableForDestination,
             expiresAt: payAdminMeta.expiresAt,
           },
-          message: "Checkout draft saved and DSLink Pay payment link created.",
+          message: "Order saved and DSLink Pay payment link created.",
         });
       }
 
@@ -7570,11 +7773,28 @@ async function startServer() {
 
       // Save order to Supabase FIRST — never show order confirmation if database save fails!
       const orderSaveResult = await persistOrderToSupabase(orderDoc);
+      if (process.env.VERCEL === "1" && !orderSaveResult.configured) {
+        const errorRef = makeSafeErrorRef();
+        console.error("[Checkout] Direct COD Supabase not configured on Vercel:", { errorRef, orderId });
+        return res.status(503).json({
+          success: false,
+          code: "SUPABASE_NOT_CONFIGURED",
+          errorRef,
+          error: "Order database is temporarily unavailable. Your order has not been confirmed—please retry shortly.",
+        });
+      }
       if (orderSaveResult.configured && !orderSaveResult.success) {
+        const errorRef = makeSafeErrorRef();
+        console.error("[Checkout] Direct COD Supabase order save failed:", {
+          errorRef,
+          orderId,
+          error: orderSaveResult.error,
+        });
         return res.status(500).json({
           success: false,
           code: "SUPABASE_ORDER_SAVE_FAILED",
-          error: `Could not save your order to Supabase right now (${orderSaveResult.error || "database error"}). Your order has not been confirmed—please try again.`,
+          errorRef,
+          error: "Could not save your order right now. Your order has not been confirmed—please retry shortly.",
         });
       }
 
@@ -7684,10 +7904,16 @@ async function startServer() {
         message: "Order saved and DSLink Pay payment link created.",
       });
     } catch (error: any) {
-      console.error("Promo order endpoint error:", error?.message || error);
+      const errorRef = makeSafeErrorRef();
+      console.error("[Checkout] Promo order endpoint error:", {
+        errorRef,
+        message: error?.message || String(error),
+      });
       return res.status(500).json({
         success: false,
-        error: error?.message || "Failed to place order",
+        code: "CHECKOUT_ORDER_ERROR",
+        errorRef,
+        error: "Could not place your order right now. Please retry shortly.",
       });
     }
   });
@@ -7781,22 +8007,53 @@ async function startServer() {
   app.get("/api/storefront/validate-selection", handleValidateSelection);
 
   // Resolve short-lived checkout confirmation reference for the storefront Order Confirmed popup
-  app.get("/api/pay/confirmation/:ref", (req, res) => {
+  app.get("/api/pay/confirmation/:ref", async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     const ref = String(req.params.ref || "").trim();
     if (!/^[a-f0-9]{16,64}$/i.test(ref)) {
       return res.status(404).json({ success: false, error: "Confirmation not found." });
     }
-    const rec = inMemoryConfirmations.get(ref);
+    let rec = inMemoryConfirmations.get(ref);
+    let reqRec = rec ? inMemoryPaymentRequests.find((r) => r.id === rec!.paymentRequestId) : undefined;
+    if (!rec) {
+      const dbReq = await findPaymentRequestByConfirmationRefFromSupabase(ref);
+      if (dbReq?.id) {
+        reqRec = dbReq as ServerPaymentRequestRecord;
+        if (!inMemoryPaymentRequests.some((r) => r.id === reqRec!.id)) {
+          inMemoryPaymentRequests.unshift(reqRec);
+        }
+        rec = {
+          ref,
+          paymentRequestId: reqRec.id,
+          orderId: reqRec.orderId || reqRec.requestRef,
+          invoiceNumber: reqRec.invoiceNumber,
+          completionType:
+            (reqRec as any).confirmationCompletionType ||
+            (reqRec.status === "cod_selected"
+              ? "cod"
+              : reqRec.stripePaymentIntentId || reqRec.stripeSessionId
+              ? "card"
+              : "manual"),
+          createdAt: (reqRec as any).confirmationIssuedAt || reqRec.updatedAt || reqRec.createdAt,
+          expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+        };
+        inMemoryConfirmations.set(ref, rec);
+      }
+    }
     if (!rec) {
       return res.status(404).json({ success: false, error: "Confirmation expired or not found." });
     }
-    const reqRec = inMemoryPaymentRequests.find((r) => r.id === rec.paymentRequestId);
-    const order = inMemoryOrders.find((o) => o.orderId === (reqRec?.orderId || rec.orderId));
-    const draft = reqRec?.draftId
-      ? inMemoryCheckoutDrafts.find((d) => d.draftId === reqRec.draftId)
+    if (!reqRec) {
+      reqRec = await hydratePaymentRequestById(rec.paymentRequestId);
+    }
+    const order = await hydrateOrderByOrderId(reqRec?.orderId || rec.orderId);
+    let draft = reqRec?.draftId
+      ? inMemoryCheckoutDrafts.find((d) => d.draftId === reqRec!.draftId)
       : undefined;
+    if (!draft && reqRec?.draftId) {
+      draft = (await fetchCheckoutDraftFromSupabase(reqRec.draftId)) || undefined;
+    }
     const summary = order ? recomputeOrderPaymentSummary(order) : null;
     const currency: DSLinkPayCurrency = (reqRec?.currency || order?.currency || "BDT") === "USD" ? "USD" : "BDT";
     const orderTotalAmount = summary?.orderTotalAmount ?? order?.orderTotalAmount ?? draft?.orderTotalAmount ?? reqRec?.requestedAmount ?? 0;
@@ -8389,6 +8646,15 @@ async function startServer() {
 
     if (order) {
       const orderPersist = await persistOrderToSupabase(order);
+      if (process.env.VERCEL === "1" && !orderPersist.configured) {
+        const errorRef = makeSafeErrorRef();
+        return res.status(503).json({
+          success: false,
+          code: "SUPABASE_NOT_CONFIGURED",
+          errorRef,
+          error: "Order database is temporarily unavailable. Please try submitting again shortly.",
+        });
+      }
       if (orderPersist.configured && !orderPersist.success) {
         return res.status(500).json({
           success: false,
@@ -8647,6 +8913,15 @@ async function startServer() {
 
     if (order) {
       const codSave = await persistOrderToSupabase(order);
+      if (process.env.VERCEL === "1" && !codSave.configured) {
+        const errorRef = makeSafeErrorRef();
+        return res.status(503).json({
+          success: false,
+          code: "SUPABASE_NOT_CONFIGURED",
+          errorRef,
+          error: "Order database is temporarily unavailable. Please try again shortly.",
+        });
+      }
       if (codSave.configured && !codSave.success) {
         return res.status(500).json({
           success: false,
@@ -9402,7 +9677,7 @@ async function startServer() {
   app.post("/api/rental/orders/:orderId/start-activation", rateLimitMutation(20), async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const orderId = String(req.params.orderId || "").trim();
-    const order = inMemoryOrders.find((o) => o.orderId === orderId);
+    const order = await hydrateOrderByOrderId(orderId);
     if (!order) {
       return res.status(404).json({ success: false, error: "Rental order not found." });
     }
@@ -9469,10 +9744,7 @@ async function startServer() {
       return res.status(404).json({ success: false, error: "Invoice record not found." });
     }
 
-    const queryAdminEmail = String(req.query.adminEmail || "").trim().toLowerCase();
-    const isAdmin =
-      isAuthorizedAdminRequest(req) ||
-      (queryAdminEmail !== "" && AUTHORIZED_ADMIN_EMAILS.has(queryAdminEmail));
+    const isAdmin = isAuthorizedAdminRequest(req);
 
     const queryToken = String(req.query.token || "").trim();
     const queryOrderToken = String(req.query.orderAccessToken || "").trim();
@@ -9480,20 +9752,21 @@ async function startServer() {
     let isScopedCustomer = false;
     if (!isAdmin) {
       if (queryToken && PAY_TOKEN_REGEX.test(queryToken)) {
-        const matchedReq = inMemoryPaymentRequests.find(
-          (r) =>
-            r.token === queryToken &&
-            (r.invoiceNumber === invoiceNumber ||
-              (invRec.orderId && r.orderId === invRec.orderId) ||
-              (invRec.draftId && r.draftId === invRec.draftId))
-        );
-        if (matchedReq) isScopedCustomer = true;
+        const matchedReq = await hydratePaymentRequestByToken(queryToken);
+        if (
+          matchedReq &&
+          (matchedReq.invoiceNumber === invoiceNumber ||
+            (invRec.orderId && matchedReq.orderId === invRec.orderId) ||
+            (invRec.draftId && matchedReq.draftId === invRec.draftId))
+        ) {
+          isScopedCustomer = true;
+        }
       }
       if (!isScopedCustomer && queryOrderToken && invRec.orderId) {
-        const matchedOrd = inMemoryOrders.find(
-          (o) => o.orderId === invRec.orderId && o.orderAccessToken === queryOrderToken
-        );
-        if (matchedOrd) isScopedCustomer = true;
+        const matchedOrd = await hydrateOrderByOrderId(invRec.orderId);
+        if (matchedOrd && matchedOrd.orderAccessToken === queryOrderToken) {
+          isScopedCustomer = true;
+        }
       }
     }
 
@@ -9530,11 +9803,12 @@ async function startServer() {
     }
   });
 
-  app.get("/api/admin/dslink-pay/orders", (req, res) => {
+  app.get("/api/admin/dslink-pay/orders", async (req, res) => {
     if (!isAuthorizedAdminRequest(req)) {
       return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
     }
     res.setHeader("Cache-Control", "no-store");
+    await hydrateAdminPaySnapshotFromSupabase();
 
     const ordersWithPay = inMemoryOrders.map((order) => {
       const summary = recomputeOrderPaymentSummary(order);
@@ -9631,11 +9905,15 @@ async function startServer() {
     const adminEmail = String(req.headers["x-admin-email"] || "admin").trim();
     const targetRef = String(req.params.orderId || "").trim();
 
-    const order = inMemoryOrders.find((o) => o.orderId === targetRef);
+    const order = await hydrateOrderByOrderId(targetRef);
     const draft = !order
-      ? inMemoryCheckoutDrafts.find((d) => d.draftId === targetRef || d.finalOrderId === targetRef)
+      ? inMemoryCheckoutDrafts.find((d) => d.draftId === targetRef || d.finalOrderId === targetRef) ||
+        (await fetchCheckoutDraftFromSupabase(targetRef)) ||
+        undefined
       : order.draftId
-      ? inMemoryCheckoutDrafts.find((d) => d.draftId === order.draftId)
+      ? inMemoryCheckoutDrafts.find((d) => d.draftId === order.draftId) ||
+        (await fetchCheckoutDraftFromSupabase(order.draftId)) ||
+        undefined
       : undefined;
     const entity = order || draft;
 
@@ -9800,7 +10078,7 @@ async function startServer() {
       return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
     }
     const adminEmail = String(req.headers["x-admin-email"] || "admin").trim();
-    const order = inMemoryOrders.find((o) => o.orderId === req.params.orderId);
+    const order = await hydrateOrderByOrderId(req.params.orderId);
     if (!order) {
       return res.status(404).json({ success: false, error: "Order not found." });
     }
@@ -9808,6 +10086,7 @@ async function startServer() {
     order.status = "Confirmed";
     order.updatedAt = new Date().toISOString();
     const summary = recomputeOrderPaymentSummary(order);
+    await persistOrderToSupabase(order);
     const draft = order.draftId
       ? inMemoryCheckoutDrafts.find((d) => d.draftId === order.draftId)
       : undefined;
@@ -9914,7 +10193,7 @@ async function startServer() {
       billingPeriod,
     } = req.body || {};
 
-    const order = inMemoryOrders.find((o) => o.orderId === String(orderId).trim());
+    const order = await hydrateOrderByOrderId(String(orderId).trim());
     if (!order) {
       return res.status(404).json({ success: false, error: "Selected order not found." });
     }
@@ -10019,7 +10298,7 @@ async function startServer() {
       return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
     }
     const adminEmail = String(req.headers["x-admin-email"] || "admin").trim();
-    const order = inMemoryOrders.find((o) => o.orderId === req.params.orderId);
+    const order = await hydrateOrderByOrderId(req.params.orderId);
     if (!order) {
       return res.status(404).json({ success: false, error: "Order not found." });
     }
@@ -10043,6 +10322,7 @@ async function startServer() {
       subscriptionPayRequest = toAdminPaymentRequest(result.paymentRequest, order);
     }
 
+    await persistOrderToSupabase(order);
     persistLocalStore();
     recordAuditLog(
       "admin_order_marked_delivered",
@@ -10071,7 +10351,7 @@ async function startServer() {
       return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
     }
     const adminEmail = String(req.headers["x-admin-email"] || "admin").trim();
-    const reqRec = inMemoryPaymentRequests.find((r) => r.id === req.params.id);
+    const reqRec = await hydratePaymentRequestById(req.params.id);
     if (!reqRec) {
       return res.status(404).json({ success: false, error: "Payment request not found." });
     }
@@ -10142,7 +10422,7 @@ async function startServer() {
       return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
     }
     const adminEmail = String(req.headers["x-admin-email"] || "admin").trim();
-    const reqRec = inMemoryPaymentRequests.find((r) => r.id === req.params.id);
+    const reqRec = await hydratePaymentRequestById(req.params.id);
     if (!reqRec) {
       return res.status(404).json({ success: false, error: "Payment request not found." });
     }
@@ -10337,7 +10617,7 @@ async function startServer() {
       return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
     }
     const adminEmail = String(req.headers["x-admin-email"] || "admin").trim();
-    const reqRec = inMemoryPaymentRequests.find((r) => r.id === req.params.id);
+    const reqRec = await hydratePaymentRequestById(req.params.id);
     if (!reqRec) {
       return res.status(404).json({ success: false, error: "Payment request not found." });
     }
@@ -10439,7 +10719,7 @@ async function startServer() {
     if (!isAuthorizedAdminRequest(req)) {
       return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
     }
-    const reqRec = inMemoryPaymentRequests.find((r) => r.id === req.params.id);
+    const reqRec = await hydratePaymentRequestById(req.params.id);
     if (!reqRec) {
       return res.status(404).json({ success: false, error: "Payment request not found." });
     }
@@ -10467,7 +10747,7 @@ async function startServer() {
       return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
     }
     const adminEmail = String(req.headers["x-admin-email"] || "admin").trim();
-    const oldReq = inMemoryPaymentRequests.find((r) => r.id === req.params.id);
+    const oldReq = await hydratePaymentRequestById(req.params.id);
     if (!oldReq) {
       return res.status(404).json({ success: false, error: "Payment request not found." });
     }
@@ -10548,7 +10828,7 @@ async function startServer() {
       return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
     }
     const adminEmail = String(req.headers["x-admin-email"] || "admin").trim();
-    const order = inMemoryOrders.find((o) => o.orderId === req.params.orderId);
+    const order = await hydrateOrderByOrderId(req.params.orderId);
     if (!order) {
       return res.status(404).json({ success: false, error: "Order not found." });
     }
@@ -10573,6 +10853,7 @@ async function startServer() {
       order.orderTotalBdt = Math.round(newTotal);
     }
     const summary = recomputeOrderPaymentSummary(order);
+    await persistOrderToSupabase(order);
 
     let newPaymentRequest: DSLinkPayRequestAdmin | null = null;
     if (summary.remainingBalanceAmount > 0) {
@@ -10709,70 +10990,7 @@ async function startServer() {
     createdAt: string;
   }
 
-  const resellerAccounts: ResellerAccount[] = [
-    {
-      id: "RES-APPROVED-001",
-      referenceNumber: "DSL-RES-1001",
-      applicationType: "reseller",
-      status: "Approved",
-      contactName: "Md. Tariqul Islam",
-      businessEmail: "reseller@devsparksoft.com.bd",
-      password: "Reseller2026!",
-      phone: "+880 1326-370218",
-      companyName: "OrbitalNet Telecom & ISP Ltd.",
-      businessAddress: "House 24, Road 11, Banani, Dhaka 1213, Bangladesh",
-      countryCode: "BD",
-      salesChannels: "ISP Network, Enterprise B2B & Showroom",
-      estimatedMonthlyVolume: "25 - 50 Kits / Month",
-      website: "https://retailer.devsparksoft.com.bd",
-      logoUrl: "",
-      branding: {
-        companyName: "OrbitalNet Telecom & ISP Ltd.",
-        logoUrl: "",
-        businessAddress: "House 24, Road 11, Banani, Dhaka 1213, Bangladesh",
-        phone: "+880 1326-370218",
-        website: "https://retailer.devsparksoft.com.bd",
-      },
-      pendingProfitBdt: 0,
-      availableBalanceBdt: 0,
-      reservedWithdrawalBdt: 0,
-      withdrawnTotalBdt: 0,
-      savedCustomPrices: {
-        "kit-demo-100": 500,
-      },
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: "RES-PENDING-002",
-      referenceNumber: "DSL-RES-1002",
-      applicationType: "reseller",
-      status: "Pending",
-      contactName: "Ahsan Habib",
-      businessEmail: "pending@devsparksoft.com.bd",
-      password: "Pending2026!",
-      phone: "+880 1711-223344",
-      companyName: "Chattogram Satellite Systems",
-      businessAddress: "Agrabad Commercial Area, Chattogram 4100, Bangladesh",
-      countryCode: "BD",
-      salesChannels: "Marine & Retail Hardware",
-      estimatedMonthlyVolume: "10 - 20 Kits / Month",
-      website: "",
-      logoUrl: "",
-      branding: {
-        companyName: "Chattogram Satellite Systems",
-        logoUrl: "",
-        businessAddress: "Agrabad Commercial Area, Chattogram 4100, Bangladesh",
-        phone: "+880 1711-223344",
-        website: "",
-      },
-      pendingProfitBdt: 0,
-      availableBalanceBdt: 0,
-      reservedWithdrawalBdt: 0,
-      withdrawnTotalBdt: 0,
-      savedCustomPrices: {},
-      createdAt: new Date().toISOString(),
-    },
-  ];
+  const resellerAccounts: ResellerAccount[] = [];
 
   const resellerSessions = new Map<string, string>(); // token -> resellerId
   const resellerOrders: any[] = [];
@@ -10792,17 +11010,6 @@ async function startServer() {
     const miniPublic = serverPricingCatalog.products["starlink-mini-kit"]?.price ?? 21500;
 
     return [
-      {
-        id: "kit-demo-100",
-        sku: "SL-KIT-100",
-        name: "Starlink Pipe Adapter / Demo Kit (BDT 100 Canonical Kit)",
-        category: "hardware_kit" as const,
-        publicPriceBdt: 100,
-        resellerCostBdt: Math.round(100 * payMultiplier), // BDT 85
-        discountPercent: discountPct,
-        defaultCustomerSellingPriceBdt: 500, // Canonical example: BDT 500 selling -> BDT 415 profit
-        description: "Canonical BDT 100 kit: costs reseller BDT 85 (85%); at BDT 500 selling price, earns BDT 415 hardware profit.",
-      },
       {
         id: "starlink-standard-4x",
         sku: "SL-STD-4X",
@@ -10870,7 +11077,7 @@ async function startServer() {
 
     const contactName = String(body.contactName || "").trim();
     const businessEmail = String(body.businessEmail || "").trim().toLowerCase();
-    const password = String(body.password || "Partner2026!").trim();
+    const password = String(body.password || "").trim();
     const phone = String(body.phone || "").trim();
     const companyName = String(body.companyName || "").trim();
     const businessAddress = String(body.businessAddress || "").trim();
@@ -10885,16 +11092,19 @@ async function startServer() {
       });
     }
 
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        error: "Please create a portal password of at least 8 characters.",
+      });
+    }
+
     const existing = resellerAccounts.find((a) => a.businessEmail === businessEmail);
     if (existing) {
-      const token = `RSTOK-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      resellerSessions.set(token, existing.id);
-      return res.json({
-        success: true,
-        referenceNumber: existing.referenceNumber,
-        status: existing.status,
-        applicationType: existing.applicationType,
-        token,
+      return res.status(409).json({
+        success: false,
+        code: "RESELLER_ACCOUNT_EXISTS",
+        error: "An application already exists for this business email. Please sign in to the partner portal with your password.",
       });
     }
 
@@ -11767,6 +11977,7 @@ async function startServer() {
 
       const ai = new GoogleGenAI({
         apiKey,
+        apiVersion: "v1beta",
         httpOptions: {
           headers: {
             "User-Agent": "aistudio-build",
@@ -11775,7 +11986,7 @@ async function startServer() {
       });
 
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-3.8-flash-lite-tts",
         contents: [
           {
             role: "user",

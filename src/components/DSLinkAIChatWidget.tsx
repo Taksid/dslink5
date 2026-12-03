@@ -76,31 +76,21 @@ export const CHAT_UI_STRINGS = {
   },
 };
 
+const SUPPORT_LANG_STORAGE_KEY = 'dslink_support_lang_v1';
+
 export function detectBrowserPreferredLanguage(): 'bn' | 'en' {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
-    return 'en';
+  if (typeof window === 'undefined') {
+    return 'bn';
   }
-  const langs: string[] = [];
-  if (Array.isArray(navigator.languages)) {
-    langs.push(...navigator.languages);
-  }
-  if (navigator.language) {
-    langs.push(navigator.language);
-  }
-
-  for (const raw of langs) {
-    if (!raw || typeof raw !== 'string') continue;
-    const clean = raw.toLowerCase().trim();
-    // Match base language e.g. bn-BD, bn -> bn; en-US, en-GB, en -> en
-    if (clean.startsWith('bn')) {
-      return 'bn';
+  try {
+    const saved = window.localStorage.getItem(SUPPORT_LANG_STORAGE_KEY);
+    if (saved === 'en' || saved === 'bn') {
+      return saved;
     }
-    if (clean.startsWith('en')) {
-      return 'en';
-    }
+  } catch {
+    // ignore storage read error
   }
-
-  return 'en';
+  return 'bn';
 }
 
 export interface ChatAttachmentMeta {
@@ -444,13 +434,32 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
   );
   const isStreamingRef = useRef<boolean>(false);
 
-  const [browserLang] = useState<'bn' | 'en'>(() => detectBrowserPreferredLanguage());
+  const [browserLang, setBrowserLangState] = useState<'bn' | 'en'>(() => detectBrowserPreferredLanguage());
   const uiStrings = CHAT_UI_STRINGS[browserLang];
 
   const [initialStored] = useState(() => loadStoredSessions(browserLang));
   const [sessions, setSessions] = useState<SupportConversationSession[]>(
     initialStored.sessions,
   );
+
+  const setSupportLanguage = useCallback((nextLang: 'bn' | 'en') => {
+    setBrowserLangState(nextLang);
+    try {
+      window.localStorage.setItem(SUPPORT_LANG_STORAGE_KEY, nextLang);
+    } catch {
+      // ignore storage write errors
+    }
+    setSessions((prev) =>
+      prev.map((sess) => ({
+        ...sess,
+        messages: sess.messages.map((m) =>
+          m.id === 'welcome-msg'
+            ? { ...m, text: CHAT_UI_STRINGS[nextLang].welcome }
+            : m,
+        ),
+      })),
+    );
+  }, []);
   const [activeSessionId, setActiveSessionId] = useState<string>(
     initialStored.activeId,
   );
@@ -755,6 +764,9 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         fallbackText?: string,
       ) => {
         setWaitingFirstToken(false);
+        if (finalPayload.language === 'bn' || finalPayload.language === 'en') {
+          setSupportLanguage(finalPayload.language);
+        }
         if (finalPayload.clientAction && !toolActionApplied) {
           toolActionApplied = true;
           executeClientAction(finalPayload.clientAction);
@@ -798,7 +810,9 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
 
         try {
           const parsed = JSON.parse(rawJson);
-          if (parsed.type === 'delta' && typeof parsed.text === 'string') {
+          if (parsed.type === 'meta' && (parsed.language === 'bn' || parsed.language === 'en')) {
+            setSupportLanguage(parsed.language);
+          } else if (parsed.type === 'delta' && typeof parsed.text === 'string') {
             streamedText += parsed.text;
             setWaitingFirstToken(false);
             updateActiveSessionMessages((prev) =>
@@ -830,6 +844,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             body: JSON.stringify({
               message: effectiveMessage,
               stream: true,
+              preferredLanguage: browserLang,
               conversationReference: activeSession.id,
               conversationHistory: historySnapshot,
             }),
@@ -921,6 +936,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             body: JSON.stringify({
               message: effectiveMessage,
               stream: false,
+              preferredLanguage: browserLang,
               conversationReference: activeSession.id,
               conversationHistory: historySnapshot,
             }),
@@ -967,9 +983,12 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
     },
     [
       activeSession.id,
+      browserLang,
       executeClientAction,
       messages,
       pendingAttachment,
+      setSupportLanguage,
+      uiStrings.errorDefault,
       updateActiveSessionMessages,
     ],
   );
@@ -1350,6 +1369,15 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSupportLanguage(browserLang === 'bn' ? 'en' : 'bn')}
+            className="h-9 px-2.5 rounded-xl hover:bg-white/[0.06] text-cyan-300 hover:text-cyan-200 inline-flex items-center text-xs font-semibold transition-colors duration-150 cursor-pointer"
+            title={browserLang === 'bn' ? 'Switch to English' : 'বাংলায় দেখুন'}
+            aria-label={browserLang === 'bn' ? 'Switch to English' : 'Switch to Bangla'}
+          >
+            {browserLang === 'bn' ? 'EN' : 'বাংলা'}
+          </button>
           <button
             type="button"
             onClick={handleStartNewConversation}

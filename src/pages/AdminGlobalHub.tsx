@@ -30,6 +30,11 @@ import { AdminKnowledgeBasePanel } from '../components/AdminKnowledgeBasePanel';
 import { AdminSupportTicketsPanel } from '../components/AdminSupportTicketsPanel';
 import { AdminStaffAgentsPanel } from '../components/AdminStaffAgentsPanel';
 import { syncAdminProductPriceToServer, useCentralPricing, formatBdt } from '../lib/pricingConfig';
+import {
+  supabaseBrowser,
+  isSupabaseBrowserConfigured,
+  getAdminAuthHeaders,
+} from '../lib/supabaseBrowser';
 
 interface AdminGlobalHubProps {
   onNavigate?: (path: string) => void;
@@ -47,6 +52,11 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       ? window.localStorage.getItem('dslink_admin_email') || 'taksidwalid150@gmail.com'
       : 'taksidwalid150@gmail.com'
   );
+  const [adminJwt, setAdminJwt] = useState(() =>
+    typeof window !== 'undefined' ? window.sessionStorage.getItem('dslink_admin_jwt') || '' : ''
+  );
+  const [adminPassword, setAdminPassword] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
   const [overview, setOverview] = useState<any | null>(null);
   const [resellerAdminData, setResellerAdminData] = useState<{
     applications: any[];
@@ -181,7 +191,114 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     robotsMeta.content = 'noindex, nofollow';
   }, []);
 
-  const loadAllAdminData = async (emailOverride?: string) => {
+  useEffect(() => {
+    const sb = supabaseBrowser;
+    if (!sb) return;
+    sb.auth
+      .getSession()
+      .then(({ data }) => {
+        if (data?.session?.access_token) {
+          setAdminJwt(data.session.access_token);
+          if (typeof window !== 'undefined') {
+            window.sessionStorage.setItem('dslink_admin_jwt', data.session.access_token);
+          }
+          if (data.session.user?.email) {
+            setAdminEmail(data.session.user.email);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const buildSyncAdminHeaders = (extra?: Record<string, string>): Record<string, string> => {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'x-admin-email': adminEmail.trim(),
+      ...(extra || {}),
+    };
+    const token =
+      adminJwt ||
+      (typeof window !== 'undefined' ? window.sessionStorage.getItem('dslink_admin_jwt') || '' : '');
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
+  };
+
+  const handleSupabaseAdminSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = adminEmail.trim().toLowerCase();
+    if (!cleanEmail || !adminPassword) {
+      setAuthError('Please enter both your authorized admin email and password.');
+      return;
+    }
+    setSigningIn(true);
+    setAuthError(null);
+    setStatusMsg(null);
+    try {
+      let token = '';
+      if (supabaseBrowser && isSupabaseBrowserConfigured) {
+        const { data, error } = await supabaseBrowser.auth.signInWithPassword({
+          email: cleanEmail,
+          password: adminPassword,
+        });
+        if (error || !data?.session?.access_token) {
+          setAuthError(error?.message || 'Invalid admin email or password.');
+          return;
+        }
+        token = data.session.access_token;
+      } else {
+        const res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: cleanEmail, password: adminPassword }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.success || !data?.accessToken) {
+          setAuthError(data?.error || 'Admin sign-in failed.');
+          return;
+        }
+        token = data.accessToken;
+      }
+
+      const meRes = await fetch('/api/admin/me', {
+        headers: { Authorization: `Bearer ${token}`, 'x-admin-email': cleanEmail },
+      });
+      const meData = await meRes.json().catch(() => null);
+      if (!meRes.ok || !meData?.authenticated) {
+        if (supabaseBrowser) await supabaseBrowser.auth.signOut().catch(() => {});
+        setAuthError(meData?.error || 'This account does not have admin permission.');
+        return;
+      }
+
+      setAdminJwt(token);
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.setItem('dslink_admin_jwt', token);
+        window.localStorage.setItem('dslink_admin_email', cleanEmail);
+      }
+      setAdminPassword('');
+      setStatusMsg(`Signed in as verified admin (${meData.email || cleanEmail}).`);
+      await loadAllAdminData(cleanEmail, token);
+    } catch (err: any) {
+      setAuthError(err?.message || 'Admin sign-in failed.');
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleSupabaseAdminSignOut = async () => {
+    if (supabaseBrowser) {
+      await supabaseBrowser.auth.signOut().catch(() => {});
+    }
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem('dslink_admin_jwt');
+    }
+    setAdminJwt('');
+    setStatusMsg('Signed out of admin session.');
+    await loadAllAdminData(adminEmail, '');
+  };
+
+  const loadAllAdminData = async (emailOverride?: string, tokenOverride?: string) => {
     const email = (emailOverride ?? adminEmail).trim();
     if (!email) return;
     setLoading(true);
@@ -195,13 +312,21 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       }
     };
     try {
+      const headers = await getAdminAuthHeaders(email);
+      if (tokenOverride !== undefined) {
+        if (tokenOverride) {
+          headers.Authorization = `Bearer ${tokenOverride}`;
+        } else {
+          delete headers.Authorization;
+        }
+      }
       const [overviewRes, resellerRes] = await Promise.all([
         fetch('/api/admin/overview', {
-          headers: { 'x-admin-email': email, Accept: 'application/json' },
+          headers,
           cache: 'no-store',
         }),
         fetch('/api/admin/reseller/overview', {
-          headers: { 'x-admin-email': email, Accept: 'application/json' },
+          headers,
           cache: 'no-store',
         }).catch(() => null),
       ]);
@@ -212,7 +337,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         const statusHint = !overviewData ? ` (HTTP ${overviewRes.status})` : '';
         setAuthError(
           overviewData?.error ||
-            `Admin API returned an unexpected response${statusHint}. Please click Verify & Refresh.`
+            `Admin API returned an unexpected response${statusHint}. Sign in with your admin password above and click Verify & Refresh.`
         );
         setOverview(null);
       } else {
@@ -252,9 +377,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
 
   const handleApplicationDecision = async (applicationId: string, status: string) => {
     setStatusMsg(null);
+    const headers = await getAdminAuthHeaders(adminEmail, { 'Content-Type': 'application/json' });
     const res = await fetch(`/api/admin/reseller/applications/${encodeURIComponent(applicationId)}/status`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'x-admin-email': adminEmail },
+      headers,
       body: JSON.stringify({ status }),
     });
     const data = await res.json();
@@ -276,9 +402,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     }
   ) => {
     setStatusMsg(null);
+    const headers = await getAdminAuthHeaders(adminEmail, { 'Content-Type': 'application/json' });
     const res = await fetch(`/api/admin/reseller/orders/${encodeURIComponent(orderId)}/status`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'x-admin-email': adminEmail },
+      headers,
       body: JSON.stringify(updates),
     });
     const data = await res.json();
@@ -298,9 +425,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     adminNote?: string
   ) => {
     setStatusMsg(null);
+    const headers = await getAdminAuthHeaders(adminEmail, { 'Content-Type': 'application/json' });
     const res = await fetch(`/api/admin/reseller/withdrawals/${encodeURIComponent(withdrawalId)}/status`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'x-admin-email': adminEmail },
+      headers,
       body: JSON.stringify({
         status,
         adminNote,
@@ -319,9 +447,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
   const handleSaveResellerSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMsg(null);
+    const headers = await getAdminAuthHeaders(adminEmail, { 'Content-Type': 'application/json' });
     const res = await fetch('/api/admin/reseller/settings', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'x-admin-email': adminEmail },
+      headers,
       body: JSON.stringify({
         hardwareDiscountPercent: Number(discountPercentInput),
       }),
@@ -330,6 +459,8 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     if (res.ok && data?.success) {
       setStatusMsg(`Reseller hardware discount updated to ${discountPercentInput}% across catalog.`);
       loadAllAdminData();
+    } else {
+      setStatusMsg(data?.error || 'Could not update reseller settings.');
     }
   };
 
@@ -343,8 +474,8 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       await refreshPricing();
       setStatusMsg('Centralized product prices updated across storefront, cart, checkout, and reseller catalog.');
       loadAllAdminData();
-    } catch {
-      setStatusMsg('Error saving product pricing.');
+    } catch (err: any) {
+      setStatusMsg(err?.message || 'Error saving product pricing.');
     }
   };
 
@@ -355,9 +486,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       .split(',')
       .map((s) => s.trim().toUpperCase())
       .filter(Boolean);
+    const headers = await getAdminAuthHeaders(adminEmail, { 'Content-Type': 'application/json' });
     const res = await fetch('/api/shipping/config', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'x-admin-email': adminEmail },
+      headers,
       body: JSON.stringify({
         internationalFeeBdt: Number(intlFeeInput),
         blockedCountries,
@@ -373,8 +505,9 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
   };
 
   const handleExportBackup = async () => {
+    const headers = await getAdminAuthHeaders(adminEmail);
     const res = await fetch('/api/admin/backup', {
-      headers: { 'x-admin-email': adminEmail },
+      headers,
     });
     if (!res.ok) return;
     const blob = await res.blob();
@@ -469,26 +602,66 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           </div>
         </div>
 
-        {/* Admin Auth Verification Bar */}
-        <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 text-xs print:hidden">
-          <div className="flex items-center gap-2 text-neutral-300 shrink-0">
-            <Lock className="w-4 h-4 text-emerald-400" />
-            <span>Authorized Admin Email:</span>
+        {/* Admin Auth Verification Bar (Supabase JWT + Authorized Admin Email) */}
+        <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4 space-y-3 text-xs print:hidden">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex items-center gap-2 text-neutral-300 shrink-0">
+              <Lock className="w-4 h-4 text-emerald-400" />
+              <span>Admin Email:</span>
+            </div>
+            <input
+              type="email"
+              value={adminEmail}
+              onChange={(e) => setAdminEmail(e.target.value)}
+              className="flex-1 bg-black border border-white/20 rounded-lg px-3 py-2 text-white font-mono outline-none"
+            />
+            {adminJwt ? (
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-semibold">
+                  Supabase JWT Active
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSupabaseAdminSignOut}
+                  className="px-3 py-2 rounded-lg border border-white/20 text-neutral-200 hover:bg-white/10 cursor-pointer"
+                >
+                  Sign Out
+                </button>
+              </div>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => loadAllAdminData()}
+              disabled={loading}
+              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer shrink-0"
+            >
+              {loading ? 'Loading...' : 'Verify & Refresh'}
+            </button>
           </div>
-          <input
-            type="email"
-            value={adminEmail}
-            onChange={(e) => setAdminEmail(e.target.value)}
-            className="flex-1 bg-black border border-white/20 rounded-lg px-3 py-2 text-white font-mono outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => loadAllAdminData()}
-            disabled={loading}
-            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
-          >
-            {loading ? 'Loading...' : 'Verify & Refresh'}
-          </button>
+          {!adminJwt && (
+            <form
+              onSubmit={handleSupabaseAdminSignIn}
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-2 border-t border-white/10"
+            >
+              <span className="text-neutral-400 shrink-0">
+                Production Admin Sign-In (Supabase Auth):
+              </span>
+              <input
+                type="password"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                placeholder="Admin Supabase password"
+                className="flex-1 bg-black border border-white/20 rounded-lg px-3 py-2 text-white outline-none"
+              />
+              <button
+                type="submit"
+                disabled={signingIn}
+                className="px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold cursor-pointer shrink-0 disabled:opacity-60"
+              >
+                {signingIn ? 'Signing in...' : 'Sign In with Supabase'}
+              </button>
+            </form>
+          )}
         </div>
 
         {authError && (
@@ -547,14 +720,14 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         {/* ================= SECTION: AI SUPPORT TICKETS & WHATSAPP ESCALATION DASHBOARD ================= */}
         {activeSection === 'support-tickets' && (
           <AdminSupportTicketsPanel
-            adminHeaders={() => ({ 'x-admin-email': adminEmail })}
+            adminHeaders={() => buildSyncAdminHeaders()}
           />
         )}
 
         {/* ================= SECTION: KNOWLEDGE BASE & AI SUPPORT AGENT STUDIO ================= */}
         {activeSection === 'knowledge-base' && (
           <AdminKnowledgeBasePanel
-            adminHeaders={() => ({ 'x-admin-email': adminEmail })}
+            adminHeaders={() => buildSyncAdminHeaders()}
           />
         )}
 
@@ -602,7 +775,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         )}
         {activeSection === 'top-up-fulfillment' && (
           <AdminTopUpFulfillmentPanel
-            adminHeaders={{ 'x-admin-email': adminEmail }}
+            adminHeaders={buildSyncAdminHeaders()}
           />
         )}
 

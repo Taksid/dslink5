@@ -1,7 +1,30 @@
 import { createRequire } from 'module';
+import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+
+// Static runtime references ensure @vercel/nft bundles every node_modules package
+// required by the pre-compiled esbuild server bundle (--packages=external).
+import express from 'express';
+import { GoogleGenAI } from '@google/genai';
+import { Resend } from 'resend';
+import { createClient } from '@supabase/supabase-js';
+import Stripe from 'stripe';
+import PDFDocument from 'pdfkit';
+import { initializeApp } from 'firebase/app';
+import { getFirestore } from 'firebase/firestore';
+
+export const SERVERLESS_EXTERNAL_RUNTIME_REFS = [
+  express,
+  GoogleGenAI,
+  Resend,
+  createClient,
+  Stripe,
+  PDFDocument,
+  initializeApp,
+  getFirestore,
+] as const;
 
 // Ensure server.cjs knows it is running inside a serverless runtime before module load
 if (!process.env.VERCEL) {
@@ -13,10 +36,16 @@ const requireFn = createRequire(import.meta.url);
 
 let cachedServerModule: { default?: any; app?: any; serverReady?: Promise<any> } | null = null;
 
+function makeSafeErrorRef(): string {
+  return `ERR-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
 function loadBundledServer() {
   if (cachedServerModule) return cachedServerModule;
 
   const candidates = [
+    path.resolve(currentDir, '_server.cjs'),
+    path.resolve(process.cwd(), 'api', '_server.cjs'),
     path.resolve(process.cwd(), 'dist', 'server.cjs'),
     path.resolve(currentDir, '..', 'dist', 'server.cjs'),
     path.resolve(currentDir, 'dist', 'server.cjs'),
@@ -30,7 +59,7 @@ function loadBundledServer() {
   }
 
   throw new Error(
-    `Bundled Express server (dist/server.cjs) not found. Checked: ${candidates.join(', ')}`
+    `Bundled Express server (_server.cjs / dist/server.cjs) not found. Checked: ${candidates.join(', ')}`
   );
 }
 
@@ -42,11 +71,18 @@ export default async function handler(req: any, res: any) {
       await serverMod.serverReady;
     }
   } catch (err: any) {
-    console.error('[Vercel API] Server bootstrap error:', err?.message || err);
+    const errorRef = makeSafeErrorRef();
+    console.error('[Vercel API] Server bootstrap error:', {
+      errorRef,
+      code: err?.code || 'BOOTSTRAP_ERROR',
+      message: err?.message || String(err),
+    });
     if (!res.headersSent) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.status(500).json({
         success: false,
+        code: 'SERVER_INITIALIZATION_ERROR',
+        errorRef,
         error: 'Server initialization error. Please retry shortly.',
       });
     }
@@ -55,11 +91,15 @@ export default async function handler(req: any, res: any) {
 
   const expressApp = serverMod.app || serverMod.default;
   if (typeof expressApp !== 'function') {
+    const errorRef = makeSafeErrorRef();
+    console.error('[Vercel API] Express handler unavailable:', { errorRef });
     if (!res.headersSent) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.status(500).json({
         success: false,
-        error: 'Express handler unavailable.',
+        code: 'HANDLER_UNAVAILABLE',
+        errorRef,
+        error: 'Server initialization error. Please retry shortly.',
       });
     }
     return;
@@ -101,14 +141,21 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    return expressApp(req, res);
+    return await expressApp(req, res);
   } catch (err: any) {
-    console.error('[Vercel API] Express dispatch error:', err?.message || err);
+    const errorRef = makeSafeErrorRef();
+    console.error('[Vercel API] Express dispatch error:', {
+      errorRef,
+      code: err?.code || 'DISPATCH_ERROR',
+      message: err?.message || String(err),
+    });
     if (!res.headersSent) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.status(500).json({
         success: false,
-        error: 'API request handler error.',
+        code: 'API_REQUEST_ERROR',
+        errorRef,
+        error: 'Temporary server error. Please retry shortly.',
       });
     }
   }

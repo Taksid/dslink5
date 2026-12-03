@@ -26,7 +26,10 @@ import {
   type DSLinkWebsiteToolExecutionSummary,
 } from './supportTicketTypes';
 import {
+  fetchOrderFromSupabase,
   fetchPublishedFaqsFromSupabase,
+  findPaymentRequestByOrderIdFromSupabase,
+  persistOrderToSupabase,
   type SupabaseKnowledgeBaseFaq,
 } from './supabaseServer';
 
@@ -175,17 +178,37 @@ const BANGLISH_MARKERS = new Set([
   'নষ্ট',
 ]);
 
-export function detectCustomerLanguage(message: string): {
+export function detectCustomerLanguage(
+  message: string,
+  preferredLanguage: 'bn' | 'en' = 'bn',
+): {
   language: 'bn' | 'en';
   inputScript: 'bn' | 'banglish' | 'en';
 } {
   const raw = String(message || '').trim();
+  const lower = raw.toLowerCase();
+
+  // Explicit language switch instructions from the customer
+  if (
+    /(switch to bangla|speak bangla|reply in bangla|in bangla|bengali please|banglay bolun|বাংলায় বলুন|বাংলায় উত্তর)/i.test(
+      lower,
+    )
+  ) {
+    return { language: 'bn', inputScript: /[\u0980-\u09FF]/.test(raw) ? 'bn' : 'banglish' };
+  }
+  if (
+    /(switch to english|speak english|reply in english|in english|english please|ইংরেজিতে)/i.test(
+      lower,
+    )
+  ) {
+    return { language: 'en', inputScript: 'en' };
+  }
+
   if (/[\u0980-\u09FF]/.test(raw)) {
     return { language: 'bn', inputScript: 'bn' };
   }
 
-  const tokens = raw
-    .toLowerCase()
+  const tokens = lower
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter(Boolean);
@@ -199,6 +222,16 @@ export function detectCustomerLanguage(message: string): {
 
   if (banglishHits >= 1) {
     return { language: 'bn', inputScript: 'banglish' };
+  }
+
+  // Keep active preferred language (default Bangla) when input is only an Order/Invoice/Serial ID or greeting without English prose
+  const strippedIds = raw.replace(/\b(DSL|ORD|INV|REQ|KIT|SN|SL)-[A-Z0-9-]+\b/gi, '').trim();
+  const englishWords = strippedIds.match(/[a-zA-Z]{2,}/g) || [];
+  if (englishWords.length === 0) {
+    return {
+      language: preferredLanguage,
+      inputScript: preferredLanguage === 'bn' ? 'bn' : 'en',
+    };
   }
 
   return { language: 'en', inputScript: 'en' };
@@ -1495,7 +1528,7 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
    * - Shopping cart management directives
    * - Customer order creation (with required confirmation)
    */
-  const executeAuthorizedWebsiteTools = (params: {
+  const executeAuthorizedWebsiteTools = async (params: {
     message: string;
     language: 'bn' | 'en';
     kb: DSLinkKnowledgeBaseRecord;
@@ -1532,14 +1565,14 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
       issueSummary?: string;
       issueCategory?: DSLinkSupportIssueCategory;
     };
-  }): {
+  }): Promise<{
     handled: boolean;
     reply?: string;
     clientAction?: DSLinkClientActionDirective;
     toolExecuted?: DSLinkWebsiteToolExecutionSummary;
     orderSummary?: DSLinkAIChatOrderSummary;
     dynamicCards?: DSLinkDynamicChatCards;
-  } => {
+  }> => {
     const { message, language, kb, customerContext, explicitToolRequest } =
       params;
     const raw = String(message || '').trim();
@@ -1713,18 +1746,27 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         : [];
       const invoices = getInMemoryInvoices ? getInMemoryInvoices() : [];
 
-      const foundOrder = orders.find(
+      let foundOrder = orders.find(
         (o) =>
           String(o.orderId || o.id || '').toUpperCase() === targetOrderId ||
           String(o.invoiceNumber || '').toUpperCase() === targetOrderId,
       );
-      const foundPayReq = payReqs.find(
+      if (!foundOrder) {
+        foundOrder = (await fetchOrderFromSupabase(targetOrderId)) || undefined;
+      }
+      let foundPayReq = payReqs.find(
         (r) =>
           String(r.requestRef || '').toUpperCase() === targetOrderId ||
           String(r.orderId || '').toUpperCase() === targetOrderId ||
           String(r.invoiceNumber || '').toUpperCase() === targetOrderId ||
           String(r.id || '').toUpperCase() === targetOrderId,
       );
+      if (!foundPayReq && (foundOrder?.orderId || targetOrderId)) {
+        foundPayReq =
+          (await findPaymentRequestByOrderIdFromSupabase(
+            foundOrder?.orderId || targetOrderId,
+          )) || undefined;
+      }
       const foundInvoice = invoices.find(
         (inv) =>
           String(inv.invoiceNumber || '').toUpperCase() === targetOrderId ||
@@ -1748,7 +1790,57 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         };
       }
 
-      // Mask PII so no other customer's private address/phone is leaked
+      // Verify ownership before exposing order/payment details or payment links
+      const contextPhoneDigits = String(
+        explicitToolRequest?.phone || customerContext?.customerPhone || '',
+      ).replace(/[^0-9]/g, '');
+      const messageDigitsMatch = raw.match(/\d{8,14}/g) || [];
+      const orderPhoneDigits = String(
+        foundOrder?.customerPhone || foundOrder?.phone || '',
+      ).replace(/[^0-9]/g, '');
+      const orderEmail = String(
+        foundOrder?.customerEmail || foundOrder?.email || '',
+      )
+        .trim()
+        .toLowerCase();
+      const contextEmail = String(customerContext?.customerEmail || '')
+        .trim()
+        .toLowerCase();
+
+      const phoneVerified =
+        orderPhoneDigits.length >= 8 &&
+        ((contextPhoneDigits.length >= 8 &&
+          orderPhoneDigits.slice(-8) === contextPhoneDigits.slice(-8)) ||
+          messageDigitsMatch.some(
+            (d) => d.length >= 8 && orderPhoneDigits.slice(-8) === d.slice(-8),
+          ));
+      const emailVerified =
+        Boolean(orderEmail) &&
+        ((Boolean(contextEmail) && contextEmail === orderEmail) ||
+          lower.includes(orderEmail));
+      const uidVerified =
+        Boolean(customerContext?.authenticatedCustomerId) &&
+        foundOrder?.customerUserId === customerContext?.authenticatedCustomerId;
+
+      if (!phoneVerified && !emailVerified && !uidVerified) {
+        const trackUrl = `/track?orderId=${encodeURIComponent(targetOrderId)}`;
+        const reply =
+          language === 'bn'
+            ? `**${targetOrderId}** অর্ডারটির গোপনীয়তা রক্ষার জন্য সম্পূর্ণ স্ট্যাটাস, পেমেন্ট লিংক বা ইনভয়েস দেখার আগে অর্ডারে ব্যবহৃত **মোবাইল নম্বর বা ইমেইল** যাচাই করতে হবে। অনুগ্রহ করে চ্যাটে আপনার মোবাইল নম্বর লিখুন অথবা [অর্ডার ট্র্যাকিং পেজে](${trackUrl}) গিয়ে যাচাই করুন।`
+            : `To protect customer privacy for **${targetOrderId}**, please share the mobile number or email used on this order, or verify on our [Order Tracking page](${trackUrl}).`;
+        return {
+          handled: true,
+          reply,
+          toolExecuted: {
+            toolName: 'check_order_and_delivery_status',
+            titleBn: `অর্ডার যাচাই প্রয়োজন (${targetOrderId})`,
+            titleEn: `Verification Required (${targetOrderId})`,
+            confirmedByBackend: true,
+          },
+        };
+      }
+
+      // Mask PII so no private address/phone is echoed unnecessarily
       const ordStatus =
         foundOrder?.status ||
         foundOrder?.orderStatus ||
@@ -1813,7 +1905,13 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         ? `/pay/${encodeURIComponent(foundPayReq.token)}`
         : `/track?orderId=${encodeURIComponent(targetOrderId)}`;
       const invoiceDownloadUrl = foundInvoice?.invoiceNumber
-        ? `/api/invoices/${encodeURIComponent(foundInvoice.invoiceNumber)}/pdf`
+        ? `/api/invoices/${encodeURIComponent(foundInvoice.invoiceNumber)}/pdf${
+            foundPayReq?.token
+              ? `?token=${encodeURIComponent(foundPayReq.token)}`
+              : foundOrder?.orderAccessToken
+              ? `?orderAccessToken=${encodeURIComponent(foundOrder.orderAccessToken)}`
+              : ''
+          }`
         : `/track?orderId=${encodeURIComponent(targetOrderId)}`;
 
       return {
@@ -2046,10 +2144,13 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         id: newOrderId,
         orderId: newOrderId,
         customerName: custName,
+        customerPhone: custPhone,
         phone: custPhone,
         mobile: custPhone,
         address: custAddress,
         deliveryAddress: custAddress,
+        countryCode: 'BD',
+        currency: 'BDT',
         productId: summary.productId,
         productName: summary.productNameEn,
         quantity: summary.quantity,
@@ -2057,20 +2158,43 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         selectedPlanName: summary.planNameEn,
         totalBdt: summary.firstMonthPayableBdt,
         totalAmount: summary.firstMonthPayableBdt,
-        status: 'Pending Verification',
-        orderStatus: 'Pending Verification',
-        paymentStatus: 'Pending Verification',
+        orderTotalAmount: summary.firstMonthPayableBdt,
+        orderTotalBdt: summary.firstMonthPayableBdt,
+        status: 'Awaiting Payment',
+        orderStatus: 'Awaiting Payment',
+        paymentStatus: 'Awaiting Payment',
         source: 'dslink_ai_support_agent',
         createdAt: nowIso,
         updatedAt: nowIso,
       };
+
+      const saveRes = await persistOrderToSupabase(newOrderRecord);
+      if (
+        (process.env.VERCEL === '1' && !saveRes.configured) ||
+        (saveRes.configured && !saveRes.success)
+      ) {
+        const reply =
+          language === 'bn'
+            ? 'এই মুহূর্তে সরাসরি চ্যাট থেকে অর্ডার সংরক্ষণ করা যাচ্ছে না। অনুগ্রহ করে [চেকআউট পেজে](/checkout) গিয়ে নিরাপদভাবে অর্ডার ও DSLink Pay সম্পন্ন করুন।'
+            : 'Unable to save this order directly from chat right now. Please complete your order safely on the [Checkout page](/checkout) with DSLink Pay.';
+        return {
+          handled: true,
+          reply,
+          dynamicCards: { showCheckoutAction: true },
+        };
+      }
+
       orders.unshift(newOrderRecord);
       persistLocalStore();
 
       const reply =
         language === 'bn'
-          ? `আমি DEVSPARK LINK (DSLink)-এর AI সহকারী। আপনার অর্ডারটি আমাদের সিস্টেমে সফলভাবে তৈরি হয়েছে! **Order ID: ${newOrderId}** (স্ট্যাটাস: পেমেন্ট যাচাই বাকি)। নিচে আপনার অর্ডার সামারি ও WhatsApp পেমেন্ট ভেরিফিকেশন লিংক দেওয়া হলো:`
-          : `I am DEVSPARK LINK (DSLink)'s AI Assistant. Your order has been created in our backend! **Order ID: ${newOrderId}** (Status: Pending Payment Verification). Here is your Order Summary and WhatsApp link:`;
+          ? `আমি DEVSPARK LINK (DSLink)-এর AI সহকারী। আপনার অর্ডারটি আমাদের সিস্টেমে সংরক্ষিত হয়েছে! **Order ID: ${newOrderId}**। পেমেন্ট সম্পন্ন করতে [চেকআউট / পেমেন্ট পেজে](/track?orderId=${encodeURIComponent(
+              newOrderId,
+            )}) যান অথবা নিচের অর্ডার সামারি দেখুন:`
+          : `I am DEVSPARK LINK (DSLink)'s AI Assistant. Your order has been saved! **Order ID: ${newOrderId}**. Review your summary below or track it on [Order Tracking](/track?orderId=${encodeURIComponent(
+              newOrderId,
+            )}):`;
 
       return {
         handled: true,
@@ -2803,8 +2927,11 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
       setKnowledgeBasePublished(activeKb);
     }
 
+    const preferredLanguage: 'bn' | 'en' =
+      req.body?.preferredLanguage === 'en' ? 'en' : 'bn';
     const { language, inputScript } = detectCustomerLanguage(
-      message || 'order',
+      message,
+      preferredLanguage,
     );
 
     // STEP 1: Check if an escalation ticket is required under Section 3 & Section 4
@@ -2900,7 +3027,7 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
     }
 
     // STEP 2: Execute authorized website backend tools (Cart, Order Lookup, Payment/Invoice Lookup, Warranty, Subscription, Order Creation)
-    const toolResult = executeAuthorizedWebsiteTools({
+    const toolResult = await executeAuthorizedWebsiteTools({
       message,
       language,
       kb: activeKb,
@@ -3011,6 +3138,7 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         publicTxtContext,
         `9. Verified Baseline Answer (preserve all exact prices and policy facts from this verified calculation):`,
         baselineReply,
+        `10. Order & Payment Truthfulness: NEVER claim an order has been created, confirmed, or paid unless confirmed by an executed backend tool result in the verified baseline answer. Never invent order IDs, tracking numbers, or payment receipts.`,
       ].join('\n');
     };
 
@@ -3040,12 +3168,88 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
       announcementVideoUrl: activeKb.announcement.officialVideoUrl,
     };
 
+    const requiresLiveAi =
+      !matchedSpecificRule && !answeredFromPublishedFaq && !isGreetingOrExactCatalogQuery;
+
+    if (requiresLiveAi && !geminiApiKey) {
+      return res.status(503).json({
+        success: false,
+        code: 'AI_SERVICE_UNAVAILABLE',
+        error:
+          language === 'bn'
+            ? 'AI চ্যাট সেবাটি এই মুহূর্তে উপলব্ধ নয়। অনুগ্রহ করে কিছুক্ষণ পর পুনরায় চেষ্টা করুন অথবা /support এ টিকিট জমা দিন।'
+            : 'AI support assistant is temporarily unavailable. Please retry shortly or submit a support ticket at /support.',
+      });
+    }
+
     if (wantsStream) {
       if (
         geminiApiKey &&
         !explicitOrderRequest &&
         !isGreetingOrExactCatalogQuery
       ) {
+        if (requiresLiveAi) {
+          // Verify Gemini succeeds cleanly for open-ended queries rather than masking failures
+          try {
+            const ai = new GoogleGenAI({
+              apiKey: geminiApiKey,
+              httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+            });
+            const streamResp = await Promise.race([
+              ai.models.generateContentStream({
+                model: 'gemini-4-hydrogen',
+                contents: message,
+                config: {
+                  systemInstruction: buildSystemInstruction(),
+                },
+              }),
+              new Promise<never>((_, reject) =>
+                setTimeout(() => reject(new Error('GEMINI_STREAM_TIMEOUT')), 12000),
+              ),
+            ]);
+            res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache, no-transform');
+            res.setHeader('Connection', 'keep-alive');
+            res.setHeader('X-Accel-Buffering', 'no');
+            res.write(
+              `event: meta\ndata: ${JSON.stringify({
+                type: 'meta',
+                language: basePayload.language,
+                kbVersion: basePayload.kbVersion,
+              })}\n\n`,
+            );
+            let total = '';
+            for await (const chunk of streamResp) {
+              const piece = scrubOutdatedPriceMentions(String(chunk?.text || ''));
+              if (piece) {
+                total += piece;
+                res.write(`data: ${JSON.stringify({ type: 'delta', text: piece })}\n\n`);
+              }
+            }
+            if (!total.trim()) {
+              return res.end();
+            }
+            res.write(
+              `event: done\ndata: ${JSON.stringify({
+                type: 'done',
+                payload: { ...basePayload, reply: total },
+              })}\n\n`,
+            );
+            return res.end();
+          } catch (err: any) {
+            if (!res.headersSent) {
+              return res.status(503).json({
+                success: false,
+                code: 'AI_SERVICE_ERROR',
+                error:
+                  language === 'bn'
+                    ? 'AI সার্ভার থেকে উত্তর পাওয়া যায়নি। অনুগ্রহ করে Retry করুন।'
+                    : 'Could not reach AI assistant right now. Please click Retry.',
+              });
+            }
+            return res.end();
+          }
+        }
         const liveGenerator = async function* (): AsyncGenerator<
           string,
           string,
@@ -3057,14 +3261,14 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
           });
           const streamResp = await Promise.race([
             ai.models.generateContentStream({
-              model: 'gemini-2.5-flash',
+              model: 'gemini-4-hydrogen',
               contents: message,
               config: {
                 systemInstruction: buildSystemInstruction(),
               },
             }),
             new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error('GEMINI_STREAM_TIMEOUT')), 2800),
+              setTimeout(() => reject(new Error('GEMINI_STREAM_TIMEOUT')), 12000),
             ),
           ]);
           let total = '';
@@ -3095,14 +3299,14 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         });
         const response = await Promise.race([
           ai.models.generateContent({
-            model: 'gemini-2.5-flash',
+            model: 'gemini-4-hydrogen',
             contents: message,
             config: {
               systemInstruction: buildSystemInstruction(),
             },
           }),
           new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('GEMINI_CALL_TIMEOUT')), 2800),
+            setTimeout(() => reject(new Error('GEMINI_CALL_TIMEOUT')), 12000),
           ),
         ]);
         const candidateText = scrubOutdatedPriceMentions(
@@ -3110,8 +3314,28 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         );
         if (candidateText.length > 20) {
           finalReply = candidateText;
+        } else if (requiresLiveAi) {
+          return res.status(503).json({
+            success: false,
+            code: 'AI_EMPTY_RESPONSE',
+            error:
+              language === 'bn'
+                ? 'AI সহকারী থেকে সম্পূর্ণ উত্তর আসেনি। অনুগ্রহ করে Retry করুন।'
+                : 'AI assistant returned an empty response. Please retry.',
+          });
         }
-      } catch {
+      } catch (aiErr: any) {
+        if (requiresLiveAi) {
+          console.error('[DSLink AI Chat] Gemini error:', aiErr?.message || aiErr);
+          return res.status(503).json({
+            success: false,
+            code: 'AI_SERVICE_ERROR',
+            error:
+              language === 'bn'
+                ? 'AI চ্যাট সার্ভার সাময়িকভাবে ব্যস্ত আছে। অনুগ্রহ করে পুনরায় চেষ্টা করুন।'
+                : 'AI assistant is temporarily unavailable. Please click Retry.',
+          });
+        }
         finalReply = baselineReply;
       }
     }

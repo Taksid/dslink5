@@ -392,40 +392,37 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
         return;
       }
       const contentType = res.headers.get('content-type') || '';
-      if (res.ok && contentType.includes('application/json')) {
-        const data = await res.json();
-        if (data?.success === false) {
+      if (!res.ok || !contentType.includes('application/json')) {
+        setRetryQuickAddProductId(p.id);
+        setError(
+          `Could not verify product availability right now (HTTP ${res.status}). Please click Retry.`
+        );
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (!data || data?.success === false) {
+        if (data?.success === false && res.status === 409) {
           setError('এই অপশনটি বর্তমানে উপলভ্য নেই। (This option is currently unavailable.)');
           return;
         }
-        const verified = data?.product || p;
-        addItem({
-          productId: verified.id || p.id,
-          name: verified.name || p.name,
-          category: p.category,
-          image: p.image,
-          quantity: 1,
-          addedUnitPriceBdt: Number(verified.price || p.price),
-        });
+        setRetryQuickAddProductId(p.id);
+        setError(
+          data?.error || 'Could not verify product availability right now. Please click Retry.'
+        );
         return;
       }
+      const verified = data?.product || p;
       addItem({
-        productId: p.id,
-        name: p.name,
+        productId: verified.id || p.id,
+        name: verified.name || p.name,
         category: p.category,
         image: p.image,
         quantity: 1,
-        addedUnitPriceBdt: p.price,
+        addedUnitPriceBdt: Number(verified.price || p.price),
       });
     } catch {
-      addItem({
-        productId: p.id,
-        name: p.name,
-        category: p.category,
-        image: p.image,
-        quantity: 1,
-        addedUnitPriceBdt: p.price,
-      });
+      setRetryQuickAddProductId(p.id);
+      setError('নেটওয়ার্ক ত্রুটি। প্রোডাক্ট যাচাই করা যায়নি—দয়া করে Retry চাপুন।');
     }
   };
 
@@ -576,7 +573,9 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
           });
           return;
         }
-        throw new Error(data?.error || 'অর্ডার তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+        const baseMsg = data?.error || 'অর্ডার তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।';
+        const refSuffix = data?.errorRef ? ` (Ref: ${String(data.errorRef)})` : '';
+        throw new Error(`${baseMsg}${refSuffix}`);
       }
 
       if (data.orderAccessToken && data.orderId) {

@@ -237,10 +237,10 @@ export const ResellerPortalPage: React.FC<{ onNavigate?: (path: string) => void 
 
   // New Reseller Order State
   const [orderQuantities, setOrderQuantities] = useState<Record<string, number>>({
-    'kit-demo-100': 1
+    'starlink-standard-4x': 1
   });
   const [orderSellingPrices, setOrderSellingPrices] = useState<Record<string, number>>({
-    'kit-demo-100': 500
+    'starlink-standard-4x': 41500
   });
   const [shippingAddress, setShippingAddress] = useState<ShippingAddress10>({
     fullName: '',
@@ -365,31 +365,6 @@ export const ResellerPortalPage: React.FC<{ onNavigate?: (path: string) => void 
       }
     } catch {
       setErrorMsg('Network error during sign-in.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDemoQuickSignIn = async (demoEmail: string, demoPass: string) => {
-    setLoginEmail(demoEmail);
-    setLoginPassword(demoPass);
-    setErrorMsg('');
-    setLoading(true);
-    try {
-      const res = await fetch('/api/reseller/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: demoEmail, password: demoPass })
-      });
-      const data = await res.json();
-      if (res.ok && data.token) {
-        localStorage.setItem('dslink_reseller_token', data.token);
-        setAuthToken(data.token);
-      } else {
-        setErrorMsg(data.error || 'Demo login failed.');
-      }
-    } catch {
-      setErrorMsg('Network error.');
     } finally {
       setLoading(false);
     }
@@ -795,54 +770,28 @@ export const ResellerPortalPage: React.FC<{ onNavigate?: (path: string) => void 
                 Manage your DSLink application status, wholesale reseller pricing (85% of DSLink public price — 15% hardware discount), custom selling prices, reseller-branded shipping labels, and BDT payouts via bKash, Nagad, Rocket, or Bank NPSB.
               </p>
 
-              {/* Canonical Profit Calculation Example Card */}
+              {/* Hardware Profit Calculation Formula */}
               <div className="rounded-xl bg-slate-900 text-white p-5 mb-6">
                 <div className="text-xs font-mono uppercase tracking-wider text-emerald-400 mb-2">
-                  Canonical Hardware Profit Formula
+                  Hardware Profit Formula (Standard 4X Example)
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center bg-slate-800/90 rounded-lg p-3 mb-3">
                   <div>
                     <div className="text-[11px] text-slate-400">Public Price</div>
-                    <div className="text-sm font-bold text-white">BDT 100</div>
+                    <div className="text-sm font-bold text-white">BDT 41,500</div>
                   </div>
                   <div>
                     <div className="text-[11px] text-slate-400">Reseller Cost (85%)</div>
-                    <div className="text-sm font-bold text-emerald-400">BDT 85</div>
+                    <div className="text-sm font-bold text-emerald-400">BDT 35,275</div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-slate-400">Selling @ BDT 500</div>
-                    <div className="text-sm font-bold text-amber-300">BDT 415 Profit</div>
+                    <div className="text-[11px] text-slate-400">Selling @ BDT 45,000</div>
+                    <div className="text-sm font-bold text-amber-300">BDT 9,725 Profit</div>
                   </div>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   Hardware profit = <code className="text-emerald-300">(Customer Selling Price − Reseller Cost) × Qty</code>. Subscription plans carry a fixed plan fee.
                 </p>
-              </div>
-
-              {/* Instant Demo Sandbox Credentials */}
-              <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 p-4">
-                <div className="text-xs font-bold text-emerald-950 uppercase tracking-wider mb-2">
-                  Quick Evaluation Accounts
-                </div>
-                <p className="text-xs text-emerald-800 mb-3">
-                  Test an Approved Reseller account or a Pending Application account immediately:
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleDemoQuickSignIn('reseller@devsparksoft.com.bd', 'Reseller2026!')}
-                    className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    Sign In: Approved Reseller
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDemoQuickSignIn('pending@devsparksoft.com.bd', 'Pending2026!')}
-                    className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    Sign In: Pending Applicant
-                  </button>
-                </div>
               </div>
 
               {/* Public SEO Pages Links */}

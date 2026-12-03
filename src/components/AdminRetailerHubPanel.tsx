@@ -14,6 +14,7 @@ import {
   X,
   AlertCircle,
 } from 'lucide-react';
+import { getAdminAuthHeaders } from '../lib/supabaseBrowser';
 
 export type AdminRetailerSubTab =
   | 'applications'
@@ -103,8 +104,9 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
     setLoading(true);
     setError(null);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim());
       const res = await fetch('/api/admin/retailer-hub/overview', {
-        headers: { 'x-admin-email': adminEmail.trim(), Accept: 'application/json' },
+        headers,
         cache: 'no-store',
       });
       const text = await res.text();
@@ -148,12 +150,12 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
     setStatusMsg(null);
     setLastInviteUrl(null);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch(`/api/admin/retailer-hub/applications/${encodeURIComponent(id)}/action`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-email': adminEmail.trim(),
-        },
+        headers,
         body: JSON.stringify({
           action,
           note: noteById[id] || '',
@@ -179,8 +181,9 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
   const handleViewPhoto = async (id: string) => {
     setError(null);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim());
       const res = await fetch(`/api/admin/retailer-hub/applications/${encodeURIComponent(id)}/photo`, {
-        headers: { 'x-admin-email': adminEmail.trim() },
+        headers,
       });
       const json = await res.json();
       if (!res.ok || !json?.success) {
@@ -208,12 +211,12 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
     setError(null);
     setStatusMsg(null);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch(`/api/admin/retailer-hub/orders/${encodeURIComponent(orderId)}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-email': adminEmail.trim(),
-        },
+        headers,
         body: JSON.stringify(payload),
       });
       const json = await res.json();
@@ -233,8 +236,9 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
   const handleOpenParcelLabel = async (orderId: string) => {
     setError(null);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim());
       const res = await fetch(`/api/admin/retailer-hub/orders/${encodeURIComponent(orderId)}/label`, {
-        headers: { 'x-admin-email': adminEmail.trim() },
+        headers,
       });
       if (!res.ok) {
         setError('Could not load branded parcel label.');
@@ -252,8 +256,9 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
     setStatusMsg(null);
     setSteadfastBusyId(orderId);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim());
       const res = await fetch(`/api/admin/steadfast/orders/${encodeURIComponent(orderId)}/preview`, {
-        headers: { 'x-admin-email': adminEmail.trim() },
+        headers,
         cache: 'no-store',
       });
       const json = await res.json();
@@ -284,14 +289,14 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
     setStatusMsg(null);
     setSteadfastBusyId(steadfastModal.orderId);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch(
         `/api/admin/steadfast/orders/${encodeURIComponent(steadfastModal.orderId)}/book`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-admin-email': adminEmail.trim(),
-          },
+          headers,
           body: JSON.stringify({
             recipientName: steadfastModal.recipientName,
             recipientPhone: steadfastModal.recipientPhone,
@@ -326,14 +331,14 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
     setStatusMsg(null);
     setSteadfastBusyId(orderId);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch(
         `/api/admin/steadfast/orders/${encodeURIComponent(orderId)}/${endpoint}`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-admin-email': adminEmail.trim(),
-          },
+          headers,
           body: JSON.stringify(payload || {}),
         }
       );
@@ -362,12 +367,12 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
       note: order.activationNote || '',
     };
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch(`/api/admin/activation-queue/${encodeURIComponent(order.id)}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-email': adminEmail.trim(),
-        },
+        headers,
         body: JSON.stringify({
           activationStatus: draft.status,
           officialStarlinkEmailTriggered: draft.emailTriggered,
@@ -392,12 +397,12 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
     setError(null);
     setStatusMsg(null);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch(`/api/admin/retailer-hub/payouts/${encodeURIComponent(payoutId)}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-email': adminEmail.trim(),
-        },
+        headers,
         body: JSON.stringify({
           status,
           providerReference: status === 'paid' ? payoutRefDraft[payoutId] || '' : '',

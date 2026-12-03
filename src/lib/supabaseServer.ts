@@ -36,11 +36,10 @@ export function getSupabaseServerConfig() {
 }
 
 export function getSupabaseAdminClient(): SupabaseClient | null {
-  if (cachedAdminClient !== undefined) return cachedAdminClient;
+  if (cachedAdminClient) return cachedAdminClient;
   const url = readServerEnv(['SUPABASE_URL', 'VITE_SUPABASE_URL']);
   const serviceRoleKey = readServerEnv(['SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY']);
   if (!url || !serviceRoleKey) {
-    cachedAdminClient = null;
     return null;
   }
   cachedAdminClient = createClient(url, serviceRoleKey, {
@@ -54,7 +53,7 @@ export function getSupabaseAdminClient(): SupabaseClient | null {
 }
 
 export function getSupabasePublicServerClient(): SupabaseClient | null {
-  if (cachedPublicClient !== undefined) return cachedPublicClient;
+  if (cachedPublicClient) return cachedPublicClient;
   const url = readServerEnv(['SUPABASE_URL', 'VITE_SUPABASE_URL']);
   const key = readServerEnv([
     'SUPABASE_PUBLISHABLE_KEY',
@@ -65,7 +64,6 @@ export function getSupabasePublicServerClient(): SupabaseClient | null {
     'SUPABASE_SECRET_KEY',
   ]);
   if (!url || !key) {
-    cachedPublicClient = null;
     return null;
   }
   cachedPublicClient = createClient(url, key, {
@@ -401,6 +399,76 @@ export async function findPaymentRequestByIdempotencyKeyFromSupabase(
       .from('payment_requests')
       .select('payload')
       .eq('idempotency_key', idempotencyKey)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error || !data?.payload) return null;
+    return data.payload;
+  } catch {
+    return null;
+  }
+}
+
+export async function findPaymentRequestByOrderIdFromSupabase(orderId: string): Promise<any | null> {
+  const client = getSupabaseAdminClient();
+  if (!client || !orderId) return null;
+  try {
+    const { data, error } = await client
+      .from('payment_requests')
+      .select('payload')
+      .eq('order_id', orderId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error || !data?.payload) return null;
+    return data.payload;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPaymentRequestByIdFromSupabase(id: string): Promise<any | null> {
+  const client = getSupabaseAdminClient();
+  if (!client || !id) return null;
+  try {
+    const { data, error } = await client
+      .from('payment_requests')
+      .select('payload')
+      .eq('id', id)
+      .maybeSingle();
+    if (error || !data?.payload) return null;
+    return data.payload;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPaymentRequestsFromSupabase(limit = 300): Promise<any[]> {
+  const client = getSupabaseAdminClient();
+  if (!client) return [];
+  try {
+    const { data, error } = await client
+      .from('payment_requests')
+      .select('payload')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error || !Array.isArray(data)) return [];
+    return data
+      .map((row: any) => row?.payload)
+      .filter((p: any) => p && typeof p === 'object' && p.id);
+  } catch {
+    return [];
+  }
+}
+
+export async function findPaymentRequestByConfirmationRefFromSupabase(ref: string): Promise<any | null> {
+  const client = getSupabaseAdminClient();
+  if (!client || !ref) return null;
+  try {
+    const { data, error } = await client
+      .from('payment_requests')
+      .select('payload')
+      .eq('payload->>confirmationRef', ref)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();

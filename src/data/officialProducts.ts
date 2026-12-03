@@ -151,7 +151,7 @@ export const officialStarlinkProducts: Product[] = [
       'Compatibility': 'Starlink Standard Gen 3 / 4X & Mini'
     },
     images: [
-      '/assets/aistudio/image_26b5930f.png'
+      '/assets/catalog/cable-30m.jpg'
     ],
     stock: 40,
     active: true

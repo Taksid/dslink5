@@ -1390,7 +1390,7 @@ export function buildDomainHtmlDocument(
       retailerMatch.lang || retailerMatch.country?.defaultLang || 'en',
       retailerOrigin
     );
-    const ogImageUrl = `${retailerOrigin}/assets/catalog/starlink-standard-4x-bd-residential.jpg`;
+    const ogImageUrl = `${retailerOrigin}/assets/catalog/starlink-standard-4x-bd-residential.png`;
     const hreflangTags = rSsr.hreflangLinks
       .map(
         (link) =>

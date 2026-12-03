@@ -98,11 +98,17 @@ export const ResellPublicHubPage: React.FC<ResellPublicHubPageProps> = ({
     if (
       !contactName.trim() ||
       !businessEmail.trim() ||
+      !password.trim() ||
+      password.trim().length < 8 ||
       !phone.trim() ||
       !companyName.trim() ||
       !businessAddress.trim()
     ) {
-      setSubmitError('Please fill in all required business and contact fields.');
+      setSubmitError(
+        !password.trim() || password.trim().length < 8
+          ? 'Please create a portal password of at least 8 characters.'
+          : 'Please fill in all required business and contact fields.'
+      );
       return;
     }
 
@@ -115,7 +121,7 @@ export const ResellPublicHubPage: React.FC<ResellPublicHubPageProps> = ({
           applicationType: variant,
           contactName: contactName.trim(),
           businessEmail: businessEmail.trim(),
-          password: password.trim() || 'Reseller2026!',
+          password: password.trim(),
           phone: phone.trim(),
           companyName: companyName.trim(),
           businessAddress: businessAddress.trim(),

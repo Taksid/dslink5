@@ -21,6 +21,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { getAdminAuthHeaders } from '../lib/supabaseBrowser';
 import {
   DSLinkInvoiceRecord,
   DSLinkPayConfigDiagnostics,
@@ -125,8 +126,9 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
     setLoadingProofId(proofId);
     setError(null);
     try {
+      const headers = await getAdminAuthHeaders(email);
       const res = await fetch(`/api/admin/dslink-pay/proofs/${encodeURIComponent(proofId)}/signed-url`, {
-        headers: { 'x-admin-email': email },
+        headers,
         cache: 'no-store',
       });
       const data = await res.json().catch(() => ({}));
@@ -153,8 +155,9 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
     setLoading(true);
     setError(null);
     try {
+      const headers = await getAdminAuthHeaders(email);
       const res = await fetch('/api/admin/dslink-pay/orders', {
-        headers: { 'x-admin-email': email },
+        headers,
         cache: 'no-store',
       });
       const data = await res.json().catch(() => ({}));
@@ -244,12 +247,12 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
 
     setCreating(true);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch('/api/admin/dslink-pay/requests', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-email': adminEmail.trim(),
-        },
+        headers,
         body: JSON.stringify({
           orderId: selectedOrder.orderId,
           paymentType,
@@ -315,14 +318,14 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
       } else if (action === 'cancel') {
         payload = { reason: reasonInput || 'পেমেন্ট রিকোয়েস্ট DSLink টিম দ্বারা বাতিল করা হয়েছে।' };
       }
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch(
         `/api/admin/dslink-pay/requests/${encodeURIComponent(reqItem.id)}/${action}`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-admin-email': adminEmail.trim(),
-          },
+          headers,
           body: JSON.stringify(payload),
         }
       );
@@ -351,14 +354,14 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
     setNotice(null);
     setBusyId(`deliver-${order.orderId}`);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch(
         `/api/admin/dslink-pay/orders/${encodeURIComponent(order.orderId)}/mark-delivered`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-admin-email': adminEmail.trim(),
-          },
+          headers,
           body: JSON.stringify({
             planId: selectedPlanId,
             billingPeriod,
@@ -391,14 +394,14 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
     setNotice(null);
     setBusyId(`email-${jobId}`);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch(
         `/api/admin/dslink-pay/email-jobs/${encodeURIComponent(jobId)}/retry`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-admin-email': adminEmail.trim(),
-          },
+          headers,
         }
       );
       const data = await res.json().catch(() => ({}));
@@ -424,14 +427,14 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
     const key = `invoice-${orderId}-${opts?.resendOnly ? 'resend' : 'issue'}`;
     setBusyId(key);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch(
         `/api/admin/dslink-pay/orders/${encodeURIComponent(orderId)}/issue-invoice`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-admin-email': adminEmail.trim(),
-          },
+          headers,
           body: JSON.stringify({
             resendOnly: Boolean(opts?.resendOnly),
             ...(opts?.revision ? { revision: opts.revision } : {}),
@@ -461,14 +464,14 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
     setNotice(null);
     setBusyId(`confirm-order-${orderId}`);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch(
         `/api/admin/dslink-pay/orders/${encodeURIComponent(orderId)}/confirm`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-admin-email': adminEmail.trim(),
-          },
+          headers,
         }
       );
       const data = await res.json().catch(() => ({}));
@@ -498,14 +501,14 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
     setNotice(null);
     setUpdatingQuote(true);
     try {
+      const headers = await getAdminAuthHeaders(adminEmail.trim(), {
+        'Content-Type': 'application/json',
+      });
       const res = await fetch(
         `/api/admin/dslink-pay/orders/${encodeURIComponent(selectedOrder.orderId)}`,
         {
           method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-admin-email': adminEmail.trim(),
-          },
+          headers,
           body: JSON.stringify({
             totalAmount: parsedTotal,
             reason: quoteReasonInput.trim() || 'Finalized quote updated by DSLink staff',

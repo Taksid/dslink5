@@ -33,7 +33,7 @@ export default async function handler(req: any, res: any) {
     const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-4-hydrogen",
       contents: [
         {
           inlineData: {

@@ -171,12 +171,33 @@ export default function AdminSubscriberBillingPanel({
     new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" })
   );
 
+  const [adminJwt, setAdminJwt] = useState(() =>
+    typeof window !== "undefined" ? window.sessionStorage.getItem("dslink_admin_jwt") || "" : ""
+  );
+
+  useEffect(() => {
+    let active = true;
+    import("../lib/supabaseBrowser")
+      .then(({ supabaseBrowser }) => supabaseBrowser?.auth.getSession())
+      .then((res) => {
+        const token = res?.data?.session?.access_token;
+        if (active && token) {
+          setAdminJwt(token);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const adminHeaders = useMemo(
     () => ({
       "Content-Type": "application/json",
       "x-admin-email": adminEmail || "taksidwalid150@gmail.com",
+      ...(adminJwt ? { Authorization: `Bearer ${adminJwt}` } : {}),
     }),
-    [adminEmail]
+    [adminEmail, adminJwt]
   );
 
   const fetchOverview = useCallback(

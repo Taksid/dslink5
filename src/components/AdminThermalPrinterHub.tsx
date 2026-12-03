@@ -1,5 +1,6 @@
 // @ts-nocheck
 import React, { useState, useEffect, useRef } from "react";
+import { getAdminAuthHeaders } from "../lib/supabaseBrowser";
 import {
   Printer,
   FileText,
@@ -80,8 +81,7 @@ export const AdminThermalPrinterHub: React.FC<AdminThermalPrinterHubProps> = ({
       (typeof window !== "undefined" ? window.localStorage.getItem("dslink_admin_email") || "" : "");
     setLoadingData(true);
     try {
-      const headers: Record<string, string> = { Accept: "application/json" };
-      if (emailHeader) headers["x-admin-email"] = emailHeader;
+      const headers = await getAdminAuthHeaders(emailHeader);
       const res = await fetch("/api/admin/overview", { headers, cache: "no-store" });
       const text = await res.text();
       let data: any = null;
@@ -234,8 +234,9 @@ export const AdminThermalPrinterHub: React.FC<AdminThermalPrinterHubProps> = ({
         includeQrCode,
       };
 
-      const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
-      if (emailHeader) headers["x-admin-email"] = emailHeader;
+      const headers = await getAdminAuthHeaders(emailHeader, {
+        "Content-Type": "application/json",
+      });
 
       const res = await fetch("/api/admin/invoices/create-with-customer", {
         method: "POST",

@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { PRODUCT_MEDIA_REGISTRY } from './productMedia';
+import { getAdminAuthHeaders } from './supabaseBrowser';
 
 export type ProductVariantType =
   | 'bd_residential'
@@ -757,10 +758,9 @@ export async function syncAdminProductPriceToServer(
   meta?: Partial<CentralProductPrice> & { adminEmail?: string }
 ): Promise<CentralPricingSnapshot> {
   const numericPrice = Math.max(0, Math.round(Number(price) || 0));
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (meta?.adminEmail) {
-    headers['x-admin-email'] = meta.adminEmail;
-  }
+  const headers = await getAdminAuthHeaders(meta?.adminEmail, {
+    'Content-Type': 'application/json',
+  });
 
   const res = await fetch(`/api/pricing/${encodeURIComponent(productId)}`, {
     method: 'PUT',
@@ -781,35 +781,9 @@ export async function syncAdminProductPriceToServer(
     return merged;
   }
 
-  // Fallback local sync if server rejects or is offline during preview
-  const next = mergePricingSnapshot({
-    ...livePricingSnapshot,
-    version: livePricingSnapshot.version + 1,
-    updatedAt: new Date().toISOString(),
-    products: {
-      ...livePricingSnapshot.products,
-      [productId]: {
-        ...(livePricingSnapshot.products[productId] || {
-          id: productId,
-          name: meta?.name || productId,
-          nameBn: meta?.name || productId,
-          category: productId.includes('rental') ? 'rental' : 'purchase',
-          price: numericPrice,
-          billingType: productId.includes('rental') ? 'one-time' : 'purchase',
-          codEligible: !productId.includes('rental'),
-          globalDeliveryAvailable: !productId.includes('rental'),
-          description: meta?.description || '',
-          descriptionBn: meta?.description || '',
-          image: '',
-          stock: meta?.stock ?? 20,
-          active: meta?.active ?? true,
-        }),
-        price: numericPrice,
-      },
-    },
-  });
-  broadcastPricingUpdate(next);
-  return next;
+  throw new Error(
+    data?.error || `Failed to save price on server (HTTP ${res.status}).`
+  );
 }
 
 export function formatBdt(amount: number): string {

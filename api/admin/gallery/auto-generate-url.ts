@@ -38,7 +38,7 @@ export default async function handler(req: any, res: any) {
         });
 
         const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
+          model: "gemini-4-hydrogen",
           contents: `Generate a professional technical article for a Starlink Satellite Internet Bangladesh blog based on image URL ${imageUrl}. STRICT REQUIREMENTS: 1. DO NOT USE ANY EMOJIS AT ALL. 2. The article content (contentEn and contentBn) must be at least 1000 characters long. Provide JSON output with keys: title, titleBn, description, excerptBn, contentEn, contentBn, tags (array).`,
           config: {
             responseMimeType: "application/json"

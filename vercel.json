@@ -111,7 +111,7 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 30,
-      "includeFiles": "{dist/server.cjs,public/assets/brand/**,public/assets/payments/**}"
+      "includeFiles": "{api/_server.cjs,dist/server.cjs,public/assets/brand/**,public/assets/payments/**}"
     },
     "api/geo.ts": {
       "maxDuration": 15
@@ -252,7 +252,7 @@
       "destination": "/api/index?__api_path=$1"
     },
     {
-      "source": "/((?!api/|assets/|sw\\.js$|workbox-|manifest\\.json$|retailer-manifest\\.json$|offline\\.html$|robots\\.txt$|sitemap\\.xml$|favicon|apple-touch-icon|google2d34e96e89254a29\\.html$|.*\\.(?:ico|png|jpg|jpeg|webp|svg|css|js|map|txt|xml|pdf|json)).*)",
+      "source": "/((?!api/|assets/|sw\\.js$|workbox-|manifest\\.json$|retailer-manifest\\.json$|offline\\.html$|robots\\.txt$|sitemap\\.xml$|favicon|apple-touch-icon|google2d34e96e89254a29\\.html$|.*\\.ico$|.*\\.png$|.*\\.jpg$|.*\\.jpeg$|.*\\.webp$|.*\\.svg$|.*\\.css$|.*\\.js$|.*\\.map$|.*\\.txt$|.*\\.xml$|.*\\.pdf$|.*\\.json$).*)",
       "destination": "/index.html"
     }
   ]
