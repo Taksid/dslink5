@@ -439,23 +439,23 @@
     },
     {
       "source": "/retailer",
-      "destination": "/index.html"
+      "destination": "/index"
     },
     {
       "source": "/retailer/((?!api/|assets/).*)",
-      "destination": "/index.html"
+      "destination": "/index"
     },
     {
       "source": "/sub",
-      "destination": "/index.html"
+      "destination": "/index"
     },
     {
       "source": "/sub/((?!api/|assets/).*)",
-      "destination": "/index.html"
+      "destination": "/index"
     },
     {
       "source": "/((?!api/|retailer/api/|sub/api/|assets/|sw\\.js$|workbox-|manifest\\.json$|retailer-manifest\\.json$|offline\\.html$|robots\\.txt$|sitemap\\.xml$|favicon|apple-touch-icon|google2d34e96e89254a29\\.html$|.*\\.ico$|.*\\.png$|.*\\.jpg$|.*\\.jpeg$|.*\\.webp$|.*\\.svg$|.*\\.css$|.*\\.js$|.*\\.map$|.*\\.txt$|.*\\.xml$|.*\\.pdf$|.*\\.json$).*)",
-      "destination": "/index.html"
+      "destination": "/index"
     }
   ]
 }

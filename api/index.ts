@@ -1,33 +1,12 @@
 import { createRequire } from 'module';
 import crypto from 'crypto';
 import path from 'path';
-import fs from 'fs';
-import { fileURLToPath } from 'url';
-
-// Static runtime references ensure @vercel/nft bundles every node_modules package
-// required by the pre-compiled esbuild server bundle (--packages=external).
-import express from 'express';
-import { GoogleGenAI } from '@google/genai';
-import { Resend } from 'resend';
-import { createClient } from '@supabase/supabase-js';
-import Stripe from 'stripe';
-import PDFDocument from 'pdfkit';
-
-export const SERVERLESS_EXTERNAL_RUNTIME_REFS = [
-  express,
-  GoogleGenAI,
-  Resend,
-  createClient,
-  Stripe,
-  PDFDocument,
-] as const;
 
 // Ensure server.cjs knows it is running inside a serverless runtime before module load
 if (!process.env.VERCEL) {
   process.env.VERCEL = '1';
 }
 
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const requireFn = createRequire(import.meta.url);
 
 let cachedServerModule: { default?: any; app?: any; serverReady?: Promise<any> } | null = null;
@@ -50,24 +29,11 @@ function extractSafeMissingModule(message: string): string | undefined {
 function loadBundledServer() {
   if (cachedServerModule) return cachedServerModule;
 
-  const candidates = [
-    path.resolve(currentDir, '_server.cjs'),
-    path.resolve(process.cwd(), 'api', '_server.cjs'),
-    path.resolve(process.cwd(), 'dist', 'server.cjs'),
-    path.resolve(currentDir, '..', 'dist', 'server.cjs'),
-    path.resolve(currentDir, 'dist', 'server.cjs'),
-  ];
-
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
-      cachedServerModule = requireFn(candidate);
-      return cachedServerModule!;
-    }
-  }
-
-  throw new Error(
-    `Bundled Express server (_server.cjs / dist/server.cjs) not found.`
-  );
+  // Keep this a literal require: Node File Trace must follow the generated CJS
+  // bundle and its require-condition dependencies, not only ESM imports here.
+  // `npm run build` always writes this sibling before Vercel packages functions.
+  cachedServerModule = requireFn('./_server.cjs');
+  return cachedServerModule!;
 }
 
 export default async function handler(req: any, res: any) {
