@@ -3247,6 +3247,11 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
             );
             return res.end();
           } catch (err: any) {
+            // Do not log provider messages/URLs: they can contain request data.
+            console.error('[DSLink AI Chat] Gemini streaming request failed:', {
+              status: Number.isFinite(Number(err?.status)) ? Number(err.status) : null,
+              timedOut: err?.message === 'GEMINI_STREAM_TIMEOUT',
+            });
             if (!res.headersSent) {
               return res.status(503).json({
                 success: false,
