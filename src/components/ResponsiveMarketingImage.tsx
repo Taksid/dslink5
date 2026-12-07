@@ -8,6 +8,7 @@ import {
 } from '../lib/marketingMedia';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import { buildLocalePath } from '../lib/localeRouting';
+import { useViewMode } from '../lib/viewMode';
 
 interface ResponsiveMarketingImageProps {
   mediaKey: MarketingImageKey;
@@ -301,6 +302,7 @@ export const StorefrontHeroOverlaySlider: React.FC<StorefrontHeroOverlaySliderPr
   className = '',
 }) => {
   const { language } = useGeoLanguage();
+  const { isForcedMobileOnDesktop } = useViewMode();
   const [activeIndex, setActiveIndex] = useState(0);
   const [loadedIndices, setLoadedIndices] = useState<Record<number, boolean>>({ 0: true });
   const [fallbackSlides, setFallbackSlides] = useState<Record<number, boolean>>({});
@@ -475,36 +477,69 @@ export const StorefrontHeroOverlaySlider: React.FC<StorefrontHeroOverlaySliderPr
         />
 
         {/* In-Banner HTML Overlay positioned in the verified upper-left negative space */}
-        <div className="absolute inset-0 z-30 flex items-start justify-start p-2.5 min-[375px]:p-3.5 sm:p-7 md:p-9 lg:p-12 pointer-events-none">
+        <div
+          className={`absolute inset-0 z-30 flex items-start justify-start pointer-events-none ${
+            isForcedMobileOnDesktop
+              ? 'p-3'
+              : 'p-2.5 min-[375px]:p-3.5 sm:p-7 md:p-9 lg:p-12'
+          }`}
+        >
           <div
-            className={`${zoneMeta.maxWidthClass} pointer-events-auto space-y-1 min-[375px]:space-y-1.5 sm:space-y-3 lg:space-y-4 transition-all duration-300`}
+            className={`${
+              isForcedMobileOnDesktop ? 'max-w-[58%] space-y-1.5' : `${zoneMeta.maxWidthClass} space-y-1 min-[375px]:space-y-1.5 sm:space-y-3 lg:space-y-4`
+            } pointer-events-auto transition-all duration-300`}
           >
             <h1
               id="home-hero-heading"
-              className="text-[13px] min-[360px]:text-[15px] min-[420px]:text-[17px] sm:text-3xl md:text-4xl lg:text-[2.65rem] font-extrabold text-white tracking-tight leading-[1.12] sm:leading-[1.12] text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]"
+              className={`${
+                isForcedMobileOnDesktop
+                  ? 'text-[16px] leading-[1.14]'
+                  : 'text-[13px] min-[360px]:text-[15px] min-[420px]:text-[17px] sm:text-3xl md:text-4xl lg:text-[2.65rem] leading-[1.12] sm:leading-[1.12]'
+              } font-extrabold text-white tracking-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]`}
             >
               {heroCopy.headline}
             </h1>
 
-            <p className="text-[10px] min-[375px]:text-[11px] min-[430px]:text-xs sm:text-sm md:text-base lg:text-[17px] text-slate-100/95 max-w-[38ch] leading-[1.28] sm:leading-relaxed line-clamp-2 sm:line-clamp-none drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
+            <p
+              className={`${
+                isForcedMobileOnDesktop
+                  ? 'text-[11px] leading-[1.28] line-clamp-2'
+                  : 'text-[10px] min-[375px]:text-[11px] min-[430px]:text-xs sm:text-sm md:text-base lg:text-[17px] leading-[1.28] sm:leading-relaxed line-clamp-2 sm:line-clamp-none'
+              } text-slate-100/95 max-w-[38ch] drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]`}
+            >
               {heroCopy.description}
             </p>
 
-            <div className="pt-0.5 sm:pt-1.5 flex flex-wrap items-center gap-1.5 sm:gap-3">
+            <div
+              className={`flex flex-wrap items-center ${
+                isForcedMobileOnDesktop ? 'pt-0.5 gap-1.5' : 'pt-0.5 sm:pt-1.5 gap-1.5 sm:gap-3'
+              }`}
+            >
               <a
                 href={hrefFor('/kits')}
                 onClick={(e) => handleLinkClick(e, '/kits')}
                 data-testid="hero-cta-kits"
-                className="inline-flex items-center justify-center gap-1 sm:gap-2 px-2.5 py-1 min-[390px]:px-3 min-[390px]:py-1.5 sm:min-h-[44px] sm:px-5 sm:py-2.5 rounded-md sm:rounded-lg bg-cyan-400 hover:bg-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#04070c] text-[#04131a] font-bold text-[10.5px] min-[390px]:text-xs sm:text-sm transition-colors whitespace-nowrap shadow-lg shadow-black/40"
+                className={`inline-flex items-center justify-center rounded-md bg-cyan-400 hover:bg-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#04070c] text-[#04131a] font-bold transition-colors whitespace-nowrap shadow-lg shadow-black/40 ${
+                  isForcedMobileOnDesktop
+                    ? 'gap-1 px-2.5 py-1.5 text-[11px]'
+                    : 'gap-1 sm:gap-2 px-2.5 py-1 min-[390px]:px-3 min-[390px]:py-1.5 sm:min-h-[44px] sm:px-5 sm:py-2.5 sm:rounded-lg text-[10.5px] min-[390px]:text-xs sm:text-sm'
+                }`}
               >
                 <span>{heroCopy.primaryCta}</span>
-                <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+                <ArrowRight
+                  className={isForcedMobileOnDesktop ? 'w-3 h-3 shrink-0' : 'w-3 h-3 sm:w-4 sm:h-4 shrink-0'}
+                  aria-hidden="true"
+                />
               </a>
               <a
                 href={hrefFor('/rental')}
                 onClick={(e) => handleLinkClick(e, '/rental')}
                 data-testid="hero-cta-rental"
-                className="inline-flex items-center justify-center gap-1 sm:gap-2 px-2.5 py-1 min-[390px]:px-3 min-[390px]:py-1.5 sm:min-h-[44px] sm:px-5 sm:py-2.5 rounded-md sm:rounded-lg border border-white/35 bg-[#04070c]/75 backdrop-blur-sm hover:bg-[#04070c]/95 hover:border-cyan-300/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 text-white font-semibold text-[10.5px] min-[390px]:text-xs sm:text-sm transition-colors whitespace-nowrap shadow-lg shadow-black/40"
+                className={`inline-flex items-center justify-center rounded-md border border-white/35 bg-[#04070c]/75 backdrop-blur-sm hover:bg-[#04070c]/95 hover:border-cyan-300/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 text-white font-semibold transition-colors whitespace-nowrap shadow-lg shadow-black/40 ${
+                  isForcedMobileOnDesktop
+                    ? 'gap-1 px-2.5 py-1.5 text-[11px]'
+                    : 'gap-1 sm:gap-2 px-2.5 py-1 min-[390px]:px-3 min-[390px]:py-1.5 sm:min-h-[44px] sm:px-5 sm:py-2.5 sm:rounded-lg text-[10.5px] min-[390px]:text-xs sm:text-sm'
+                }`}
               >
                 <span>{heroCopy.secondaryCta}</span>
               </a>

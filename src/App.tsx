@@ -1,29 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { PromosCheckoutPage } from './pages/PromosCheckout';
-import { RedPolicyAlertPage } from './pages/RedPolicyAlert';
-import { PriceSyndicateAlertPage } from './pages/PriceSyndicateAlert';
-import { RentalPlanPage } from './pages/RentalPlan';
-import { RentalPolicyPage } from './pages/RentalPolicy';
-import { LegalCenterPage } from './pages/LegalCenter';
-import { LegalPolicyDetailPage } from './pages/LegalPolicyDetail';
-import { WarrantyPortalPage } from './pages/WarrantyPortal';
-import { RoamingGuaranteePage } from './pages/RoamingGuaranteePage';
-import { WorldwideDeliveryPage } from './pages/WorldwideDeliveryPage';
-import { CartCheckoutPage } from './pages/CartCheckoutPage';
-import { AdminGlobalHubPage } from './pages/AdminGlobalHub';
-import { RetailerPublicPage } from './pages/RetailerPublicPage';
-import { RetailerPortalPage } from './pages/RetailerPortalPage';
-import { KitsCatalogPage } from './pages/KitsCatalogPage';
-import { KitDetailPage } from './pages/KitDetailPage';
-import { DSLinkPayPage } from './pages/DSLinkPayPage';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { StorefrontHomePage } from './pages/StorefrontHomePage';
-import BillingPolicyPage from './pages/BillingPolicyPage';
-import SubscriberInvoiceViewPage from './pages/SubscriberInvoiceViewPage';
-import TopUpStarlinkPage from './pages/TopUpStarlinkPage';
-import { OrderCanceledPage } from './pages/OrderCanceledPage';
-import { TrackOrderPage } from './pages/TrackOrderPage';
-import { KnowledgeBaseFaqPage } from './pages/KnowledgeBaseFaqPage';
-import { CompanyProfilePage } from './pages/CompanyProfilePage';
 import { DSLinkAIChatWidget } from './components/DSLinkAIChatWidget';
 import {
   buildCountryRetailerPath,
@@ -36,6 +12,9 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { Preloader3D } from './components/Preloader3D';
 import { SiteHeader } from './components/SiteHeader';
 import { Footer } from './components/Footer';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { ViewModeBar } from './components/ViewModeBar';
+import { useViewMode } from './lib/viewMode';
 import { useIpGeolocationLanguage } from './hooks/useIpGeolocationLanguage';
 import {
   GSC_VERIFICATION_CODE,
@@ -51,6 +30,93 @@ import './lib/pricingConfig';
 import './lib/shippingConfig';
 import './lib/currencyConfig';
 import './lib/cartStore';
+
+// Code-split secondary pages so mobile screens download a lightweight initial bundle on first load
+const PromosCheckoutPage = lazy(() =>
+  import('./pages/PromosCheckout').then((m) => ({ default: m.PromosCheckoutPage }))
+);
+const RedPolicyAlertPage = lazy(() =>
+  import('./pages/RedPolicyAlert').then((m) => ({ default: m.RedPolicyAlertPage }))
+);
+const PriceSyndicateAlertPage = lazy(() =>
+  import('./pages/PriceSyndicateAlert').then((m) => ({ default: m.PriceSyndicateAlertPage }))
+);
+const RentalPlanPage = lazy(() =>
+  import('./pages/RentalPlan').then((m) => ({ default: m.RentalPlanPage }))
+);
+const RentalPolicyPage = lazy(() =>
+  import('./pages/RentalPolicy').then((m) => ({ default: m.RentalPolicyPage }))
+);
+const LegalCenterPage = lazy(() =>
+  import('./pages/LegalCenter').then((m) => ({ default: m.LegalCenterPage }))
+);
+const LegalPolicyDetailPage = lazy(() =>
+  import('./pages/LegalPolicyDetail').then((m) => ({ default: m.LegalPolicyDetailPage }))
+);
+const WarrantyPortalPage = lazy(() =>
+  import('./pages/WarrantyPortal').then((m) => ({ default: m.WarrantyPortalPage }))
+);
+const RoamingGuaranteePage = lazy(() =>
+  import('./pages/RoamingGuaranteePage').then((m) => ({ default: m.RoamingGuaranteePage }))
+);
+const WorldwideDeliveryPage = lazy(() =>
+  import('./pages/WorldwideDeliveryPage').then((m) => ({ default: m.WorldwideDeliveryPage }))
+);
+const CartCheckoutPage = lazy(() =>
+  import('./pages/CartCheckoutPage').then((m) => ({ default: m.CartCheckoutPage }))
+);
+const AdminGlobalHubPage = lazy(() =>
+  import('./pages/AdminGlobalHub').then((m) => ({ default: m.AdminGlobalHubPage }))
+);
+const RetailerPublicPage = lazy(() =>
+  import('./pages/RetailerPublicPage').then((m) => ({ default: m.RetailerPublicPage }))
+);
+const RetailerPortalPage = lazy(() =>
+  import('./pages/RetailerPortalPage').then((m) => ({ default: m.RetailerPortalPage }))
+);
+const KitsCatalogPage = lazy(() =>
+  import('./pages/KitsCatalogPage').then((m) => ({ default: m.KitsCatalogPage }))
+);
+const KitDetailPage = lazy(() =>
+  import('./pages/KitDetailPage').then((m) => ({ default: m.KitDetailPage }))
+);
+const DSLinkPayPage = lazy(() =>
+  import('./pages/DSLinkPayPage').then((m) => ({ default: m.DSLinkPayPage }))
+);
+const BillingPolicyPage = lazy(() => import('./pages/BillingPolicyPage'));
+const SubscriberInvoiceViewPage = lazy(() => import('./pages/SubscriberInvoiceViewPage'));
+const TopUpStarlinkPage = lazy(() => import('./pages/TopUpStarlinkPage'));
+const OrderCanceledPage = lazy(() =>
+  import('./pages/OrderCanceledPage').then((m) => ({ default: m.OrderCanceledPage }))
+);
+const TrackOrderPage = lazy(() =>
+  import('./pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage }))
+);
+const KnowledgeBaseFaqPage = lazy(() =>
+  import('./pages/KnowledgeBaseFaqPage').then((m) => ({ default: m.KnowledgeBaseFaqPage }))
+);
+const CompanyProfilePage = lazy(() =>
+  import('./pages/CompanyProfilePage').then((m) => ({ default: m.CompanyProfilePage }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Loading page"
+      className="min-h-[100dvh] w-full flex flex-col items-center justify-center bg-[#04070c] text-slate-100 select-none"
+    >
+      <div
+        aria-hidden="true"
+        className="w-8 h-8 rounded-full border-[2.5px] border-slate-800 border-t-cyan-400 animate-spin"
+      />
+      <div className="mt-3.5 text-xs font-bold tracking-[0.22em] uppercase text-slate-200">
+        DEVSPARK <span className="text-cyan-400">LINK</span>
+      </div>
+    </div>
+  );
+}
 
 /**
  * BrandingFixer: Enforces official DEVSPARK LINK / DSLINK / DEV SPARK SOFT LIMITED
@@ -122,12 +188,18 @@ function BrandingFixer() {
 
 export default function App() {
   const { language } = useIpGeolocationLanguage();
+  const { mode: viewMode, isForcedMobileOnDesktop } = useViewMode();
   const [currentPath, setCurrentPath] = useState(
     typeof window !== 'undefined' ? window.location.pathname : '/'
   );
   const [, setCurrentSearch] = useState(
     typeof window !== 'undefined' ? window.location.search : ''
   );
+  const [isPreloadingPage, setIsPreloadingPage] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const p = window.location.pathname || '/';
+    return !/^\/(pay|invoice)(\/|$)/i.test(p);
+  });
 
   const retailerPublicRoute = parsePublicRetailerRoute(currentPath);
   const parsedRoute = parseLocalePath(currentPath);
@@ -178,6 +250,16 @@ export default function App() {
         ? targetUrl.slice(queryPartIndex, hashPartIndex >= 0 && hashPartIndex > queryPartIndex ? hashPartIndex : undefined)
         : '';
 
+    if (
+      cleanPathname !== currentPath &&
+      !/^\/(pay|invoice)(\/|$)/i.test(cleanPathname)
+    ) {
+      if (typeof document !== 'undefined') {
+        document.documentElement.classList.add('ds-preloading');
+      }
+      setIsPreloadingPage(true);
+    }
+
     window.history.pushState({}, '', targetUrl);
     setCurrentPath(cleanPathname);
     setCurrentSearch(cleanSearch);
@@ -212,6 +294,10 @@ export default function App() {
         const pathChanged = path !== lastPath;
         lastPath = path;
         lastSearch = search;
+        if (pathChanged && !/^\/(pay|invoice)(\/|$)/i.test(path)) {
+          document.documentElement.classList.add('ds-preloading');
+          setIsPreloadingPage(true);
+        }
         setCurrentPath(path);
         setCurrentSearch(search);
         if (pathChanged) {
@@ -220,7 +306,71 @@ export default function App() {
       }
     };
 
+    const handleDocumentLinkClick = (e: MouseEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.button !== 0 ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        e.altKey
+      ) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const anchor = target?.closest?.('a') as HTMLAnchorElement | null;
+      if (!anchor) return;
+      if (
+        anchor.target &&
+        anchor.target.toLowerCase() !== '_self'
+      ) {
+        return;
+      }
+      if (anchor.hasAttribute('download')) return;
+      const rawHref = anchor.getAttribute('href') || '';
+      if (
+        !rawHref ||
+        rawHref.startsWith('#') ||
+        rawHref.startsWith('mailto:') ||
+        rawHref.startsWith('tel:') ||
+        rawHref.startsWith('javascript:')
+      ) {
+        return;
+      }
+      try {
+        const url = new URL(anchor.href, window.location.origin);
+        if (url.origin !== window.location.origin) return;
+        if (
+          url.pathname.startsWith('/api/') ||
+          url.pathname.startsWith('/assets/') ||
+          /\.(pdf|png|jpg|jpeg|webp|svg|ico|xml|txt|json)$/i.test(url.pathname)
+        ) {
+          return;
+        }
+        if (
+          url.pathname === window.location.pathname &&
+          url.search === window.location.search &&
+          url.hash
+        ) {
+          return;
+        }
+        e.preventDefault();
+        if (
+          url.pathname !== window.location.pathname &&
+          !/^\/(pay|invoice)(\/|$)/i.test(url.pathname)
+        ) {
+          document.documentElement.classList.add('ds-preloading');
+          setIsPreloadingPage(true);
+        }
+        window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
+        handleLocationChange();
+      } catch {
+        // Ignore malformed hrefs
+      }
+    };
+
     window.addEventListener('popstate', handleLocationChange);
+    document.addEventListener('click', handleDocumentLinkClick);
 
     const originalPushState = history.pushState;
     const originalReplaceState = history.replaceState;
@@ -239,6 +389,7 @@ export default function App() {
 
     return () => {
       window.removeEventListener('popstate', handleLocationChange);
+      document.removeEventListener('click', handleDocumentLinkClick);
       history.pushState = originalPushState;
       history.replaceState = originalReplaceState;
       clearInterval(interval);
@@ -542,156 +693,199 @@ export default function App() {
     normalizedPath.startsWith('/admin/') ||
     normalizedPath.startsWith('/checkout');
 
+  const showMobileBottomNav =
+    viewMode !== 'pc' &&
+    !Boolean(payToken) &&
+    !isPayRootRoute &&
+    !Boolean(subscriberInvoiceId) &&
+    !isAdminGlobalRoute &&
+    !normalizedPath.startsWith('/admin/') &&
+    !isRetailerPortalRoute &&
+    !isUnifiedSupportRoute &&
+    !isTopUpStarlinkRoute;
+
   return (
     <>
-      <Preloader3D disabled={Boolean(subscriberInvoiceId)} />
+      <Preloader3D
+        disabled={Boolean(subscriberInvoiceId) || Boolean(payToken) || isPayRootRoute}
+        routeKey={normalizedPath}
+        onLoadingChange={setIsPreloadingPage}
+      />
       <BrandingFixer />
-      <OfflineIndicator />
-      {!payToken && !isPayRootRoute && !isAdminGlobalRoute && !isUnifiedSupportRoute && (
-        <OrderConfirmedPopup onNavigate={navigateTo} />
-      )}
-      {!hideFloatingPwaButton && <PWAInstallButton variant="floating" />}
-      {!payToken && !isPayRootRoute && !subscriberInvoiceId && !isUnifiedSupportRoute && (
-        <DSLinkAIChatWidget mode="widget" onNavigate={navigateTo} />
-      )}
-      {!isKnownCurrentRoute ? (
-        <div className="min-h-screen bg-[#04070c] text-slate-100 flex flex-col">
-          <SiteHeader onNavigate={navigateTo} />
-          <main
-            id="main-content"
-            className="flex-1 max-w-3xl mx-auto w-full px-4 sm:px-6 py-16 sm:py-24 flex flex-col justify-center space-y-6"
-          >
-            <span className="inline-flex w-fit items-center px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-xs font-mono font-bold uppercase tracking-wider">
-              HTTP 404 · Not Found
-            </span>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-              Page Not Found (404)
-            </h1>
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
-              The page you requested could not be found on DevSpark Link (DSLink). Explore our Starlink kits, rental offer, or return to the homepage.
-            </p>
-            <div className="flex flex-wrap gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => navigateTo('/')}
-                className="min-h-[44px] px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-sm transition-colors cursor-pointer"
-              >
-                Back to Homepage
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo('/kits')}
-                className="min-h-[44px] px-5 py-2.5 rounded-lg bg-[#0b0f17] hover:bg-slate-800 border border-slate-600 text-white font-semibold text-sm transition-colors cursor-pointer"
-              >
-                Browse Starlink Kits
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo('/rental')}
-                className="min-h-[44px] px-5 py-2.5 rounded-lg bg-[#0b0f17] hover:bg-slate-800 border border-slate-600 text-slate-200 font-semibold text-sm transition-colors cursor-pointer"
-              >
-                Starlink Rental Kit
-              </button>
-            </div>
-          </main>
-          <Footer />
-        </div>
-      ) : isPublicRetailerRoute && retailerPublicRoute ? (
-        <RetailerPublicPage
-          mode={retailerPublicRoute.kind === 'country' ? 'country' : 'worldwide'}
-          countrySlug={retailerPublicRoute.country?.slug}
-          lang={retailerPublicRoute.lang}
-          onNavigate={navigateTo}
-        />
-      ) : isRetailerPortalRoute ? (
-        <RetailerPortalPage
-          initialView={retailerPortalInitialView}
-          onNavigate={navigateTo}
-        />
-      ) : isLegalCenterRoute ? (
-        <LegalCenterPage
-          onNavigate={navigateTo}
-          onBackToMainSite={() => navigateTo('/')}
-        />
-      ) : isCompanyProfileRoute ? (
-        <CompanyProfilePage
-          onNavigate={navigateTo}
-          onBackToMainSite={() => navigateTo('/')}
-        />
-      ) : legalSubSlug ? (
-        <LegalPolicyDetailPage
-          slug={legalSubSlug}
-          onNavigate={navigateTo}
-          onBackToMainSite={() => navigateTo('/')}
-        />
-      ) : isWarrantyRoute ? (
-        <WarrantyPortalPage onNavigate={navigateTo} />
-      ) : isRoamingRoute ? (
-        <RoamingGuaranteePage initialSection="roaming" onNavigate={navigateTo} />
-      ) : isRefundRoute ? (
-        <RoamingGuaranteePage initialSection="refund" onNavigate={navigateTo} />
-      ) : isWorldwideDeliveryRoute ? (
-        <WorldwideDeliveryPage regionMode="global" onNavigate={navigateTo} />
-      ) : isBangladeshRoute ? (
-        <WorldwideDeliveryPage regionMode="bangladesh" onNavigate={navigateTo} />
-      ) : isMyanmarRoute ? (
-        <WorldwideDeliveryPage regionMode="myanmar" onNavigate={navigateTo} />
-      ) : isCartRoute ? (
-        <CartCheckoutPage onNavigate={navigateTo} />
-      ) : payToken !== null || isPayRootRoute ? (
-        <DSLinkPayPage token={payToken || ''} onNavigate={navigateTo} />
-      ) : isKitsCatalogRoute ? (
-        <KitsCatalogPage
-          onNavigate={navigateTo}
-          onBackToMainSite={() => navigateTo('/')}
-        />
-      ) : kitDetailProductId ? (
-        <KitDetailPage
-          productId={kitDetailProductId}
-          onNavigate={navigateTo}
-          onBackToMainSite={() => navigateTo('/')}
-        />
-      ) : isAdminGlobalRoute ? (
-        <AdminGlobalHubPage onNavigate={navigateTo} />
-      ) : isUnifiedSupportRoute ? (
-        <DSLinkAIChatWidget mode="page" onNavigate={navigateTo} />
-      ) : isKnowledgeBaseFaqRoute ? (
-        <KnowledgeBaseFaqPage onNavigate={navigateTo} />
-      ) : isRentalPolicyRoute ? (
-        <RentalPolicyPage
-          onBackToMainSite={() => navigateTo('/')}
-        />
-      ) : isRentalRoute ? (
-        <RentalPlanPage
-          onNavigate={navigateTo}
-          onBackToMainSite={() => navigateTo('/')}
-        />
-      ) : isPriceSyndicateRoute ? (
-        <PriceSyndicateAlertPage
-          onBackToMainSite={() => navigateTo('/')}
-        />
-      ) : isRedPolicyRoute ? (
-        <RedPolicyAlertPage
-          onBackToMainSite={() => navigateTo('/')}
-        />
-      ) : isTopUpStarlinkRoute ? (
-        <TopUpStarlinkPage />
-      ) : isOrderCanceledRoute ? (
-        <OrderCanceledPage onNavigate={navigateTo} />
-      ) : isTrackOrderRoute ? (
-        <TrackOrderPage onNavigate={navigateTo} onBackToMainSite={() => navigateTo('/')} />
-      ) : isBillingPolicyRoute ? (
-        <BillingPolicyPage />
-      ) : subscriberInvoiceId ? (
-        <SubscriberInvoiceViewPage invoiceId={subscriberInvoiceId} />
-      ) : isPromoRoute ? (
-        <PromosCheckoutPage
-          onNavigate={navigateTo}
-          onBackToMainSite={() => navigateTo('/')}
-        />
-      ) : (
-        <StorefrontHomePage onNavigate={navigateTo} />
-      )}
+      <ViewModeBar />
+      <OfflineIndicator hasMobileBottomNav={showMobileBottomNav} />
+      <div
+        className={`transition-opacity duration-200 ease-out ${
+          isPreloadingPage ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        } ${
+          isForcedMobileOnDesktop
+            ? 'max-w-[430px] mx-auto min-h-[100dvh] border-x border-slate-800/90 shadow-2xl shadow-black/70 bg-[#04070c] relative'
+            : ''
+        } ${
+          showMobileBottomNav
+            ? isForcedMobileOnDesktop
+              ? 'pb-[calc(4rem+env(safe-area-inset-bottom,0px))]'
+              : 'pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0'
+            : ''
+        }`}
+      >
+        {!payToken && !isPayRootRoute && !isAdminGlobalRoute && !isUnifiedSupportRoute && (
+          <OrderConfirmedPopup onNavigate={navigateTo} />
+        )}
+        {!hideFloatingPwaButton && (
+          <PWAInstallButton variant="floating" hasMobileBottomNav={showMobileBottomNav} />
+        )}
+        {!payToken && !isPayRootRoute && !subscriberInvoiceId && !isUnifiedSupportRoute && (
+          <DSLinkAIChatWidget
+            mode="widget"
+            onNavigate={navigateTo}
+            hasMobileBottomNav={showMobileBottomNav}
+          />
+        )}
+        <Suspense fallback={<RouteLoadingFallback />}>
+        {!isKnownCurrentRoute ? (
+          <div className="min-h-screen bg-[#04070c] text-slate-100 flex flex-col">
+            <SiteHeader onNavigate={navigateTo} />
+            <main
+              id="main-content"
+              className="flex-1 max-w-3xl mx-auto w-full px-4 sm:px-6 py-16 sm:py-24 flex flex-col justify-center space-y-6"
+            >
+              <span className="inline-flex w-fit items-center px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-xs font-mono font-bold uppercase tracking-wider">
+                HTTP 404 · Not Found
+              </span>
+              <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+                Page Not Found (404)
+              </h1>
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
+                The page you requested could not be found on DevSpark Link (DSLink). Explore our Starlink kits, rental offer, or return to the homepage.
+              </p>
+              <div className="flex flex-wrap gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/')}
+                  className="min-h-[44px] px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-sm transition-colors cursor-pointer"
+                >
+                  Back to Homepage
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/kits')}
+                  className="min-h-[44px] px-5 py-2.5 rounded-lg bg-[#0b0f17] hover:bg-slate-800 border border-slate-600 text-white font-semibold text-sm transition-colors cursor-pointer"
+                >
+                  Browse Starlink Kits
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('/rental')}
+                  className="min-h-[44px] px-5 py-2.5 rounded-lg bg-[#0b0f17] hover:bg-slate-800 border border-slate-600 text-slate-200 font-semibold text-sm transition-colors cursor-pointer"
+                >
+                  Starlink Rental Kit
+                </button>
+              </div>
+            </main>
+            <Footer />
+          </div>
+        ) : isPublicRetailerRoute && retailerPublicRoute ? (
+          <RetailerPublicPage
+            mode={retailerPublicRoute.kind === 'country' ? 'country' : 'worldwide'}
+            countrySlug={retailerPublicRoute.country?.slug}
+            lang={retailerPublicRoute.lang}
+            onNavigate={navigateTo}
+          />
+        ) : isRetailerPortalRoute ? (
+          <RetailerPortalPage
+            initialView={retailerPortalInitialView}
+            onNavigate={navigateTo}
+          />
+        ) : isLegalCenterRoute ? (
+          <LegalCenterPage
+            onNavigate={navigateTo}
+            onBackToMainSite={() => navigateTo('/')}
+          />
+        ) : isCompanyProfileRoute ? (
+          <CompanyProfilePage
+            onNavigate={navigateTo}
+            onBackToMainSite={() => navigateTo('/')}
+          />
+        ) : legalSubSlug ? (
+          <LegalPolicyDetailPage
+            slug={legalSubSlug}
+            onNavigate={navigateTo}
+            onBackToMainSite={() => navigateTo('/')}
+          />
+        ) : isWarrantyRoute ? (
+          <WarrantyPortalPage onNavigate={navigateTo} />
+        ) : isRoamingRoute ? (
+          <RoamingGuaranteePage initialSection="roaming" onNavigate={navigateTo} />
+        ) : isRefundRoute ? (
+          <RoamingGuaranteePage initialSection="refund" onNavigate={navigateTo} />
+        ) : isWorldwideDeliveryRoute ? (
+          <WorldwideDeliveryPage regionMode="global" onNavigate={navigateTo} />
+        ) : isBangladeshRoute ? (
+          <WorldwideDeliveryPage regionMode="bangladesh" onNavigate={navigateTo} />
+        ) : isMyanmarRoute ? (
+          <WorldwideDeliveryPage regionMode="myanmar" onNavigate={navigateTo} />
+        ) : isCartRoute ? (
+          <CartCheckoutPage onNavigate={navigateTo} />
+        ) : payToken !== null || isPayRootRoute ? (
+          <DSLinkPayPage token={payToken || ''} onNavigate={navigateTo} />
+        ) : isKitsCatalogRoute ? (
+          <KitsCatalogPage
+            onNavigate={navigateTo}
+            onBackToMainSite={() => navigateTo('/')}
+          />
+        ) : kitDetailProductId ? (
+          <KitDetailPage
+            productId={kitDetailProductId}
+            onNavigate={navigateTo}
+            onBackToMainSite={() => navigateTo('/')}
+          />
+        ) : isAdminGlobalRoute ? (
+          <AdminGlobalHubPage onNavigate={navigateTo} />
+        ) : isUnifiedSupportRoute ? (
+          <DSLinkAIChatWidget mode="page" onNavigate={navigateTo} />
+        ) : isKnowledgeBaseFaqRoute ? (
+          <KnowledgeBaseFaqPage onNavigate={navigateTo} />
+        ) : isRentalPolicyRoute ? (
+          <RentalPolicyPage
+            onBackToMainSite={() => navigateTo('/')}
+          />
+        ) : isRentalRoute ? (
+          <RentalPlanPage
+            onNavigate={navigateTo}
+            onBackToMainSite={() => navigateTo('/')}
+          />
+        ) : isPriceSyndicateRoute ? (
+          <PriceSyndicateAlertPage
+            onBackToMainSite={() => navigateTo('/')}
+          />
+        ) : isRedPolicyRoute ? (
+          <RedPolicyAlertPage
+            onBackToMainSite={() => navigateTo('/')}
+          />
+        ) : isTopUpStarlinkRoute ? (
+          <TopUpStarlinkPage />
+        ) : isOrderCanceledRoute ? (
+          <OrderCanceledPage onNavigate={navigateTo} />
+        ) : isTrackOrderRoute ? (
+          <TrackOrderPage onNavigate={navigateTo} onBackToMainSite={() => navigateTo('/')} />
+        ) : isBillingPolicyRoute ? (
+          <BillingPolicyPage />
+        ) : subscriberInvoiceId ? (
+          <SubscriberInvoiceViewPage invoiceId={subscriberInvoiceId} />
+        ) : isPromoRoute ? (
+          <PromosCheckoutPage
+            onNavigate={navigateTo}
+            onBackToMainSite={() => navigateTo('/')}
+          />
+        ) : (
+          <StorefrontHomePage onNavigate={navigateTo} />
+        )}
+        </Suspense>
+        {showMobileBottomNav && (
+          <MobileBottomNav currentPath={normalizedPath} onNavigate={navigateTo} />
+        )}
+      </div>
     </>
   );
 }

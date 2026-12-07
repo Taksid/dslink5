@@ -9,12 +9,15 @@ import {
 import { buildCountryRetailerPath, parsePublicRetailerRoute } from '../data/isoCountries';
 import { DSLinkLogo } from './DSLinkLogo';
 import { BrandLogoStrip } from './BrandLogo';
+import { ViewModeSwitcher } from './ViewModeSwitcher';
+import { useViewMode } from '../lib/viewMode';
 
 const FOCUS_RING =
   'focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2';
 
 export function Footer() {
   const { language, setLanguage, t3 } = useGeoLanguage();
+  const { isForcedMobileOnDesktop } = useViewMode();
   const [openMobileGroup, setOpenMobileGroup] = useState<'shop' | 'retailer' | null>(null);
 
   const hrefFor = (path: string) => buildLocalePath(path, language);
@@ -110,11 +113,19 @@ export function Footer() {
       aria-label="Site footer"
       className="mt-16 border-t border-slate-800 bg-[#04070c] text-slate-300 relative overflow-x-clip safe-bottom"
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-20 lg:pb-10">
+      <div className={`max-w-6xl mx-auto px-4 sm:px-6 pt-10 ${isForcedMobileOnDesktop ? 'pb-12' : 'pb-20 lg:pb-10'}`}>
         {/* Main 4-Group Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-y-2 md:gap-y-0 md:gap-x-8 pb-8">
+        <div
+          className={`grid grid-cols-1 ${
+            isForcedMobileOnDesktop ? 'gap-y-2' : 'md:grid-cols-12 gap-y-2 md:gap-y-0 md:gap-x-8'
+          } pb-8`}
+        >
           {/* Group 1: Brand & Support (Always visible first on mobile and desktop) */}
-          <div className="md:col-span-4 min-w-0 space-y-4 pb-6 md:pb-0 border-b border-slate-800/80 md:border-b-0">
+          <div
+            className={`${
+              isForcedMobileOnDesktop ? 'pb-6 border-b border-slate-800/80' : 'md:col-span-4 pb-6 md:pb-0 border-b border-slate-800/80 md:border-b-0'
+            } min-w-0 space-y-4`}
+          >
             <a
               href={hrefFor('/')}
               aria-label="DEVSPARK LINK Home"
@@ -225,9 +236,11 @@ export function Footer() {
           {/* Group 2: Shop & Orders (Expandable on mobile, open column on desktop) */}
           <nav
             aria-label={t3('শপ ও অর্ডার', 'စတိုးနှင့် အမှာစာများ', 'Shop & Orders')}
-            className="md:col-span-3 min-w-0 border-b border-slate-800/80 md:border-b-0"
+            className={`${
+              isForcedMobileOnDesktop ? 'border-b border-slate-800/80' : 'md:col-span-3 border-b border-slate-800/80 md:border-b-0'
+            } min-w-0`}
           >
-            <h3 className="hidden md:block text-sm font-semibold text-white tracking-wide mb-3">
+            <h3 className={`${isForcedMobileOnDesktop ? 'hidden' : 'hidden md:block'} text-sm font-semibold text-white tracking-wide mb-3`}>
               {t3('শপ ও অর্ডার', 'စတိုးနှင့် အမှာစာများ', 'Shop & Orders')}
             </h3>
             <button
@@ -235,7 +248,7 @@ export function Footer() {
               onClick={() => toggleGroup('shop')}
               aria-expanded={openMobileGroup === 'shop'}
               aria-controls="footer-group-shop"
-              className={`md:hidden w-full min-h-[48px] py-3 flex items-center justify-between gap-3 text-left text-sm font-semibold text-white cursor-pointer rounded ${FOCUS_RING}`}
+              className={`${isForcedMobileOnDesktop ? 'flex' : 'md:hidden flex'} w-full min-h-[48px] py-3 items-center justify-between gap-3 text-left text-sm font-semibold text-white cursor-pointer rounded ${FOCUS_RING}`}
             >
               <span>{t3('শপ ও অর্ডার', 'စတိုးနှင့် အမှာစာများ', 'Shop & Orders')}</span>
               <ChevronDown
@@ -249,7 +262,7 @@ export function Footer() {
               id="footer-group-shop"
               className={`${
                 openMobileGroup === 'shop' ? 'block pb-4' : 'hidden'
-              } md:block space-y-1 text-sm text-slate-300`}
+              } ${isForcedMobileOnDesktop ? '' : 'md:block'} space-y-1 text-sm text-slate-300`}
             >
               {shopLinks.map((item) => (
                 <li key={item.href}>
@@ -267,9 +280,11 @@ export function Footer() {
           {/* Group 3: Retailer & Partners (Expandable on mobile, open column on desktop) */}
           <nav
             aria-label={t3('রিটেইলার ও পার্টনার', 'လက်လီနှင့် မိတ်ဖက်များ', 'Retailer & Partners')}
-            className="md:col-span-3 min-w-0 border-b border-slate-800/80 md:border-b-0"
+            className={`${
+              isForcedMobileOnDesktop ? 'border-b border-slate-800/80' : 'md:col-span-3 border-b border-slate-800/80 md:border-b-0'
+            } min-w-0`}
           >
-            <h3 className="hidden md:block text-sm font-semibold text-white tracking-wide mb-3">
+            <h3 className={`${isForcedMobileOnDesktop ? 'hidden' : 'hidden md:block'} text-sm font-semibold text-white tracking-wide mb-3`}>
               {t3('রিটেইলার ও পার্টনার', 'လက်လီနှင့် မိတ်ဖက်များ', 'Retailer & Partners')}
             </h3>
             <button
@@ -277,7 +292,7 @@ export function Footer() {
               onClick={() => toggleGroup('retailer')}
               aria-expanded={openMobileGroup === 'retailer'}
               aria-controls="footer-group-retailer"
-              className={`md:hidden w-full min-h-[48px] py-3 flex items-center justify-between gap-3 text-left text-sm font-semibold text-white cursor-pointer rounded ${FOCUS_RING}`}
+              className={`${isForcedMobileOnDesktop ? 'flex' : 'md:hidden flex'} w-full min-h-[48px] py-3 items-center justify-between gap-3 text-left text-sm font-semibold text-white cursor-pointer rounded ${FOCUS_RING}`}
             >
               <span>{t3('রিটেইলার ও পার্টনার', 'လက်လီနှင့် မိတ်ဖက်များ', 'Retailer & Partners')}</span>
               <ChevronDown
@@ -291,7 +306,7 @@ export function Footer() {
               id="footer-group-retailer"
               className={`${
                 openMobileGroup === 'retailer' ? 'block pb-4' : 'hidden'
-              } md:block space-y-1 text-sm text-slate-300`}
+              } ${isForcedMobileOnDesktop ? '' : 'md:block'} space-y-1 text-sm text-slate-300`}
             >
               {retailerLinks.map((item) => (
                 <li key={item.href}>
@@ -309,7 +324,7 @@ export function Footer() {
           {/* Group 4: Legal & Company (Always visible on mobile and desktop) */}
           <nav
             aria-label={t3('আইনগত তথ্য ও কোম্পানি', 'ဥပဒေနှင့် ကုမ္ပဏီ', 'Legal & Company')}
-            className="md:col-span-2 min-w-0 pt-3 md:pt-0"
+            className={`${isForcedMobileOnDesktop ? 'pt-3' : 'md:col-span-2 pt-3 md:pt-0'} min-w-0`}
           >
             <h3 className="text-sm font-semibold text-white tracking-wide mb-2 md:mb-3">
               {t3('আইনগত তথ্য ও কোম্পানি', 'ဥပဒေနှင့် ကုမ္ပဏီ', 'Legal & Company')}
@@ -404,37 +419,41 @@ export function Footer() {
             </p>
           </div>
 
-          {/* Compact Language Switcher (Preserves all 4 site languages) */}
-          <div
-            role="navigation"
-            aria-label={t3('ভাষা নির্বাচন', 'ဘာသာစကား ရွေးချယ်ရန်', 'Language selector')}
-            data-testid="footer-language-switcher"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            <span className="inline-flex items-center gap-1 text-slate-400 mr-1" aria-hidden="true">
-              <Globe className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            </span>
-            {PUBLISHED_SEO_LOCALES.map((loc) => {
-              const isActive = language === loc.code;
-              const targetHref = getLanguageHref(loc.code);
-              return (
-                <a
-                  key={loc.code}
-                  href={targetHref}
-                  hrefLang={loc.hreflang}
-                  lang={loc.htmlLang}
-                  aria-current={isActive ? 'true' : undefined}
-                  onClick={(e) => handleLanguageSelect(e, loc.code, targetHref)}
-                  className={`inline-flex items-center justify-center min-h-[40px] md:min-h-[32px] px-2.5 py-1 rounded-md border text-xs transition-colors ${FOCUS_RING} ${
-                    isActive
-                      ? 'border-cyan-400/70 bg-cyan-400/15 text-cyan-200 font-semibold'
-                      : 'border-slate-800 bg-[#0b0f17] text-slate-300 hover:border-slate-600 hover:text-white'
-                  }`}
-                >
-                  {loc.label}
-                </a>
-              );
-            })}
+          {/* Compact Display Mode & Language Switchers */}
+          <div className="flex flex-wrap items-center gap-3">
+            <ViewModeSwitcher />
+
+            <div
+              role="navigation"
+              aria-label={t3('ভাষা নির্বাচন', 'ဘာသာစကား ရွေးချယ်ရန်', 'Language selector')}
+              data-testid="footer-language-switcher"
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              <span className="inline-flex items-center gap-1 text-slate-400 mr-1" aria-hidden="true">
+                <Globe className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              </span>
+              {PUBLISHED_SEO_LOCALES.map((loc) => {
+                const isActive = language === loc.code;
+                const targetHref = getLanguageHref(loc.code);
+                return (
+                  <a
+                    key={loc.code}
+                    href={targetHref}
+                    hrefLang={loc.hreflang}
+                    lang={loc.htmlLang}
+                    aria-current={isActive ? 'true' : undefined}
+                    onClick={(e) => handleLanguageSelect(e, loc.code, targetHref)}
+                    className={`inline-flex items-center justify-center min-h-[40px] md:min-h-[32px] px-2.5 py-1 rounded-md border text-xs transition-colors ${FOCUS_RING} ${
+                      isActive
+                        ? 'border-cyan-400/70 bg-cyan-400/15 text-cyan-200 font-semibold'
+                        : 'border-slate-800 bg-[#0b0f17] text-slate-300 hover:border-slate-600 hover:text-white'
+                    }`}
+                  >
+                    {loc.label}
+                  </a>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

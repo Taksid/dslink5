@@ -1158,39 +1158,62 @@ export function generateServerRenderedBodyHtml(
     `.trim();
   }
 
-  // Homepage semantic initial HTML (dark-styled fallback matching React storefront; zero unstyled serif flash or oversized raw images)
+  // Homepage semantic initial HTML (dark-styled fallback matching React storefront across both PC & Mobile viewports)
   const homeOfferCardsHtml = CORE_FEATURED_VARIANT_IDS.map((id) => {
     const p = DEFAULT_CENTRAL_PRODUCTS[id];
     const href = locLink(p.detailUrl || `/kits/${p.id}`);
-    return `<a href="${href}" class="p-4 border border-slate-800 bg-[#0b0f17] rounded-xl block" style="background:#0b0f17;border:1px solid rgba(148,163,184,0.22);border-radius:12px;padding:16px;display:block;color:#f8fafc;text-decoration:none;">
-      <img src="${escapeHtmlAttr(p.image)}" alt="${escapeHtmlAttr(p.imageAlt || p.name)}" width="320" height="240" style="width:100%;max-height:200px;object-fit:contain;border-radius:8px;background:#04070c;display:block;margin-bottom:12px;" />
-      <h2 style="font-size:1rem;font-weight:700;margin:0 0 6px;color:#f8fafc;">${escapeHtmlAttr(p.name)}</h2>
-      <p style="font-size:1.05rem;font-weight:700;margin:0;color:#22d3ee;">${formatBdt(p.price)}${p.category === 'rental' ? ' One-Time Fee' : ''}</p>
+    return `<a href="${href}" class="ds-ssr-card p-3 sm:p-4 border border-slate-800 bg-[#0b0f17] rounded-xl block">
+      <img src="${escapeHtmlAttr(p.image)}" alt="${escapeHtmlAttr(p.imageAlt || p.name)}" width="320" height="240" class="ds-ssr-img" />
+      <h2 class="ds-ssr-card-title">${escapeHtmlAttr(p.name)}</h2>
+      <p class="ds-ssr-card-price">${formatBdt(p.price)}${p.category === 'rental' ? ' One-Time Fee' : ''}</p>
     </a>`;
   }).join('\n');
 
   return `
-    <div class="min-h-[100dvh] bg-[#04070c] text-slate-100 font-sans flex flex-col overflow-x-clip" style="min-height:100vh;background:#04070c;color:#f8fafc;font-family:'Plus Jakarta Sans','Hind Siliguri',system-ui,sans-serif;">
-      <header class="sticky top-0 z-50 border-b border-slate-800 bg-[#04070c]/95 backdrop-blur px-4 sm:px-6 py-3.5 flex items-center justify-between max-w-[1240px] mx-auto w-full" style="max-width:1240px;margin:0 auto;padding:14px 24px;border-bottom:1px solid rgba(148,163,184,0.2);display:flex;align-items:center;justify-content:space-between;background:rgba(4,7,12,0.95);">
-        <a href="${locLink('/')}" class="text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0" style="color:#ffffff;font-weight:800;text-decoration:none;">DEVSPARK LINK</a>
-        <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300" aria-label="Main Navigation" style="display:flex;gap:20px;font-size:0.875rem;">
-          <a href="${locLink('/kits')}" style="color:#cbd5e1;text-decoration:none;">Starlink Kits</a>
-          <a href="${locLink('/rental')}" style="color:#cbd5e1;text-decoration:none;">Rental</a>
-          <a href="${locLink('/roaming-packages')}" style="color:#cbd5e1;text-decoration:none;">Roaming</a>
-          <a href="${locLink('/worldwide-delivery')}" style="color:#cbd5e1;text-decoration:none;">Delivery</a>
-          <a href="${locLink('/warranty')}" style="color:#cbd5e1;text-decoration:none;">Warranty</a>
+    <div class="ds-ssr-shell min-h-[100dvh] bg-[#04070c] text-slate-100 font-sans flex flex-col overflow-x-clip">
+      <style>
+        .ds-ssr-shell{min-height:100dvh;background:#04070c;color:#f8fafc;font-family:'Plus Jakarta Sans','Hind Siliguri',system-ui,sans-serif;}
+        .ds-ssr-header{max-width:1240px;width:100%;margin:0 auto;padding:12px 24px;border-bottom:1px solid rgba(148,163,184,0.2);display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(4,7,12,0.95);}
+        .ds-ssr-brand{color:#ffffff;font-weight:800;font-size:1.05rem;text-decoration:none;white-space:nowrap;}
+        .ds-ssr-nav{display:flex;align-items:center;gap:20px;font-size:0.875rem;}
+        .ds-ssr-nav a{color:#cbd5e1;text-decoration:none;white-space:nowrap;}
+        .ds-ssr-main{max-width:1240px;width:100%;margin:0 auto;padding:28px 24px;}
+        .ds-ssr-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:8px;margin-bottom:16px;}
+        .ds-ssr-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;}
+        .ds-ssr-card{background:#0b0f17;border:1px solid rgba(148,163,184,0.22);border-radius:12px;padding:14px;display:block;color:#f8fafc;text-decoration:none;min-width:0;}
+        .ds-ssr-img{width:100%;aspect-ratio:1/1;object-fit:contain;border-radius:8px;background:#04070c;display:block;margin-bottom:10px;}
+        .ds-ssr-card-title{font-size:0.95rem;font-weight:700;margin:0 0 6px;color:#f8fafc;line-height:1.3;}
+        .ds-ssr-card-price{font-size:1rem;font-weight:700;margin:0;color:#22d3ee;}
+        @media (max-width:767px){
+          .ds-ssr-header{padding:10px 12px;}
+          .ds-ssr-nav{display:none;}
+          .ds-ssr-main{padding:16px 10px;}
+          .ds-ssr-grid{gap:8px;}
+          .ds-ssr-card{padding:8px;border-radius:8px;}
+          .ds-ssr-card-title{font-size:0.75rem;}
+          .ds-ssr-card-price{font-size:0.8rem;}
+        }
+      </style>
+      <header class="ds-ssr-header sticky top-0 z-50 border-b border-slate-800 bg-[#04070c]/95 backdrop-blur">
+        <a href="${locLink('/')}" class="ds-ssr-brand">DEVSPARK LINK</a>
+        <nav class="ds-ssr-nav" aria-label="Main Navigation">
+          <a href="${locLink('/kits')}">Starlink Kits</a>
+          <a href="${locLink('/rental')}">Rental</a>
+          <a href="${locLink('/roaming-packages')}">Roaming</a>
+          <a href="${locLink('/worldwide-delivery')}">Delivery</a>
+          <a href="${locLink('/warranty')}">Warranty</a>
         </nav>
       </header>
-      <main class="flex-1 w-full max-w-[1240px] mx-auto px-2.5 sm:px-6 py-4 sm:py-8 space-y-8 sm:space-y-12" style="max-width:1240px;margin:0 auto;padding:32px 24px;">
-        <section aria-labelledby="home-products-heading" class="space-y-4 sm:space-y-6">
-          <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px;">
+      <main class="ds-ssr-main flex-1">
+        <section aria-labelledby="home-products-heading">
+          <div class="ds-ssr-head">
             <div>
-              <h1 id="home-products-heading" class="text-lg sm:text-2xl font-bold text-white tracking-tight" style="font-size:1.5rem;font-weight:700;color:#ffffff;margin:0 0 4px;">Starlink Kits</h1>
-              <p class="text-[11px] sm:text-sm text-slate-400" style="font-size:0.875rem;color:#94a3b8;margin:0;">One-time hardware prices below. Monthly Starlink subscription fees are billed separately.</p>
+              <h1 id="home-products-heading" style="font-size:1.35rem;font-weight:700;color:#ffffff;margin:0 0 4px;">Starlink Kits</h1>
+              <p style="font-size:0.85rem;color:#94a3b8;margin:0;">One-time hardware prices below. Monthly Starlink subscription fees are billed separately.</p>
             </div>
-            <a href="${locLink('/kits')}" style="color:#22d3ee;font-size:0.875rem;font-weight:600;text-decoration:none;">All kits & accessories →</a>
+            <a href="${locLink('/kits')}" style="color:#22d3ee;font-size:0.85rem;font-weight:600;text-decoration:none;">All kits &amp; accessories →</a>
           </div>
-          <div class="grid grid-cols-3 gap-2 sm:gap-4 lg:gap-5 items-stretch" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;">
+          <div class="ds-ssr-grid">
             ${homeOfferCardsHtml}
           </div>
         </section>

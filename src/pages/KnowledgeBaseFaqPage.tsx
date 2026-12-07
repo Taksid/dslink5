@@ -31,7 +31,9 @@ import {
 } from '../lib/knowledgeBaseConfig';
 import { PRICING_UPDATED_EVENT } from '../lib/pricingConfig';
 
-export const OPEN_DSLINK_AI_CHAT_EVENT = 'dslink:open-ai-chat';
+import { OPEN_DSLINK_AI_CHAT_EVENT } from '../lib/chatEvents';
+
+export { OPEN_DSLINK_AI_CHAT_EVENT };
 
 interface KnowledgeBaseFaqPageProps {
   onNavigate?: (path: string) => void;

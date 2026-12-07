@@ -4,6 +4,8 @@ import { DSLinkLogo } from './DSLinkLogo';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import { useCart } from '../lib/cartStore';
 import { buildLocalePath, parseLocalePath } from '../lib/localeRouting';
+import { useViewMode } from '../lib/viewMode';
+import { ViewModeSwitcher } from './ViewModeSwitcher';
 
 interface SiteHeaderProps {
   sectionLabel?: string;
@@ -23,7 +25,11 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
 }) => {
   const { language, t } = useGeoLanguage();
   const { itemCount } = useCart();
+  const { mode, isForcedMobileOnDesktop } = useViewMode();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const isForcedMobile = mode === 'mobile';
+  const isForcedPc = mode === 'pc';
 
   const hrefFor = (path: string) => buildLocalePath(path, language);
   const currentBasePath =
@@ -83,8 +89,18 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
         Skip to main content
       </a>
 
-      <header className="sticky top-0 z-40 border-b border-slate-700/60 bg-[#04070c]/95 backdrop-blur-md safe-top">
-        <div className="max-w-[1280px] mx-auto px-2.5 min-[360px]:px-3 sm:px-6 min-h-[60px] sm:min-h-[66px] py-2 flex items-center justify-between gap-2 sm:gap-3 xl:gap-4">
+      <header
+        className={`sticky z-40 border-b border-slate-700/60 bg-[#04070c]/95 backdrop-blur-md safe-top ${
+          isForcedMobileOnDesktop ? 'top-[45px]' : 'top-0'
+        }`}
+      >
+        <div
+          className={`max-w-[1280px] mx-auto flex items-center justify-between ${
+            isForcedMobile
+              ? 'px-2.5 min-h-[54px] py-1.5 gap-2'
+              : 'px-2.5 min-[360px]:px-3 sm:px-6 min-h-[54px] sm:min-h-[64px] py-1.5 sm:py-2 gap-2 sm:gap-3 xl:gap-4'
+          }`}
+        >
           {/* Brand Logo */}
           <div className="flex items-center gap-3 min-w-0 shrink">
             <a
@@ -108,10 +124,16 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
             )}
           </div>
 
-          {/* Desktop Navigation — switches to mobile menu below xl (1280px) to guarantee zero collisions */}
+          {/* Desktop Navigation — switches cleanly at lg (1024px) in Auto mode, or respects explicit PC / Mobile mode */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden xl:flex items-center gap-0.5 2xl:gap-1.5 text-sm font-medium min-w-0"
+            className={`${
+              isForcedMobile
+                ? 'hidden'
+                : isForcedPc
+                ? 'flex'
+                : 'hidden lg:flex'
+            } items-center gap-0.5 xl:gap-1.5 text-[13px] xl:text-sm font-medium min-w-0`}
           >
             {navItems.map((item) => {
               const active = isNavActive(item.path);
@@ -121,7 +143,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
                   href={hrefFor(item.path)}
                   onClick={(e) => navigateTo(e, item.path)}
                   aria-current={active ? 'page' : undefined}
-                  className={`px-2 2xl:px-3 py-2 min-h-[40px] inline-flex items-center rounded-md whitespace-nowrap transition-colors ${
+                  className={`px-2 xl:px-2.5 2xl:px-3 py-2 min-h-[40px] inline-flex items-center rounded-md whitespace-nowrap transition-colors ${
                     active
                       ? 'text-cyan-300 font-semibold underline decoration-cyan-400 decoration-2 underline-offset-8 bg-cyan-400/10'
                       : 'text-slate-200 hover:text-cyan-300 hover:bg-slate-800/70'
@@ -142,33 +164,41 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
               className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] px-2.5 sm:px-3 rounded-lg border border-cyan-400/40 bg-cyan-400/10 hover:bg-cyan-400/20 text-sm font-semibold text-white transition-colors whitespace-nowrap tabular-nums"
             >
               <ShoppingBag className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">{t('nav.cart', 'Cart')}</span>
+              <span className={isForcedMobile ? 'hidden' : 'hidden sm:inline'}>
+                {t('nav.cart', 'Cart')}
+              </span>
               <span className="font-mono font-bold text-cyan-200">{itemCount}</span>
             </a>
 
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="ds-mobile-nav"
-              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              className="xl:hidden inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-800 hover:border-cyan-400/60 text-white transition-colors cursor-pointer"
-            >
-              {mobileMenuOpen ? (
-                <X className="w-5 h-5 text-cyan-300" aria-hidden="true" />
-              ) : (
-                <Menu className="w-5 h-5 text-slate-100" aria-hidden="true" />
-              )}
-            </button>
+            {!isForcedPc && (
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-expanded={mobileMenuOpen}
+                aria-controls="ds-mobile-nav"
+                aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                className={`${
+                  isForcedMobile ? 'inline-flex' : 'lg:hidden inline-flex'
+                } items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-800 hover:border-cyan-400/60 text-white transition-colors cursor-pointer`}
+              >
+                {mobileMenuOpen ? (
+                  <X className="w-5 h-5 text-cyan-300" aria-hidden="true" />
+                ) : (
+                  <Menu className="w-5 h-5 text-slate-100" aria-hidden="true" />
+                )}
+              </button>
+            )}
           </div>
         </div>
 
         {/* Accessible Mobile Navigation Drawer */}
-        {mobileMenuOpen && (
+        {mobileMenuOpen && !isForcedPc && (
           <nav
             id="ds-mobile-nav"
             aria-label="Mobile Navigation"
-            className="xl:hidden border-t border-slate-700/70 bg-[#070b12] px-4 py-4 shadow-2xl max-h-[calc(100dvh-64px)] overflow-y-auto"
+            className={`${
+              isForcedMobile ? 'block' : 'lg:hidden'
+            } border-t border-slate-700/70 bg-[#070b12] px-4 py-4 shadow-2xl max-h-[calc(100dvh-64px)] overflow-y-auto`}
           >
             <ul className="space-y-1.5">
               <li>
@@ -225,6 +255,13 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
               >
                 Account
               </a>
+            </div>
+
+            <div className="mt-4 pt-3.5 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-xs font-medium text-slate-400">
+                {language === 'bn' ? 'ভিউ মোড' : 'View Mode'}
+              </span>
+              <ViewModeSwitcher compact />
             </div>
           </nav>
         )}

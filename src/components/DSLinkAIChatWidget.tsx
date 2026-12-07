@@ -36,7 +36,8 @@ import type {
   DSLinkSupportTicketStatus,
 } from '../lib/supportTicketTypes';
 import { addItemToCart, clearCart } from '../lib/cartStore';
-import { OPEN_DSLINK_AI_CHAT_EVENT } from '../pages/KnowledgeBaseFaqPage';
+import { OPEN_DSLINK_AI_CHAT_EVENT } from '../lib/chatEvents';
+import { useViewMode } from '../lib/viewMode';
 
 const SUPPORT_BROWSER_SESSION_TOKEN_KEY = 'dslink_chat_session_token_v1';
 const SUPPORT_LANG_STORAGE_KEY = 'dslink_support_lang_v1';
@@ -491,12 +492,15 @@ const StreamMarkdownRenderer: React.FC<{ content: string }> = React.memo(
 interface DSLinkAIChatWidgetProps {
   mode?: 'widget' | 'page';
   onNavigate?: (path: string) => void;
+  hasMobileBottomNav?: boolean;
 }
 
 export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
   mode = 'widget',
   onNavigate,
+  hasMobileBottomNav = false,
 }) => {
+  const { isForcedMobileOnDesktop } = useViewMode();
   const [isOpen, setIsOpen] = useState<boolean>(mode === 'page');
   const [isExpandedDesktop, setIsExpandedDesktop] = useState<boolean>(false);
   const [showHeaderMenu, setShowHeaderMenu] = useState<boolean>(false);
@@ -2586,7 +2590,15 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
   return (
     <>
       {!isOpen && (
-        <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-6 z-50">
+        <div
+          className={`fixed z-40 transition-all ${
+            isForcedMobileOnDesktop
+              ? 'right-[calc(50%-203px)] bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'
+              : hasMobileBottomNav
+              ? 'right-3.5 sm:right-6 bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-5'
+              : 'right-3.5 sm:right-6 bottom-4 sm:bottom-5'
+          }`}
+        >
           <button
             type="button"
             onClick={handleFloatingSupportButtonClick}

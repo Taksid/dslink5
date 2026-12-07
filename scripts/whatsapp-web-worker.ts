@@ -4,19 +4,14 @@ import { liveSupportCoordinator } from '../src/lib/aiLiveSupportCoordinatorServe
 import { aiOpsEngine } from '../src/lib/aiOpsEngineServer';
 
 /**
- * Dedicated, Long-Running 24/7 AI Operations & WhatsApp Web Worker for DEVSPARK LINK (DSLink)
- * Runs on an always-on host (Railway / Render / VPS / Docker) while the DSLink website
- * and API routes remain on Vercel (https://devsparksoft.com.bd).
+ * Dedicated, Long-Running 24/7 AI Operations & Direct WhatsApp QR Login Worker for DEVSPARK LINK (DSLink)
+ * Runs on an always-on host (Railway / Render / VPS / Docker) with ZERO WhatsApp API environment variables.
  *
  * Responsibilities:
- * 1. Acquires & renews the Redis distributed lock (`dslink:wa:worker_lock:<accountNumber>`)
- *    so only ONE active worker runs per WhatsApp account.
- * 2. Restores the AES-256-GCM encrypted persistent session and unfinished AI background jobs on startup / restart.
- * 3. Runs the 5-minute website chat inactivity sweep (archiving inactive website chats without closing linked support tickets)
- *    and processes queued AI operations jobs, follow-ups, and webhooks independently of the storefront or browser.
- * 4. Polls the Redis outbound queue, reconciles any unknown timeout sends against
- *    the transport ledger before retrying, expires stale queued replies, and dispatches
- *    replies/notifications from the owner's paired DSLink number (+880 1326-370218).
+ * 1. Acquires & renews the worker lock so only ONE active worker runs per instance.
+ * 2. Restores all AES-256-GCM encrypted persistent multi-account WhatsApp Web sessions on startup / restart.
+ * 3. Runs the 5-minute website chat inactivity sweep and processes queued AI operations jobs & follow-ups.
+ * 4. Polls the outbound queue and dispatches real-time messages across all connected WhatsApp accounts.
  */
 
 const WORKER_ID =
@@ -53,20 +48,21 @@ async function runWorkerTick(): Promise<void> {
   }
 
   const status = whatsappWebWorkerRuntime.getPublicConnectionStatus(false);
-  if (status.connectionStatus !== 'connected') {
-    if (status.hasEncryptedSessionStored) {
-      const restored = await whatsappWebWorkerRuntime.restartWorkerAndRestoreSession({
-        workerId: WORKER_ID,
-      });
-      if (restored.restored) {
-        console.log(
-          `[DSLink WhatsApp Worker] Restored encrypted session for ${restored.status.linkedPhoneDisplay}.`,
-        );
-      }
-    } else {
-      // Outbound sends remain paused until owner scans QR on the Owner Dashboard
-      return;
+  const disconnectedSavedAccounts = (status.accounts || []).filter(
+    (a) => a.connectionStatus !== 'Connected' && a.hasSavedSession,
+  );
+  if (disconnectedSavedAccounts.length > 0) {
+    const restored = await whatsappWebWorkerRuntime.restartWorkerAndRestoreSession({
+      workerId: WORKER_ID,
+    });
+    if (restored.restored) {
+      console.log(
+        `[DSLink WhatsApp Worker] Restored encrypted WhatsApp Web session(s). Connected accounts: ${restored.status.connectedAccountsCount}.`,
+      );
     }
+  } else if ((status.connectedAccountsCount || 0) === 0) {
+    // Outbound sends remain paused until owner scans a QR code on the Admin Dashboard
+    return;
   }
 
   await whatsappWebWorkerRuntime.processOutboundQueueBatch({
@@ -75,10 +71,11 @@ async function runWorkerTick(): Promise<void> {
 }
 
 async function startDedicatedWorker() {
+  const initialStatus = whatsappWebWorkerRuntime.getPublicConnectionStatus(false);
   console.log(
-    `[DSLink WhatsApp Worker] Starting worker "${WORKER_ID}" for account +${
-      whatsappWebWorkerRuntime.getPublicConnectionStatus(false).accountNumber
-    }...`,
+    `[DSLink WhatsApp Worker] Starting worker "${WORKER_ID}" (saved accounts: ${
+      initialStatus.accounts?.length ?? 0
+    }, connected: ${initialStatus.connectedAccountsCount ?? 0})...`,
   );
 
   await runWorkerTick();

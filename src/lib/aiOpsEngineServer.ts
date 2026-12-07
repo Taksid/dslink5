@@ -3,6 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import type express from 'express';
+import QRCode from 'qrcode';
 import { GoogleGenAI } from '@google/genai';
 import {
   AGENT_ROLE_METADATA,
@@ -24,6 +25,7 @@ import {
   type OwnerApprovalType,
   type PaymentReviewRecord,
   type ProviderIntegrationStatus,
+  type RealChannelConnectionStatus,
   type ServerOrderDraftRecord,
   type StockReservationRecord,
   type WhatsAppOutboundQueueItem,
@@ -57,6 +59,169 @@ import { whatsappWebWorkerRuntime } from './whatsappWebWorkerServer';
 import { liveSupportCoordinator } from './aiLiveSupportCoordinatorServer';
 
 const AI_OPS_STORE_PATH = path.join(os.tmpdir(), 'dslink-ai-ops-store.json');
+const FB_PAGE_CONNECTION_STORE_PATH = path.join(
+  os.tmpdir(),
+  'dslink-fb-messenger-connection.json',
+);
+const WA_CLOUD_CONNECTION_STORE_PATH = path.join(
+  os.tmpdir(),
+  'dslink-wa-cloud-connection.json',
+);
+
+export interface FacebookConnectedPageRecord {
+  pageId: string;
+  pageName: string;
+  category?: string;
+  pageAccessToken: string;
+  connectedAt: string;
+  connectedBy: string;
+  messengerSubscribed?: boolean;
+}
+
+export interface FacebookPageConnectionStore {
+  appId: string;
+  appSecret: string;
+  webhookVerifyToken: string;
+  activePageId: string;
+  activePageName: string;
+  activePageCategory?: string;
+  activePageAccessToken: string;
+  connectedPages: FacebookConnectedPageRecord[];
+  connectionState?: RealChannelConnectionStatus;
+  lastVerifiedAt?: string;
+  lastSyncedAt?: string;
+  lastVerificationError?: string;
+  tokenExpiredOrRevoked?: boolean;
+  lastTestSendAt?: string;
+  lastTestSendVerified?: boolean;
+}
+
+let cachedFbConnectionStore: FacebookPageConnectionStore | null = null;
+
+export function loadFacebookPageConnectionStore(): FacebookPageConnectionStore {
+  if (cachedFbConnectionStore) {
+    return cachedFbConnectionStore;
+  }
+  const fallback: FacebookPageConnectionStore = {
+    appId: String(process.env.FB_APP_ID || process.env.VITE_FB_APP_ID || '').trim(),
+    appSecret: String(process.env.FB_APP_SECRET || '').trim(),
+    webhookVerifyToken: String(
+      process.env.FB_WEBHOOK_VERIFY_TOKEN || 'dslink_fb_verify_token',
+    ).trim(),
+    activePageId: '',
+    activePageName: '',
+    activePageAccessToken: '',
+    connectedPages: [],
+    connectionState: 'Disconnected',
+  };
+  try {
+    if (fs.existsSync(FB_PAGE_CONNECTION_STORE_PATH)) {
+      const parsed = JSON.parse(
+        fs.readFileSync(FB_PAGE_CONNECTION_STORE_PATH, 'utf8'),
+      );
+      const restored: FacebookPageConnectionStore = {
+        ...fallback,
+        ...parsed,
+        connectedPages: Array.isArray(parsed?.connectedPages)
+          ? parsed.connectedPages
+          : [],
+      };
+      cachedFbConnectionStore = restored;
+      return restored;
+    }
+  } catch {
+    // Ignore read errors on ephemeral filesystem
+  }
+  cachedFbConnectionStore = fallback;
+  return cachedFbConnectionStore;
+}
+
+export function saveFacebookPageConnectionStore(
+  next: FacebookPageConnectionStore,
+): FacebookPageConnectionStore {
+  cachedFbConnectionStore = next;
+  try {
+    fs.writeFileSync(
+      FB_PAGE_CONNECTION_STORE_PATH,
+      JSON.stringify(next, null, 2),
+      'utf8',
+    );
+  } catch {
+    // Ignore write errors
+  }
+  return next;
+}
+
+export interface WhatsAppBusinessCloudStore {
+  wabaId: string;
+  phoneNumberId: string;
+  accessToken: string;
+  webhookVerifyToken: string;
+  appSecret: string;
+  verifiedAccountName: string;
+  displayPhoneNumber: string;
+  qualityRating?: string;
+  codeVerificationStatus?: string;
+  officialChatQrUrl?: string;
+  officialChatQrDataUrl?: string;
+  connectionState: RealChannelConnectionStatus;
+  lastSyncedAt?: string;
+  lastError?: string;
+  tokenExpiredOrRevoked?: boolean;
+  lastTestSendAt?: string;
+  lastTestSendVerified?: boolean;
+}
+
+let cachedWaCloudStore: WhatsAppBusinessCloudStore | null = null;
+
+export function loadWhatsAppBusinessCloudStore(): WhatsAppBusinessCloudStore {
+  if (cachedWaCloudStore) {
+    return cachedWaCloudStore;
+  }
+  const fallback: WhatsAppBusinessCloudStore = {
+    wabaId: String(process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || process.env.WABA_ID || '').trim(),
+    phoneNumberId: String(process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim(),
+    accessToken: String(process.env.WHATSAPP_ACCESS_TOKEN || '').trim(),
+    webhookVerifyToken: String(process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || '').trim(),
+    appSecret: String(process.env.WHATSAPP_APP_SECRET || process.env.FB_APP_SECRET || '').trim(),
+    verifiedAccountName: '',
+    displayPhoneNumber: '',
+    connectionState: 'Disconnected',
+  };
+  try {
+    if (fs.existsSync(WA_CLOUD_CONNECTION_STORE_PATH)) {
+      const parsed = JSON.parse(
+        fs.readFileSync(WA_CLOUD_CONNECTION_STORE_PATH, 'utf8'),
+      );
+      const restored: WhatsAppBusinessCloudStore = {
+        ...fallback,
+        ...parsed,
+      };
+      cachedWaCloudStore = restored;
+      return restored;
+    }
+  } catch {
+    // Ignore read errors
+  }
+  cachedWaCloudStore = fallback;
+  return cachedWaCloudStore;
+}
+
+export function saveWhatsAppBusinessCloudStore(
+  next: WhatsAppBusinessCloudStore,
+): WhatsAppBusinessCloudStore {
+  cachedWaCloudStore = next;
+  try {
+    fs.writeFileSync(
+      WA_CLOUD_CONNECTION_STORE_PATH,
+      JSON.stringify(next, null, 2),
+      'utf8',
+    );
+  } catch {
+    // Ignore write errors
+  }
+  return next;
+}
 
 export const DEFAULT_WAREHOUSE_PICKUP_ADDRESS =
   'DSLink Central Warehouse, House 14, Road 113/A, Gulshan-2, Dhaka 1212, Bangladesh';
@@ -630,20 +795,14 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
     const clean = String(rawValue ?? '')
       .trim()
       .toLowerCase();
-    if (
-      clean === 'whatsapp_web' ||
-      clean === 'whatsapp_web_worker' ||
-      clean === 'web'
-    ) {
-      return 'whatsapp_web';
+    if (clean === 'disabled' || clean === 'off' || clean === 'none') {
+      return 'disabled';
     }
     if (clean === 'meta_cloud' || clean === 'cloud_api' || clean === 'meta') {
       return 'meta_cloud';
     }
-    if (clean === 'aisensy') {
-      return 'aisensy';
-    }
-    return 'disabled';
+    // Primary WhatsApp connection method: Direct WhatsApp QR Login (no env vars required)
+    return 'whatsapp_web';
   };
 
   let runtimeWhatsAppProviderOverride: WhatsAppSelectedProvider | null = null;
@@ -657,8 +816,8 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
     if (runtimeWhatsAppProviderOverride) {
       return runtimeWhatsAppProviderOverride;
     }
-    // Default WhatsApp provider is 'disabled' when WHATSAPP_PROVIDER is unset
-    return resolveSelectedWhatsAppProvider(process.env.WHATSAPP_PROVIDER || 'disabled');
+    // Direct WhatsApp QR Login ('whatsapp_web') is always the primary default — no WHATSAPP_PROVIDER env var required.
+    return resolveSelectedWhatsAppProvider(process.env.WHATSAPP_PROVIDER || 'whatsapp_web');
   };
 
   const initializeSelectedWhatsAppProviderOnly = (
@@ -668,12 +827,12 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
       provider === 'whatsapp_web' ||
       provider === 'whatsapp_web_worker'
     ) {
+      // Loads saved local session metadata synchronously without making startup network calls
       whatsappWebWorkerRuntime.ensureInitialized();
     }
-    // When 'disabled', 'meta_cloud', or 'aisensy', do not auto-start the WhatsApp Web worker session
   };
 
-  // Initialize only the configured WhatsApp provider on startup (no-op when default 'disabled')
+  // Initialize Direct WhatsApp QR Login runtime metadata cleanly on boot (zero startup network calls)
   initializeSelectedWhatsAppProviderOnly(getActiveWhatsAppProvider());
 
   const loadStateFromDisk = () => {
@@ -2423,6 +2582,9 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
     externalSenderId: string;
     customerName?: string;
     customerPhone?: string;
+    whatsappAccountId?: string;
+    whatsappAccountName?: string;
+    whatsappAccountNumber?: string;
     messageText: string;
     preferredLanguage?: AIOpsLanguage;
     isVoiceNote?: boolean;
@@ -2452,6 +2614,16 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
       customerPhone: params.customerPhone,
       preferredLanguage: params.preferredLanguage,
     });
+
+    if (params.whatsappAccountId) {
+      conv.whatsappAccountId = params.whatsappAccountId;
+    }
+    if (params.whatsappAccountName) {
+      conv.whatsappAccountName = params.whatsappAccountName;
+    }
+    if (params.whatsappAccountNumber) {
+      conv.whatsappAccountNumber = params.whatsappAccountNumber;
+    }
 
     const detectedLang = detectAIOpsLanguage(
       effectiveText,
@@ -2785,89 +2957,111 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
   ): ProviderIntegrationStatus => {
     const fm = getFreeModelConfig();
     const geminiKey = String(process.env.GEMINI_API_KEY || '').trim();
-    const waProvider = getActiveWhatsAppProvider(overrideWhatsAppProvider);
-
-    // Initialize only the selected WhatsApp provider
-    initializeSelectedWhatsAppProviderOnly(waProvider);
-
+    const waProvider: WhatsAppSelectedProvider = 'whatsapp_web';
     const waWebStatus = whatsappWebWorkerRuntime.getPublicConnectionStatus(false);
-
-    // Check ONLY the selected WhatsApp provider's required credentials
     const waMissing: string[] = [];
-    if (waProvider === 'meta_cloud') {
-      if (!process.env.WHATSAPP_ACCESS_TOKEN) {
-        waMissing.push('WHATSAPP_ACCESS_TOKEN');
-      }
-      if (!process.env.WHATSAPP_PHONE_NUMBER_ID) {
-        waMissing.push('WHATSAPP_PHONE_NUMBER_ID');
-      }
-      if (!process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN) {
-        waMissing.push('WHATSAPP_WEBHOOK_VERIFY_TOKEN');
-      }
-    } else if (waProvider === 'aisensy') {
-      if (!process.env.AISENSY_API_KEY) {
-        waMissing.push('AISENSY_API_KEY');
-      }
-      if (!process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN) {
-        waMissing.push('WHATSAPP_WEBHOOK_VERIFY_TOKEN');
-      }
-    }
-    // Note: 'disabled' and 'whatsapp_web' require zero Meta or AiSensy environment variables.
 
-    const isWaWebProvider =
-      waProvider === 'whatsapp_web' || waProvider === 'whatsapp_web_worker';
-    const isWaEnabled = waProvider !== 'disabled';
-    const isWaInitialized =
-      waProvider === 'disabled'
-        ? false
-        : isWaWebProvider
-        ? whatsappWebWorkerRuntime.isInitialized()
-        : waMissing.length === 0;
-    const isWaConfigured =
-      waProvider === 'disabled'
-        ? false
-        : isWaWebProvider
-        ? waWebStatus.connectionStatus === 'connected' ||
-          waWebStatus.hasEncryptedSessionStored
-        : waMissing.length === 0;
+    const connectedAccountsCount = waWebStatus.connectedAccountsCount || 0;
+    const isWebVerifiedConnected = connectedAccountsCount > 0;
+
+    let waConnectionState: RealChannelConnectionStatus = 'Disconnected';
+    if (isWebVerifiedConnected) {
+      waConnectionState = 'Connected';
+    } else if (waWebStatus.realConnectionState === 'Pending') {
+      waConnectionState = 'Pending';
+    } else if (waWebStatus.realConnectionState === 'Failed') {
+      waConnectionState = 'Failed';
+    }
+
+    const verifiedWaAccountName = isWebVerifiedConnected
+      ? waWebStatus.accountName || 'WhatsApp Linked Account'
+      : undefined;
+
+    const verifiedWaAccountNumber = isWebVerifiedConnected
+      ? waWebStatus.linkedPhoneDisplay ||
+        (waWebStatus.accountNumber ? `+${waWebStatus.accountNumber}` : undefined)
+      : undefined;
+
+    const waLastSyncedAt = waWebStatus.lastSyncedAt || undefined;
+    const waLastError = waWebStatus.lastError || undefined;
+
+    const fbStore = loadFacebookPageConnectionStore();
+    const fbAppId = String(
+      fbStore.appId || process.env.FB_APP_ID || process.env.VITE_FB_APP_ID || '',
+    ).trim();
+    const fbAppSecret = String(
+      fbStore.appSecret || process.env.FB_APP_SECRET || '',
+    ).trim();
+
+    const waSetupRequiredMessage = waWebStatus.environmentLimitationNote || undefined;
+
+    const isWaEnabled = true;
+    const isWaInitialized = whatsappWebWorkerRuntime.isInitialized();
+    const isWaConfigured = isWebVerifiedConnected;
 
     let waSetupStatusLabel =
-      'Disabled by default (Optional — Website, Checkout & AI Agent operational)';
-    if (isWaWebProvider) {
-      if (!waWebStatus.workerOnline) {
-        waSetupStatusLabel =
-          'WhatsApp Web Worker Offline — Website, Checkout & AI Agent operational';
-      } else if (waWebStatus.connectionStatus === 'connected') {
-        waSetupStatusLabel = `WhatsApp Web Connected (${waWebStatus.linkedPhoneDisplay || '+' + waWebStatus.accountNumber}) — Worker Online`;
-      } else if (waWebStatus.connectionStatus === 'reconnect_required') {
-        waSetupStatusLabel =
-          'WhatsApp Web Reconnect Required — Scan QR in Admin Panel (Worker Online)';
-      } else {
-        waSetupStatusLabel =
-          'WhatsApp Web Selected — Ready for Owner QR Scan (Worker Online)';
-      }
-    } else if (waProvider === 'meta_cloud') {
+      'Not Connected — Click "Connect WhatsApp" and scan the QR code from your phone.';
+    if (waConnectionState === 'Connected') {
       waSetupStatusLabel =
-        waMissing.length === 0
-          ? 'WhatsApp Cloud API (Meta) Configured'
-          : `Optional — WhatsApp Cloud API missing: ${waMissing.join(', ')}`;
-    } else if (waProvider === 'aisensy') {
+        connectedAccountsCount > 1
+          ? `${connectedAccountsCount} WhatsApp accounts connected (Primary: ${verifiedWaAccountNumber || verifiedWaAccountName})`
+          : `Connected: ${verifiedWaAccountName || 'WhatsApp'} (${verifiedWaAccountNumber})`;
+    } else if (waConnectionState === 'Pending') {
       waSetupStatusLabel =
-        waMissing.length === 0
-          ? 'AiSensy WhatsApp Configured'
-          : `Optional — AiSensy missing: ${waMissing.join(', ')}`;
+        'Waiting for QR scan — Open WhatsApp on your phone -> Linked Devices -> Link a Device.';
+    } else if (waConnectionState === 'Failed') {
+      waSetupStatusLabel = `Connection Failed — ${waLastError || 'Click Reconnect to scan a new QR code.'}`;
     }
 
-    // Facebook Messenger configuration is checked completely independently and is optional
+    // Facebook Messenger & Page connection state (live Meta OAuth 2.0 / Graph API verified store)
+    const fbWebhookToken = String(
+      fbStore.webhookVerifyToken || process.env.FB_WEBHOOK_VERIFY_TOKEN || '',
+    ).trim();
+    const fbActiveToken = String(
+      fbStore.activePageAccessToken || '',
+    ).trim();
+
     const fbMissing: string[] = [];
-    if (!process.env.FB_PAGE_ACCESS_TOKEN && !process.env.FB_ACCESS_TOKEN) {
-      fbMissing.push('FB_PAGE_ACCESS_TOKEN');
+    if (!fbAppId) {
+      fbMissing.push('FB_APP_ID');
     }
-    if (!process.env.FB_WEBHOOK_VERIFY_TOKEN) {
+    if (!fbAppSecret) {
+      fbMissing.push('FB_APP_SECRET');
+    }
+    if (!fbActiveToken) {
+      fbMissing.push('FB_PAGE_ACCESS_TOKEN (via Meta Login OAuth or Graph API)');
+    }
+    if (!fbWebhookToken) {
       fbMissing.push('FB_WEBHOOK_VERIFY_TOKEN');
     }
-    if (!process.env.FB_APP_SECRET) {
-      fbMissing.push('FB_APP_SECRET');
+
+    const fbVerifiedConnected = Boolean(
+      fbStore.activePageId &&
+        fbStore.activePageAccessToken &&
+        fbStore.lastVerifiedAt &&
+        !fbStore.tokenExpiredOrRevoked &&
+        fbStore.connectionState !== 'Failed',
+    );
+
+    let fbConnectionState: RealChannelConnectionStatus = 'Disconnected';
+    if (fbVerifiedConnected) {
+      fbConnectionState = 'Connected';
+    } else if (
+      fbStore.connectionState === 'Failed' ||
+      fbStore.tokenExpiredOrRevoked ||
+      Boolean(fbStore.lastVerificationError)
+    ) {
+      fbConnectionState = 'Failed';
+    } else if (fbStore.connectionState === 'Pending') {
+      fbConnectionState = 'Pending';
+    }
+
+    let fbSetupRequiredMessage: string | undefined;
+    if (fbConnectionState !== 'Connected') {
+      if (!fbAppId || !fbAppSecret) {
+        fbSetupRequiredMessage =
+          'Setup Required: Meta App credentials (FB_APP_ID and FB_APP_SECRET) are not configured yet. Enter your Meta App ID & App Secret below to enable official Facebook Login OAuth, or connect a Page directly using a live Meta Graph API Page Access Token.';
+      }
     }
 
     // Redis configuration is checked independently and is optional
@@ -2894,6 +3088,14 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
       sbHost = undefined;
     }
 
+    const waCloudStore = loadWhatsAppBusinessCloudStore();
+    const isOptionalCloudConnected = Boolean(
+      waCloudStore.connectionState === 'Connected' &&
+        waCloudStore.phoneNumberId &&
+        waCloudStore.accessToken &&
+        !waCloudStore.tokenExpiredOrRevoked,
+    );
+
     return {
       freemodelClaude: {
         configured: Boolean(fm.apiKey),
@@ -2914,31 +3116,68 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
         optional: true,
         initialized: isWaInitialized,
         configured: isWaConfigured,
+        connectionState: waConnectionState,
         setupStatusLabel: waSetupStatusLabel,
-        webhookVerifyConfigured: Boolean(
-          process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN ||
-            isWaWebProvider ||
-            waProvider === 'disabled',
-        ),
+        webhookVerifyConfigured: true,
         voiceNotesSupported: true,
         missingEnvVars: waMissing,
         webWorkerStatus: waWebStatus.connectionStatus,
         workerOnline: waWebStatus.workerOnline,
-        linkedNumber:
-          waWebStatus.linkedPhoneDisplay || `+${waWebStatus.accountNumber}`,
+        linkedNumber: verifiedWaAccountNumber,
+        accountName: verifiedWaAccountName,
+        accountNumber: verifiedWaAccountNumber,
+        lastSyncedAt: waLastSyncedAt,
+        lastError: waLastError,
+        setupRequiredMessage: waSetupRequiredMessage,
+        optionalCloudApi: {
+          configured: isOptionalCloudConnected,
+          connectionState: isOptionalCloudConnected
+            ? 'Connected'
+            : waCloudStore.connectionState === 'Failed' || waCloudStore.tokenExpiredOrRevoked
+            ? 'Failed'
+            : 'Disconnected',
+          accountName: isOptionalCloudConnected ? waCloudStore.verifiedAccountName || null : null,
+          accountNumber: isOptionalCloudConnected ? waCloudStore.displayPhoneNumber || null : null,
+          phoneNumberId: waCloudStore.phoneNumberId || null,
+          wabaId: waCloudStore.wabaId || null,
+          lastSyncedAt: waCloudStore.lastSyncedAt || null,
+          lastError: waCloudStore.lastError || null,
+        },
       },
       facebookMeta: {
         optional: true,
-        enabled: fbMissing.length === 0,
-        configured: fbMissing.length === 0,
+        enabled: fbVerifiedConnected,
+        configured: fbVerifiedConnected,
+        connectionState: fbConnectionState,
         setupStatusLabel:
-          fbMissing.length === 0
-            ? 'Facebook Messenger Connected'
-            : 'Optional — Not Configured (Website, Checkout & AI Agent operational)',
+          fbConnectionState === 'Connected' && fbStore.activePageId && fbStore.activePageName
+            ? `Facebook Page Connected: ${fbStore.activePageName} (ID: ${fbStore.activePageId})`
+            : fbConnectionState === 'Failed'
+            ? `Facebook Connection Failed: ${fbStore.lastVerificationError || 'Token expired or permissions revoked'}`
+            : 'Disconnected — Authorize via Official Facebook Login OAuth or Live Graph API Token',
         publicCommentAutoReplySupported: true,
         messengerPrivateHandoffSupported: true,
-        webhookVerifyConfigured: Boolean(process.env.FB_WEBHOOK_VERIFY_TOKEN),
+        webhookVerifyConfigured: Boolean(fbWebhookToken),
         missingEnvVars: fbMissing,
+        oauthAppIdConfigured: Boolean(fbAppId && fbAppSecret),
+        activePageId: fbVerifiedConnected ? fbStore.activePageId : fbStore.activePageId || undefined,
+        activePageName: fbVerifiedConnected ? fbStore.activePageName : fbStore.activePageName || undefined,
+        activePageCategory: fbStore.activePageCategory || undefined,
+        connectedPages: fbStore.connectedPages.map((p) => ({
+          pageId: p.pageId,
+          pageName: p.pageName,
+          category: p.category,
+          connectedAt: p.connectedAt,
+          verifiedViaGraphApi: true,
+          messengerSubscribed: Boolean(p.messengerSubscribed),
+        })),
+        lastVerifiedAt: fbStore.lastVerifiedAt || undefined,
+        lastSyncedAt: fbStore.lastSyncedAt || fbStore.lastVerifiedAt || undefined,
+        lastVerificationError: fbStore.lastVerificationError || undefined,
+        setupRequiredMessage: fbSetupRequiredMessage,
+        tokenExpiredOrRevoked: Boolean(fbStore.tokenExpiredOrRevoked),
+        lastTestSendAt: fbStore.lastTestSendAt || undefined,
+        lastTestSendVerified: Boolean(fbStore.lastTestSendVerified),
       },
       redisQueue: {
         optional: true,
@@ -3632,6 +3871,7 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
             .enqueueOutboundMessage({
               stableMessageId: `WA-OUT-STAFF-${conv.conversationId}-${turnId}`,
               conversationId: conv.conversationId,
+              accountId: conv.whatsappAccountId,
               recipientPhone: recipientDigits,
               category: 'staff_reply',
               agentRole: 'management',
@@ -3763,11 +4003,38 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
               customerName: senderName,
               messageText,
             });
+            let graphDispatched = false;
+            const fbStoreForComment = loadFacebookPageConnectionStore();
+            const pageTokenForComment = String(
+              fbStoreForComment.activePageAccessToken ||
+                process.env.FB_PAGE_ACCESS_TOKEN ||
+                process.env.FB_ACCESS_TOKEN ||
+                '',
+            ).trim();
+            if (pageTokenForComment && commentId && !commentId.startsWith('CMT-')) {
+              try {
+                const graphRes = await fetch(
+                  `https://graph.facebook.com/v21.0/${encodeURIComponent(commentId)}/comments`,
+                  {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      message: publicReply.reply,
+                      access_token: pageTokenForComment,
+                    }),
+                  },
+                );
+                graphDispatched = graphRes.ok;
+              } catch {
+                graphDispatched = false;
+              }
+            }
             results.push({
               type: 'public_comment_reply',
               commentId,
               publicReply: publicReply.reply,
               privateMessengerHandoffInitiated: true,
+              graphDispatched,
             });
           }
         }
@@ -3790,11 +4057,39 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
             messageText: text,
             draftAction: msgEvent.draftAction,
           });
+          let graphDispatched = false;
+          const fbStoreForDm = loadFacebookPageConnectionStore();
+          const pageTokenForDm = String(
+            fbStoreForDm.activePageAccessToken ||
+              process.env.FB_PAGE_ACCESS_TOKEN ||
+              process.env.FB_ACCESS_TOKEN ||
+              '',
+          ).trim();
+          if (pageTokenForDm && senderId && senderId !== 'fb_user' && dmReply.reply) {
+            try {
+              const graphRes = await fetch(
+                `https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(pageTokenForDm)}`,
+                {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    recipient: { id: senderId },
+                    messaging_type: 'RESPONSE',
+                    message: { text: dmReply.reply },
+                  }),
+                },
+              );
+              graphDispatched = graphRes.ok;
+            } catch {
+              graphDispatched = false;
+            }
+          }
           results.push({
             type: 'messenger_reply',
             mid,
             reply: dmReply.reply,
             draft: dmReply.draft,
+            graphDispatched,
           });
         }
       }
@@ -3809,16 +4104,29 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
     });
   });
 
-  // N. Official WhatsApp Business Cloud API & AiSensy Webhook Adapter
+  // N. Optional Official WhatsApp Business Cloud API Webhook Adapter (Separate from Direct QR Login)
+  const safeTimingEqual = (a: string, b: string): boolean => {
+    const bufA = Buffer.from(a, 'utf8');
+    const bufB = Buffer.from(b, 'utf8');
+    if (bufA.length !== bufB.length || bufA.length === 0) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  };
+
   app.get('/api/webhooks/whatsapp', (req, res) => {
     const mode = String(req.query['hub.mode'] || '');
-    const token = String(req.query['hub.verify_token'] || '');
+    const token = String(req.query['hub.verify_token'] || '').trim();
     const challenge = String(req.query['hub.challenge'] || '');
-    const expectedToken = String(
-      process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || 'dslink_wa_verify_token',
-    ).trim();
+    const waCloudStore = loadWhatsAppBusinessCloudStore();
+    const expectedToken = String(waCloudStore.webhookVerifyToken || '').trim();
 
-    if (mode === 'subscribe' && token && token === expectedToken) {
+    if (!expectedToken) {
+      return res.status(403).json({
+        success: false,
+        error: 'Optional Official WhatsApp Cloud API webhook is not configured.',
+      });
+    }
+
+    if (mode === 'subscribe' && token && safeTimingEqual(token, expectedToken)) {
       return res.status(200).send(challenge);
     }
     return res.status(403).json({
@@ -3832,6 +4140,10 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
   // ============================================================================
 
   const processInboundWhatsAppEventThroughWorker = async (params: {
+    accountId?: string;
+    accountName?: string;
+    accountNumber?: string;
+    aiAutoReplyEnabled?: boolean;
     providerMessageId: string;
     senderPhone: string;
     customerName?: string;
@@ -3875,7 +4187,9 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
     }
     state.processedWebhookEvents.push(`WA:${cleanMsgId}`);
 
-    const convId = `OMNI-WHA-${normSender.replace(/\D/g, '')}`;
+    const convId = params.accountId
+      ? `OMNI-WHA-${params.accountId}-${normSender.replace(/\D/g, '')}`
+      : `OMNI-WHA-${normSender.replace(/\D/g, '')}`;
 
     // Persist inbound WhatsApp event to Supabase
     await persistWhatsAppMessageToSupabase({
@@ -3885,7 +4199,9 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
       direction: 'inbound',
       senderType: 'customer',
       senderPhone: normSender,
-      recipientPhone: whatsappWebWorkerRuntime.getPublicConnectionStatus(false).accountNumber,
+      recipientPhone:
+        params.accountNumber ||
+        whatsappWebWorkerRuntime.getPublicConnectionStatus(false).accountNumber,
       messageText: effectiveText,
       language: detectAIOpsLanguage(effectiveText, 'bn'),
       deliveryStatus: 'received',
@@ -3947,6 +4263,9 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
       externalSenderId: normSender,
       customerName,
       customerPhone: normSender,
+      whatsappAccountId: params.accountId,
+      whatsappAccountName: params.accountName,
+      whatsappAccountNumber: params.accountNumber,
       messageText: confirmedOrderFromWa
         ? `${effectiveText} (${confirmedOrderFromWa.orderId})`
         : effectiveText,
@@ -3964,14 +4283,15 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
           : `নিরাপত্তা বিজ্ঞপ্তি: আপনার WhatsApp নম্বরটি ড্রাফট **${draftMatch[1].toUpperCase()}** কনফার্ম বা দেখার জন্য অনুমোদিত নয়। অনুগ্রহ করে ৪-সংখ্যার ভেরিফিকেশন পিন (PIN) দিন অথবা ড্রাফটে ব্যবহৃত নম্বর থেকে মেসেজ করুন।`;
     }
 
-    // 4. If AI is not paused by staff takeover, enqueue deterministic outbound reply in Redis queue
+    // 4. If AI is enabled for this WhatsApp account and not paused by staff takeover, send reply via the SAME WhatsApp account
     let outboundQueueItem: WhatsAppOutboundQueueItem | undefined;
     const stableReplyId = `WA-OUT-REPLY-${cleanMsgId}`;
 
-    if (!omniRes.aiPaused && finalReplyText) {
+    if (params.aiAutoReplyEnabled !== false && !omniRes.aiPaused && finalReplyText) {
       const enq = await whatsappWebWorkerRuntime.enqueueOutboundMessage({
         stableMessageId: stableReplyId,
         conversationId: omniRes.conversation.conversationId,
+        accountId: params.accountId,
         recipientPhone: normSender,
         category: 'agent_reply',
         agentRole: omniRes.agentRole,
@@ -4012,34 +4332,128 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
     };
   };
 
-  app.post('/api/webhooks/whatsapp', async (req, res) => {
-    const expectedToken = String(
-      process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || 'dslink_wa_verify_token',
-    ).trim();
-    const providedToken = String(
-      req.headers['x-whatsapp-verify-token'] ||
-        req.headers['x-aisensy-token'] ||
-        req.headers['x-webhook-test-token'] ||
-        '',
-    ).trim();
-    const waAppSecret = String(process.env.WHATSAPP_APP_SECRET || '').trim();
+  // Register Official WhatsApp Business Platform (Cloud API) outbound dispatcher
+  whatsappWebWorkerRuntime.registerCloudApiOutboundHandler(
+    async ({ recipientPhone, text }) => {
+      const waCloud = loadWhatsAppBusinessCloudStore();
+      if (
+        waCloud.connectionState !== 'Connected' ||
+        !waCloud.phoneNumberId ||
+        !waCloud.accessToken
+      ) {
+        return {
+          ok: false,
+          error:
+            'Official WhatsApp Business Cloud API is not connected. Verify Phone Number ID & Access Token or scan the Multi-Device QR code.',
+          permanent: false,
+        };
+      }
+      const cleanRecipient = recipientPhone.replace(/\D/g, '');
+      try {
+        const res = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(waCloud.phoneNumberId)}/messages`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${waCloud.accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              messaging_product: 'whatsapp',
+              recipient_type: 'individual',
+              to: cleanRecipient,
+              type: 'text',
+              text: { preview_url: false, body: text },
+            }),
+          },
+        );
+        const json = (await res.json()) as any;
+        if (!res.ok || !json?.messages?.[0]?.id) {
+          const errCode = Number(json?.error?.code || 0);
+          const errMsg =
+            json?.error?.message ||
+            `Meta WhatsApp Cloud API returned HTTP ${res.status}`;
+          if (errCode === 190 || errCode === 10 || errCode === 200) {
+            saveWhatsAppBusinessCloudStore({
+              ...waCloud,
+              connectionState: 'Failed',
+              tokenExpiredOrRevoked: true,
+              lastError: `Meta API Error (${errCode}): ${errMsg}`,
+            });
+          } else {
+            saveWhatsAppBusinessCloudStore({
+              ...waCloud,
+              lastError: errMsg,
+            });
+          }
+          return {
+            ok: false,
+            error: errMsg,
+            permanent: errCode === 190 || errCode === 10 || errCode === 200 || errCode === 100,
+          };
+        }
+        return {
+          ok: true,
+          providerReceiptId: String(json.messages[0].id),
+        };
+      } catch (err: any) {
+        return {
+          ok: false,
+          error: err?.message || 'Network error calling Meta WhatsApp Cloud API.',
+          permanent: false,
+        };
+      }
+    },
+  );
 
+  // Register live Baileys multi-device WebSocket inbound message callback (per-account)
+  whatsappWebWorkerRuntime.registerLiveInboundMessageHandler(async (liveMsg) => {
+    await processInboundWhatsAppEventThroughWorker({
+      accountId: liveMsg.accountId,
+      accountName: liveMsg.accountName,
+      accountNumber: liveMsg.accountNumber,
+      aiAutoReplyEnabled: liveMsg.aiAutoReplyEnabled,
+      providerMessageId: liveMsg.providerMessageId,
+      senderPhone: liveMsg.senderPhone,
+      customerName: liveMsg.customerName,
+      text: liveMsg.text,
+      autoDispatchNow: true,
+    });
+  });
+
+  app.post('/api/webhooks/whatsapp', async (req, res) => {
+    const waCloudStore = loadWhatsAppBusinessCloudStore();
+    const expectedToken = String(waCloudStore.webhookVerifyToken || '').trim();
+    const providedToken = String(req.headers['x-whatsapp-verify-token'] || '').trim();
+    const waAppSecret = String(waCloudStore.appSecret || '').trim();
+
+    if (!waAppSecret && !expectedToken) {
+      return res.status(503).json({
+        success: false,
+        error:
+          'Optional Official WhatsApp Cloud API webhook is not configured. Direct WhatsApp QR Login receives messages over its live linked-device session without webhooks.',
+      });
+    }
+
+    let webhookAuthorized = false;
     if (waAppSecret) {
       const sig = String(req.headers['x-hub-signature-256'] || '').trim();
       const expectedSig = `sha256=${crypto
         .createHmac('sha256', waAppSecret)
         .update(JSON.stringify(req.body || {}))
         .digest('hex')}`;
-      if (sig !== expectedSig && providedToken !== expectedToken) {
-        return res.status(401).json({
-          success: false,
-          error: 'Invalid WhatsApp webhook signature.',
-        });
+      if (sig && safeTimingEqual(sig, expectedSig)) {
+        webhookAuthorized = true;
       }
-    } else if (providedToken && providedToken !== expectedToken) {
+    }
+    if (!webhookAuthorized && expectedToken && providedToken && safeTimingEqual(providedToken, expectedToken)) {
+      webhookAuthorized = true;
+    }
+
+    if (!webhookAuthorized) {
       return res.status(401).json({
         success: false,
-        error: 'Invalid WhatsApp webhook authentication token.',
+        error: 'Invalid WhatsApp webhook signature or verification token.',
       });
     }
 
@@ -4084,7 +4498,7 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
     return res.status(200).json(result);
   });
 
-  // N0. Select Active WhatsApp Provider ('disabled' | 'whatsapp_web' | 'meta_cloud' | 'aisensy')
+  // N0. Select Active WhatsApp Provider ('whatsapp_web' | 'meta_cloud' | 'disabled')
   app.post('/api/ai-ops/whatsapp/provider', (req, res) => {
     if (!isAuthorizedAdminRequest(req)) {
       return res.status(401).json({
@@ -4127,13 +4541,255 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
       isAuthenticatedOwner: isOwner,
       selectedProvider: getActiveWhatsAppProvider(),
       status,
+      accounts: status.accounts,
       outboundQueue: isAdmin ? whatsappWebWorkerRuntime.getOutboundQueueItems() : [],
       unresolvedFailures: isAdmin ? whatsappWebWorkerRuntime.getUnresolvedSendFailures() : [],
       inboundQueue: isAdmin ? whatsappWebWorkerRuntime.getInboundQueueItems() : [],
     });
   });
 
-  // N1b. Report or Simulate WhatsApp Web Worker Online/Offline State (Website & Checkout remain operational when offline)
+  // N1a. Multi-Account Direct WhatsApp Login Endpoints (QR Login, Reconnect, Disconnect, Manage, Chats, Send)
+  app.get('/api/ai-ops/whatsapp-web/accounts', (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required.',
+      });
+    }
+    const isOwner = isOwnerAuthorized(req);
+    const status = whatsappWebWorkerRuntime.getPublicConnectionStatus(isOwner);
+    return res.json({
+      success: true,
+      accounts: status.accounts,
+      connectedAccountsCount: status.connectedAccountsCount,
+      environmentLimitationNote: status.environmentLimitationNote || null,
+      status,
+    });
+  });
+
+  app.post('/api/ai-ops/whatsapp-web/accounts', async (req, res) => {
+    if (!isOwnerAuthorized(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'OWNER_AUTH_REQUIRED',
+        error: 'Owner authentication required to connect a WhatsApp account.',
+      });
+    }
+    const ownerEmail = String(
+      req.headers['x-admin-email'] || req.body?.ownerEmail || 'taksidwalid150@gmail.com',
+    ).trim();
+    const accountName = String(req.body?.accountName || '').trim();
+    const result = await whatsappWebWorkerRuntime.createOrStartAccountQrSession({
+      accountName: accountName || undefined,
+      ownerEmail,
+    });
+
+    logAudit({
+      actorType: 'owner',
+      actorName: ownerEmail,
+      agentRole: 'management',
+      referenceId: result.account.accountId,
+      actionSummary: result.ok
+        ? `Started direct WhatsApp Web QR login session for "${result.account.accountName}"`
+        : `WhatsApp Web QR login failed for "${result.account.accountName}": ${result.error}`,
+      result: result.ok ? 'success' : 'provider_error',
+    });
+
+    return res.status(result.ok ? 200 : 502).json({
+      success: result.ok,
+      account: result.account,
+      qrCodeDataUrl: result.qrCodeDataUrl,
+      qrExpiresAt: result.qrExpiresAt,
+      limitationNote: result.limitationNote || null,
+      error: result.error,
+      status: whatsappWebWorkerRuntime.getPublicConnectionStatus(true),
+    });
+  });
+
+  app.post('/api/ai-ops/whatsapp-web/accounts/:accountId/qr', async (req, res) => {
+    if (!isOwnerAuthorized(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'OWNER_AUTH_REQUIRED',
+        error: 'Owner authentication required to refresh WhatsApp QR code.',
+      });
+    }
+    const accountId = String(req.params.accountId || '').trim();
+    const ownerEmail = String(
+      req.headers['x-admin-email'] || req.body?.ownerEmail || 'taksidwalid150@gmail.com',
+    ).trim();
+    const result = await whatsappWebWorkerRuntime.createOrStartAccountQrSession({
+      accountId,
+      accountName: req.body?.accountName ? String(req.body.accountName).trim() : undefined,
+      ownerEmail,
+    });
+
+    return res.status(result.ok ? 200 : 502).json({
+      success: result.ok,
+      account: result.account,
+      qrCodeDataUrl: result.qrCodeDataUrl,
+      qrExpiresAt: result.qrExpiresAt,
+      limitationNote: result.limitationNote || null,
+      error: result.error,
+      status: whatsappWebWorkerRuntime.getPublicConnectionStatus(true),
+    });
+  });
+
+  app.post('/api/ai-ops/whatsapp-web/accounts/:accountId/reconnect', async (req, res) => {
+    if (!isOwnerAuthorized(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'OWNER_AUTH_REQUIRED',
+        error: 'Owner authentication required to reconnect a WhatsApp account.',
+      });
+    }
+    const accountId = String(req.params.accountId || '').trim();
+    const ownerEmail = String(
+      req.headers['x-admin-email'] || req.body?.ownerEmail || 'taksidwalid150@gmail.com',
+    ).trim();
+    const result = await whatsappWebWorkerRuntime.reconnectAccount(accountId, ownerEmail);
+
+    logAudit({
+      actorType: 'owner',
+      actorName: ownerEmail,
+      agentRole: 'management',
+      referenceId: accountId,
+      actionSummary: result.ok
+        ? result.requiresQrScan
+          ? `Generated fresh QR code to reconnect WhatsApp account ${accountId}`
+          : `Reconnected saved WhatsApp session for ${accountId}`
+        : `Failed to reconnect WhatsApp account ${accountId}: ${result.error}`,
+      result: result.ok ? 'success' : 'provider_error',
+    });
+
+    return res.status(result.ok ? 200 : 502).json({
+      success: result.ok,
+      ...result,
+      status: whatsappWebWorkerRuntime.getPublicConnectionStatus(true),
+    });
+  });
+
+  app.post('/api/ai-ops/whatsapp-web/accounts/:accountId/disconnect', async (req, res) => {
+    if (!isOwnerAuthorized(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'OWNER_AUTH_REQUIRED',
+        error: 'Owner authentication required to disconnect a WhatsApp account.',
+      });
+    }
+    const accountId = String(req.params.accountId || '').trim();
+    const remove = Boolean(req.body?.remove);
+    const reason = req.body?.reason ? String(req.body.reason).trim() : undefined;
+    const result = await whatsappWebWorkerRuntime.disconnectAccount(accountId, {
+      remove,
+      reason,
+    });
+
+    logAudit({
+      actorType: 'owner',
+      actorName: String(req.headers['x-admin-email'] || 'Owner'),
+      agentRole: 'management',
+      referenceId: accountId,
+      actionSummary: remove
+        ? `Disconnected and removed WhatsApp account ${accountId}`
+        : `Disconnected WhatsApp account ${accountId}`,
+      result: result.ok ? 'success' : 'provider_error',
+    });
+
+    return res.status(result.ok ? 200 : 404).json({
+      success: result.ok,
+      ...result,
+      status: whatsappWebWorkerRuntime.getPublicConnectionStatus(true),
+    });
+  });
+
+  app.patch('/api/ai-ops/whatsapp-web/accounts/:accountId', (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required.',
+      });
+    }
+    const accountId = String(req.params.accountId || '').trim();
+    const result = whatsappWebWorkerRuntime.updateAccountSettings(accountId, {
+      accountName:
+        typeof req.body?.accountName === 'string' ? req.body.accountName : undefined,
+      aiAutoReplyEnabled:
+        typeof req.body?.aiAutoReplyEnabled === 'boolean'
+          ? req.body.aiAutoReplyEnabled
+          : undefined,
+    });
+    return res.status(result.ok ? 200 : 404).json({
+      success: result.ok,
+      ...result,
+      status: whatsappWebWorkerRuntime.getPublicConnectionStatus(isOwnerAuthorized(req)),
+    });
+  });
+
+  app.get('/api/ai-ops/whatsapp-web/accounts/:accountId/chats', (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required.',
+      });
+    }
+    const accountId = String(req.params.accountId || '').trim();
+    const result = whatsappWebWorkerRuntime.getAccountChats(accountId);
+    return res.status(result.ok ? 200 : 404).json({
+      success: result.ok,
+      ...result,
+    });
+  });
+
+  app.post('/api/ai-ops/whatsapp-web/accounts/:accountId/send', async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required to send WhatsApp messages.',
+      });
+    }
+    const accountId = String(req.params.accountId || '').trim();
+    const recipientPhone = String(req.body?.recipientPhone || '').trim();
+    const text = String(req.body?.text || '').trim();
+    if (!recipientPhone || !text) {
+      return res.status(400).json({
+        success: false,
+        error: 'Both recipientPhone and message text are required.',
+      });
+    }
+    const sendRes = await whatsappWebWorkerRuntime.sendAccountMessage({
+      accountId,
+      recipientPhone,
+      text,
+      senderType: 'staff',
+    });
+
+    if (!sendRes.ok) {
+      return res.status(400).json({
+        success: false,
+        error: sendRes.error || 'Failed to send WhatsApp message.',
+      });
+    }
+
+    logAudit({
+      actorType: isOwnerAuthorized(req) ? 'owner' : 'staff',
+      actorName: String(req.headers['x-admin-email'] || 'Staff'),
+      agentRole: 'customer_support',
+      referenceId: sendRes.messageId || accountId,
+      actionSummary: `Sent live WhatsApp message via account ${accountId} to ${recipientPhone}`,
+      result: 'success',
+    });
+
+    return res.json({
+      success: true,
+      messageId: sendRes.messageId,
+      accountId: sendRes.accountId,
+      accountNumber: sendRes.accountNumber,
+      chats: whatsappWebWorkerRuntime.getAccountChats(accountId).chats,
+    });
+  });
+
+  // N1b. Report or Control WhatsApp Web Worker Online/Offline State (Website & Checkout remain operational when offline)
   app.post('/api/ai-ops/whatsapp-web/worker-status', (req, res) => {
     if (!isAuthorizedAdminRequest(req)) {
       return res.status(401).json({
@@ -4165,7 +4821,7 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
     });
   });
 
-  // N2. Owner-Only: Generate Pairing QR Code
+  // N2. Owner-Only: Generate Live Multi-Device WhatsApp Pairing QR Code
   app.post('/api/ai-ops/whatsapp-web/qr', async (req, res) => {
     if (!isOwnerAuthorized(req)) {
       return res.status(403).json({
@@ -4176,19 +4832,69 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
     }
     runtimeWhatsAppProviderOverride = 'whatsapp_web';
     whatsappWebWorkerRuntime.ensureInitialized();
-    const qr = await whatsappWebWorkerRuntime.generatePairingQrForOwner();
+    const ownerEmail = String(
+      req.headers['x-admin-email'] || req.body?.ownerEmail || 'taksidwalid150@gmail.com',
+    ).trim();
+    const qr = await whatsappWebWorkerRuntime.generatePairingQrForOwner({
+      targetAccountDigits: req.body?.linkedPhoneDigits,
+      ownerEmail,
+      forceNewQr: Boolean(req.body?.forceNewQr),
+    });
     logAudit({
       actorType: 'owner',
-      actorName: String(req.headers['x-admin-email'] || 'Owner (taksidwalid150@gmail.com)'),
+      actorName: ownerEmail,
       agentRole: 'management',
       referenceId: 'WA-WEB-QR',
-      actionSummary: 'Generated fresh WhatsApp Web pairing QR code for owner scan',
+      actionSummary: 'Generated live WhatsApp Multi-Device pairing QR code from WhatsApp WebSocket server',
       result: 'success',
     });
     return res.json({
       success: true,
       ...qr,
       status: whatsappWebWorkerRuntime.getPublicConnectionStatus(true),
+    });
+  });
+
+  // N2b. Owner-Only: Request Live 8-Digit WhatsApp Phone Pairing Code
+  app.post('/api/ai-ops/whatsapp-web/pairing-code', async (req, res) => {
+    if (!isOwnerAuthorized(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'OWNER_AUTH_REQUIRED',
+        error: 'Only the authenticated DSLink Owner can request a WhatsApp phone pairing code.',
+      });
+    }
+    runtimeWhatsAppProviderOverride = 'whatsapp_web';
+    whatsappWebWorkerRuntime.ensureInitialized();
+    const ownerEmail = String(
+      req.headers['x-admin-email'] || req.body?.ownerEmail || 'taksidwalid150@gmail.com',
+    ).trim();
+    const phoneDigits = String(
+      req.body?.phoneNumberDigits || req.body?.linkedPhoneDigits || '',
+    ).trim();
+    const result = await whatsappWebWorkerRuntime.requestLivePhonePairingCode({
+      phoneNumberDigits: phoneDigits,
+      ownerEmail,
+    });
+    if (!result.ok) {
+      return res.status(400).json({
+        success: false,
+        error: result.error,
+        status: result.status,
+      });
+    }
+    logAudit({
+      actorType: 'owner',
+      actorName: ownerEmail,
+      agentRole: 'management',
+      referenceId: 'WA-PAIRING-CODE',
+      actionSummary: `Requested live 8-digit WhatsApp phone pairing code for +${phoneDigits.replace(/\D/g, '')}`,
+      result: 'success',
+    });
+    return res.json({
+      success: true,
+      pairingCode: result.pairingCode,
+      status: result.status,
     });
   });
 
@@ -4685,6 +5391,1508 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
       success: true,
       ...runRes,
       whatsappOutboundBatch: waBatch,
+    });
+  });
+
+  // ============================================================================
+  // T. REAL FACEBOOK LOGIN (META OAUTH 2.0 POPUP) & LIVE GRAPH API PAGE VERIFICATION
+  // ============================================================================
+
+  app.get('/api/ai-ops/facebook/status', (req, res) => {
+    const isAdmin = isAuthorizedAdminRequest(req);
+    const fbStore = loadFacebookPageConnectionStore();
+    const providers = getProviderSetupStatus();
+    return res.json({
+      success: true,
+      facebookMeta: providers.facebookMeta,
+      config: isAdmin
+        ? {
+            appId:
+              fbStore.appId ||
+              String(process.env.FB_APP_ID || process.env.VITE_FB_APP_ID || '').trim(),
+            hasAppSecret: Boolean(fbStore.appSecret || process.env.FB_APP_SECRET),
+            webhookVerifyToken:
+              fbStore.webhookVerifyToken ||
+              String(process.env.FB_WEBHOOK_VERIFY_TOKEN || 'dslink_fb_verify_token').trim(),
+          }
+        : undefined,
+    });
+  });
+
+  app.post('/api/ai-ops/facebook/config', (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required to configure Meta OAuth credentials.',
+      });
+    }
+    const fbStore = loadFacebookPageConnectionStore();
+    const nextAppId =
+      typeof req.body?.appId === 'string' ? req.body.appId.trim() : fbStore.appId;
+    const nextAppSecret =
+      typeof req.body?.appSecret === 'string' && req.body.appSecret.trim()
+        ? req.body.appSecret.trim()
+        : fbStore.appSecret;
+    const nextVerifyToken =
+      typeof req.body?.webhookVerifyToken === 'string' &&
+      req.body.webhookVerifyToken.trim()
+        ? req.body.webhookVerifyToken.trim()
+        : fbStore.webhookVerifyToken;
+
+    saveFacebookPageConnectionStore({
+      ...fbStore,
+      appId: nextAppId,
+      appSecret: nextAppSecret,
+      webhookVerifyToken: nextVerifyToken,
+    });
+
+    logAudit({
+      actorType: isOwnerAuthorized(req) ? 'owner' : 'staff',
+      actorName: String(req.headers['x-admin-email'] || 'Admin'),
+      agentRole: 'management',
+      referenceId: 'FB-META-CONFIG',
+      actionSummary: `Updated Meta App OAuth configuration (App ID: ${nextAppId || 'unset'})`,
+      result: 'success',
+    });
+
+    return res.json({
+      success: true,
+      providers: getProviderSetupStatus(),
+    });
+  });
+
+  app.get('/api/ai-ops/facebook/oauth/url', (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required to start Facebook OAuth.',
+      });
+    }
+    const fbStore = loadFacebookPageConnectionStore();
+    const clientId = String(
+      req.query.appId ||
+        fbStore.appId ||
+        process.env.FB_APP_ID ||
+        process.env.VITE_FB_APP_ID ||
+        '',
+    ).trim();
+
+    if (!clientId) {
+      return res.status(400).json({
+        success: false,
+        code: 'FB_APP_ID_MISSING',
+        error:
+          'Meta App ID (FB_APP_ID) is not configured yet. Save your Meta App ID & App Secret first, or connect directly with a Meta Graph API Page Access Token.',
+      });
+    }
+
+    const origin = String(
+      req.query.origin ||
+        process.env.APP_URL ||
+        `${req.protocol}://${req.get('host')}`,
+    )
+      .trim()
+      .replace(/\/+$/, '');
+    const redirectUri = `${origin}/api/ai-ops/facebook/oauth/callback`;
+    const statePayload = Buffer.from(
+      JSON.stringify({
+        redirectUri,
+        actor: String(req.headers['x-admin-email'] || 'taksidwalid150@gmail.com'),
+        ts: Date.now(),
+      }),
+      'utf8',
+    ).toString('base64url');
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      state: statePayload,
+      response_type: 'code',
+      scope:
+        'pages_show_list,pages_messaging,pages_read_engagement,pages_manage_metadata',
+    });
+
+    return res.json({
+      success: true,
+      url: `https://www.facebook.com/v21.0/dialog/oauth?${params.toString()}`,
+      redirectUri,
+    });
+  });
+
+  app.get(
+    ['/api/ai-ops/facebook/oauth/callback', '/api/ai-ops/facebook/oauth/callback/'],
+    async (req, res) => {
+      const code = String(req.query.code || '').trim();
+      const errorParam = String(
+        req.query.error_description || req.query.error || '',
+      ).trim();
+      const rawState = String(req.query.state || '').trim();
+      const fbStore = loadFacebookPageConnectionStore();
+
+      let redirectUri = `${String(process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '')}/api/ai-ops/facebook/oauth/callback`;
+      let actorEmail = 'taksidwalid150@gmail.com';
+      if (rawState) {
+        try {
+          const decoded = JSON.parse(
+            Buffer.from(rawState, 'base64url').toString('utf8'),
+          );
+          if (decoded?.redirectUri) redirectUri = String(decoded.redirectUri);
+          if (decoded?.actor) actorEmail = String(decoded.actor);
+        } catch {
+          // Use fallback redirectUri
+        }
+      }
+
+      const renderPopupResultHtml = (payload: {
+        ok: boolean;
+        message: string;
+        pageName?: string;
+        pageId?: string;
+      }) => `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>DSLink — Meta Facebook OAuth</title>
+    <style>
+      body { background: #060913; color: #f8fafc; font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; padding: 24px; text-align: center; }
+      .card { max-width: 440px; border: 1px solid rgba(255,255,255,0.12); background: rgba(15,23,42,0.9); border-radius: 12px; padding: 24px; }
+      .status { font-size: 14px; font-weight: 600; color: ${payload.ok ? '#34d399' : '#f87171'}; margin-bottom: 8px; }
+      .detail { font-size: 12px; color: #94a3b8; line-height: 1.5; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="status">${payload.ok ? 'Facebook Page Connected' : 'Facebook OAuth Verification Failed'}</div>
+      <div class="detail">${payload.message.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
+    </div>
+    <script>
+      if (window.opener) {
+        window.opener.postMessage(${JSON.stringify({
+          type: payload.ok ? 'OAUTH_AUTH_SUCCESS' : 'OAUTH_AUTH_ERROR',
+          provider: 'facebook',
+          pageName: payload.pageName || '',
+          pageId: payload.pageId || '',
+          message: payload.message,
+        })}, '*');
+        setTimeout(function() { window.close(); }, 900);
+      }
+    </script>
+  </body>
+</html>`;
+
+      if (errorParam || !code) {
+        const msg = errorParam || 'Authorization code was not returned by Facebook.';
+        saveFacebookPageConnectionStore({
+          ...fbStore,
+          lastVerificationError: msg,
+        });
+        return res.status(400).send(renderPopupResultHtml({ ok: false, message: msg }));
+      }
+
+      const clientId = String(
+        fbStore.appId || process.env.FB_APP_ID || process.env.VITE_FB_APP_ID || '',
+      ).trim();
+      const clientSecret = String(
+        fbStore.appSecret || process.env.FB_APP_SECRET || '',
+      ).trim();
+
+      if (!clientId || !clientSecret) {
+        const msg =
+          'Meta App ID or App Secret is missing on the server. Configure FB_APP_ID and FB_APP_SECRET first.';
+        saveFacebookPageConnectionStore({
+          ...fbStore,
+          lastVerificationError: msg,
+        });
+        return res.status(400).send(renderPopupResultHtml({ ok: false, message: msg }));
+      }
+
+      try {
+        const tokenParams = new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          redirect_uri: redirectUri,
+          code,
+        });
+        const tokenRes = await fetch(
+          `https://graph.facebook.com/v21.0/oauth/access_token?${tokenParams.toString()}`,
+        );
+        const tokenJson = (await tokenRes.json()) as any;
+        if (!tokenRes.ok || !tokenJson?.access_token) {
+          const errMsg =
+            tokenJson?.error?.message ||
+            'Failed to exchange Facebook OAuth code for user access token.';
+          saveFacebookPageConnectionStore({
+            ...fbStore,
+            lastVerificationError: errMsg,
+          });
+          return res
+            .status(400)
+            .send(renderPopupResultHtml({ ok: false, message: errMsg }));
+        }
+
+        const userAccessToken = String(tokenJson.access_token).trim();
+        const accountsRes = await fetch(
+          `https://graph.facebook.com/v21.0/me/accounts?fields=id,name,category,access_token&access_token=${encodeURIComponent(userAccessToken)}`,
+        );
+        const accountsJson = (await accountsRes.json()) as any;
+        if (!accountsRes.ok || !Array.isArray(accountsJson?.data)) {
+          const errMsg =
+            accountsJson?.error?.message ||
+            'Failed to fetch managed Facebook Pages from Meta Graph API.';
+          saveFacebookPageConnectionStore({
+            ...fbStore,
+            lastVerificationError: errMsg,
+          });
+          return res
+            .status(400)
+            .send(renderPopupResultHtml({ ok: false, message: errMsg }));
+        }
+
+        const nowIso = new Date().toISOString();
+        const pages: FacebookConnectedPageRecord[] = accountsJson.data
+          .filter((p: any) => p?.id && p?.access_token)
+          .map((p: any) => ({
+            pageId: String(p.id),
+            pageName: String(p.name || `Facebook Page ${p.id}`),
+            category: p.category ? String(p.category) : undefined,
+            pageAccessToken: String(p.access_token),
+            connectedAt: nowIso,
+            connectedBy: actorEmail,
+          }));
+
+        if (pages.length === 0) {
+          const errMsg =
+            'Meta OAuth succeeded, but no Facebook Pages with messaging permissions were returned for this Facebook account.';
+          saveFacebookPageConnectionStore({
+            ...fbStore,
+            lastVerificationError: errMsg,
+          });
+          return res
+            .status(400)
+            .send(renderPopupResultHtml({ ok: false, message: errMsg }));
+        }
+
+        const primary = pages[0];
+        let messengerSubscribed = false;
+        try {
+          const subRes = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(primary.pageId)}/subscribed_apps`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                subscribed_fields: ['messages', 'messaging_postbacks', 'feed'],
+                access_token: primary.pageAccessToken,
+              }),
+            },
+          );
+          const subJson = (await subRes.json()) as any;
+          messengerSubscribed = Boolean(subRes.ok && subJson?.success);
+        } catch {
+          messengerSubscribed = false;
+        }
+        primary.messengerSubscribed = messengerSubscribed;
+
+        saveFacebookPageConnectionStore({
+          ...fbStore,
+          activePageId: primary.pageId,
+          activePageName: primary.pageName,
+          activePageCategory: primary.category,
+          activePageAccessToken: primary.pageAccessToken,
+          connectedPages: pages,
+          connectionState: 'Connected',
+          tokenExpiredOrRevoked: false,
+          lastVerifiedAt: nowIso,
+          lastSyncedAt: nowIso,
+          lastVerificationError: undefined,
+        });
+
+        logAudit({
+          actorType: 'owner',
+          actorName: actorEmail,
+          agentRole: 'management',
+          referenceId: primary.pageId,
+          actionSummary: `Connected Facebook Page "${primary.pageName}" (${primary.pageId}) via live Meta OAuth 2.0 (${pages.length} page(s) authorized, Messenger webhook subscribed: ${messengerSubscribed})`,
+          result: 'success',
+        });
+
+        return res.send(
+          renderPopupResultHtml({
+            ok: true,
+            pageName: primary.pageName,
+            pageId: primary.pageId,
+            message: `Connected "${primary.pageName}" (Page ID: ${primary.pageId}). This window will close automatically.`,
+          }),
+        );
+      } catch (err: any) {
+        const errMsg =
+          err?.message || 'Network error while communicating with Meta Graph API.';
+        saveFacebookPageConnectionStore({
+          ...fbStore,
+          connectionState: 'Failed',
+          lastVerificationError: errMsg,
+        });
+        return res
+          .status(500)
+          .send(renderPopupResultHtml({ ok: false, message: errMsg }));
+      }
+    },
+  );
+
+  // T2. Live Meta Graph API Page Access Token Verification & Connection (Never marks connected unless Graph API confirms)
+  app.post('/api/ai-ops/facebook/connect-page', async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required to connect a Facebook Page.',
+      });
+    }
+    const rawToken = String(req.body?.pageAccessToken || '').trim();
+    const requestedPageId = String(req.body?.pageId || '').trim();
+    const actorEmail = String(
+      req.headers['x-admin-email'] || 'taksidwalid150@gmail.com',
+    ).trim();
+
+    if (!rawToken) {
+      return res.status(400).json({
+        success: false,
+        error: 'A Meta Page Access Token is required for live Graph API verification.',
+      });
+    }
+
+    const fbStore = loadFacebookPageConnectionStore();
+
+    try {
+      const targetNode = requestedPageId || 'me';
+      const verifyRes = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(targetNode)}?fields=id,name,category&access_token=${encodeURIComponent(rawToken)}`,
+      );
+      const verifyJson = (await verifyRes.json()) as any;
+
+      if (!verifyRes.ok || !verifyJson?.id) {
+        const errCode = Number(verifyJson?.error?.code || 0);
+        const graphErr =
+          verifyJson?.error?.message ||
+          'Meta Graph API rejected the access token. Verify that the token is an active Facebook Page Access Token.';
+        saveFacebookPageConnectionStore({
+          ...fbStore,
+          connectionState: 'Failed',
+          tokenExpiredOrRevoked: errCode === 190 || errCode === 10 || errCode === 200,
+          lastVerificationError: graphErr,
+        });
+        return res.status(400).json({
+          success: false,
+          error: graphErr,
+          providers: getProviderSetupStatus(),
+        });
+      }
+
+      // Also check if the token is a User Access Token that manages pages via /me/accounts
+      let resolvedPages: FacebookConnectedPageRecord[] = [];
+      const nowIso = new Date().toISOString();
+
+      if (!verifyJson.category) {
+        try {
+          const accRes = await fetch(
+            `https://graph.facebook.com/v21.0/me/accounts?fields=id,name,category,access_token&access_token=${encodeURIComponent(rawToken)}`,
+          );
+          const accJson = (await accRes.json()) as any;
+          if (accRes.ok && Array.isArray(accJson?.data) && accJson.data.length > 0) {
+            resolvedPages = accJson.data
+              .filter((p: any) => p?.id && p?.access_token)
+              .map((p: any) => ({
+                pageId: String(p.id),
+                pageName: String(p.name || `Facebook Page ${p.id}`),
+                category: p.category ? String(p.category) : undefined,
+                pageAccessToken: String(p.access_token),
+                connectedAt: nowIso,
+                connectedBy: actorEmail,
+              }));
+          }
+        } catch {
+          // Token is a direct Page token
+        }
+      }
+
+      const verifiedPage: FacebookConnectedPageRecord =
+        resolvedPages.find((p) => p.pageId === requestedPageId) ||
+        resolvedPages[0] || {
+          pageId: String(verifyJson.id),
+          pageName: String(verifyJson.name || `Facebook Page ${verifyJson.id}`),
+          category: verifyJson.category ? String(verifyJson.category) : 'Facebook Page',
+          pageAccessToken: rawToken,
+          connectedAt: nowIso,
+          connectedBy: actorEmail,
+        };
+
+      // Subscribe the selected Page to Messenger webhook events
+      let messengerSubscribed = false;
+      try {
+        const subRes = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(verifiedPage.pageId)}/subscribed_apps`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              subscribed_fields: ['messages', 'messaging_postbacks', 'feed'],
+              access_token: verifiedPage.pageAccessToken,
+            }),
+          },
+        );
+        const subJson = (await subRes.json()) as any;
+        messengerSubscribed = Boolean(subRes.ok && subJson?.success);
+      } catch {
+        messengerSubscribed = false;
+      }
+      verifiedPage.messengerSubscribed = messengerSubscribed;
+
+      const mergedPages = [
+        verifiedPage,
+        ...resolvedPages.filter((p) => p.pageId !== verifiedPage.pageId),
+        ...fbStore.connectedPages.filter(
+          (p) =>
+            p.pageId !== verifiedPage.pageId &&
+            !resolvedPages.some((rp) => rp.pageId === p.pageId),
+        ),
+      ];
+
+      saveFacebookPageConnectionStore({
+        ...fbStore,
+        activePageId: verifiedPage.pageId,
+        activePageName: verifiedPage.pageName,
+        activePageCategory: verifiedPage.category,
+        activePageAccessToken: verifiedPage.pageAccessToken,
+        connectedPages: mergedPages,
+        connectionState: 'Connected',
+        tokenExpiredOrRevoked: false,
+        lastVerifiedAt: nowIso,
+        lastSyncedAt: nowIso,
+        lastVerificationError: undefined,
+      });
+
+      logAudit({
+        actorType: isOwnerAuthorized(req) ? 'owner' : 'staff',
+        actorName: actorEmail,
+        agentRole: 'management',
+        referenceId: verifiedPage.pageId,
+        actionSummary: `Verified & connected Facebook Page "${verifiedPage.pageName}" (ID: ${verifiedPage.pageId}) via live Meta Graph API`,
+        result: 'success',
+      });
+
+      return res.json({
+        success: true,
+        page: {
+          pageId: verifiedPage.pageId,
+          pageName: verifiedPage.pageName,
+          category: verifiedPage.category,
+          connectedAt: verifiedPage.connectedAt,
+          messengerSubscribed,
+        },
+        providers: getProviderSetupStatus(),
+      });
+    } catch (err: any) {
+      const errMsg =
+        err?.message || 'Unable to reach Meta Graph API (graph.facebook.com).';
+      saveFacebookPageConnectionStore({
+        ...fbStore,
+        connectionState: 'Failed',
+        lastVerificationError: errMsg,
+      });
+      return res.status(502).json({
+        success: false,
+        error: errMsg,
+        providers: getProviderSetupStatus(),
+      });
+    }
+  });
+
+  app.post('/api/ai-ops/facebook/select-page', async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required.',
+      });
+    }
+    const pageId = String(req.body?.pageId || '').trim();
+    const fbStore = loadFacebookPageConnectionStore();
+    const target = fbStore.connectedPages.find((p) => p.pageId === pageId);
+    if (!target) {
+      return res.status(404).json({
+        success: false,
+        error: 'Connected Facebook Page not found.',
+      });
+    }
+
+    // Verify selected page token live with Meta Graph API and subscribe Messenger webhook
+    try {
+      const verifyRes = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(target.pageId)}?fields=id,name,category&access_token=${encodeURIComponent(target.pageAccessToken)}`,
+      );
+      const verifyJson = (await verifyRes.json()) as any;
+      if (!verifyRes.ok || !verifyJson?.id) {
+        const errCode = Number(verifyJson?.error?.code || 0);
+        const errMsg =
+          verifyJson?.error?.message ||
+          `Failed to verify Page ${target.pageName} with Meta Graph API.`;
+        saveFacebookPageConnectionStore({
+          ...fbStore,
+          connectionState: 'Failed',
+          tokenExpiredOrRevoked: errCode === 190 || errCode === 10 || errCode === 200,
+          lastVerificationError: errMsg,
+        });
+        return res.status(400).json({
+          success: false,
+          error: errMsg,
+          providers: getProviderSetupStatus(),
+        });
+      }
+
+      try {
+        const subRes = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(target.pageId)}/subscribed_apps`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              subscribed_fields: ['messages', 'messaging_postbacks', 'feed'],
+              access_token: target.pageAccessToken,
+            }),
+          },
+        );
+        const subJson = (await subRes.json()) as any;
+        target.messengerSubscribed = Boolean(subRes.ok && subJson?.success);
+      } catch {
+        // Ignore subscription error if permissions are read-only
+      }
+    } catch (err: any) {
+      return res.status(502).json({
+        success: false,
+        error: err?.message || 'Network error verifying selected Facebook Page.',
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    saveFacebookPageConnectionStore({
+      ...fbStore,
+      activePageId: target.pageId,
+      activePageName: target.pageName,
+      activePageCategory: target.category,
+      activePageAccessToken: target.pageAccessToken,
+      connectionState: 'Connected',
+      tokenExpiredOrRevoked: false,
+      lastVerifiedAt: nowIso,
+      lastSyncedAt: nowIso,
+      lastVerificationError: undefined,
+    });
+    return res.json({
+      success: true,
+      providers: getProviderSetupStatus(),
+    });
+  });
+
+  // T3. Live Facebook Graph API Re-Sync & Expired/Revoked Token Verification
+  app.post('/api/ai-ops/facebook/sync', async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required to sync Facebook Page status.',
+      });
+    }
+    const fbStore = loadFacebookPageConnectionStore();
+    if (!fbStore.activePageId || !fbStore.activePageAccessToken) {
+      return res.status(400).json({
+        success: false,
+        error:
+          'No active Facebook Page is stored on the server. Authorize via Facebook Login OAuth or provide a valid Page Access Token.',
+        providers: getProviderSetupStatus(),
+      });
+    }
+
+    try {
+      const verifyRes = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(fbStore.activePageId)}?fields=id,name,category&access_token=${encodeURIComponent(fbStore.activePageAccessToken)}`,
+      );
+      const verifyJson = (await verifyRes.json()) as any;
+
+      if (!verifyRes.ok || !verifyJson?.id) {
+        const errCode = Number(verifyJson?.error?.code || 0);
+        const isExpiredOrRevoked =
+          errCode === 190 || errCode === 10 || errCode === 200;
+        const graphErr =
+          verifyJson?.error?.message ||
+          `Meta Graph API verification failed with HTTP ${verifyRes.status}.`;
+        saveFacebookPageConnectionStore({
+          ...fbStore,
+          connectionState: 'Failed',
+          tokenExpiredOrRevoked: isExpiredOrRevoked,
+          lastVerificationError: isExpiredOrRevoked
+            ? `Token Expired or Permission Revoked (Code ${errCode}): ${graphErr}`
+            : graphErr,
+        });
+        return res.status(400).json({
+          success: false,
+          tokenExpiredOrRevoked: isExpiredOrRevoked,
+          error: graphErr,
+          providers: getProviderSetupStatus(),
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      saveFacebookPageConnectionStore({
+        ...fbStore,
+        activePageName: String(verifyJson.name || fbStore.activePageName),
+        activePageCategory: verifyJson.category
+          ? String(verifyJson.category)
+          : fbStore.activePageCategory,
+        connectionState: 'Connected',
+        tokenExpiredOrRevoked: false,
+        lastVerifiedAt: nowIso,
+        lastSyncedAt: nowIso,
+        lastVerificationError: undefined,
+      });
+
+      return res.json({
+        success: true,
+        syncedAt: nowIso,
+        page: {
+          pageId: String(verifyJson.id),
+          pageName: String(verifyJson.name || fbStore.activePageName),
+          category: verifyJson.category,
+        },
+        providers: getProviderSetupStatus(),
+      });
+    } catch (err: any) {
+      const errMsg =
+        err?.message || 'Network error while synchronizing with Meta Graph API.';
+      saveFacebookPageConnectionStore({
+        ...fbStore,
+        connectionState: 'Failed',
+        lastVerificationError: errMsg,
+      });
+      return res.status(502).json({
+        success: false,
+        error: errMsg,
+        providers: getProviderSetupStatus(),
+      });
+    }
+  });
+
+  // T4. Live Facebook Messenger Outbound Message Test Verification
+  app.post('/api/ai-ops/facebook/test-send', async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required to test Messenger sending.',
+      });
+    }
+    const fbStore = loadFacebookPageConnectionStore();
+    if (!fbStore.activePageId || !fbStore.activePageAccessToken) {
+      return res.status(400).json({
+        success: false,
+        error:
+          'Facebook Page is not connected. Connect and verify a Facebook Page before testing Messenger message delivery.',
+      });
+    }
+    const recipientPsid = String(req.body?.recipientPsid || '').trim();
+    const messageText = String(
+      req.body?.text ||
+        'DSLink Support live Facebook Messenger connectivity verification message.',
+    ).trim();
+
+    if (!recipientPsid) {
+      return res.status(400).json({
+        success: false,
+        error:
+          'Recipient Page-Scoped User ID (PSID) is required to send a real Facebook Messenger message via Meta Graph API.',
+      });
+    }
+
+    try {
+      const graphRes = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(fbStore.activePageId)}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${fbStore.activePageAccessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            recipient: { id: recipientPsid },
+            messaging_type: 'RESPONSE',
+            message: { text: messageText },
+          }),
+        },
+      );
+      const graphJson = (await graphRes.json()) as any;
+      if (!graphRes.ok || !graphJson?.message_id) {
+        const errCode = Number(graphJson?.error?.code || 0);
+        const errMsg =
+          graphJson?.error?.message ||
+          `Meta Messenger Send API returned HTTP ${graphRes.status}.`;
+        if (errCode === 190 || errCode === 10 || errCode === 200) {
+          saveFacebookPageConnectionStore({
+            ...fbStore,
+            connectionState: 'Failed',
+            tokenExpiredOrRevoked: true,
+            lastVerificationError: `Token Expired or Permission Revoked (Code ${errCode}): ${errMsg}`,
+          });
+        } else {
+          saveFacebookPageConnectionStore({
+            ...fbStore,
+            lastVerificationError: errMsg,
+          });
+        }
+        return res.status(400).json({
+          success: false,
+          error: errMsg,
+          providers: getProviderSetupStatus(),
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      saveFacebookPageConnectionStore({
+        ...fbStore,
+        lastSyncedAt: nowIso,
+        lastTestSendAt: nowIso,
+        lastTestSendVerified: true,
+        lastVerificationError: undefined,
+      });
+
+      return res.json({
+        success: true,
+        messageId: String(graphJson.message_id),
+        recipientId: String(graphJson.recipient_id || recipientPsid),
+        sentAt: nowIso,
+        providers: getProviderSetupStatus(),
+      });
+    } catch (err: any) {
+      const errMsg =
+        err?.message || 'Network error calling Meta Messenger Send API.';
+      return res.status(502).json({
+        success: false,
+        error: errMsg,
+        providers: getProviderSetupStatus(),
+      });
+    }
+  });
+
+  app.post('/api/ai-ops/facebook/disconnect', (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required.',
+      });
+    }
+    const pageId = String(req.body?.pageId || '').trim();
+    const fbStore = loadFacebookPageConnectionStore();
+    const remaining = pageId
+      ? fbStore.connectedPages.filter((p) => p.pageId !== pageId)
+      : [];
+    const nextActive = remaining[0];
+
+    saveFacebookPageConnectionStore({
+      ...fbStore,
+      activePageId: nextActive?.pageId || '',
+      activePageName: nextActive?.pageName || '',
+      activePageCategory: nextActive?.category,
+      activePageAccessToken: nextActive?.pageAccessToken || '',
+      connectedPages: remaining,
+      connectionState: nextActive ? 'Connected' : 'Disconnected',
+      tokenExpiredOrRevoked: false,
+      lastVerificationError: undefined,
+    });
+
+    logAudit({
+      actorType: isOwnerAuthorized(req) ? 'owner' : 'staff',
+      actorName: String(req.headers['x-admin-email'] || 'Admin'),
+      agentRole: 'management',
+      referenceId: pageId || 'FB-DISCONNECT-ALL',
+      actionSummary: pageId
+        ? `Disconnected Facebook Page ${pageId}`
+        : 'Disconnected all Facebook Pages from Meta Messenger integration',
+      result: 'success',
+    });
+
+    return res.json({
+      success: true,
+      providers: getProviderSetupStatus(),
+    });
+  });
+
+  // ============================================================================
+  // U. OFFICIAL WHATSAPP BUSINESS PLATFORM (CLOUD API & EMBEDDED SIGNUP OAUTH)
+  // ============================================================================
+
+  // U1. Official Meta WhatsApp Embedded Signup OAuth URL
+  app.get('/api/ai-ops/whatsapp/cloud/oauth/url', (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required to start WhatsApp Embedded Signup.',
+      });
+    }
+    const fbStore = loadFacebookPageConnectionStore();
+    const clientId = String(
+      req.query.appId ||
+        fbStore.appId ||
+        process.env.FB_APP_ID ||
+        process.env.VITE_FB_APP_ID ||
+        '',
+    ).trim();
+
+    if (!clientId) {
+      return res.status(400).json({
+        success: false,
+        code: 'META_APP_ID_MISSING',
+        error:
+          'Setup Required: Meta App ID (FB_APP_ID) is not configured on the server. Save your Meta App ID & App Secret first, or connect using your WhatsApp Business Phone Number ID & System User Access Token.',
+      });
+    }
+
+    const origin = String(
+      req.query.origin ||
+        process.env.APP_URL ||
+        `${req.protocol}://${req.get('host')}`,
+    )
+      .trim()
+      .replace(/\/+$/, '');
+    const redirectUri = `${origin}/api/ai-ops/whatsapp/cloud/oauth/callback`;
+    const statePayload = Buffer.from(
+      JSON.stringify({
+        redirectUri,
+        actor: String(req.headers['x-admin-email'] || 'taksidwalid150@gmail.com'),
+        ts: Date.now(),
+      }),
+      'utf8',
+    ).toString('base64url');
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      state: statePayload,
+      response_type: 'code',
+      scope:
+        'business_management,whatsapp_business_management,whatsapp_business_messaging',
+    });
+
+    return res.json({
+      success: true,
+      url: `https://www.facebook.com/v21.0/dialog/oauth?${params.toString()}`,
+      redirectUri,
+    });
+  });
+
+  // U2. Official Meta WhatsApp Embedded Signup OAuth Callback
+  app.get(
+    [
+      '/api/ai-ops/whatsapp/cloud/oauth/callback',
+      '/api/ai-ops/whatsapp/cloud/oauth/callback/',
+    ],
+    async (req, res) => {
+      const code = String(req.query.code || '').trim();
+      const errorParam = String(
+        req.query.error_description || req.query.error || '',
+      ).trim();
+      const rawState = String(req.query.state || '').trim();
+      const fbStore = loadFacebookPageConnectionStore();
+      const waStore = loadWhatsAppBusinessCloudStore();
+
+      let redirectUri = `${String(process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '')}/api/ai-ops/whatsapp/cloud/oauth/callback`;
+      let actorEmail = 'taksidwalid150@gmail.com';
+      if (rawState) {
+        try {
+          const decoded = JSON.parse(
+            Buffer.from(rawState, 'base64url').toString('utf8'),
+          );
+          if (decoded?.redirectUri) redirectUri = String(decoded.redirectUri);
+          if (decoded?.actor) actorEmail = String(decoded.actor);
+        } catch {
+          // Use fallback
+        }
+      }
+
+      const renderWaPopupHtml = (payload: {
+        ok: boolean;
+        message: string;
+        accountName?: string;
+        accountNumber?: string;
+      }) => `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>DSLink — WhatsApp Business Embedded Signup</title>
+    <style>
+      body { background: #060913; color: #f8fafc; font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; padding: 24px; text-align: center; }
+      .card { max-width: 440px; border: 1px solid rgba(255,255,255,0.12); background: rgba(15,23,42,0.9); border-radius: 12px; padding: 24px; }
+      .status { font-size: 14px; font-weight: 600; color: ${payload.ok ? '#34d399' : '#f87171'}; margin-bottom: 8px; }
+      .detail { font-size: 12px; color: #94a3b8; line-height: 1.5; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="status">${payload.ok ? 'WhatsApp Business Account Connected' : 'WhatsApp Embedded Signup Failed'}</div>
+      <div class="detail">${payload.message.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
+    </div>
+    <script>
+      if (window.opener) {
+        window.opener.postMessage(${JSON.stringify({
+          type: payload.ok ? 'OAUTH_AUTH_SUCCESS' : 'OAUTH_AUTH_ERROR',
+          provider: 'whatsapp_cloud',
+          accountName: payload.accountName || '',
+          accountNumber: payload.accountNumber || '',
+          message: payload.message,
+        })}, '*');
+        setTimeout(function() { window.close(); }, 900);
+      }
+    </script>
+  </body>
+</html>`;
+
+      if (errorParam || !code) {
+        const msg =
+          errorParam ||
+          'Authorization code was not returned by Meta WhatsApp Embedded Signup.';
+        saveWhatsAppBusinessCloudStore({
+          ...waStore,
+          connectionState: 'Failed',
+          lastError: msg,
+        });
+        return res.status(400).send(renderWaPopupHtml({ ok: false, message: msg }));
+      }
+
+      const clientId = String(
+        fbStore.appId || process.env.FB_APP_ID || process.env.VITE_FB_APP_ID || '',
+      ).trim();
+      const clientSecret = String(
+        fbStore.appSecret || process.env.FB_APP_SECRET || '',
+      ).trim();
+
+      if (!clientId || !clientSecret) {
+        const msg =
+          'Meta App ID or App Secret is missing on the server. Configure FB_APP_ID and FB_APP_SECRET first.';
+        saveWhatsAppBusinessCloudStore({
+          ...waStore,
+          connectionState: 'Failed',
+          lastError: msg,
+        });
+        return res.status(400).send(renderWaPopupHtml({ ok: false, message: msg }));
+      }
+
+      try {
+        const tokenParams = new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          redirect_uri: redirectUri,
+          code,
+        });
+        const tokenRes = await fetch(
+          `https://graph.facebook.com/v21.0/oauth/access_token?${tokenParams.toString()}`,
+        );
+        const tokenJson = (await tokenRes.json()) as any;
+        if (!tokenRes.ok || !tokenJson?.access_token) {
+          const errMsg =
+            tokenJson?.error?.message ||
+            'Failed to exchange WhatsApp Embedded Signup OAuth code for access token.';
+          saveWhatsAppBusinessCloudStore({
+            ...waStore,
+            connectionState: 'Failed',
+            lastError: errMsg,
+          });
+          return res
+            .status(400)
+            .send(renderWaPopupHtml({ ok: false, message: errMsg }));
+        }
+
+        const accessToken = String(tokenJson.access_token).trim();
+
+        // Discover WhatsApp Business Accounts (WABA) and Phone Numbers via debug_token / businesses
+        let discoveredWabaId = waStore.wabaId;
+        let phoneRecord: any = null;
+
+        const debugRes = await fetch(
+          `https://graph.facebook.com/v21.0/debug_token?input_token=${encodeURIComponent(accessToken)}&access_token=${encodeURIComponent(`${clientId}|${clientSecret}`)}`,
+        );
+        const debugJson = (await debugRes.json()) as any;
+        const granularScopes = Array.isArray(
+          debugJson?.data?.granular_scopes,
+        )
+          ? debugJson.data.granular_scopes
+          : [];
+        for (const scopeItem of granularScopes) {
+          if (
+            (scopeItem?.scope === 'whatsapp_business_management' ||
+              scopeItem?.scope === 'whatsapp_business_messaging') &&
+            Array.isArray(scopeItem?.target_ids) &&
+            scopeItem.target_ids.length > 0
+          ) {
+            discoveredWabaId = String(scopeItem.target_ids[0]);
+            break;
+          }
+        }
+
+        if (discoveredWabaId) {
+          const phonesRes = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(discoveredWabaId)}/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating,code_verification_status&access_token=${encodeURIComponent(accessToken)}`,
+          );
+          const phonesJson = (await phonesRes.json()) as any;
+          if (
+            phonesRes.ok &&
+            Array.isArray(phonesJson?.data) &&
+            phonesJson.data.length > 0
+          ) {
+            phoneRecord = phonesJson.data[0];
+          }
+        }
+
+        if (!phoneRecord?.id) {
+          const errMsg =
+            'WhatsApp Embedded Signup token received, but no WhatsApp Business Phone Number ID was found under the authorized WABA.';
+          saveWhatsAppBusinessCloudStore({
+            ...waStore,
+            connectionState: 'Failed',
+            lastError: errMsg,
+          });
+          return res
+            .status(400)
+            .send(renderWaPopupHtml({ ok: false, message: errMsg }));
+        }
+
+        const nowIso = new Date().toISOString();
+        const phoneNumberId = String(phoneRecord.id);
+        const displayPhoneNumber = String(
+          phoneRecord.display_phone_number || phoneRecord.id,
+        );
+        const verifiedAccountName = String(
+          phoneRecord.verified_name || 'WhatsApp Business Account',
+        );
+
+        let officialChatQrUrl = `https://wa.me/${displayPhoneNumber.replace(/\D/g, '')}`;
+        try {
+          const qrRes = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/message_qrdls?fields=code,prefilled_message,deep_link_url&access_token=${encodeURIComponent(accessToken)}`,
+          );
+          const qrJson = (await qrRes.json()) as any;
+          if (
+            qrRes.ok &&
+            Array.isArray(qrJson?.data) &&
+            qrJson.data[0]?.deep_link_url
+          ) {
+            officialChatQrUrl = String(qrJson.data[0].deep_link_url);
+          }
+        } catch {
+          // Use verified wa.me deep link
+        }
+        const officialChatQrDataUrl = await QRCode.toDataURL(officialChatQrUrl, {
+          errorCorrectionLevel: 'M',
+          margin: 2,
+          width: 300,
+        });
+
+        // Keep Direct WhatsApp QR Login primary; store optional Cloud API credentials independently
+        saveWhatsAppBusinessCloudStore({
+          ...waStore,
+          wabaId: discoveredWabaId,
+          phoneNumberId,
+          accessToken,
+          verifiedAccountName,
+          displayPhoneNumber,
+          qualityRating: phoneRecord.quality_rating
+            ? String(phoneRecord.quality_rating)
+            : undefined,
+          codeVerificationStatus: phoneRecord.code_verification_status
+            ? String(phoneRecord.code_verification_status)
+            : undefined,
+          officialChatQrUrl,
+          officialChatQrDataUrl,
+          connectionState: 'Connected',
+          tokenExpiredOrRevoked: false,
+          lastSyncedAt: nowIso,
+          lastError: undefined,
+        });
+
+        logAudit({
+          actorType: 'owner',
+          actorName: actorEmail,
+          agentRole: 'management',
+          referenceId: phoneNumberId,
+          actionSummary: `Connected WhatsApp Business Platform "${verifiedAccountName}" (${displayPhoneNumber}) via Meta Embedded Signup OAuth`,
+          result: 'success',
+        });
+
+        return res.send(
+          renderWaPopupHtml({
+            ok: true,
+            accountName: verifiedAccountName,
+            accountNumber: displayPhoneNumber,
+            message: `Connected "${verifiedAccountName}" (${displayPhoneNumber}). This window will close automatically.`,
+          }),
+        );
+      } catch (err: any) {
+        const errMsg =
+          err?.message ||
+          'Network error communicating with Meta WhatsApp Graph API.';
+        saveWhatsAppBusinessCloudStore({
+          ...waStore,
+          connectionState: 'Failed',
+          lastError: errMsg,
+        });
+        return res
+          .status(500)
+          .send(renderWaPopupHtml({ ok: false, message: errMsg }));
+      }
+    },
+  );
+
+  // U3. Connect & Verify Official WhatsApp Business Platform (Cloud API) Credentials Live Against Meta Graph API
+  app.post('/api/ai-ops/whatsapp/cloud/connect', async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error:
+          'Admin authentication required to connect WhatsApp Business Platform.',
+      });
+    }
+    const waStore = loadWhatsAppBusinessCloudStore();
+    const phoneNumberId = String(
+      req.body?.phoneNumberId || waStore.phoneNumberId || '',
+    ).trim();
+    const accessToken = String(
+      req.body?.accessToken || waStore.accessToken || '',
+    ).trim();
+    const wabaId = String(req.body?.wabaId || waStore.wabaId || '').trim();
+    const webhookVerifyToken = String(
+      req.body?.webhookVerifyToken || waStore.webhookVerifyToken || '',
+    ).trim();
+
+    if (!phoneNumberId || !accessToken) {
+      return res.status(400).json({
+        success: false,
+        error:
+          'Both WhatsApp Business Phone Number ID and Meta System User Access Token are required for live Graph API verification.',
+      });
+    }
+
+    try {
+      const verifyRes = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}?fields=id,display_phone_number,verified_name,quality_rating,code_verification_status`,
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        },
+      );
+      const verifyJson = (await verifyRes.json()) as any;
+
+      if (!verifyRes.ok || !verifyJson?.id) {
+        const errCode = Number(verifyJson?.error?.code || 0);
+        const graphErr =
+          verifyJson?.error?.message ||
+          `Meta Graph API rejected Phone Number ID ${phoneNumberId} (HTTP ${verifyRes.status}).`;
+        saveWhatsAppBusinessCloudStore({
+          ...waStore,
+          phoneNumberId,
+          wabaId,
+          connectionState: 'Failed',
+          tokenExpiredOrRevoked: errCode === 190 || errCode === 10 || errCode === 200,
+          lastError: graphErr,
+        });
+        return res.status(400).json({
+          success: false,
+          error: graphErr,
+          providers: getProviderSetupStatus(),
+        });
+      }
+
+      const displayPhoneNumber = String(
+        verifyJson.display_phone_number || verifyJson.id,
+      );
+      const verifiedAccountName = String(
+        verifyJson.verified_name || 'WhatsApp Business Account',
+      );
+      const nowIso = new Date().toISOString();
+
+      // Retrieve or generate official WhatsApp Business chat QR via Graph API /message_qrdls
+      let officialChatQrUrl = `https://wa.me/${displayPhoneNumber.replace(/\D/g, '')}`;
+      try {
+        const qrRes = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/message_qrdls?fields=code,prefilled_message,deep_link_url`,
+          {
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+            },
+          },
+        );
+        const qrJson = (await qrRes.json()) as any;
+        if (
+          qrRes.ok &&
+          Array.isArray(qrJson?.data) &&
+          qrJson.data[0]?.deep_link_url
+        ) {
+          officialChatQrUrl = String(qrJson.data[0].deep_link_url);
+        }
+      } catch {
+        // Fallback to verified display phone number wa.me link
+      }
+
+      const officialChatQrDataUrl = await QRCode.toDataURL(officialChatQrUrl, {
+        errorCorrectionLevel: 'M',
+        margin: 2,
+        width: 300,
+      });
+
+      // Keep Direct WhatsApp QR Login primary; store optional Cloud API credentials independently
+      saveWhatsAppBusinessCloudStore({
+        ...waStore,
+        wabaId,
+        phoneNumberId: String(verifyJson.id),
+        accessToken,
+        webhookVerifyToken,
+        verifiedAccountName,
+        displayPhoneNumber,
+        qualityRating: verifyJson.quality_rating
+          ? String(verifyJson.quality_rating)
+          : undefined,
+        codeVerificationStatus: verifyJson.code_verification_status
+          ? String(verifyJson.code_verification_status)
+          : undefined,
+        officialChatQrUrl,
+        officialChatQrDataUrl,
+        connectionState: 'Connected',
+        tokenExpiredOrRevoked: false,
+        lastSyncedAt: nowIso,
+        lastError: undefined,
+      });
+
+      logAudit({
+        actorType: isOwnerAuthorized(req) ? 'owner' : 'staff',
+        actorName: String(req.headers['x-admin-email'] || 'Admin'),
+        agentRole: 'management',
+        referenceId: String(verifyJson.id),
+        actionSummary: `Verified & connected WhatsApp Business Platform "${verifiedAccountName}" (${displayPhoneNumber}) via Meta Graph API`,
+        result: 'success',
+      });
+
+      return res.json({
+        success: true,
+        account: {
+          phoneNumberId: String(verifyJson.id),
+          wabaId: wabaId || undefined,
+          accountName: verifiedAccountName,
+          accountNumber: displayPhoneNumber,
+          qualityRating: verifyJson.quality_rating,
+          officialChatQrUrl,
+          officialChatQrDataUrl,
+          lastSyncedAt: nowIso,
+        },
+        providers: getProviderSetupStatus(),
+      });
+    } catch (err: any) {
+      const errMsg =
+        err?.message || 'Unable to reach Meta WhatsApp Graph API.';
+      saveWhatsAppBusinessCloudStore({
+        ...waStore,
+        connectionState: 'Failed',
+        lastError: errMsg,
+      });
+      return res.status(502).json({
+        success: false,
+        error: errMsg,
+        providers: getProviderSetupStatus(),
+      });
+    }
+  });
+
+  // U4. Live WhatsApp Synchronization & Token Health Check
+  app.post('/api/ai-ops/whatsapp/cloud/sync', async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required to sync WhatsApp status.',
+      });
+    }
+    const waStore = loadWhatsAppBusinessCloudStore();
+    if (waStore.phoneNumberId && waStore.accessToken) {
+      try {
+        const verifyRes = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(waStore.phoneNumberId)}?fields=id,display_phone_number,verified_name,quality_rating`,
+          {
+            headers: {
+              Authorization: `Bearer ${waStore.accessToken}`,
+            },
+          },
+        );
+        const verifyJson = (await verifyRes.json()) as any;
+        if (!verifyRes.ok || !verifyJson?.id) {
+          const errCode = Number(verifyJson?.error?.code || 0);
+          const graphErr =
+            verifyJson?.error?.message ||
+            `Meta Graph API sync failed with HTTP ${verifyRes.status}.`;
+          saveWhatsAppBusinessCloudStore({
+            ...waStore,
+            connectionState: 'Failed',
+            tokenExpiredOrRevoked:
+              errCode === 190 || errCode === 10 || errCode === 200,
+            lastError: graphErr,
+          });
+          return res.status(400).json({
+            success: false,
+            error: graphErr,
+            providers: getProviderSetupStatus(),
+          });
+        }
+
+        const nowIso = new Date().toISOString();
+        saveWhatsAppBusinessCloudStore({
+          ...waStore,
+          verifiedAccountName: String(
+            verifyJson.verified_name || waStore.verifiedAccountName,
+          ),
+          displayPhoneNumber: String(
+            verifyJson.display_phone_number || waStore.displayPhoneNumber,
+          ),
+          qualityRating: verifyJson.quality_rating
+            ? String(verifyJson.quality_rating)
+            : waStore.qualityRating,
+          connectionState: 'Connected',
+          tokenExpiredOrRevoked: false,
+          lastSyncedAt: nowIso,
+          lastError: undefined,
+        });
+
+        return res.json({
+          success: true,
+          mode: 'meta_cloud',
+          syncedAt: nowIso,
+          providers: getProviderSetupStatus(),
+        });
+      } catch (err: any) {
+        const errMsg =
+          err?.message || 'Network error syncing with Meta WhatsApp Graph API.';
+        saveWhatsAppBusinessCloudStore({
+          ...waStore,
+          connectionState: 'Failed',
+          lastError: errMsg,
+        });
+        return res.status(502).json({
+          success: false,
+          error: errMsg,
+          providers: getProviderSetupStatus(),
+        });
+      }
+    }
+
+    // Check Multi-Device session if Cloud API credentials are not stored
+    const waWebStatus = whatsappWebWorkerRuntime.getPublicConnectionStatus(
+      isOwnerAuthorized(req),
+    );
+    if (waWebStatus.realConnectionState === 'Connected') {
+      return res.json({
+        success: true,
+        mode: 'whatsapp_web',
+        syncedAt: waWebStatus.lastSyncedAt || new Date().toISOString(),
+        providers: getProviderSetupStatus(),
+        whatsappWeb: waWebStatus,
+      });
+    }
+
+    return res.status(400).json({
+      success: false,
+      error:
+        'WhatsApp account is not connected. Connect via Official WhatsApp Business Platform (Cloud API / Embedded Signup) or scan the live WhatsApp Multi-Device QR code.',
+      providers: getProviderSetupStatus(),
+      whatsappWeb: waWebStatus,
+    });
+  });
+
+  // U5. Disconnect Optional Official WhatsApp Business Cloud API (Leaves Direct QR Login accounts untouched)
+  app.post('/api/ai-ops/whatsapp/cloud/disconnect', async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required to disconnect optional WhatsApp Cloud API.',
+      });
+    }
+    const waStore = loadWhatsAppBusinessCloudStore();
+    saveWhatsAppBusinessCloudStore({
+      ...waStore,
+      accessToken: '',
+      verifiedAccountName: '',
+      displayPhoneNumber: '',
+      officialChatQrUrl: undefined,
+      officialChatQrDataUrl: undefined,
+      connectionState: 'Disconnected',
+      tokenExpiredOrRevoked: false,
+      lastError: undefined,
+    });
+
+    logAudit({
+      actorType: isOwnerAuthorized(req) ? 'owner' : 'staff',
+      actorName: String(req.headers['x-admin-email'] || 'Admin'),
+      agentRole: 'management',
+      referenceId: 'WA-CLOUD-DISCONNECT',
+      actionSummary: 'Disconnected optional Official WhatsApp Cloud API integration (Direct QR Login sessions unchanged)',
+      result: 'success',
+    });
+
+    return res.json({
+      success: true,
+      providers: getProviderSetupStatus(),
+      whatsappWeb: whatsappWebWorkerRuntime.getPublicConnectionStatus(
+        isOwnerAuthorized(req),
+      ),
+    });
+  });
+
+  // U6. Test Real WhatsApp Outbound Message Delivery (Cloud API or Live Authenticated Multi-Device Socket)
+  app.post('/api/ai-ops/whatsapp/test-send', async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        error: 'Admin authentication required to send a test WhatsApp message.',
+      });
+    }
+    const recipientPhone = String(req.body?.recipientPhone || '').trim();
+    const text = String(
+      req.body?.text ||
+        'DSLink Support live WhatsApp connectivity verification message.',
+    ).trim();
+
+    if (!recipientPhone) {
+      return res.status(400).json({
+        success: false,
+        error: 'Recipient WhatsApp phone number (e.g. +88017...) is required.',
+      });
+    }
+
+    const sendRes = await whatsappWebWorkerRuntime.sendLiveDirectMessage({
+      recipientPhone,
+      text,
+    });
+
+    if (!sendRes.ok) {
+      return res.status(400).json({
+        success: false,
+        error:
+          sendRes.error ||
+          'Failed to send live WhatsApp message. Verify your WhatsApp connection first.',
+        providers: getProviderSetupStatus(),
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    const waStore = loadWhatsAppBusinessCloudStore();
+    saveWhatsAppBusinessCloudStore({
+      ...waStore,
+      lastTestSendAt: nowIso,
+      lastTestSendVerified: true,
+    });
+
+    return res.json({
+      success: true,
+      provider: sendRes.transport,
+      providerReceiptId: sendRes.messageId,
+      sentAt: nowIso,
+      providers: getProviderSetupStatus(),
     });
   });
 }

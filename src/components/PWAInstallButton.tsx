@@ -3,6 +3,7 @@ import { Download, Share, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useGeoLanguage } from '../lib/geoLanguage';
+import { useViewMode } from '../lib/viewMode';
 
 interface PWAInstallButtonProps {
   variant?: 'inline' | 'floating';
@@ -12,6 +13,7 @@ interface PWAInstallButtonProps {
   langOverride?: string;
   /** When true, always render a compact button (falling back to install instructions modal if browser prompt isn't fired yet) */
   alwaysShow?: boolean;
+  hasMobileBottomNav?: boolean;
   className?: string;
 }
 
@@ -20,11 +22,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   appName = 'DEVSPARK LINK',
   langOverride,
   alwaysShow = false,
+  hasMobileBottomNav = false,
   className = '',
 }) => {
   const { isInstallable, isInstalled, isIOS, isInstalling, install } = usePWAInstall();
   const isOnline = useOnlineStatus();
   const { language, t3 } = useGeoLanguage();
+  const { isForcedMobileOnDesktop } = useViewMode();
   const [showGuide, setShowGuide] = useState(false);
   const [dismissedFloating, setDismissedFloating] = useState(() => {
     try {
@@ -73,8 +77,20 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const buttonNode =
     variant === 'floating' ? (
       <div
-        className={`fixed left-3 sm:left-5 z-30 transition-all duration-200 safe-bottom ${
-          isOnline ? 'bottom-4 lg:bottom-5' : 'bottom-20 lg:bottom-20'
+        className={`fixed z-30 transition-all duration-200 ${
+          isForcedMobileOnDesktop ? 'left-[calc(50%-203px)]' : 'left-3 sm:left-5'
+        } ${
+          isOnline
+            ? isForcedMobileOnDesktop
+              ? 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'
+              : hasMobileBottomNav
+              ? 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-5'
+              : 'bottom-4 lg:bottom-5 safe-bottom'
+            : isForcedMobileOnDesktop
+            ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom,0px))]'
+            : hasMobileBottomNav
+            ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom,0px))] md:bottom-20'
+            : 'bottom-20 lg:bottom-20 safe-bottom'
         } ${className}`}
       >
         <div className="inline-flex items-center rounded-lg bg-[#0b0f17]/95 border border-cyan-400/45 shadow-2xl backdrop-blur-md overflow-hidden">

@@ -83,6 +83,7 @@
     overscroll-behavior-y: auto;
     padding-left: var(--safe-left);
     padding-right: var(--safe-right);
+    -webkit-tap-highlight-color: transparent;
   }
 
   img, video, svg {
@@ -186,6 +187,7 @@
   width: 100%;
   min-width: 0;
   min-height: 100dvh;
+  overflow-x: clip;
   touch-action: pan-y pinch-zoom;
 }
 
@@ -354,6 +356,14 @@ body.dslink-pay-light {
 .ds-preloader-progress-fill {
   will-change: transform;
   transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/*
+ * Explicit Mobile Mode frame backdrop on wide PC screens
+ */
+html.ds-force-mobile-shell,
+html.ds-force-mobile-shell body {
+  background-color: #020409;
 }
 
 

@@ -2,10 +2,18 @@ import React from 'react';
 import { WifiOff } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useGeoLanguage } from '../lib/geoLanguage';
+import { useViewMode } from '../lib/viewMode';
 
-export const OfflineIndicator: React.FC = () => {
+interface OfflineIndicatorProps {
+  hasMobileBottomNav?: boolean;
+}
+
+export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
+  hasMobileBottomNav = false,
+}) => {
   const isOnline = useOnlineStatus();
   const { t3 } = useGeoLanguage();
+  const { isForcedMobileOnDesktop } = useViewMode();
 
   if (isOnline) return null;
 
@@ -13,7 +21,13 @@ export const OfflineIndicator: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 left-4 right-4 sm:right-auto z-50 max-w-sm rounded-xl border border-amber-400/40 bg-[#12100a]/95 backdrop-blur-md px-3.5 py-2.5 text-xs text-amber-100 shadow-2xl flex items-start gap-2.5 safe-bottom"
+      className={`fixed z-50 max-w-sm rounded-xl border border-amber-400/40 bg-[#12100a]/95 backdrop-blur-md px-3.5 py-2.5 text-xs text-amber-100 shadow-2xl flex items-start gap-2.5 ${
+        isForcedMobileOnDesktop
+          ? 'left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-[400px] bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'
+          : hasMobileBottomNav
+          ? 'left-4 right-4 sm:right-auto bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-4'
+          : 'left-4 right-4 sm:right-auto bottom-4 safe-bottom'
+      }`}
     >
       <WifiOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
       <div className="min-w-0 leading-relaxed">

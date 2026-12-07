@@ -14,6 +14,7 @@ import {
 } from '../lib/pricingConfig';
 import { buildLocalePath } from '../lib/localeRouting';
 import { useGeoLanguage } from '../lib/geoLanguage';
+import { useViewMode } from '../lib/viewMode';
 
 interface StorefrontHomePageProps {
   onNavigate?: (path: string) => void;
@@ -41,6 +42,7 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
 }) => {
   const { pricing } = useCentralPricing();
   const { language } = useGeoLanguage();
+  const { isForcedMobileOnDesktop } = useViewMode();
   const isBn = language === 'bn';
 
   const hrefFor = (path: string) => buildLocalePath(path, language);
@@ -118,7 +120,11 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-[1240px] mx-auto px-2.5 sm:px-6 py-4 sm:py-8 space-y-8 sm:space-y-12"
+        className={`flex-1 w-full max-w-[1240px] mx-auto ${
+          isForcedMobileOnDesktop
+            ? 'px-2.5 py-4 space-y-6'
+            : 'px-2.5 sm:px-6 py-4 sm:py-8 space-y-8 sm:space-y-12'
+        }`}
       >
         {/* Hero Cover / Slider directly below Header & Menu */}
         <section
@@ -161,7 +167,9 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
           {/* 3 Compact Product Cards Per Row on BOTH Mobile and Desktop */}
           <div
             data-testid="home-products-grid"
-            className="grid grid-cols-3 gap-2 sm:gap-4 lg:gap-5 items-stretch"
+            className={`grid grid-cols-3 items-stretch ${
+              isForcedMobileOnDesktop ? 'gap-2' : 'gap-2 sm:gap-4 lg:gap-5'
+            }`}
           >
             {allActiveProducts.map((product, index) => {
               const isRental =
@@ -232,7 +240,13 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
           aria-label="Key DSLink services"
           className="border-t border-slate-800/80 pt-6 sm:pt-8"
         >
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div
+            className={`grid ${
+              isForcedMobileOnDesktop
+                ? 'grid-cols-1 gap-3'
+                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4'
+            }`}
+          >
             {quickLinks.map((item) => {
               const Icon = item.icon;
               return (

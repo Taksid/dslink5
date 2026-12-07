@@ -666,6 +666,9 @@ export interface OmnichannelConversationRecord {
   linkedDraftRef?: string;
   linkedOrderId?: string;
   linkedTicketId?: string;
+  whatsappAccountId?: string;
+  whatsappAccountName?: string;
+  whatsappAccountNumber?: string;
   talkToHumanWhatsappUrl: string;
   lastActivityAt: string;
   createdAt: string;
@@ -893,11 +896,16 @@ export interface AIOpsActionAuditEntry {
 }
 
 export type WhatsAppSelectedProvider =
-  | 'disabled'
   | 'whatsapp_web'
   | 'meta_cloud'
-  | 'aisensy'
+  | 'disabled'
   | 'whatsapp_web_worker';
+
+export type RealChannelConnectionStatus =
+  | 'Connected'
+  | 'Pending'
+  | 'Disconnected'
+  | 'Failed';
 
 export interface ProviderIntegrationStatus {
   freemodelClaude: {
@@ -925,7 +933,31 @@ export interface ProviderIntegrationStatus {
     missingEnvVars: string[];
     webWorkerStatus?: WhatsAppWebConnectionState;
     workerOnline?: boolean;
-    linkedNumber?: string;
+    linkedNumber?: string | null;
+    connectionState?: RealChannelConnectionStatus;
+    accountName?: string | null;
+    accountNumber?: string | null;
+    wabaId?: string | null;
+    phoneNumberId?: string | null;
+    qualityRating?: string | null;
+    officialChatQrUrl?: string | null;
+    officialChatQrDataUrl?: string | null;
+    lastSyncedAt?: string | null;
+    lastError?: string | null;
+    setupRequiredMessage?: string | null;
+    lastTestSendAt?: string | null;
+    lastTestSendVerified?: boolean;
+    /** Optional separate Official WhatsApp Cloud API integration status (never required for Direct QR Login) */
+    optionalCloudApi?: {
+      configured: boolean;
+      connectionState: RealChannelConnectionStatus;
+      accountName?: string | null;
+      accountNumber?: string | null;
+      phoneNumberId?: string | null;
+      wabaId?: string | null;
+      lastSyncedAt?: string | null;
+      lastError?: string | null;
+    };
   };
   facebookMeta: {
     optional: boolean;
@@ -936,6 +968,26 @@ export interface ProviderIntegrationStatus {
     messengerPrivateHandoffSupported: boolean;
     webhookVerifyConfigured: boolean;
     missingEnvVars: string[];
+    oauthAppIdConfigured?: boolean;
+    connectionState?: RealChannelConnectionStatus;
+    activePageId?: string | null;
+    activePageName?: string | null;
+    activePageCategory?: string | null;
+    connectedPages?: Array<{
+      pageId: string;
+      pageName: string;
+      category?: string;
+      connectedAt: string;
+      verifiedViaGraphApi: boolean;
+      messengerSubscribed?: boolean;
+    }>;
+    lastVerifiedAt?: string | null;
+    lastSyncedAt?: string | null;
+    lastVerificationError?: string | null;
+    setupRequiredMessage?: string | null;
+    tokenExpiredOrRevoked?: boolean;
+    lastTestSendAt?: string | null;
+    lastTestSendVerified?: boolean;
   };
   redisQueue?: {
     optional: boolean;
@@ -996,13 +1048,56 @@ export interface WhatsAppWorkerLockStatus {
   lastHeartbeatAt: string | null;
 }
 
+export interface WhatsAppAccountChatMessage {
+  id: string;
+  direction: 'inbound' | 'outbound';
+  senderType: 'customer' | 'ai_agent' | 'staff';
+  text: string;
+  timestamp: string;
+  status?: 'received' | 'sent' | 'failed';
+}
+
+export interface WhatsAppAccountChatThread {
+  chatId: string;
+  remoteJid: string;
+  customerName: string;
+  customerPhone: string;
+  lastMessageText: string;
+  lastMessageAt: string;
+  unreadCount: number;
+  conversationId?: string;
+  messages: WhatsAppAccountChatMessage[];
+}
+
+export interface WhatsAppLinkedAccountSummary {
+  accountId: string;
+  accountName: string;
+  whatsappNumber: string | null;
+  whatsappNumberDisplay: string | null;
+  connectionStatus: RealChannelConnectionStatus;
+  internalState: WhatsAppWebConnectionState;
+  liveSocketActive: boolean;
+  aiAutoReplyEnabled: boolean;
+  lastConnectedAt: string | null;
+  lastError: string | null;
+  qrCodeDataUrl?: string | null;
+  qrExpiresAt?: string | null;
+  chatCount: number;
+  createdAt: string;
+}
+
 export interface WhatsAppWebPublicConnectionStatus {
   accountNumber: string;
+  accountName?: string | null;
   linkedPhoneDisplay: string | null;
   deviceLabel: string | null;
   connectionStatus: WhatsAppWebConnectionState;
+  realConnectionState?: RealChannelConnectionStatus;
+  lastSyncedAt?: string | null;
+  lastError?: string | null;
   workerOnline: boolean;
   workerStatus: 'online' | 'offline';
+  liveSocketActive?: boolean;
   redisSessionPersistenceActive: boolean;
   outboundPaused: boolean;
   hasEncryptedSessionStored: boolean;
@@ -1013,6 +1108,20 @@ export interface WhatsAppWebPublicConnectionStatus {
   qrCodeDataUrl?: string | null; // Strictly populated ONLY for authenticated Owner
   qrRawPayload?: string | null; // Strictly populated ONLY for authenticated Owner
   qrExpiresAt?: string | null;
+  pairingCode?: string | null; // Live 8-character WhatsApp phone linking code (Owner-only)
+  accounts: WhatsAppLinkedAccountSummary[];
+  connectedAccountsCount: number;
+  environmentLimitationNote?: string | null;
+  connectedAccounts?: Array<{
+    accountId?: string;
+    accountNumber: string;
+    accountName?: string | null;
+    linkedPhoneDisplay: string | null;
+    deviceLabel: string | null;
+    connectionStatus: WhatsAppWebConnectionState;
+    realConnectionState?: RealChannelConnectionStatus;
+    pairedAt: string | null;
+  }>;
   workerLock: WhatsAppWorkerLockStatus;
   redisStatus: {
     mode: 'external_redis' | 'embedded_server_redis';
@@ -1046,6 +1155,7 @@ export type WhatsAppOutboundDeliveryState =
 export interface WhatsAppOutboundQueueItem {
   stableMessageId: string; // Deterministic ID e.g. WA-OUT-REPLY-<providerMsgId> or WA-OUT-ORD-<orderId>
   conversationId: string;
+  accountId?: string;
   recipientPhone: string;
   senderPhone: string;
   category: WhatsAppOutboundMessageCategory;
