@@ -221,6 +221,7 @@ import {
   type DSLinkKnowledgeBaseRecord,
 } from "./src/lib/knowledgeBaseConfig";
 import { registerKnowledgeBaseAndAISupportRoutes } from "./src/lib/knowledgeBaseServer";
+import { registerAIOperationsSystem } from "./src/lib/aiOpsEngineServer";
 
 // Legacy Firestore is disabled by default (Supabase is primary) and only loaded dynamically if opted in.
 let legacyFirebaseApp: any = null;
@@ -3558,7 +3559,7 @@ async function startServer() {
     const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 160);
     const password = String(req.body?.password || "");
     const requestedRole = String(req.body?.role || "agent").trim().toLowerCase();
-    const ALLOWED_STAFF_ROLES = new Set(["agent", "support_agent", "admin", "retailer"]);
+    const ALLOWED_STAFF_ROLES = new Set(["agent", "support_agent", "admin", "superadmin", "retailer"]);
     const role = ALLOWED_STAFF_ROLES.has(requestedRole) ? requestedRole : "";
 
     if (!fullName || fullName.length < 2) {
@@ -3586,7 +3587,7 @@ async function startServer() {
       return res.status(400).json({
         success: false,
         code: "INVALID_ROLE",
-        error: "Invalid role. Allowed roles: agent, support_agent, admin, retailer.",
+        error: "Invalid role. Allowed roles: agent, support_agent, admin, superadmin, retailer.",
       });
     }
 
@@ -3698,10 +3699,19 @@ async function startServer() {
           // Auth user exists without a staff_profiles row -> retryable partial-failure recovery!
           targetUserId = existingAuthUser.id;
           recoveredFromPartialFailure = true;
-          await adminClient.auth.admin.updateUserById(targetUserId, {
+          const { error: updateErr } = await adminClient.auth.admin.updateUserById(targetUserId, {
+            password,
+            email_confirm: true,
             user_metadata: { full_name: fullName, role },
             app_metadata: { role },
           });
+          if (updateErr) {
+            return res.status(400).json({
+              success: false,
+              code: "AUTH_UPDATE_FAILED",
+              error: updateErr.message || "Could not update existing Supabase Auth account.",
+            });
+          }
         } else {
           return res.status(400).json({
             success: false,
@@ -3795,7 +3805,7 @@ async function startServer() {
     const updates: Record<string, any> = { updated_at: new Date().toISOString() };
     if (req.body?.role) {
       const role = String(req.body.role).trim().toLowerCase();
-      if (!["agent", "support_agent", "admin", "retailer"].includes(role)) {
+      if (!["agent", "support_agent", "admin", "superadmin", "retailer"].includes(role)) {
         return res.status(400).json({ success: false, error: "Invalid role." });
       }
       updates.role = role;
@@ -14644,6 +14654,22 @@ async function startServer() {
       recordAuditLog(action, actor, target, details || {});
     },
   });
+
+  // Register unified AI Operations System (FreeModel Claude client, 7 Role-Scoped Agents, Optional Facebook & WhatsApp Omnichannel, Order Pipeline, Payment Verification, Owner Approvals, Courier Auto-Pickup, and Owner Dashboard APIs)
+  try {
+    registerAIOperationsSystem({
+      app,
+      getLiveCatalogProducts: () => serverPricingCatalog.products,
+      getInMemoryOrders: () => inMemoryOrders,
+      getSupportTickets: () => inMemorySupportTickets,
+      isAuthorizedAdminRequest,
+    });
+  } catch (aiOpsInitErr: any) {
+    console.warn(
+      "[DSLink Server] Non-fatal AI Operations initialization warning (core website, checkout & AI chat remain operational):",
+      aiOpsInitErr?.message || aiOpsInitErr
+    );
+  }
 
   // Authoritative JSON 404 handler for any unmatched /api/* route (never falls back to HTML)
   app.all("/api/*", (req, res) => {

@@ -1,12 +1,15 @@
 import { createRequire } from 'module';
 import crypto from 'crypto';
 import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 
 // Ensure server.cjs knows it is running inside a serverless runtime before module load
 if (!process.env.VERCEL) {
   process.env.VERCEL = '1';
 }
 
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const requireFn = createRequire(import.meta.url);
 
 let cachedServerModule: { default?: any; app?: any; serverReady?: Promise<any> } | null = null;
@@ -29,11 +32,32 @@ function extractSafeMissingModule(message: string): string | undefined {
 function loadBundledServer() {
   if (cachedServerModule) return cachedServerModule;
 
-  // Keep this a literal require: Node File Trace must follow the generated CJS
-  // bundle and its require-condition dependencies, not only ESM imports here.
-  // `npm run build` always writes this sibling before Vercel packages functions.
-  cachedServerModule = requireFn('./_server.cjs');
-  return cachedServerModule!;
+  // Static literal require('./_server.cjs') ensures @vercel/nft always traces and includes
+  // api/_server.cjs inside the deployed Vercel Serverless Function bundle.
+  try {
+    cachedServerModule = requireFn('./_server.cjs');
+    if (cachedServerModule) return cachedServerModule;
+  } catch (primaryErr: any) {
+    const candidates = [
+      path.resolve(currentDir, '_server.cjs'),
+      path.resolve(process.cwd(), 'api', '_server.cjs'),
+      path.resolve(process.cwd(), 'dist', 'server.cjs'),
+      path.resolve(currentDir, '..', 'dist', 'server.cjs'),
+      path.resolve(currentDir, 'dist', 'server.cjs'),
+    ];
+
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) {
+        cachedServerModule = requireFn(candidate);
+        return cachedServerModule!;
+      }
+    }
+    throw primaryErr;
+  }
+
+  throw new Error(
+    `Bundled Express server (_server.cjs / dist/server.cjs) not found.`
+  );
 }
 
 export default async function handler(req: any, res: any) {

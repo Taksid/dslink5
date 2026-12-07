@@ -23,6 +23,7 @@ import TopUpStarlinkPage from './pages/TopUpStarlinkPage';
 import { OrderCanceledPage } from './pages/OrderCanceledPage';
 import { TrackOrderPage } from './pages/TrackOrderPage';
 import { KnowledgeBaseFaqPage } from './pages/KnowledgeBaseFaqPage';
+import { CompanyProfilePage } from './pages/CompanyProfilePage';
 import { DSLinkAIChatWidget } from './components/DSLinkAIChatWidget';
 import {
   buildCountryRetailerPath,
@@ -481,6 +482,11 @@ export default function App() {
     normalizedPath === '/top-up-starlink' || normalizedPath === '/top-up';
   const isOrderCanceledRoute = normalizedPath === '/order-canceled';
   const isTrackOrderRoute = normalizedPath === '/track' || normalizedPath === '/track-order';
+  const isCompanyProfileRoute =
+    normalizedPath === '/company-profile' ||
+    normalizedPath === '/corporate-profile' ||
+    normalizedPath === '/ds-softbank' ||
+    normalizedPath === '/about';
   const subscriberInvoiceId = normalizedPath.startsWith('/invoice/')
     ? parsedRoute.basePath.replace(/\/+$/, '').slice('/invoice/'.length).split('/')[0] || null
     : null;
@@ -604,6 +610,11 @@ export default function App() {
         />
       ) : isLegalCenterRoute ? (
         <LegalCenterPage
+          onNavigate={navigateTo}
+          onBackToMainSite={() => navigateTo('/')}
+        />
+      ) : isCompanyProfileRoute ? (
+        <CompanyProfilePage
           onNavigate={navigateTo}
           onBackToMainSite={() => navigateTo('/')}
         />

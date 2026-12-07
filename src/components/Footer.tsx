@@ -132,16 +132,16 @@ export function Footer() {
             <div className="space-y-1 text-xs sm:text-sm leading-relaxed text-slate-300 max-w-sm">
               <p className="text-slate-200">
                 {t3(
-                  'DEVSPARK LINK পরিচালনা করে DEV SPARK SOFT LIMITED।',
-                  'DEVSPARK LINK ကို DEV SPARK SOFT LIMITED မှ လုပ်ကိုင်ဆောင်ရွက်ပါသည်။',
-                  'DEVSPARK LINK is operated by DEV SPARK SOFT LIMITED.'
+                  'DS Softbank Corp. (প্যারেন্ট কোম্পানি: DEV SPARK SOFT LIMITED) বাংলাদেশে DSLink সাব-ব্র্যান্ডের মাধ্যমে পরিচালিত হয়।',
+                  'DS Softbank Corp. (မိခင်ကုမ္ပဏီ: DEV SPARK SOFT LIMITED) သည် ဘင်္ဂလားဒေ့ရှ်တွင် DSLink အမှတ်တံဆိပ်ဖြင့် လုပ်ကိုင်ဆောင်ရွက်ပါသည်။',
+                  'DS Softbank Corp. is associated with DEV SPARK SOFT LIMITED and operates in Bangladesh through the DSLink brand.'
                 )}
               </p>
               <p className="text-slate-400">
                 {t3(
-                  'Starlink হার্ডওয়্যার বিক্রয়, রেন্টাল ও বিশ্বব্যাপী শিপিং।',
-                  'Starlink စက်ပစ္စည်း ရောင်းချခြင်း၊ ငှားရမ်းခြင်းနှင့် ကမ္ဘာတစ်ဝှမ်း ပို့ဆောင်ခြင်း။',
-                  'Starlink hardware sales, rentals, and worldwide shipping.'
+                  'Starlink হার্ডওয়্যার বিক্রয়, রেন্টাল ও বিশ্বব্যাপী শিপিং · টেকনোলজি ব্র্যান্ড: DevSpark Soft।',
+                  'Starlink စက်ပစ္စည်း ရောင်းချခြင်း၊ ငှားရမ်းခြင်းနှင့် ကမ္ဘာတစ်ဝှမ်း ပို့ဆောင်ခြင်း · နည်းပညာအမှတ်တံဆိပ်: DevSpark Soft။',
+                  'Starlink hardware sales, rentals & global logistics · Technology Brand: DevSpark Soft.'
                 )}
               </p>
             </div>
@@ -306,13 +306,13 @@ export function Footer() {
             </ul>
           </nav>
 
-          {/* Group 4: Legal (Single Legal & Policies link — always visible on mobile and desktop) */}
+          {/* Group 4: Legal & Company (Always visible on mobile and desktop) */}
           <nav
-            aria-label={t3('আইনগত তথ্য', 'ဥပဒေဆိုင်ရာ', 'Legal')}
+            aria-label={t3('আইনগত তথ্য ও কোম্পানি', 'ဥပဒေနှင့် ကုမ္ပဏီ', 'Legal & Company')}
             className="md:col-span-2 min-w-0 pt-3 md:pt-0"
           >
             <h3 className="text-sm font-semibold text-white tracking-wide mb-2 md:mb-3">
-              {t3('আইনগত তথ্য', 'ဥပဒေဆိုင်ရာ', 'Legal')}
+              {t3('আইনগত তথ্য ও কোম্পানি', 'ဥပဒေနှင့် ကုမ္ပဏီ', 'Legal & Company')}
             </h3>
             <ul className="space-y-1 text-sm text-slate-300">
               <li>
@@ -322,6 +322,19 @@ export function Footer() {
                   className={`flex items-center min-h-[44px] md:min-h-0 md:py-1.5 font-medium text-cyan-300 hover:text-cyan-200 transition-colors rounded ${FOCUS_RING}`}
                 >
                   {t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
+                </a>
+              </li>
+              <li>
+                <a
+                  href={hrefFor('/company-profile')}
+                  data-testid="footer-company-profile-link"
+                  className={`flex items-center min-h-[44px] md:min-h-0 md:py-1.5 text-slate-300 hover:text-cyan-300 transition-colors rounded ${FOCUS_RING}`}
+                >
+                  {t3(
+                    'কোম্পানি প্রোফাইল (DS Softbank Corp.)',
+                    'ကုမ္ပဏီ ပရိုဖိုင် (DS Softbank Corp.)',
+                    'Company Profile (DS Softbank Corp.)'
+                  )}
                 </a>
               </li>
             </ul>
@@ -364,12 +377,30 @@ export function Footer() {
         <div className="pt-6 border-t border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-xs text-slate-400">
           <div className="space-y-1 min-w-0">
             <p className="text-slate-300">
-              © 2026 <strong className="text-white font-semibold">DEVSPARK LINK</strong> by{' '}
-              <strong className="text-white font-semibold">DEV SPARK SOFT LIMITED</strong>. All rights reserved.
+              © 2026 <strong className="text-white font-semibold">DS Softbank Corp.</strong> &amp;{' '}
+              <strong className="text-white font-semibold">DSLink</strong> (Parent Company:{' '}
+              <strong className="text-white font-semibold">DEV SPARK SOFT LIMITED</strong> · Technology Brand:{' '}
+              <strong className="text-white font-semibold">DevSpark Soft</strong>). All rights reserved.
             </p>
             <p className="text-slate-400 font-mono text-[11px] sm:text-xs break-words">
               Trade License: <span className="text-slate-200">DNCC/037306</span> · USA Registration:{' '}
-              <span className="text-slate-200">Alaska Entity #10237739</span>
+              <a
+                href="https://www.alaskacompanydir.com/companies/dev-spark-soft-limited/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-slate-200 hover:text-cyan-300 underline underline-offset-2"
+              >
+                Alaska Entity #10237739
+              </a>{' '}
+              ·{' '}
+              <a
+                href="https://starlink.eulerapp.com/starlink?profile=1776150034190x619876534278848600"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+              >
+                Starlink Business Profile
+              </a>
             </p>
           </div>
 

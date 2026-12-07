@@ -398,6 +398,10 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/top-up-starlink',
   '/top-up',
   '/order-canceled',
+  '/company-profile',
+  '/corporate-profile',
+  '/ds-softbank',
+  '/about',
 ]);
 
 const KNOWN_CATALOG_PRODUCT_IDS = new Set([

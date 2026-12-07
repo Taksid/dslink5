@@ -1,5 +1,5 @@
 import fs from 'fs';
-import PDFDocument from 'pdfkit';
+import type PDFDocument from 'pdfkit';
 import {
   VERIFIED_BANGLA_QR_MERCHANT_ID,
   VERIFIED_BANGLA_QR_MERCHANT_NAME,
@@ -68,12 +68,15 @@ function formatStatusLabel(status: string): { label: string; bg: string; fg: str
   }
 }
 
-export function generateManualPaymentInvoicePdfBuffer(
+export async function generateManualPaymentInvoicePdfBuffer(
   input: ManualPaymentLinkInvoiceInput
 ): Promise<Buffer> {
+  const pdfkitPkg = 'pdfkit';
+  const pdfkitMod: any = await import(/* @vite-ignore */ pdfkitPkg);
+  const PDFDocumentCtor = pdfkitMod.default || pdfkitMod;
   return new Promise((resolve, reject) => {
     try {
-      const doc = new PDFDocument({
+      const doc: PDFKit.PDFDocument = new PDFDocumentCtor({
         size: 'A4',
         margin: 44,
         info: {

@@ -305,9 +305,36 @@ export const LEGAL_DIRECTORY_CATEGORIES: readonly LegalDirectoryCategory[] = [
     titleBn: 'প্রাইভেসি ও কোম্পানি তথ্য',
     titleMy: 'ကိုယ်ရေးလုံခြုံမှုနှင့် ကုမ္ပဏီအချက်အလက်',
     descriptionEn: 'Customer data handling, order security, and verified corporate registrations.',
-    descriptionBn: 'গ্রাহকের ব্যক্তিগত তথ্যের সুরক্ষা এবং DEV SPARK SOFT LIMITED-এর নিবন্ধন তথ্য।',
-    descriptionMy: 'ဝယ်ယူသူဒေတာလုံခြုံရေးနှင့် DEV SPARK SOFT LIMITED မှတ်ပုံတင်အချက်အလက်။',
+    descriptionBn: 'গ্রাহকের ব্যক্তিগত তথ্যের সুরক্ষা এবং DEV SPARK SOFT LIMITED ও DS Softbank Corp.-এর নিবন্ধন তথ্য।',
+    descriptionMy: 'ဝယ်ယူသူဒေတာလုံခြုံရေးနှင့် DEV SPARK SOFT LIMITED / DS Softbank Corp. မှတ်ပုံတင်အချက်အလက်။',
     items: [
+      {
+        id: 'company-profile',
+        href: '/company-profile',
+        localizeHref: true,
+        icon: 'file-check',
+        titleEn: 'DS Softbank Corp. — International Company Profile',
+        titleBn: 'DS Softbank Corp. — আন্তর্জাতিক কোম্পানি প্রোফাইল',
+        titleMy: 'DS Softbank Corp. — နိုင်ငံတကာ ကုမ္ပဏီ ပရိုဖိုင်',
+        summaryEn:
+          'Corporate structure of DEV SPARK SOFT LIMITED (Parent Company), DS Softbank Corp. (International Business Entity), DSLink (Bangladesh Operating Sub-Brand), and DevSpark Soft (Technology Brand), including official Starlink Business Profile.',
+        summaryBn:
+          'DEV SPARK SOFT LIMITED (Parent Company), DS Softbank Corp. (International Business Entity), DSLink (Bangladesh Operating Sub-Brand) এবং DevSpark Soft (Technology Brand)-এর কর্পোরেট কাঠামো ও অফিসিয়াল Starlink Business Profile।',
+        summaryMy:
+          'DEV SPARK SOFT LIMITED (မိခင်ကုမ္ပဏီ)၊ DS Softbank Corp. (နိုင်ငံတကာလုပ်ငန်း)၊ DSLink နှင့် DevSpark Soft တို့၏ ကုမ္ပဏီဖွဲ့စည်းပုံနှင့် Starlink Business Profile။',
+        keywords: [
+          'ds softbank corp',
+          'softbank',
+          'company profile',
+          'corporate structure',
+          'dev spark soft limited',
+          'dslink',
+          'devspark soft',
+          'starlink business profile',
+          'eulerapp',
+          'alaskacompanydir',
+        ],
+      },
       {
         id: 'privacy-policy',
         href: '/Legal/privacy-policy',

@@ -27,8 +27,11 @@ export type DSLinkSupportIssueCategory =
   | 'Human Assistance Request';
 
 export interface DSLinkSupportConversationTurn {
-  id: string;
-  sender: 'user' | 'assistant' | 'system';
+  id?: string;
+  sender?: 'user' | 'assistant' | 'staff' | 'system';
+  role?: 'user' | 'assistant' | 'staff' | 'system';
+  senderName?: string;
+  staffName?: string;
   text: string;
   timestamp: string;
   attachmentName?: string;
@@ -43,13 +46,20 @@ export interface DSLinkSupportInternalNote {
 
 export interface DSLinkSupportHandoffEvent {
   timestamp: string;
-  channel: 'whatsapp';
-  actor: 'customer' | 'admin';
+  channel: 'whatsapp' | 'admin_dashboard' | 'website_chat';
+  actor: 'customer' | 'admin' | 'human_agent' | 'system';
   note: string;
 }
 
+export type DSLinkTicketHandoffStatus =
+  | 'not_escalated'
+  | 'ticket_created'
+  | 'whatsapp_handoff_clicked'
+  | 'staff_takeover_active'
+  | 'resolved';
+
 export interface DSLinkSupportTicketRecord {
-  ticketId: string; // e.g. DSL-SUP-20261202-0001
+  ticketId: string; // e.g. DS-1234 (also backward compatible with DSL-SUP-...)
   accessToken: string; // random opaque token for secure staff/customer lookup without exposing secrets
   customerName: string;
   authenticatedCustomerId: string;
@@ -60,6 +70,7 @@ export interface DSLinkSupportTicketRecord {
   issueCategory: DSLinkSupportIssueCategory;
   issueSummary: string;
   troubleshootingPerformed: string;
+  troubleshootingCompleted?: string[];
   relevantErrorMessages: string;
   createdAt: string;
   updatedAt: string;
@@ -67,12 +78,25 @@ export interface DSLinkSupportTicketRecord {
   conversationReference: string;
   issueFingerprint: string; // used to prevent duplicate tickets for the same unresolved issue
   assignedAgent: string;
+  assignedAgentName?: string;
+  assignedAgentRoleTitle?: string;
+  assignedQueue?: string;
+  handoffStatus?: DSLinkTicketHandoffStatus;
+  staffTakeoverActive?: boolean;
+  aiPaused?: boolean;
+  humanHandoffRequested?: boolean;
+  staffTakeoverBy?: string;
+  staffTakeoverAt?: string;
+  specialistWhatsappDisplay?: string;
+  specialistWhatsappDigits?: string;
   secureTicketUrl: string;
   whatsappUrl: string;
   conversationHistory: DSLinkSupportConversationTurn[];
   internalNotes: DSLinkSupportInternalNote[];
   handoffEvents: DSLinkSupportHandoffEvent[];
 }
+
+export type SupportTicketRecord = DSLinkSupportTicketRecord;
 
 export interface DSLinkClientActionDirective {
   type:
@@ -104,6 +128,9 @@ export interface DSLinkWebsiteToolExecutionSummary {
     | 'check_payment_and_invoice_status'
     | 'check_warranty_eligibility'
     | 'check_account_and_subscription'
+    | 'cancel_order'
+    | 'rental_renewal'
+    | 'update_customer_info'
     | 'technical_troubleshooting'
     | 'create_escalation_ticket';
   titleBn: string;
@@ -113,7 +140,7 @@ export interface DSLinkWebsiteToolExecutionSummary {
 }
 
 export const OFFICIAL_SUPPORT_WHATSAPP_DIGITS = '8801326370218';
-export const OFFICIAL_SUPPORT_WHATSAPP_DISPLAY = '+8801326370218';
+export const OFFICIAL_SUPPORT_WHATSAPP_DISPLAY = '+880 1326-370218';
 
 /**
  * Strips any potential sensitive tokens, card numbers, PINs, OTPs, or passwords
@@ -127,92 +154,64 @@ export function sanitizeForSupportMessage(raw: string): string {
 }
 
 /**
- * Formats a date as YYYYMMDD (defaulting to 20261202 or current Dhaka date) for ticket IDs:
- * Example: DSL-SUP-20261202-0001
+ * Formats a concise ticket ID (e.g. DS-1234).
  */
-export function formatTicketId(sequenceNumber: number, dateInput?: Date): string {
-  const d = dateInput || new Date();
-  const year = d.getUTCFullYear();
-  const month = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  const datePart = `${year}${month}${day}`;
-  const seqPart = String(Math.max(1, sequenceNumber)).padStart(4, '0');
-  return `DSL-SUP-${datePart}-${seqPart}`;
+export function formatTicketId(sequenceNumber: number, _dateInput?: Date): string {
+  const numericSeq = Math.max(1, Math.floor(Number(sequenceNumber) || 1));
+  const code = numericSeq >= 1000 ? numericSeq : 1233 + numericSeq;
+  return `DS-${code}`;
 }
 
 /**
- * Generates the exact dynamic WhatsApp click-to-chat link required by Section 6:
+ * Normalizes a display WhatsApp number (e.g. "+880 1326-370218") to digits ("8801326370218").
+ */
+export function normalizeSpecialistWhatsAppDigits(raw?: string | null): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return OFFICIAL_SUPPORT_WHATSAPP_DIGITS;
+  if (digits.startsWith('01') && digits.length === 11) {
+    return `88${digits}`;
+  }
+  return digits;
+}
+
+/**
+ * Generates the specialist WhatsApp click-to-chat link:
  * https://wa.me/8801326370218?text={URL_ENCODED_MESSAGE}
+ * Contains ONLY the ticket ID and a short, non-sensitive issue category.
  */
 export function buildSupportTicketWhatsAppUrl(params: {
   ticketId: string;
-  issueSummary: string;
-  troubleshootingPerformed: string;
-  secureTicketUrl: string;
+  issueCategory?: string;
+  issueSummary?: string;
+  troubleshootingPerformed?: string;
+  secureTicketUrl?: string;
   productOrService?: string;
   orderId?: string;
+  specialistWhatsappDigits?: string;
 }): string {
-  const cleanIssue = sanitizeForSupportMessage(
-    params.issueSummary || 'Customer support assistance required.',
+  const digits = normalizeSpecialistWhatsAppDigits(
+    params.specialistWhatsappDigits || OFFICIAL_SUPPORT_WHATSAPP_DIGITS,
   );
-  const cleanTroubleshooting = sanitizeForSupportMessage(
-    params.troubleshootingPerformed ||
-      'AI troubleshooting completed, but the issue remains unresolved.',
-  );
-
-  const lines: string[] = [
-    'Hello DEVSPARK LINK Support,',
-    '',
-    'I have been referred by the DSLink AI Support Agent.',
-    '',
-    `Ticket ID: ${params.ticketId}`,
-    ...(params.productOrService
-      ? [`Product/Service: ${sanitizeForSupportMessage(params.productOrService)}`]
-      : []),
-    ...(params.orderId && params.orderId !== 'N/A'
-      ? [`Order ID: ${sanitizeForSupportMessage(params.orderId)}`]
-      : []),
-    '',
-    `Issue: ${cleanIssue}`,
-    '',
-    `Troubleshooting: ${cleanTroubleshooting}`,
-    '',
-    'Please assist me with this issue.',
-    '',
-    `Ticket reference: ${params.secureTicketUrl}`,
-  ];
-
-  const fullMessage = lines.join('\n');
-  return `https://wa.me/${OFFICIAL_SUPPORT_WHATSAPP_DIGITS}?text=${encodeURIComponent(fullMessage)}`;
+  const shortCategory = sanitizeForSupportMessage(
+    params.issueCategory || 'Technical & Customer Support',
+  ).slice(0, 60);
+  const message = `Ticket ID: ${params.ticketId} | Category: ${shortCategory}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
 /**
- * Generates the exact Human Support Escalation message required by Section 5
- * in Bengali or English.
+ * Generates the natural specialist WhatsApp handoff message in Bangla or English.
+ * Example: “এই সমস্যাটি আমাদের বিশেষজ্ঞ টিম দেখবে। WhatsApp-এ +880 1326-370218 নম্বরে মেসেজ করুন। আপনার টিকিট নম্বর DS-1234।”
  */
 export function buildHumanEscalationAnnouncementText(
   ticketId: string,
   language: 'bn' | 'en',
+  specialistWhatsappDisplay = OFFICIAL_SUPPORT_WHATSAPP_DISPLAY,
 ): string {
   if (language === 'bn') {
-    return [
-      'আপনার সমস্যাটি সমাধানের জন্য আমাদের একজন হিউম্যান সাপোর্ট এজেন্টের সহযোগিতা প্রয়োজন।',
-      '',
-      'আপনার জন্য একটি সাপোর্ট টিকিট তৈরি করা হয়েছে। নিচের বাটনে ক্লিক করে সরাসরি WhatsApp-এ আমাদের সাপোর্ট এজেন্টের সঙ্গে কথা বলুন।',
-      '',
-      'আপনার সমস্যার বিস্তারিত তথ্য ইতোমধ্যে প্রস্তুত করা হয়েছে। আপনাকে পুনরায় সবকিছু লিখতে হবে না।',
-      '',
-      `Ticket ID: ${ticketId}`,
-    ].join('\n');
+    return `এই সমস্যাটি আমাদের বিশেষজ্ঞ টিম দেখবে। WhatsApp-এ ${specialistWhatsappDisplay} নম্বরে মেসেজ করুন। আপনার টিকিট নম্বর ${ticketId}।`;
   }
 
-  return [
-    'Your issue requires assistance from one of our human support agents.',
-    '',
-    'A support ticket has been created for you. Click the button below to speak directly with our support agent on WhatsApp.',
-    '',
-    'The full details of your issue have already been prepared. You will not need to rewrite everything.',
-    '',
-    `Ticket ID: ${ticketId}`,
-  ].join('\n');
+  return `Our specialist team will look into this issue. Message us on WhatsApp at ${specialistWhatsappDisplay}. Your ticket number is ${ticketId}.`;
 }
+

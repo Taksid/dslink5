@@ -2,7 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
-import PDFDocument from 'pdfkit';
+import type PDFDocument from 'pdfkit';
 import {
   DSLinkInvoiceCustomerSnapshot,
   DSLinkInvoiceLineItem,
@@ -457,9 +457,12 @@ export function buildInvoiceItemsSnapshot(params: {
 export async function renderInvoiceRevisionPdfBuffer(
   rev: DSLinkInvoiceRevision
 ): Promise<Buffer> {
+  const pdfkitPkg = 'pdfkit';
+  const pdfkitMod: any = await import(/* @vite-ignore */ pdfkitPkg);
+  const PDFDocumentCtor = pdfkitMod.default || pdfkitMod;
   return new Promise<Buffer>((resolve, reject) => {
     try {
-      const doc = new PDFDocument({
+      const doc = new PDFDocumentCtor({
         size: 'A4',
         margin: 40,
         bufferPages: true,

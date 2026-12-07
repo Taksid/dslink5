@@ -50,7 +50,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'agent' | 'support_agent' | 'admin' | 'retailer'>('agent');
+  const [role, setRole] = useState<'agent' | 'support_agent' | 'admin' | 'superadmin' | 'retailer'>('agent');
   const [creating, setCreating] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
@@ -383,6 +383,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
               <option value="support_agent">Support Agent (Tickets &amp; Chat)</option>
               <option value="retailer">Retailer Staff</option>
               <option value="admin">Admin (Full Access)</option>
+              <option value="superadmin">Super Admin (Owner / Full Access)</option>
             </select>
           </div>
         </div>

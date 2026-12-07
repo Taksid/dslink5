@@ -701,6 +701,26 @@ const ROUTE_SEO_CATALOG: Record<string, MultilingualSeoEntry> = {
       'zh-CN': 'Dev Spark Soft Limited 服务, Starlink 企业部署, 孟加拉软件开发',
     },
   },
+  company_profile: {
+    title: {
+      en: 'DS Softbank Corp. — International Company Profile | DEV SPARK SOFT LIMITED & DSLink',
+      bn: 'DS Softbank Corp. — আন্তর্জাতিক কোম্পানি প্রোফাইল | DEV SPARK SOFT LIMITED ও DSLink',
+      my: 'DS Softbank Corp. — International Company Profile | DEV SPARK SOFT LIMITED & DSLink',
+      'zh-CN': 'DS Softbank Corp. — 国际公司简介 | DEV SPARK SOFT LIMITED 与 DSLink',
+    },
+    description: {
+      en: 'DS Softbank Corp. is associated with parent company DEV SPARK SOFT LIMITED and operates its Bangladesh-facing Starlink business through DSLink, with DevSpark Soft as the technology brand.',
+      bn: 'DS Softbank Corp., প্যারেন্ট কোম্পানি DEV SPARK SOFT LIMITED-এর অধীনে আন্তর্জাতিক Starlink বিজনেস এন্টিটি হিসেবে পরিচালিত হয় এবং বাংলাদেশে DSLink ব্র্যান্ডের মাধ্যমে সেবা প্রদান করে।',
+      my: 'DS Softbank Corp. သည် DEV SPARK SOFT LIMITED နှင့် ဆက်စပ်ပြီး ဘင်္ဂလားဒေ့ရှ် Starlink လုပ်ငန်းကို DSLink အမှတ်တံဆိပ်ဖြင့် လုပ်ကိုင်ဆောင်ရွက်ပါသည်။',
+      'zh-CN': 'DS Softbank Corp. 隶属于母公司 DEV SPARK SOFT LIMITED，通过 DSLink 品牌在孟加拉国运营 Starlink 业务，DevSpark Soft 为旗下技术品牌。',
+    },
+    keywords: {
+      en: 'DS Softbank Corp., DEV SPARK SOFT LIMITED, DSLink, DevSpark Soft, International Company Profile, Starlink Business Profile, devsparksoft.com.bd',
+      bn: 'DS Softbank Corp., DEV SPARK SOFT LIMITED, DSLink, DevSpark Soft, আন্তর্জাতিক কোম্পানি প্রোফাইল, devsparksoft.com.bd',
+      my: 'DS Softbank Corp., DEV SPARK SOFT LIMITED, DSLink, DevSpark Soft, Company Profile',
+      'zh-CN': 'DS Softbank Corp., DEV SPARK SOFT LIMITED, DSLink, DevSpark Soft, 国际公司简介',
+    },
+  },
   not_found: {
     title: {
       en: 'Page Not Found (404) | DevSpark Link (DSLink)',
@@ -938,6 +958,14 @@ export function getLocalizedRouteSeo(
     ) {
       canonicalBasePath = '/partnerships';
       entryKey = 'partnerships';
+    } else if (
+      lowerPath === '/company-profile' ||
+      lowerPath === '/corporate-profile' ||
+      lowerPath === '/ds-softbank' ||
+      lowerPath === '/about'
+    ) {
+      canonicalBasePath = '/company-profile';
+      entryKey = 'company_profile';
     }
 
     if (!title) {

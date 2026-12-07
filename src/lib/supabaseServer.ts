@@ -16,15 +16,32 @@ function readServerEnv(names: string[]): string {
   return '';
 }
 
+const SUPABASE_URL_ENV_NAMES = [
+  'SUPABASE_URL',
+  'VITE_SUPABASE_URL',
+  'NEXT_PUBLIC_SUPABASE_URL',
+];
+
+const SUPABASE_SERVICE_ROLE_ENV_NAMES = [
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'SUPABASE_SECRET_KEY',
+  'SUPABASE_SERVICE_KEY',
+  'VITE_SUPABASE_SERVICE_ROLE_KEY',
+];
+
+const SUPABASE_ANON_ENV_NAMES = [
+  'SUPABASE_PUBLISHABLE_KEY',
+  'SUPABASE_ANON_KEY',
+  'VITE_SUPABASE_PUBLISHABLE_KEY',
+  'VITE_SUPABASE_ANON_KEY',
+  'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+  'NEXT_PUBLIC_SUPABASE_ANON_KEY',
+];
+
 export function getSupabaseServerConfig() {
-  const url = readServerEnv(['SUPABASE_URL', 'VITE_SUPABASE_URL']);
-  const serviceRoleKey = readServerEnv(['SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY']);
-  const anonKey = readServerEnv([
-    'SUPABASE_PUBLISHABLE_KEY',
-    'SUPABASE_ANON_KEY',
-    'VITE_SUPABASE_PUBLISHABLE_KEY',
-    'VITE_SUPABASE_ANON_KEY',
-  ]);
+  const url = readServerEnv(SUPABASE_URL_ENV_NAMES);
+  const serviceRoleKey = readServerEnv(SUPABASE_SERVICE_ROLE_ENV_NAMES);
+  const anonKey = readServerEnv(SUPABASE_ANON_ENV_NAMES);
   return {
     url,
     hasUrl: Boolean(url),
@@ -37,8 +54,8 @@ export function getSupabaseServerConfig() {
 
 export function getSupabaseAdminClient(): SupabaseClient | null {
   if (cachedAdminClient) return cachedAdminClient;
-  const url = readServerEnv(['SUPABASE_URL', 'VITE_SUPABASE_URL']);
-  const serviceRoleKey = readServerEnv(['SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY']);
+  const url = readServerEnv(SUPABASE_URL_ENV_NAMES);
+  const serviceRoleKey = readServerEnv(SUPABASE_SERVICE_ROLE_ENV_NAMES);
   if (!url || !serviceRoleKey) {
     return null;
   }
@@ -54,14 +71,10 @@ export function getSupabaseAdminClient(): SupabaseClient | null {
 
 export function getSupabasePublicServerClient(): SupabaseClient | null {
   if (cachedPublicClient) return cachedPublicClient;
-  const url = readServerEnv(['SUPABASE_URL', 'VITE_SUPABASE_URL']);
+  const url = readServerEnv(SUPABASE_URL_ENV_NAMES);
   const key = readServerEnv([
-    'SUPABASE_PUBLISHABLE_KEY',
-    'SUPABASE_ANON_KEY',
-    'VITE_SUPABASE_PUBLISHABLE_KEY',
-    'VITE_SUPABASE_ANON_KEY',
-    'SUPABASE_SERVICE_ROLE_KEY',
-    'SUPABASE_SECRET_KEY',
+    ...SUPABASE_ANON_ENV_NAMES,
+    ...SUPABASE_SERVICE_ROLE_ENV_NAMES,
   ]);
   if (!url || !key) {
     return null;
@@ -1028,4 +1041,158 @@ export async function persistPaymentAuditLogToSupabase(entry: {
     // Ignore gracefully if 003 migration not yet applied
   }
 }
+
+export async function persistWhatsAppSessionToSupabase(record: {
+  accountNumber: string;
+  connectionStatus: string;
+  linkedPhoneDisplay?: string;
+  deviceLabel?: string;
+  pairedByOwner?: string;
+  pairedAt?: string;
+  encryptedSessionBlob?: string | null;
+  encryptionIv?: string | null;
+  encryptionAuthTag?: string | null;
+  activeWorkerId?: string | null;
+  workerLockExpiresAt?: string | null;
+  outboundPaused: boolean;
+  disconnectReason?: string | null;
+}): Promise<boolean> {
+  const client = getSupabaseAdminClient();
+  if (!client || !record.accountNumber) return false;
+  try {
+    const { error } = await client.from('whatsapp_web_sessions').upsert(
+      {
+        account_number: record.accountNumber,
+        connection_status: record.connectionStatus,
+        linked_phone_display: record.linkedPhoneDisplay || null,
+        device_label: record.deviceLabel || null,
+        paired_by_owner: record.pairedByOwner || null,
+        paired_at: record.pairedAt || null,
+        encrypted_session_blob: record.encryptedSessionBlob ?? null,
+        encryption_iv: record.encryptionIv ?? null,
+        encryption_auth_tag: record.encryptionAuthTag ?? null,
+        active_worker_id: record.activeWorkerId ?? null,
+        worker_lock_expires_at: record.workerLockExpiresAt ?? null,
+        outbound_paused: Boolean(record.outboundPaused),
+        disconnect_reason: record.disconnectReason ?? null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'account_number' },
+    );
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchWhatsAppSessionFromSupabase(
+  accountNumber: string,
+): Promise<any | null> {
+  const client = getSupabaseAdminClient();
+  if (!client || !accountNumber) return null;
+  try {
+    const { data, error } = await client
+      .from('whatsapp_web_sessions')
+      .select('*')
+      .eq('account_number', accountNumber)
+      .maybeSingle();
+    if (error || !data) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function persistWhatsAppConversationToSupabase(conv: {
+  conversationId: string;
+  customerPhone: string;
+  customerName: string;
+  preferredLanguage: string;
+  activeAgentRole: string;
+  aiPaused: boolean;
+  pausedByStaff?: string;
+  pausedReason?: string;
+  linkedDraftRef?: string;
+  linkedOrderId?: string;
+  linkedTicketId?: string;
+  lastActivityAt: string;
+  createdAt?: string;
+}): Promise<boolean> {
+  const client = getSupabaseAdminClient();
+  if (!client || !conv.conversationId) return false;
+  try {
+    const { error } = await client.from('whatsapp_conversations').upsert(
+      {
+        conversation_id: conv.conversationId,
+        customer_phone: conv.customerPhone,
+        customer_name: conv.customerName || 'WhatsApp Customer',
+        preferred_language: conv.preferredLanguage || 'bn',
+        active_agent_role: conv.activeAgentRole || 'customer_support',
+        ai_paused: Boolean(conv.aiPaused),
+        paused_by_staff: conv.pausedByStaff || null,
+        paused_reason: conv.pausedReason || null,
+        linked_draft_ref: conv.linkedDraftRef || null,
+        linked_order_id: conv.linkedOrderId || null,
+        linked_ticket_id: conv.linkedTicketId || null,
+        last_activity_at: conv.lastActivityAt || new Date().toISOString(),
+        created_at: conv.createdAt || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'conversation_id' },
+    );
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function persistWhatsAppMessageToSupabase(msg: {
+  stableMessageId: string;
+  providerMessageId?: string;
+  conversationId: string;
+  direction: 'inbound' | 'outbound';
+  senderType: 'customer' | 'ai_agent' | 'staff' | 'system';
+  agentRole?: string;
+  recipientPhone: string;
+  senderPhone: string;
+  messageText: string;
+  language: string;
+  deliveryStatus: string;
+  attempts: number;
+  lastError?: string;
+  reconciledAfterTimeout?: boolean;
+  referenceId?: string;
+  createdAt?: string;
+}): Promise<boolean> {
+  const client = getSupabaseAdminClient();
+  if (!client || !msg.stableMessageId) return false;
+  try {
+    const { error } = await client.from('whatsapp_messages').upsert(
+      {
+        stable_message_id: msg.stableMessageId,
+        provider_message_id: msg.providerMessageId || null,
+        conversation_id: msg.conversationId,
+        direction: msg.direction,
+        sender_type: msg.senderType,
+        agent_role: msg.agentRole || null,
+        recipient_phone: msg.recipientPhone,
+        sender_phone: msg.senderPhone,
+        message_text: msg.messageText,
+        language: msg.language || 'bn',
+        delivery_status: msg.deliveryStatus,
+        attempts: msg.attempts,
+        last_error: msg.lastError || null,
+        reconciled_after_timeout: Boolean(msg.reconciledAfterTimeout),
+        reference_id: msg.referenceId || null,
+        created_at: msg.createdAt || new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'stable_message_id' },
+    );
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 

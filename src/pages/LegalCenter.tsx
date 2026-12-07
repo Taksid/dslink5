@@ -258,10 +258,17 @@ export const LegalCenterPage: React.FC<LegalCenterPageProps> = ({
                   </div>
 
                   {category.id === 'privacy-company' && (
-                    <div className="pt-3 border-t border-slate-800 text-xs text-slate-400 font-mono leading-relaxed break-words">
-                      <span className="text-slate-200 font-semibold">DEV SPARK SOFT LIMITED</span> ·
-                      Trade License: <span className="text-slate-200">DNCC/037306</span> · USA
-                      Registration: <span className="text-slate-200">Alaska Entity #10237739</span>
+                    <div className="pt-3 border-t border-slate-800 text-xs text-slate-400 font-mono leading-relaxed break-words space-y-1">
+                      <div>
+                        Parent: <span className="text-slate-200 font-semibold">DEV SPARK SOFT LIMITED</span> ·
+                        International Entity: <span className="text-slate-200 font-semibold">DS Softbank Corp.</span>
+                      </div>
+                      <div>
+                        BD Sub-Brand: <span className="text-cyan-300 font-semibold">DSLink</span> ·
+                        Tech Brand: <span className="text-slate-200 font-semibold">DevSpark Soft</span> ·
+                        Trade License: <span className="text-slate-200">DNCC/037306</span> ·
+                        USA: <span className="text-slate-200">Alaska Entity #10237739</span>
+                      </div>
                     </div>
                   )}
                 </section>

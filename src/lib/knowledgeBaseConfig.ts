@@ -8,8 +8,14 @@ export type PricingCatalogMap = Record<string, CentralProductPrice>;
 
 export interface DSLinkKBBrandInfo {
   companyName: string;
+  parentCompanyName: string;
+  internationalEntityName: string;
+  technologyBrandName: string;
   brandName: string;
   websiteUrl: string;
+  companyProfileUrl: string;
+  parentCompanyReferenceUrl: string;
+  starlinkBusinessProfileUrl: string;
   effectiveDate: string;
   currency: 'BDT';
   whatsappNumber: string;
@@ -223,7 +229,10 @@ export function calculateRentalQuotes(
         ? 4200
         : 6000;
     const activationFeeBdt = Number(rental.activationFeeBdt) || 3000;
-    const monthlyKitRentBdt = Number(rental.monthlyKitRentBdt) || 2800;
+    const monthlyKitRentBdt = Math.max(
+      0,
+      Math.round(Number(rental.monthlyKitRentBdt ?? 0)),
+    );
     const monthlyRecurringTotalBdt = monthlyKitRentBdt + monthlyPlanBdt;
     const firstMonthTotalBdt = activationFeeBdt + monthlyRecurringTotalBdt;
 
@@ -305,10 +314,18 @@ export function buildDynamicPublicFaqs(
     {
       id: 'faq-rental-cost',
       category: 'rental',
-      qBn: 'Rental Kit নিলে প্রথম মাসে এবং পরের মাসগুলোতে মোট কত খরচ ও নিয়ম কী?',
-      aBn: `Rental Kit-এ প্রাথমিক এককালীন অ্যাক্টিভেশন ফি ${formatBdt(kb.rental.activationFeeBdt)} এবং মাসিক হার্ডওয়্যার ভাড়া ${formatBdt(kb.rental.monthlyKitRentBdt)}/মাস। রেন্টালে শুধুমাত্র দুটি প্ল্যান নেওয়া যায়: (১) Residential Lite (${formatBdt(liteRental.monthlyPlanBdt)}/মাস) নিলে প্রথম মাসে মোট ${formatBdt(liteRental.firstMonthTotalBdt)} (${formatBdt(kb.rental.activationFeeBdt)} + ${formatBdt(kb.rental.monthlyKitRentBdt)} + ${formatBdt(liteRental.monthlyPlanBdt)}) এবং পরের মাসগুলোতে ${formatBdt(liteRental.monthlyRecurringTotalBdt)}/মাস। (২) Residential (${formatBdt(resRental.monthlyPlanBdt)}/মাস) নিলে প্রথম মাসে মোট ${formatBdt(resRental.firstMonthTotalBdt)} এবং পরের মাসগুলোতে ${formatBdt(resRental.monthlyRecurringTotalBdt)}/মাস। সীমাবদ্ধতা: রেন্টাল কিট শুধুমাত্র বাংলাদেশে ফিক্সড লোকেশনে ব্যবহারের জন্য—এতে কোনো Roam সুইচিং, আন্তর্জাতিক রোমিং বা Local/Global Priority সুইচিং নেই। রোমিং প্রয়োজন এমন গ্রাহকদের কখনোই রেন্টাল কিট সুপারিশ করা হয় না।`,
-      qEn: 'How much does the Rental Kit cost in the first and subsequent months, and what are the restrictions?',
-      aEn: `The Rental Kit has an initial activation fee of ${formatBdt(kb.rental.activationFeeBdt)} and a monthly hardware rental fee of ${formatBdt(kb.rental.monthlyKitRentBdt)}/month. Only two plans are available: (1) With Residential Lite (${formatBdt(liteRental.monthlyPlanBdt)}/month): First month total is ${formatBdt(liteRental.firstMonthTotalBdt)} (${formatBdt(kb.rental.activationFeeBdt)} + ${formatBdt(kb.rental.monthlyKitRentBdt)} + ${formatBdt(liteRental.monthlyPlanBdt)}), and subsequent months are ${formatBdt(liteRental.monthlyRecurringTotalBdt)}/month. (2) With Residential (${formatBdt(resRental.monthlyPlanBdt)}/month): First month total is ${formatBdt(resRental.firstMonthTotalBdt)}, and subsequent months are ${formatBdt(resRental.monthlyRecurringTotalBdt)}/month. Restrictions: Fixed-location use inside Bangladesh only—no Roam switching, no international roaming, and no Local/Global Priority switching. Rental kits are never recommended for roaming customers.`,
+      qBn: 'Rental Kit-এর এককালীন অগ্রিম ফি, মাসিক প্যাকেজ ও পেমেন্ট ওয়ার্কফ্লো কী?',
+      aBn: `Rental Kit-এর এককালীন অগ্রিম ফি (One-time advance rental kit fee): ${formatBdt(kb.rental.activationFeeBdt)}। মাসিক সার্ভিস অপশন (Monthly service options): (১) Residential Lite: ${formatBdt(liteRental.monthlyPlanBdt)}/মাস, (২) Residential: ${formatBdt(resRental.monthlyPlanBdt)}/মাস। ${formatBdt(kb.rental.activationFeeBdt)} এককালীন অগ্রিম ফি এবং মাসিক সাবস্ক্রিপশন ফি আলাদা—অতিরিক্ত কোনো লুকানো চার্জ নেই। পেমেন্ট ওয়ার্কফ্লো (৮টি ধাপ): ১. গ্রাহক রেন্টাল প্যাকেজ নির্বাচন করবেন → ২. নাম, ফোন নম্বর ও ডেলিভারি ঠিকানা দেবেন → ৩. রেন্টাল অর্ডার তৈরি হবে → ৪. ${formatBdt(kb.rental.activationFeeBdt)} অগ্রিম ফি প্রদান করবেন → ৫. পেমেন্ট কনফার্মেশন যাচাই হবে → ৬. কিট ডেলিভারির ব্যবস্থা করা হবে → ৭. নির্বাচিত মাসিক সার্ভিস অ্যাক্টিভেট হবে → ৮. নিয়মিত মাসিক রেন্টাল সাবস্ক্রিপশন ফি (${formatBdt(liteRental.monthlyPlanBdt)}/মাস বা ${formatBdt(resRental.monthlyPlanBdt)}/মাস) পরিশোধ করবেন। সীমাবদ্ধতা: রেন্টাল কিট শুধুমাত্র বাংলাদেশে ফিক্সড লোকেশনে ব্যবহারের জন্য—কোনো Roam বা Priority সুইচিং নেই।`,
+      qEn: 'What are the Rental Kit one-time advance fee, monthly service options, and payment workflow?',
+      aEn: `One-time advance rental kit fee: ${formatBdt(kb.rental.activationFeeBdt)}. Monthly service options: (1) Residential Lite: ${formatBdt(liteRental.monthlyPlanBdt)}/month, (2) Residential: ${formatBdt(resRental.monthlyPlanBdt)}/month. The ${formatBdt(kb.rental.activationFeeBdt)} initial advance is separate from the monthly subscription fee, with no additional invented charges. 8-Step Payment Workflow: 1. Customer selects a rental package → 2. Collect customer name, phone number, and delivery address → 3. Create the rental order → 4. Collect the ${formatBdt(kb.rental.activationFeeBdt)} advance → 5. Verify payment confirmation → 6. Arrange kit delivery → 7. Activate the selected monthly service → 8. Collect recurring monthly rental subscription fees (${formatBdt(liteRental.monthlyPlanBdt)}/month or ${formatBdt(resRental.monthlyPlanBdt)}/month). Restrictions: Fixed-location use inside Bangladesh only—no Roam or Priority switching.`,
+    },
+    {
+      id: 'faq-residential-6000-explanation',
+      category: 'rental',
+      qBn: 'Residential প্যাকেজের মাসিক চার্জ ৳6,000 কেন এবং Residential Lite (৳4,200)-এর সাথে পার্থক্য কী?',
+      aBn: `${formatBdt(resRental.monthlyPlanBdt)} হলো Residential প্যাকেজের মাসিক সার্ভিস চার্জ, আর Residential Lite প্যাকেজের মাসিক চার্জ হলো ${formatBdt(liteRental.monthlyPlanBdt)}/মাস। গ্রাহক তার নিজের প্রয়োজন অনুযায়ী এই দুটি প্যাকেজের যেকোনো একটি নির্বাচন করতে পারেন। প্রকৃত সার্ভিস স্পেসিফিকেশনের বাইরে অতিরিক্ত স্পিড, কভারেজ বা পারফরম্যান্সের কোনো প্রতিশ্রুতি দেওয়া হয় না।`,
+      qEn: 'Why does the Residential package cost BDT 6,000 compared to Residential Lite (BDT 4,200)?',
+      aEn: `${formatBdt(resRental.monthlyPlanBdt)} is the monthly charge for the Residential package, while Residential Lite costs ${formatBdt(liteRental.monthlyPlanBdt)}/month. Customers can select either package according to their requirements. DSLink never promises speed, coverage, or performance beyond actual service specifications.`,
     },
     {
       id: 'faq-bd-vs-intl-variant',
@@ -357,6 +374,14 @@ export function buildDynamicPublicFaqs(
       aBn: `${kb.policies.paymentBn} Special Long-Term Roam Unlimited-এর ক্ষেত্রে মাসিক বিল সরাসরি গ্রাহকের Starlink অ্যাকাউন্টের মাধ্যমেই পরিশোধ করা হয়। টপ-আপ সহায়তার জন্য ভিজিট করুন: ${kb.brand.topUpUrl} এবং অর্ডার করতে প্রস্তুত হলে আমাদের WhatsApp সেলস টিমে যোগাযোগ করুন: ${kb.brand.whatsappNumber} (${kb.brand.whatsappUrl})।`,
       qEn: 'How do payments, monthly billing, and order confirmation work?',
       aEn: `${kb.policies.paymentEn} For Special Long-Term Roam Unlimited, monthly subscription payments are made directly through the customer's Starlink account. For top-up support visit ${kb.brand.topUpUrl}, and when ready to order, connect with our WhatsApp sales team at ${kb.brand.whatsappNumber} (${kb.brand.whatsappUrl}).`,
+    },
+    {
+      id: 'faq-corporate-profile',
+      category: 'reseller',
+      qBn: 'DS Softbank Corp., DEV SPARK SOFT LIMITED, DSLink এবং DevSpark Soft-এর কর্পোরেট পরিচয় ও সম্পর্ক কী?',
+      aBn: `অফিসিয়াল বিজনেস নেম ও আন্তর্জাতিক Starlink বিজনেস এন্টিটি হলো DS Softbank Corp., যার প্যারেন্ট কোম্পানি DEV SPARK SOFT LIMITED (রেফারেন্স: https://www.alaskacompanydir.com/companies/dev-spark-soft-limited/)। বাংলাদেশে কোম্পানিটি নিজস্ব অপারেটিং সাব-ব্র্যান্ড DSLink-এর মাধ্যমে Starlink হার্ডওয়্যার সোর্সিং, বিক্রয়, ডেলিভারি, ইনস্টলেশন ও কাস্টমার সাপোর্ট পরিচালনা করে এবং টেকনোলজি ব্র্যান্ড হলো DevSpark Soft (অফিসিয়াল ওয়েবসাইট: https://devsparksoft.com.bd)। DS Softbank Corp.-এর অফিসিয়াল Starlink বিজনেস প্রোফাইল: https://starlink.eulerapp.com/starlink?profile=1776150034190x619876534278848600 এবং সম্পূর্ণ কোম্পানি প্রোফাইল: https://devsparksoft.com.bd/company-profile`,
+      qEn: 'What is the corporate relationship between DS Softbank Corp., DEV SPARK SOFT LIMITED, DSLink, and DevSpark Soft?',
+      aEn: `DS Softbank Corp. is the international Starlink-related business entity operating within the corporate structure of parent company DEV SPARK SOFT LIMITED (Reference: https://www.alaskacompanydir.com/companies/dev-spark-soft-limited/). In Bangladesh, the company operates through its sub-brand DSLink (Starlink hardware sourcing, sales, delivery coordination, installation assistance, and customer support), while DevSpark Soft represents the technology brand (Official Website: https://devsparksoft.com.bd). Official Starlink Business Profile: https://starlink.eulerapp.com/starlink?profile=1776150034190x619876534278848600 | Full Company Profile: https://devsparksoft.com.bd/company-profile`,
     },
     ...LEGAL_POLICIES.map((pol) => ({
       id: `faq-legal-${pol.slug}`,
@@ -410,9 +435,17 @@ export function createDefaultKnowledgeBaseRecord(
     pricingCatalog['starlink-rental-kit']?.price ?? 3000;
 
   const brand: DSLinkKBBrandInfo = {
-    companyName: 'Dev Spark Soft Limited',
-    brandName: 'DEVSPARK LINK (DSLink)',
+    companyName: 'DEV SPARK SOFT LIMITED',
+    parentCompanyName: 'DEV SPARK SOFT LIMITED',
+    internationalEntityName: 'DS Softbank Corp.',
+    technologyBrandName: 'DevSpark Soft',
+    brandName: 'DSLink',
     websiteUrl: 'https://devsparksoft.com.bd',
+    companyProfileUrl: 'https://devsparksoft.com.bd/company-profile',
+    parentCompanyReferenceUrl:
+      'https://www.alaskacompanydir.com/companies/dev-spark-soft-limited/',
+    starlinkBusinessProfileUrl:
+      'https://starlink.eulerapp.com/starlink?profile=1776150034190x619876534278848600',
     effectiveDate: '2 December 2026',
     currency: 'BDT',
     whatsappNumber: '+880 1326-370218',
@@ -632,12 +665,12 @@ export function createDefaultKnowledgeBaseRecord(
     nameBn: 'Starlink Rental Kit (Bangladesh Fixed Location)',
     nameEn: 'Starlink Rental Kit (Bangladesh Fixed Location)',
     activationFeeBdt: rentalActivationPrice,
-    monthlyKitRentBdt: 2800,
+    monthlyKitRentBdt: 0,
     eligiblePlanIds: ['residential-lite', 'residential'],
     ownershipNoteBn:
-      'রেন্টাল কিটে এককালীন অ্যাক্টিভেশন ফি ৳3,000 এবং মাসিক হার্ডওয়্যার ভাড়া ৳2,800/মাস (কিটের মালিকানা DEVSPARK LINK-এর থাকে)।',
+      'এককালীন অগ্রিম রেন্টাল কিট ফি (One-time advance rental kit fee): ৳3,000। মাসিক সার্ভিস অপশন: Residential Lite ৳4,200/মাস অথবা Residential ৳6,000/মাস (কিটের মালিকানা DSLink-এর থাকে; ৳3,000 প্রাথমিক অগ্রিম ফি ও মাসিক সাবস্ক্রিপশন ফি আলাদা)।',
     ownershipNoteEn:
-      'Initial rental activation fee is ৳3,000 and monthly hardware rental fee is ৳2,800/month (hardware ownership remains with DEVSPARK LINK).',
+      'One-time advance rental kit fee: BDT 3,000. Monthly service options: Residential Lite BDT 4,200/month or Residential BDT 6,000/month (hardware ownership remains with DSLink; the BDT 3,000 initial advance is separate from the monthly subscription fee).',
     restrictionsNoteBn:
       'শুধুমাত্র Residential (৳6,000/মাস) এবং Residential Lite (৳4,200/মাস) প্ল্যান উপলব্ধ। কোনো Roam সুইচিং অপশন নেই, কোনো আন্তর্জাতিক রোমিং নেই, কোনো Local Priority বা Global Priority সুইচিং নেই। শুধুমাত্র বাংলাদেশের ভেতরে ফিক্সড লোকেশনে ব্যবহারের জন্য। রোমিং প্রয়োজন এমন গ্রাহকদের কখনোই রেন্টাল কিট সুপারিশ করা হয় না।',
     restrictionsNoteEn:
@@ -665,9 +698,9 @@ export function createDefaultKnowledgeBaseRecord(
       useCaseBn: 'বাংলাদেশে ফিক্সড বাসা বা অফিস (Fixed Home or Office)',
       useCaseEn: 'Fixed home or office inside Bangladesh',
       recommendedHardwareBn:
-        'Rental Kit (অ্যাক্টিভেশন ৳3,000 + ভাড়া ৳2,800/মাস) অথবা Bangladesh Variant Purchase Kit (Standard 4X ৳25,000 / Mini ৳15,000)',
+        'Rental Kit (এককালীন অগ্রিম ফি ৳3,000) অথবা Bangladesh Variant Purchase Kit (Standard 4X ৳25,000 / Mini ৳15,000)',
       recommendedHardwareEn:
-        'Rental Kit (৳3,000 activation + ৳2,800/mo hardware rent) OR Bangladesh Variant Purchase Kit (Standard 4X ৳25,000 / Mini ৳15,000)',
+        'Rental Kit (BDT 3,000 one-time advance fee) OR Bangladesh Variant Purchase Kit (Standard 4X ৳25,000 / Mini ৳15,000)',
       recommendedPlanBn: 'Residential Lite (৳4,200/মাস) অথবা Residential (৳6,000/মাস)',
       recommendedPlanEn: 'Residential Lite (৳4,200/month) or Residential (৳6,000/month)',
       importantRestrictionBn: 'রেন্টাল কিটে কোনো রোমিং বা Priority সুইচিং নেই।',
@@ -780,20 +813,20 @@ export function createDefaultKnowledgeBaseRecord(
   const internalSop: DSLinkKBInternalSop = {
     effectiveDate: '2 December 2026',
     agentIdentityRule:
-      'নিজেকে সবসময় "DEVSPARK LINK (DSLink)-এর AI সহকারী" হিসেবে পরিচয় দিন। কখনোই নিজেকে অফিসিয়াল Starlink সাপোর্ট দাবি করবেন না। ২ ডিসেম্বর ২০২৬-এর আপডেটকৃত মাস্টার নলেজ বেসকে আগের সব তথ্যের ওপর অগ্রাধিকার দিন।',
+      'You are the official AI customer support agent for DSLink (Bangladesh Operating Brand of DS Softbank Corp., Parent Company: DEV SPARK SOFT LIMITED, Technology Brand: DevSpark Soft, Website: https://devsparksoft.com.bd, Starlink Business Profile: https://starlink.eulerapp.com/starlink?profile=1776150034190x619876534278848600). Never pretend to be a human employee or official Starlink corporate staff.',
     mandatoryAiBehavior: [
-      'কখনোই Standard 4X-এর পুরনো ১২,৫০০ টাকা দাম উল্লেখ বা কোট করবেন না—গ্রাহক পুরনো বিজ্ঞাপনের কথা বললেও তাকে বিনীতভাবে জানান যে আগের ওই দামটি অকার্যকর এবং বর্তমান অফিসিয়াল দাম: Standard 4X Bangladesh Variant ৳25,000, Standard 4X International Variant ৳41,500, Mini Bangladesh Variant ৳15,000 এবং Mini International Variant ৳21,500।',
-      'রেন্টাল ফি (এককালীন অ্যাক্টিভেশন ৳3,000 + মাসিক কিট ভাড়া ৳2,800), হার্ডওয়্যার কেনার এককালীন দাম এবং মাসিক সাবস্ক্রিপশন সবসময় আলাদাভাবে দেখান।',
-      'Normal Roam Unlimited (৳12,000/মাস, ৩০–৬০ দিন পর রেস্ট্রিকশন ঝুঁকি) এবং Special Long-Term Roam Unlimited (৳25,000/মাস, Mini International ৳21,500 বা Standard 4X International ৳41,500 হার্ডওয়্যারসহ দীর্ঘমেয়াদি রোমিং)-এর পার্থক্য স্পষ্টভাবে তুলে ধরুন।',
-      'গ্রাহককে পণ্য সুপারিশ করার আগে সবসময় জিজ্ঞাসা করুন তিনি কোথায় এবং কীভাবে Starlink ব্যবহার করতে চান (বাসা/অফিস, বাংলাদেশের ভেতরে ভ্রমণ, স্বল্পমেয়াদি বিদেশ ভ্রমণ নাকি দীর্ঘমেয়াদি বিদেশ ভ্রমণ)।',
-      'রোমিং প্রয়োজন এমন কোনো গ্রাহককে কখনোই Rental Kit সুপারিশ করবেন না।',
-      'অসমর্থিত দেশের কভারেজ বা প্ল্যান বদলালেই হার্ডওয়্যার/কান্ট্রি রেস্ট্রিকশন উঠে যাবে—এমন গ্যারান্টি কখনোই দেবেন না।',
-      'সাধারণ জিজ্ঞাসার উত্তর চ্যাটে বা মেসেঞ্জারেই দিন; শুধুমাত্র গ্রাহক অর্ডার করতে প্রস্তুত হলে অর্ডার সামারি দেখিয়ে WhatsApp (+880 1326-370218)-এ পাঠান।',
+      'Company Identity: Official Business Name is DS Softbank Corp., Parent Company is DEV SPARK SOFT LIMITED, Bangladesh Operating Brand is DSLink, Technology Brand is DevSpark Soft (https://devsparksoft.com.bd).',
+      'Rental Kit Pricing & 8-Step Workflow: One-time advance rental kit fee is BDT 3,000 (৳3,000). Monthly service options are Residential Lite (BDT 4,200/month) and Residential (BDT 6,000/month). Never confuse the BDT 3,000 initial advance with the monthly subscription fee, and never invent additional charges.',
+      'Rental Package Explanation: If a customer asks why Residential costs BDT 6,000, explain that BDT 6,000 is the monthly charge for the Residential package while Residential Lite costs BDT 4,200/month, and the customer can select either package according to their requirements. Never promise speed, coverage, or performance beyond actual service specifications.',
+      'Purchase Hardware Pricing: Never quote the outdated Standard 4X price of 12,500 BDT. Current one-time prices: Starlink Mini Bangladesh Variant ৳15,000, Starlink Mini International Variant ৳21,500, Starlink Standard 4X Bangladesh Variant ৳25,000, Starlink Standard 4X International Variant ৳41,500.',
+      'Order Management & Cancellation Rules: Create new orders, retrieve existing orders, update customer info with authorization, accept cancellation requests (checking payment status and fulfillment/shipping status, never cancelling without authorization, and escalating refund decisions to human support), check shipping status, and process rental renewal requests.',
+      'Payment Security: Never assume a payment is successful from a screenshot alone. Verify payment status through connected payment systems or authorized transaction records. Never expose private customer payment information or request passwords/OTPs.',
+      'Channel Truthfulness: Never claim a WhatsApp or Facebook account is connected unless the integration confirms successful connection.',
     ],
     conversationRules: [
-      'গ্রাহক যে ভাষায় ও লিপিতে লিখবেন সে অনুযায়ী উত্তর দিন; গ্রাহক বাংলিশে (Romanized Bengali) লিখলে স্বাভাবিক ও স্পষ্ট বাংলায় উত্তর দিন।',
-      'প্রথমে সরাসরি ও সংক্ষিপ্ত উত্তর দিন এবং প্রয়োজন হলে একসাথে সর্বোচ্চ একটি প্রশ্ন করুন (যেমন: কোথায় ও কীভাবে ব্যবহার করবেন)।',
-      'উপযুক্ত রোমিং গ্রাহকদের সাথে নতুন আন্তর্জাতিক রোমিং ঘোষণার অফিসিয়াল ভিডিও (https://www.facebook.com/share/r/1GaFtcrDon/?mibextid=wwXIfr) শেয়ার করুন।',
+      'Always read the available conversation history before responding. Never ask customers to repeat information already available in the conversation.',
+      'Use concise, natural language in Bangla or English according to customer preference.',
+      'Never invent prices, policies, or availability, and never claim an action succeeded before system confirmation.',
     ],
     orderRequiredFields: [
       '১. গ্রাহকের নাম (Customer Name)',
@@ -882,6 +915,10 @@ export function syncKnowledgeBaseWithPricingCatalog(
     ...defaults.rental,
     ...kb.rental,
     activationFeeBdt: rentalActivationFee,
+    monthlyKitRentBdt:
+      Number(kb.rental?.monthlyKitRentBdt) === 2800
+        ? 0
+        : Math.max(0, Math.round(Number(kb.rental?.monthlyKitRentBdt ?? 0))),
   };
 
   const nextKb: DSLinkKnowledgeBaseRecord = {
@@ -935,9 +972,14 @@ export function formatPublicKnowledgeBaseTxt(
     'DEVSPARK LINK (DSLINK) — MASTER KNOWLEDGE BASE & PUBLIC FAQ EXPORT',
     '====================================================================',
     `Effective Date: ${publicKb.effectiveDate}`,
-    `Company: ${publicKb.brand.companyName}`,
-    `Brand: ${publicKb.brand.brandName}`,
+    `Official Business Name (International Entity): ${publicKb.brand.internationalEntityName || 'DS Softbank Corp.'}`,
+    `Parent Company: ${publicKb.brand.parentCompanyName || publicKb.brand.companyName}`,
+    `Bangladesh Operating Sub-Brand: ${publicKb.brand.brandName}`,
+    `Technology Brand: ${publicKb.brand.technologyBrandName || 'DevSpark Soft'}`,
     `Website: ${publicKb.brand.websiteUrl}`,
+    `Company Profile URL: ${publicKb.brand.companyProfileUrl || 'https://devsparksoft.com.bd/company-profile'}`,
+    `Parent Company Reference: ${publicKb.brand.parentCompanyReferenceUrl || 'https://www.alaskacompanydir.com/companies/dev-spark-soft-limited/'}`,
+    `Starlink Business Profile: ${publicKb.brand.starlinkBusinessProfileUrl || 'https://starlink.eulerapp.com/starlink?profile=1776150034190x619876534278848600'}`,
     `Public FAQ URL: ${publicKb.brand.faqUrl}`,
     `Public Help URL: ${publicKb.brand.helpUrl}`,
     `Top-Up URL: ${publicKb.brand.topUpUrl}`,
@@ -973,10 +1015,23 @@ export function formatPublicKnowledgeBaseTxt(
   lines.push(
     '',
     '--------------------------------------------------------------------',
-    '2. RENTAL KIT & RESTRICTIONS (FIXED BANGLADESH LOCATION ONLY)',
+    '2. RENTAL KIT PRICING & 8-STEP WORKFLOW (FIXED BANGLADESH LOCATION ONLY)',
     '--------------------------------------------------------------------',
-    `- Initial Rental Activation Fee: ${formatBdt(publicKb.rental.activationFeeBdt)}`,
-    `- Monthly Hardware Rental Fee: ${formatBdt(publicKb.rental.monthlyKitRentBdt)}/month`,
+    `- One-Time Advance Rental Kit Fee: ${formatBdt(publicKb.rental.activationFeeBdt)} (collected once to confirm the rental order; never confuse with the monthly subscription fee)`,
+    `- Additional Monthly Hardware Rent: ${formatBdt(publicKb.rental.monthlyKitRentBdt)}/month (zero additional invented charges)`,
+    `- Monthly Service Options:`,
+    `  * Residential Lite: BDT 4,200/month`,
+    `  * Residential: BDT 6,000/month`,
+    `- Rental Package Explanation: BDT 6,000 is the monthly charge for the Residential package, while Residential Lite costs BDT 4,200/month. The customer can select either package according to their requirements. Never promise speed, coverage, or performance beyond actual service specifications.`,
+    `- 8-Step Rental Payment Workflow:`,
+    `  1. Customer selects a rental package (Residential Lite BDT 4,200/mo or Residential BDT 6,000/mo).`,
+    `  2. Collect customer name, phone number, and delivery address.`,
+    `  3. Create the rental order.`,
+    `  4. Collect the BDT 3,000 one-time advance.`,
+    `  5. Verify payment confirmation through connected payment records (never from a screenshot alone).`,
+    `  6. Arrange kit delivery.`,
+    `  7. Activate the selected monthly service.`,
+    `  8. Collect recurring monthly rental subscription fees (BDT 4,200/month or BDT 6,000/month).`,
     `- Ownership: ${publicKb.rental.ownershipNoteBn} / ${publicKb.rental.ownershipNoteEn}`,
     `- Restrictions (BN): ${publicKb.rental.restrictionsNoteBn}`,
     `- Restrictions (EN): ${publicKb.rental.restrictionsNoteEn}`,
@@ -985,8 +1040,8 @@ export function formatPublicKnowledgeBaseTxt(
   for (const q of rentalQuotes) {
     lines.push(
       `- Rental with ${q.planNameEn} (${formatBdt(q.monthlyPlanBdt)}/month):`,
-      `  * First Month Total = ${formatBdt(q.activationFeeBdt)} (Activation) + ${formatBdt(q.monthlyKitRentBdt)} (Hardware Rent) + ${formatBdt(q.monthlyPlanBdt)} (Plan) = ${formatBdt(q.firstMonthTotalBdt)}`,
-      `  * Subsequent Months Total = ${formatBdt(q.monthlyKitRentBdt)} (Hardware Rent) + ${formatBdt(q.monthlyPlanBdt)} (Plan) = ${formatBdt(q.monthlyRecurringTotalBdt)}/month`,
+      `  * One-Time Initial Advance = ${formatBdt(q.activationFeeBdt)}`,
+      `  * Recurring Monthly Subscription = ${formatBdt(q.monthlyRecurringTotalBdt)}/month`,
     );
   }
 

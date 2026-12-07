@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import PDFDocument from "pdfkit";
+import type PDFDocument from "pdfkit";
 import {
   computeDSLinkPayTenPercentRule,
   DSLinkPayTenPercentConfig,
@@ -29,9 +29,12 @@ export async function renderSubscriberBillingInvoicePdfBuffer(
   tenPercentConfig: DSLinkPayTenPercentConfig,
   appOrigin: string
 ): Promise<Buffer> {
+  const pdfkitPkg = "pdfkit";
+  const pdfkitMod: any = await import(/* @vite-ignore */ pdfkitPkg);
+  const PDFDocumentCtor = pdfkitMod.default || pdfkitMod;
   return new Promise<Buffer>((resolve, reject) => {
     try {
-      const doc = new PDFDocument({
+      const doc: PDFKit.PDFDocument = new PDFDocumentCtor({
         size: "A4",
         margin: 40,
         info: {

@@ -111,7 +111,7 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 30,
-      "includeFiles": "{api/_server.cjs,dist/server.cjs,public/assets/brand/**,public/assets/payments/**}"
+      "includeFiles": "{api/_server.cjs,node_modules/pdfkit/**,firebase-applet-config.json}"
     },
     "api/geo.ts": {
       "maxDuration": 15

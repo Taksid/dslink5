@@ -61,6 +61,14 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
   const [agentInput, setAgentInput] = useState<string>('');
   const [statusInput, setStatusInput] = useState<DSLinkSupportTicketStatus>('Awaiting Human Support');
   const [internalNoteInput, setInternalNoteInput] = useState<string>('');
+  const [staffNameInput, setStaffNameInput] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return window.localStorage.getItem('dslink_staff_display_name') || '';
+    }
+    return '';
+  });
+  const [staffReplyInput, setStaffReplyInput] = useState<string>('');
+  const [sendingReply, setSendingReply] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
 
   const loadTickets = async () => {
@@ -161,6 +169,56 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
       setErrorMsg(err?.message || 'Network error while updating ticket.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSendStaffReply = async (ticketId: string) => {
+    const cleanName = staffNameInput.trim();
+    const cleanReply = staffReplyInput.trim();
+    if (!cleanName) {
+      setErrorMsg('Please enter your Staff Name before replying to the customer.');
+      return;
+    }
+    if (!cleanReply) {
+      setErrorMsg('Please write a reply message.');
+      return;
+    }
+
+    setSendingReply(true);
+    setStatusFeedback(null);
+    setErrorMsg(null);
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('dslink_staff_display_name', cleanName);
+      }
+      const res = await fetch(
+        `/api/admin/support/tickets/${encodeURIComponent(ticketId)}/reply`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...adminHeaders(),
+          },
+          body: JSON.stringify({
+            staffName: cleanName,
+            message: cleanReply,
+          }),
+        },
+      );
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setErrorMsg(data?.error || 'Could not send staff reply.');
+      } else {
+        setStaffReplyInput('');
+        setStatusFeedback(
+          `Reply sent to customer as "${data.displaySenderName || `${cleanName} from DSLink Support`}". Automated replies remain paused.`,
+        );
+        await loadTickets();
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Network error while sending staff reply.');
+    } finally {
+      setSendingReply(false);
     }
   };
 
@@ -486,6 +544,69 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
                   )}
               </div>
 
+              {/* Live Staff Reply to Customer Chat */}
+              <div className="p-4 rounded-xl bg-emerald-950/20 border border-emerald-500/35 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-bold text-white flex items-center gap-1.5">
+                    <MessageSquare className="w-4 h-4 text-emerald-400" />
+                    <span>Reply Directly to Customer Chat</span>
+                  </h4>
+                  <span className="text-[11px] text-emerald-300 font-medium">
+                    {selectedTicket.staffTakeoverActive || selectedTicket.aiPaused
+                      ? 'Automated replies paused'
+                      : 'Sending a reply pauses automated replies'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] text-slate-300 mb-1">
+                      Staff Member Name (shown to customer)
+                    </label>
+                    <input
+                      type="text"
+                      value={staffNameInput}
+                      onChange={(e) => setStaffNameInput(e.target.value)}
+                      placeholder="e.g. Tanvir Hasan"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white placeholder:text-slate-500"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <div className="text-[11px] text-slate-400 pb-2">
+                      Customer sees:{' '}
+                      <strong className="text-emerald-300">
+                        {staffNameInput.trim() || 'Your Name'} from DSLink Support
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <textarea
+                    rows={3}
+                    value={staffReplyInput}
+                    onChange={(e) => setStaffReplyInput(e.target.value)}
+                    placeholder="Write your reply to the customer in Bangla or English..."
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white placeholder:text-slate-500 resize-y"
+                  />
+                  <div className="flex items-center justify-end">
+                    <button
+                      type="button"
+                      disabled={sendingReply || !staffNameInput.trim() || !staffReplyInput.trim()}
+                      onClick={() => handleSendStaffReply(selectedTicket.ticketId)}
+                      className="px-4 py-2 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 text-slate-950 font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>
+                        {sendingReply
+                          ? 'Sending...'
+                          : `Send Reply as ${staffNameInput.trim() || 'Staff'}`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               {/* Ticket Assignment & Status Management Controls */}
               <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3">
                 <h4 className="font-bold text-white flex items-center gap-1.5">
@@ -608,24 +729,42 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
                 <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                   {Array.isArray(selectedTicket.conversationHistory) &&
                   selectedTicket.conversationHistory.length > 0 ? (
-                    selectedTicket.conversationHistory.map((turn, idx) => (
-                      <div
-                        key={idx}
-                        className={`p-2.5 rounded-lg border ${
-                          turn.sender === 'user'
-                            ? 'bg-cyan-950/30 border-cyan-500/30 text-cyan-100'
-                            : 'bg-slate-950 border-slate-800 text-slate-200'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
-                          <span className="font-bold uppercase">
-                            {turn.sender === 'user' ? 'Customer' : 'DSLink AI Assistant'}
-                          </span>
-                          <span>{turn.timestamp}</span>
+                    selectedTicket.conversationHistory.map((turn, idx) => {
+                      const role = turn.sender || turn.role || 'assistant';
+                      const isUser = role === 'user';
+                      const isStaff = role === 'staff';
+                      const label = isUser
+                        ? turn.senderName || selectedTicket.customerName || 'Customer'
+                        : isStaff
+                        ? `${turn.staffName || turn.senderName || 'Support Staff'} from DSLink Support`
+                        : 'Nadia from DSLink Support';
+                      return (
+                        <div
+                          key={turn.id || idx}
+                          className={`p-2.5 rounded-lg border ${
+                            isUser
+                              ? 'bg-cyan-950/30 border-cyan-500/30 text-cyan-100'
+                              : isStaff
+                              ? 'bg-emerald-950/30 border-emerald-500/35 text-emerald-100'
+                              : 'bg-slate-950 border-slate-800 text-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+                            <span
+                              className={`font-bold ${
+                                isStaff ? 'text-emerald-300' : 'uppercase'
+                              }`}
+                            >
+                              {label}
+                            </span>
+                            <span>{turn.timestamp}</span>
+                          </div>
+                          <p className="whitespace-pre-line leading-relaxed break-words">
+                            {turn.text}
+                          </p>
                         </div>
-                        <p className="whitespace-pre-line leading-relaxed">{turn.text}</p>
-                      </div>
-                    ))
+                      );
+                    })
                   ) : (
                     <p className="text-slate-500">No prior conversation turns recorded.</p>
                   )}

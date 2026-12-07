@@ -29,6 +29,7 @@ import { AdminThermalPrinterHub } from '../components/AdminThermalPrinterHub';
 import { AdminKnowledgeBasePanel } from '../components/AdminKnowledgeBasePanel';
 import { AdminSupportTicketsPanel } from '../components/AdminSupportTicketsPanel';
 import { AdminStaffAgentsPanel } from '../components/AdminStaffAgentsPanel';
+import { AdminAIOperationsPanel } from '../components/AdminAIOperationsPanel';
 import { syncAdminProductPriceToServer, useCentralPricing, formatBdt } from '../lib/pricingConfig';
 import {
   supabaseBrowser,
@@ -79,6 +80,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
   });
 
   const [activeSection, setActiveSection] = useState<
+    | 'ai-operations'
     | 'staff-agents'
     | 'support-tickets'
     | 'knowledge-base'
@@ -106,6 +108,13 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab');
       const pathname = window.location.pathname.toLowerCase();
+      if (
+        tabParam === 'ai-operations' ||
+        tabParam === 'ai-ops' ||
+        pathname.includes('/admin/ai-ops')
+      ) {
+        return 'ai-operations';
+      }
       if (
         tabParam === 'staff-agents' ||
         tabParam === 'agents' ||
@@ -277,7 +286,9 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         window.localStorage.setItem('dslink_admin_email', cleanEmail);
       }
       setAdminPassword('');
-      setStatusMsg(`Signed in as verified admin (${meData.email || cleanEmail}).`);
+      setStatusMsg(
+        `Signed in as verified ${meData.role === 'superadmin' ? 'Super Admin' : 'Admin'} (${meData.email || cleanEmail}).`
+      );
       await loadAllAdminData(cleanEmail, token);
     } catch (err: any) {
       setAuthError(err?.message || 'Admin sign-in failed.');
@@ -679,6 +690,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         <div className="flex flex-wrap gap-2 bg-[#0b0b0e] p-2 rounded-xl border border-white/15 print:hidden">
           {(
             [
+              { id: 'ai-operations', label: 'AI Operations Control Center' },
               { id: 'staff-agents', label: 'Staff & Agents (Supabase)' },
               { id: 'support-tickets', label: 'AI Support Tickets & Escalation' },
               { id: 'knowledge-base', label: 'Knowledge Base & AI Support (/faq)' },
@@ -711,6 +723,14 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             </button>
           ))}
         </div>
+
+        {/* ================= SECTION: OWNER AI OPERATIONS CONTROL CENTER ================= */}
+        {activeSection === 'ai-operations' && (
+          <AdminAIOperationsPanel
+            adminEmail={adminEmail}
+            adminHeaders={() => buildSyncAdminHeaders()}
+          />
+        )}
 
         {/* ================= SECTION: SUPABASE STAFF & AGENT ACCOUNTS ================= */}
         {activeSection === 'staff-agents' && (
