@@ -45,7 +45,6 @@ import {
   useRetailerPwaManifest,
 } from '../lib/retailerPreferences';
 import { DSLinkLogo } from '../components/DSLinkLogo';
-import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ProductImageFrame } from '../components/ProductImageFrame';
 import { FullFrameArtworkHero } from '../components/ResponsiveMarketingImage';
 import { Footer } from '../components/Footer';
@@ -709,15 +708,6 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
               })}
             </nav>
 
-            {/* Install DSLink Retailer App (PWA) */}
-            <PWAInstallButton
-              variant="inline"
-              appName="DSLink Retailer"
-              langOverride={activeLang}
-              alwaysShow
-              className="hidden sm:inline-flex"
-            />
-
             {/* Retailer Login CTA */}
             <a
               href="/retailer/portal"
@@ -816,15 +806,6 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
                 <Lock className="w-4 h-4 shrink-0 text-cyan-300" />
                 <span>{hero.secondaryCta}</span>
               </a>
-              <div className="sm:hidden">
-                <PWAInstallButton
-                  variant="inline"
-                  appName="DSLink Retailer"
-                  langOverride={activeLang}
-                  alwaysShow
-                  className="w-full"
-                />
-              </div>
             </div>
           }
           footerContent={

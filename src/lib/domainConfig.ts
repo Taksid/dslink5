@@ -118,7 +118,7 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
     ogTitle: 'DEV SPARK SOFT LIMITED | DEVSPARK LINK & DSLINK Bangladesh',
     ogDescription:
       'Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 25,000), and Starlink Standard 4X Rental (BDT 3,000 one-time activation fee) by DEV SPARK SOFT LIMITED.',
-    ogImage: '/assets/catalog/starlink-standard-4x-bd-residential.png',
+    ogImage: '/assets/catalog/starlink-standard-4x-bd-residential.webp',
     ogSiteName: 'DEV SPARK SOFT LIMITED — DEVSPARK LINK',
     locale: 'en_US',
     alternateLocale: 'bn_BD',
@@ -222,7 +222,7 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
     ogTitle: 'DSLINK (DEVSPARK LINK) — DEV SPARK SOFT LIMITED | Official Starlink Standard 4X & Mini Kit',
     ogDescription:
       'Order Starlink Mini Global (BDT 21,500), Starlink Standard 4X Global (BDT 41,500), Starlink Standard 4X Bangladesh (BDT 25,000), or Starlink Standard 4X Rental (BDT 3,000 one-time activation fee) from DSLINK / DEVSPARK LINK.',
-    ogImage: '/assets/catalog/starlink-standard-4x-bd-residential.png',
+    ogImage: '/assets/catalog/starlink-standard-4x-bd-residential.webp',
     ogSiteName: 'DSLINK — DEVSPARK LINK (DEV SPARK SOFT LIMITED)',
     locale: 'en_US',
     alternateLocale: 'bn_BD',
@@ -269,7 +269,7 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
 };
 
 function absoluteAssetUrl(origin: string, pathOrUrl: string): string {
-  if (!pathOrUrl) return `${origin}/assets/catalog/starlink-standard-4x-bd-residential.png`;
+  if (!pathOrUrl) return `${origin}/assets/catalog/starlink-standard-4x-bd-residential.webp`;
   if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) return pathOrUrl;
   return `${origin}${pathOrUrl.startsWith('/') ? '' : '/'}${pathOrUrl}`;
 }
@@ -688,7 +688,7 @@ ${alternates}${imageNodes ? `\n${imageNodes}` : ''}
     <loc>${retailerOrigin}/retailer</loc>
     <xhtml:link rel="alternate" hreflang="x-default" href="${retailerOrigin}/retailer" />
     <image:image>
-      <image:loc>${retailerOrigin}/assets/catalog/starlink-standard-4x-bd-residential.png</image:loc>
+      <image:loc>${retailerOrigin}/assets/catalog/starlink-standard-4x-bd-residential.webp</image:loc>
       <image:title>DSLink Worldwide Starlink Retailer &amp; Dropshipping Program</image:title>
     </image:image>
     <lastmod>${lastmod}</lastmod>
@@ -1163,7 +1163,9 @@ export function generateServerRenderedBodyHtml(
     const p = DEFAULT_CENTRAL_PRODUCTS[id];
     const href = locLink(p.detailUrl || `/kits/${p.id}`);
     return `<a href="${href}" class="ds-ssr-card p-3 sm:p-4 border border-slate-800 bg-[#0b0f17] rounded-xl block">
-      <img src="${escapeHtmlAttr(p.image)}" alt="${escapeHtmlAttr(p.imageAlt || p.name)}" width="320" height="240" class="ds-ssr-img" />
+      <div class="ds-ssr-img-wrap">
+        <img src="${escapeHtmlAttr(p.image)}" alt="${escapeHtmlAttr(p.name)}" width="320" height="320" class="ds-ssr-img" />
+      </div>
       <h2 class="ds-ssr-card-title">${escapeHtmlAttr(p.name)}</h2>
       <p class="ds-ssr-card-price">${formatBdt(p.price)}${p.category === 'rental' ? ' One-Time Fee' : ''}</p>
     </a>`;
@@ -1181,7 +1183,8 @@ export function generateServerRenderedBodyHtml(
         .ds-ssr-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:8px;margin-bottom:16px;}
         .ds-ssr-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;}
         .ds-ssr-card{background:#0b0f17;border:1px solid rgba(148,163,184,0.22);border-radius:12px;padding:14px;display:block;color:#f8fafc;text-decoration:none;min-width:0;}
-        .ds-ssr-img{width:100%;aspect-ratio:1/1;object-fit:contain;border-radius:8px;background:#04070c;display:block;margin-bottom:10px;}
+        .ds-ssr-img-wrap{width:100%;aspect-ratio:1/1;border-radius:8px;background:#04070c;overflow:hidden;margin-bottom:10px;display:flex;align-items:center;justify-content:center;}
+        .ds-ssr-img{width:100%;height:100%;object-fit:contain;display:block;font-size:11px;color:#94a3b8;}
         .ds-ssr-card-title{font-size:0.95rem;font-weight:700;margin:0 0 6px;color:#f8fafc;line-height:1.3;}
         .ds-ssr-card-price{font-size:1rem;font-weight:700;margin:0;color:#22d3ee;}
         @media (max-width:767px){
@@ -1413,7 +1416,7 @@ export function buildDomainHtmlDocument(
       retailerMatch.lang || retailerMatch.country?.defaultLang || 'en',
       retailerOrigin
     );
-    const ogImageUrl = `${retailerOrigin}/assets/catalog/starlink-standard-4x-bd-residential.png`;
+    const ogImageUrl = `${retailerOrigin}/assets/catalog/starlink-standard-4x-bd-residential.webp`;
     const hreflangTags = rSsr.hreflangLinks
       .map(
         (link) =>

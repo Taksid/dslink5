@@ -25,7 +25,6 @@ import {
   useCentralPricing,
 } from '../lib/pricingConfig';
 import { DSLinkLogo } from '../components/DSLinkLogo';
-import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ProductImageFrame } from '../components/ProductImageFrame';
 import {
   BrandLogo,
@@ -753,12 +752,6 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
             >
               {retailerPrefs.lang === 'bn' ? 'রিটেইলার হিসেবে আবেদন করুন' : 'Apply as a retailer'}
             </a>
-            <PWAInstallButton
-              variant="inline"
-              appName="DSLink Retailer"
-              langOverride={retailerPrefs.lang}
-              alwaysShow
-            />
             <a
               href="https://wa.me/8801326370218"
               target="_blank"
@@ -816,13 +809,6 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <PWAInstallButton
-              variant="inline"
-              appName="DSLink Retailer"
-              langOverride={retailerPrefs.lang}
-              alwaysShow
-              className="hidden md:inline-flex"
-            />
             <button
               type="button"
               onClick={() => authToken && fetchOverview(authToken)}

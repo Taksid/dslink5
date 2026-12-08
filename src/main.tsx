@@ -40,60 +40,75 @@ async function cleanupLegacyAppCaches(): Promise<void> {
   }
 }
 
-// Register DSLink PWA Service Worker in production only; unregister stale dev SWs in preview so routes stay fresh.
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  if (import.meta.env.PROD) {
-    cleanupLegacyAppCaches();
-
-    const hadActiveController = Boolean(navigator.serviceWorker.controller);
-    const SW_RELOAD_GUARD_KEY = 'dslink_sw_reloaded_at';
-
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadActiveController) return;
-      // Do not interrupt active checkout, DSLink Pay, or login forms
-      const path = window.location.pathname.toLowerCase();
-      if (
-        /^\/(cart|checkout|pay|promos|rental|retailer\/login|retailer\/set-password)(\/|$)/i.test(
-          path
-        )
-      ) {
-        return;
-      }
-      try {
-        const lastReload = Number(window.sessionStorage.getItem(SW_RELOAD_GUARD_KEY) || '0');
-        if (Date.now() - lastReload < 15000) return;
-        window.sessionStorage.setItem(SW_RELOAD_GUARD_KEY, String(Date.now()));
-      } catch {
-        // continue
-      }
-      window.location.reload();
-    });
-
-    registerSW({
-      immediate: true,
-      onRegisteredSW(_swUrl, registration) {
-        if (!registration) return;
-        const triggerUpdate = () => {
-          registration.update().catch(() => {});
-        };
-        triggerUpdate();
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') {
-            triggerUpdate();
-          }
-        });
-        setInterval(triggerUpdate, 15 * 60 * 1000);
-      },
-      onRegisterError(error) {
-        console.warn('DSLink Service Worker registration skipped:', error);
-      },
-    });
-  } else {
-    navigator.serviceWorker
-      .getRegistrations()
-      .then((regs) => regs.forEach((r) => r.unregister().catch(() => {})))
-      .catch(() => {});
-  }
+// Mount React immediately so restricted/sandboxed iframes (where navigator.serviceWorker throws SecurityError)
+// can never prevent the application from rendering.
+const rootContainer = document.getElementById('root');
+if (rootContainer) {
+  ReactDOM.createRoot(rootContainer).render(<App />);
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(<App />);
+// Register DSLink PWA Service Worker in production only; unregister stale dev SWs in preview so routes stay fresh.
+if (typeof window !== 'undefined') {
+  try {
+    const swContainer =
+      typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+        ? navigator.serviceWorker
+        : null;
+    if (swContainer) {
+      if (import.meta.env.PROD) {
+        cleanupLegacyAppCaches();
+
+        const hadActiveController = Boolean(swContainer.controller);
+        const SW_RELOAD_GUARD_KEY = 'dslink_sw_reloaded_at';
+
+        swContainer.addEventListener('controllerchange', () => {
+          if (!hadActiveController) return;
+          // Do not interrupt active checkout, DSLink Pay, or login forms
+          const path = window.location.pathname.toLowerCase();
+          if (
+            /^\/(cart|checkout|pay|promos|rental|retailer\/login|retailer\/set-password)(\/|$)/i.test(
+              path
+            )
+          ) {
+            return;
+          }
+          try {
+            const lastReload = Number(window.sessionStorage.getItem(SW_RELOAD_GUARD_KEY) || '0');
+            if (Date.now() - lastReload < 15000) return;
+            window.sessionStorage.setItem(SW_RELOAD_GUARD_KEY, String(Date.now()));
+          } catch {
+            // continue
+          }
+          window.location.reload();
+        });
+
+        registerSW({
+          immediate: true,
+          onRegisteredSW(_swUrl, registration) {
+            if (!registration) return;
+            const triggerUpdate = () => {
+              registration.update().catch(() => {});
+            };
+            triggerUpdate();
+            document.addEventListener('visibilitychange', () => {
+              if (document.visibilityState === 'visible') {
+                triggerUpdate();
+              }
+            });
+            setInterval(triggerUpdate, 15 * 60 * 1000);
+          },
+          onRegisterError(error) {
+            console.warn('DSLink Service Worker registration skipped:', error);
+          },
+        });
+      } else {
+        swContainer
+          .getRegistrations()
+          .then((regs) => regs.forEach((r) => r.unregister().catch(() => {})))
+          .catch(() => {});
+      }
+    }
+  } catch {
+    // Sandboxed / restricted iframe contexts throw SecurityError when accessing navigator.serviceWorker
+  }
+}

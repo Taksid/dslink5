@@ -160,7 +160,7 @@ function makeApprovedPhoto(
 
 const PHOTO_STD4X_BD_RESIDENTIAL = makeApprovedPhoto(
   'std4x-bd-res-front',
-  '/assets/catalog/starlink-standard-4x-bd-residential.png',
+  '/assets/catalog/starlink-standard-4x-bd-residential.webp',
   'starlink-standard-4x-bd-residential',
   1,
   {
@@ -173,6 +173,8 @@ const PHOTO_STD4X_BD_RESIDENTIAL = makeApprovedPhoto(
     officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.standardGen3,
     hasResponsiveWebp: false,
     surface: 'light',
+    width: 1000,
+    height: 751,
   }
 );
 

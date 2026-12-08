@@ -8,7 +8,6 @@ import {
 } from './data/isoCountries';
 import { OrderConfirmedPopup } from './components/OrderConfirmedPopup';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { PWAInstallButton } from './components/PWAInstallButton';
 import { Preloader3D } from './components/Preloader3D';
 import { SiteHeader } from './components/SiteHeader';
 import { Footer } from './components/Footer';
@@ -680,18 +679,6 @@ export default function App() {
     isPublicRetailerRoute ||
     isRetailerPortalRoute ||
     isKnownSiteRoute(currentPath);
-  const hideFloatingPwaButton =
-    isCartRoute ||
-    isUnifiedSupportRoute ||
-    Boolean(payToken) ||
-    isPayRootRoute ||
-    isPromoRoute ||
-    isRentalRoute ||
-    isRetailerPortalRoute ||
-    isAdminGlobalRoute ||
-    normalizedPath === '/admin' ||
-    normalizedPath.startsWith('/admin/') ||
-    normalizedPath.startsWith('/checkout');
 
   const showMobileBottomNav =
     viewMode !== 'pc' &&
@@ -731,9 +718,6 @@ export default function App() {
       >
         {!payToken && !isPayRootRoute && !isAdminGlobalRoute && !isUnifiedSupportRoute && (
           <OrderConfirmedPopup onNavigate={navigateTo} />
-        )}
-        {!hideFloatingPwaButton && (
-          <PWAInstallButton variant="floating" hasMobileBottomNav={showMobileBottomNav} />
         )}
         {!payToken && !isPayRootRoute && !subscriberInvoiceId && !isUnifiedSupportRoute && (
           <DSLinkAIChatWidget

@@ -1207,6 +1207,7 @@ const loadLocalStore = () => {
                 if (
                   !rawImg ||
                   rawImg === "/assets/catalog/starlink-standard-4x-bd-residential.jpg" ||
+                  rawImg === "/assets/catalog/starlink-standard-4x-bd-residential.png" ||
                   rawImg.includes("i.ibb.co.com") ||
                   (!rawImg.startsWith("/assets/catalog/") && !rawImg.includes(".supabase.co/storage/")) ||
                   rawImg.includes("/assets/products/") ||
@@ -14799,6 +14800,13 @@ export class ErrorOverlay extends HTMLElement {}
 `);
     });
 
+    // Serve public/ static assets (catalog images, hero WebPs, favicons, manifest) immediately
+    // so images never stall behind Vite startup or fall through to the HTML catch-all.
+    const publicDirPath = path.join(process.cwd(), "public");
+    if (fs.existsSync(publicDirPath)) {
+      app.use(express.static(publicDirPath, { index: false }));
+    }
+
     app.use((req, res, next) => {
       vitePromise
         .then((vite) => vite.middlewares(req, res, next))
@@ -14809,8 +14817,10 @@ export class ErrorOverlay extends HTMLElement {}
       if (
         req.path.startsWith("/api") ||
         req.path.startsWith("/src/") ||
+        req.path.startsWith("/assets/") ||
         req.path.startsWith("/@") ||
-        req.path.startsWith("/node_modules/")
+        req.path.startsWith("/node_modules/") ||
+        /\.(?:js|mjs|cjs|css|map|png|jpg|jpeg|webp|svg|ico|woff2?|json)$/i.test(req.path)
       ) {
         return next();
       }

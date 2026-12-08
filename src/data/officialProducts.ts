@@ -77,7 +77,7 @@ export const officialStarlinkProducts: Product[] = [
       'Cable Length': '15m (50 ft) Shielded Starlink Cable Included'
     },
     images: [
-      '/assets/catalog/starlink-standard-4x-bd-residential.png'
+      '/assets/catalog/starlink-standard-4x-bd-residential.webp'
     ],
     stock: 40,
     active: true

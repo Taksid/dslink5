@@ -510,7 +510,13 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
     if (typeof window === 'undefined') return false;
     return window.innerWidth < 640 || isStandalonePwaMode();
   });
-  const [viewportHeightPx, setViewportHeightPx] = useState<number | null>(null);
+  const [viewportRect, setViewportRect] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+    isKeyboardOpen: boolean;
+  } | null>(null);
 
   const [browserLang, setBrowserLangState] = useState<'bn' | 'en'>(() =>
     detectBrowserPreferredLanguage(),
@@ -521,6 +527,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
     getOrCreateBrowserChatSessionToken(),
   );
   const isStreamingRef = useRef<boolean>(false);
+  const lastSubmittedRef = useRef<{ text: string; at: number } | null>(null);
 
   const [activeSession, setActiveSession] =
     useState<SupportConversationSession>(() => createFreshSession(browserLang));
@@ -550,41 +557,103 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
 
   const messages = activeSession.messages;
 
-  // Track responsive viewport & mobile visualViewport (keeps composer visible above on-screen keyboard)
+  // Track responsive viewport & mobile visualViewport (tracks top, left, width, height on iOS Safari & Android Chrome)
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let rafId: number | null = null;
+
     const updateLayoutMetrics = () => {
-      const mobileOrStandalone =
-        window.innerWidth < 640 || isStandalonePwaMode();
-      setIsMobileOrPwa(mobileOrStandalone);
-      if (mobileOrStandalone && window.visualViewport) {
-        setViewportHeightPx(Math.round(window.visualViewport.height));
-      } else {
-        setViewportHeightPx(null);
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
       }
+      rafId = requestAnimationFrame(() => {
+        const mobileOrStandalone =
+          window.innerWidth < 640 || isStandalonePwaMode();
+        setIsMobileOrPwa(mobileOrStandalone);
+
+        const isDesktopForcedMobile =
+          isForcedMobileOnDesktop && window.innerWidth >= 640;
+
+        if ((mobileOrStandalone || mode === 'page') && !isDesktopForcedMobile) {
+          const vv = window.visualViewport;
+          if (vv) {
+            const height = Math.max(240, Math.round(vv.height));
+            const width = Math.max(280, Math.round(vv.width));
+            const top = Math.max(0, Math.round(vv.offsetTop));
+            const left = Math.max(0, Math.round(vv.offsetLeft));
+            const isKeyboardOpen = window.innerHeight - height > 120;
+            setViewportRect({ top, left, width, height, isKeyboardOpen });
+          } else {
+            setViewportRect({
+              top: 0,
+              left: 0,
+              width: window.innerWidth,
+              height: window.innerHeight,
+              isKeyboardOpen: false,
+            });
+          }
+        } else {
+          setViewportRect(null);
+        }
+      });
     };
+
     updateLayoutMetrics();
     window.addEventListener('resize', updateLayoutMetrics);
+    window.addEventListener('orientationchange', updateLayoutMetrics);
     window.visualViewport?.addEventListener('resize', updateLayoutMetrics);
     window.visualViewport?.addEventListener('scroll', updateLayoutMetrics);
     return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       window.removeEventListener('resize', updateLayoutMetrics);
+      window.removeEventListener('orientationchange', updateLayoutMetrics);
       window.visualViewport?.removeEventListener('resize', updateLayoutMetrics);
       window.visualViewport?.removeEventListener('scroll', updateLayoutMetrics);
     };
-  }, []);
+  }, [isOpen, isForcedMobileOnDesktop, mode]);
 
-  // Prevent background body scroll when full-screen mobile/PWA chat is open
+  // Strongly lock background page scroll on iOS Safari & Android Chrome when mobile chat is open
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-    if (isOpen && isMobileOrPwa && mode === 'widget') {
-      const prevOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = prevOverflow;
-      };
-    }
-  }, [isOpen, isMobileOrPwa, mode]);
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const isRealMobileWidgetOpen =
+      isOpen &&
+      mode === 'widget' &&
+      isMobileOrPwa &&
+      !(isForcedMobileOnDesktop && window.innerWidth >= 640);
+
+    if (!isRealMobileWidgetOpen) return;
+
+    const savedScrollY = window.scrollY || window.pageYOffset || 0;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevBodyPosition = document.body.style.position;
+    const prevBodyTop = document.body.style.top;
+    const prevBodyLeft = document.body.style.left;
+    const prevBodyRight = document.body.style.right;
+    const prevBodyWidth = document.body.style.width;
+    const prevOverscroll = document.documentElement.style.overscrollBehavior;
+
+    document.documentElement.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
+    document.body.style.overflow = 'hidden';
+    document.body.style.position = 'fixed';
+    document.body.style.top = `-${savedScrollY}px`;
+    document.body.style.left = '0';
+    document.body.style.right = '0';
+    document.body.style.width = '100%';
+
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.documentElement.style.overscrollBehavior = prevOverscroll;
+      document.body.style.overflow = prevBodyOverflow;
+      document.body.style.position = prevBodyPosition;
+      document.body.style.top = prevBodyTop;
+      document.body.style.left = prevBodyLeft;
+      document.body.style.right = prevBodyRight;
+      document.body.style.width = prevBodyWidth;
+      window.scrollTo(0, savedScrollY);
+    };
+  }, [isOpen, isMobileOrPwa, isForcedMobileOnDesktop, mode]);
 
   const buildAuthHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {
@@ -1121,6 +1190,19 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       const attachmentToSend = pendingAttachment;
       if ((!trimmed && !attachmentToSend) || isStreamingRef.current) return;
 
+      const nowMs = Date.now();
+      if (
+        !options?.skipAddingUserBubble &&
+        lastSubmittedRef.current &&
+        lastSubmittedRef.current.text === trimmed &&
+        nowMs - lastSubmittedRef.current.at < 1400
+      ) {
+        return;
+      }
+      if (!options?.skipAddingUserBubble) {
+        lastSubmittedRef.current = { text: trimmed, at: nowMs };
+      }
+
       setAutoResetNotice(null);
 
       if (abortControllerRef.current) {
@@ -1141,6 +1223,10 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         : trimmed;
 
       const uniqueBase = Date.now();
+      const clientMessageId = `CMSG-${uniqueBase.toString(36).toUpperCase()}-${Math.random()
+        .toString(36)
+        .slice(2, 7)
+        .toUpperCase()}`;
       const userMsg: ChatMessageItem = {
         id: `u-${uniqueBase}`,
         sender: 'user',
@@ -1356,6 +1442,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             },
             body: JSON.stringify({
               message: effectiveMessage,
+              clientMessageId,
               stream: true,
               preferredLanguage: browserLang,
               conversationReference: activeSession.id,
@@ -1457,6 +1544,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             },
             body: JSON.stringify({
               message: effectiveMessage,
+              clientMessageId,
               stream: false,
               preferredLanguage: browserLang,
               conversationReference: activeSession.id,
@@ -1930,7 +2018,12 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
   };
 
   const renderSupportExperience = (isFullPage: boolean) => {
-    const useFullScreenShell = isFullPage || isMobileOrPwa;
+    const isDesktopForcedMobile =
+      isForcedMobileOnDesktop &&
+      typeof window !== 'undefined' &&
+      window.innerWidth >= 640;
+    const useFullScreenShell =
+      isFullPage || isMobileOrPwa || isDesktopForcedMobile;
     const hasOpenHumanHandoff = Boolean(
       activeSession.linkedTicketId && activeSession.staffTakeoverActive,
     );
@@ -1950,27 +2043,38 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       }
     };
 
-    const fullScreenStyle =
-      useFullScreenShell && viewportHeightPx
-        ? { height: `${viewportHeightPx}px` }
+    const fullScreenStyle: React.CSSProperties | undefined =
+      useFullScreenShell && !isDesktopForcedMobile && viewportRect
+        ? {
+            top: `${viewportRect.top}px`,
+            left: `${viewportRect.left}px`,
+            width: `${viewportRect.width}px`,
+            height: `${viewportRect.height}px`,
+            bottom: 'auto',
+            right: 'auto',
+          }
         : undefined;
+
+    const shellClassName = useFullScreenShell
+      ? isDesktopForcedMobile
+        ? 'fixed top-0 bottom-0 left-1/2 -translate-x-1/2 z-50 h-[100dvh] w-full max-w-[430px] border-x border-slate-800/90 bg-[#080C14] text-slate-100 shadow-2xl flex flex-col overflow-hidden overscroll-none select-text'
+        : viewportRect
+        ? 'fixed z-50 bg-[#080C14] text-slate-100 flex flex-col overflow-hidden overscroll-none select-text'
+        : 'fixed inset-0 z-50 h-[100dvh] w-full max-w-full bg-[#080C14] text-slate-100 flex flex-col overflow-hidden overscroll-none select-text'
+      : `fixed top-0 right-0 bottom-0 z-50 w-full max-w-[100vw] ${
+          isExpandedDesktop ? 'sm:w-[min(580px,94vw)]' : 'sm:w-[min(420px,92vw)]'
+        } h-[100dvh] max-h-[100dvh] bg-[#080C14] border-l border-white/10 text-slate-100 shadow-2xl flex flex-col overflow-hidden overscroll-none transition-[width] duration-200 select-text`;
 
     return (
       <div
         data-testid="dslink-support-chat"
         style={fullScreenStyle}
-        className={
-          useFullScreenShell
-            ? 'fixed inset-0 z-50 h-[100dvh] w-full max-w-full bg-[#080C14] text-slate-100 flex flex-col overflow-hidden select-text'
-            : `fixed top-0 right-0 bottom-0 z-50 w-full ${
-                isExpandedDesktop ? 'sm:w-[580px]' : 'sm:w-[420px]'
-              } bg-[#080C14] border-l border-white/10 text-slate-100 shadow-2xl flex flex-col overflow-hidden transition-[width] duration-200 select-text`
-        }
+        className={shellClassName}
       >
         {/* Clean Single-Row Header:
             Mobile/PWA: Back + DSLink Support + Menu (New Chat, Recent Chats, Language)
             Desktop: DSLink Support + Menu + 1 Expand control + 1 Close button */}
-        <header className="h-14 px-2.5 sm:px-4 bg-[#080C14]/95 backdrop-blur-md border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0 relative z-30">
+        <header className="min-h-[3.5rem] pt-[env(safe-area-inset-top,0px)] px-2.5 sm:px-4 bg-[#080C14]/95 backdrop-blur-md border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0 relative z-30">
           <div className="flex items-center gap-2 min-w-0">
             {useFullScreenShell ? (
               <button
@@ -2046,7 +2150,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           {showHeaderMenu && (
             <div
               role="menu"
-              className="absolute top-14 right-2.5 sm:right-3 w-56 max-w-[calc(100vw-20px)] rounded-xl bg-[#0F1624] border border-white/12 shadow-2xl py-1.5 z-40"
+              className="absolute top-full right-2.5 sm:right-3 mt-1 w-56 max-w-[calc(100vw-20px)] rounded-xl bg-[#0F1624] border border-white/12 shadow-2xl py-1.5 z-40"
             >
               <button
                 type="button"
@@ -2104,7 +2208,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
 
         {/* Recent Chats Overlay Panel (Clean, zero AI badges, full-width safe at 320px) */}
         {showRecentsDrawer && (
-          <div className="absolute inset-x-0 top-14 bottom-0 z-30 bg-[#080C14] flex flex-col overflow-hidden">
+          <div className="absolute inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top,0px))] bottom-0 z-30 bg-[#080C14] flex flex-col overflow-hidden">
             <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2">
                 <button
@@ -2261,7 +2365,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           onClick={() => {
             if (showHeaderMenu) setShowHeaderMenu(false);
           }}
-          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3.5 sm:px-5 py-4 sm:py-5"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y px-3.5 sm:px-5 py-4 sm:py-5"
         >
           <div className="max-w-2xl mx-auto space-y-5 min-w-0">
             {messages.map((msg, idx) => {
@@ -2434,7 +2538,13 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         </div>
 
         {/* Bottom Dock: Easy-to-find "Talk to human" bar / Ticket Waiting Status + Message Composer */}
-        <div className="px-3 sm:px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom,10px))] bg-[#080C14] border-t border-white/[0.07] shrink-0">
+        <div
+          className={`px-3 sm:px-4 pt-2 bg-[#080C14] border-t border-white/[0.07] shrink-0 ${
+            viewportRect?.isKeyboardOpen
+              ? 'pb-2'
+              : 'pb-[max(10px,env(safe-area-inset-bottom,10px))]'
+          }`}
+        >
           <div className="max-w-2xl mx-auto space-y-2 min-w-0">
             {/* Talk to human action OR live Ticket Waiting / Staff Connected status */}
             {hasOpenHumanHandoff && activeSession.linkedTicketId ? (
@@ -2539,8 +2649,20 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               <textarea
                 ref={textareaRef}
                 rows={1}
+                enterKeyHint="send"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
+                onFocus={() => {
+                  if (typeof window !== 'undefined' && useFullScreenShell) {
+                    setTimeout(() => {
+                      window.scrollTo(0, 0);
+                      scrollToBottomIfNear(true);
+                    }, 80);
+                    setTimeout(() => {
+                      scrollToBottomIfNear(true);
+                    }, 280);
+                  }
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -2552,7 +2674,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                     ? uiStrings.inputPlaceholderWaiting
                     : uiStrings.inputPlaceholder
                 }
-                className="flex-1 min-w-0 max-h-[120px] py-2 bg-transparent text-[15px] text-white placeholder:text-slate-500 focus:outline-none resize-none leading-[1.45]"
+                className="flex-1 min-w-0 max-h-[120px] py-2 bg-transparent text-[16px] sm:text-[15px] text-white placeholder:text-slate-500 focus:outline-none resize-none leading-[1.45]"
               />
 
               {isStreaming ? (

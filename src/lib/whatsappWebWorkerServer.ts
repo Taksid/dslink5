@@ -338,6 +338,7 @@ export class WhatsAppWebWorkerAndRedisRuntime {
   private initialized = false;
   private workerExplicitlyOffline = false;
   private pendingOwnerEmail = 'taksidwalid150@gmail.com';
+  private inFlightInboundIds = new Set<string>();
 
   private liveInboundHandler:
     | ((params: {
@@ -961,6 +962,7 @@ export class WhatsAppWebWorkerAndRedisRuntime {
 
       // Capture synced conversation history where supported by WhatsApp Web
       sock.ev.on('messaging-history.set', (history: any) => {
+        if (acc.liveSocket && acc.liveSocket !== sock) return;
         try {
           const messages = Array.isArray(history?.messages) ? history.messages : [];
           for (const msg of messages.slice(-120)) {
@@ -994,6 +996,7 @@ export class WhatsAppWebWorkerAndRedisRuntime {
 
       // Real-time incoming and outgoing messages for this specific WhatsApp account
       sock.ev.on('messages.upsert', async (event: any) => {
+        if (acc.liveSocket && acc.liveSocket !== sock) return;
         if (!event || !Array.isArray(event.messages)) return;
         const upsertType = String(event.type || 'notify');
         for (const msg of event.messages) {
@@ -1028,24 +1031,37 @@ export class WhatsAppWebWorkerAndRedisRuntime {
             // Only route live customer messages (notify, not historical append, not self-sent) to AI Support
             if (fromMe || upsertType !== 'notify') continue;
 
-            if (this.liveInboundHandler) {
-              await this.liveInboundHandler({
-                accountId: acc.accountId,
-                accountName: acc.accountName,
-                accountNumber: acc.whatsappNumber || '',
-                aiAutoReplyEnabled: acc.aiAutoReplyEnabled,
-                providerMessageId,
-                senderPhone,
-                customerName: customerName || 'WhatsApp Customer',
-                text,
-              });
-            } else {
-              this.checkAndRecordInboundMessage({
-                providerMessageId,
-                senderPhone,
-                senderName: customerName || 'WhatsApp Customer',
-                text,
-              });
+            const inFlightKey = `${acc.accountId}:${providerMessageId}`;
+            if (
+              this.inFlightInboundIds.has(inFlightKey) ||
+              Boolean(this.redisState.inboundDedupSet[providerMessageId])
+            ) {
+              continue;
+            }
+
+            this.inFlightInboundIds.add(inFlightKey);
+            try {
+              if (this.liveInboundHandler) {
+                await this.liveInboundHandler({
+                  accountId: acc.accountId,
+                  accountName: acc.accountName,
+                  accountNumber: acc.whatsappNumber || '',
+                  aiAutoReplyEnabled: acc.aiAutoReplyEnabled,
+                  providerMessageId,
+                  senderPhone,
+                  customerName: customerName || 'WhatsApp Customer',
+                  text,
+                });
+              } else {
+                this.checkAndRecordInboundMessage({
+                  providerMessageId,
+                  senderPhone,
+                  senderName: customerName || 'WhatsApp Customer',
+                  text,
+                });
+              }
+            } finally {
+              this.inFlightInboundIds.delete(inFlightKey);
             }
           } catch {
             // ignore individual message parse error

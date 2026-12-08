@@ -16,15 +16,20 @@ const supabasePublishableKey = String(
 
 export const isSupabaseBrowserConfigured = Boolean(supabaseUrl && supabasePublishableKey);
 
-export const supabaseBrowser: SupabaseClient | null = isSupabaseBrowserConfigured
-  ? createClient(supabaseUrl, supabasePublishableKey, {
+export const supabaseBrowser: SupabaseClient | null = (() => {
+  if (!isSupabaseBrowserConfigured) return null;
+  try {
+    return createClient(supabaseUrl, supabasePublishableKey, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
       },
-    })
-  : null;
+    });
+  } catch {
+    return null;
+  }
+})();
 
 export function getSupabaseBrowserClient(): SupabaseClient | null {
   return supabaseBrowser;
@@ -50,23 +55,33 @@ export async function getAdminAuthHeaders(
     ...(extraHeaders || {}),
   };
 
-  const resolvedEmail =
-    (adminEmail || '').trim() ||
-    (typeof window !== 'undefined' ? window.localStorage.getItem('dslink_admin_email') || '' : '').trim();
+  let storedEmail = '';
+  let bearerToken = '';
+  try {
+    if (typeof window !== 'undefined') {
+      storedEmail = window.localStorage.getItem('dslink_admin_email') || '';
+      bearerToken = (window.sessionStorage.getItem('dslink_admin_jwt') || '').trim();
+    }
+  } catch {
+    // Ignore storage SecurityError in sandboxed/private browsing contexts
+  }
+
+  const resolvedEmail = (adminEmail || '').trim() || storedEmail.trim();
   if (resolvedEmail) {
     headers['x-admin-email'] = resolvedEmail;
   }
-
-  let bearerToken =
-    typeof window !== 'undefined' ? (window.sessionStorage.getItem('dslink_admin_jwt') || '').trim() : '';
 
   if (supabaseBrowser) {
     try {
       const { data } = await supabaseBrowser.auth.getSession();
       if (data?.session?.access_token) {
         bearerToken = data.session.access_token;
-        if (typeof window !== 'undefined') {
-          window.sessionStorage.setItem('dslink_admin_jwt', bearerToken);
+        try {
+          if (typeof window !== 'undefined') {
+            window.sessionStorage.setItem('dslink_admin_jwt', bearerToken);
+          }
+        } catch {
+          // Non-fatal
         }
       }
     } catch {
