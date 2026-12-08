@@ -258,6 +258,7 @@ export type TranslationKey =
   | 'nav.roaming'
   | 'nav.delivery'
   | 'nav.warranty'
+  | 'nav.wifiBilling'
   | 'nav.legal'
   | 'nav.support'
   | 'nav.track'
@@ -314,6 +315,7 @@ const EN_DICT: Record<TranslationKey, string> = {
   'nav.roaming': 'Roaming',
   'nav.delivery': 'Worldwide Delivery',
   'nav.warranty': 'Warranty',
+  'nav.wifiBilling': 'WiFi Billing',
   'nav.legal': 'Legal',
   'nav.support': 'Support',
   'nav.track': 'Track Order',
@@ -376,6 +378,7 @@ const PARTIAL_TRANSLATIONS: Partial<Record<AppLanguage, Partial<Record<Translati
     'nav.roaming': 'রোমিং',
     'nav.delivery': 'গ্লোবাল ডেলিভারি',
     'nav.warranty': 'ওয়ারেন্টি',
+    'nav.wifiBilling': 'WiFi বিলিং',
     'nav.legal': 'নীতিমালা',
     'nav.support': 'সাপোর্ট',
     'nav.track': 'অর্ডার ট্র্যাক',

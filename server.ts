@@ -222,6 +222,10 @@ import {
 } from "./src/lib/knowledgeBaseConfig";
 import { registerKnowledgeBaseAndAISupportRoutes } from "./src/lib/knowledgeBaseServer";
 import { registerAIOperationsSystem } from "./src/lib/aiOpsEngineServer";
+import {
+  attachWifiBillingWebSocket,
+  registerWifiBillingRoutes,
+} from "./src/lib/wifiBillingRoutesServer";
 
 // Legacy Firestore is disabled by default (Supabase is primary) and only loaded dynamically if opted in.
 let legacyFirebaseApp: any = null;
@@ -14815,6 +14819,12 @@ async function startServer() {
     );
   }
 
+  // Register DSLink WiFi Billing SaaS APIs (multi-tenant merchants, routers, vouchers, portals, DSLink Pay, super-admin)
+  registerWifiBillingRoutes({
+    app,
+    isAuthorizedAdminRequest,
+  });
+
   // Authoritative JSON 404 handler for any unmatched /api/* route (never falls back to HTML)
   app.all("/api/*", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -15005,6 +15015,7 @@ export class ErrorOverlay extends HTMLElement {}
     const httpServer = app.listen(PORT, "0.0.0.0", () => {
       console.log(`Server running on port ${PORT}`);
     });
+    attachWifiBillingWebSocket(httpServer);
     httpServer.on("error", (err: any) => {
       console.error("[DSLink Server] HTTP listener error:", err?.message || err);
     });

@@ -252,6 +252,8 @@ export function buildLocalePath(pathInput: string, targetLang: AppLanguage | str
     lower.startsWith('/pay') ||
     lower.startsWith('/api/') ||
     lower.startsWith('/assets/') ||
+    lower === '/wifibill' ||
+    lower.startsWith('/wifibill/') ||
     lower.startsWith('/retailer/portal') ||
     lower.startsWith('/retailer/login') ||
     lower.startsWith('/retailer/set-password')
@@ -318,6 +320,18 @@ export function isPrivateOrNonIndexablePath(pathnameInput?: string | null): bool
     '/order-success',
     '/invoice',
     '/invoices',
+    '/wifibill/dashboard',
+    '/wifibill/routers',
+    '/wifibill/customers',
+    '/wifibill/vouchers',
+    '/wifibill/packages',
+    '/wifibill/payments',
+    '/wifibill/settings',
+    '/wifibill/covers',
+    '/wifibill/announcements',
+    '/wifibill/builder',
+    '/wifibill/admin',
+    '/wifibill/portal',
   ]);
 
   if (exactNonIndexable.has(lower)) return true;
@@ -338,6 +352,18 @@ export function isPrivateOrNonIndexablePath(pathnameInput?: string | null): bool
     '/resell/confirmation/',
     '/retailer/',
     '/sub/',
+    '/wifibill/dashboard/',
+    '/wifibill/routers/',
+    '/wifibill/customers/',
+    '/wifibill/vouchers/',
+    '/wifibill/packages/',
+    '/wifibill/payments/',
+    '/wifibill/settings/',
+    '/wifibill/covers/',
+    '/wifibill/announcements/',
+    '/wifibill/builder/',
+    '/wifibill/admin/',
+    '/wifibill/portal/',
   ];
 
   return prefixNonIndexable.some((p) => lower.startsWith(p));
@@ -402,6 +428,9 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/corporate-profile',
   '/ds-softbank',
   '/about',
+  '/wifibill',
+  '/wifibill/register',
+  '/wifibill/login',
 ]);
 
 const KNOWN_CATALOG_PRODUCT_IDS = new Set([
@@ -422,7 +451,7 @@ export function isKnownSiteRoute(pathnameInput?: string | null): boolean {
   if (KNOWN_PUBLIC_EXACT_ROUTES.has(lower)) return true;
   if (isPrivateOrNonIndexablePath(basePath)) return true;
 
-  if (lower.startsWith('/retailer/') || lower === '/sub' || lower.startsWith('/sub/')) {
+  if (lower.startsWith('/retailer/') || lower === '/sub' || lower.startsWith('/sub/') || lower.startsWith('/wifibill/')) {
     return true;
   }
 

@@ -721,6 +721,66 @@ const ROUTE_SEO_CATALOG: Record<string, MultilingualSeoEntry> = {
       'zh-CN': 'DS Softbank Corp., DEV SPARK SOFT LIMITED, DSLink, DevSpark Soft, 国际公司简介',
     },
   },
+  wifibill: {
+    title: {
+      en: 'DSLink WiFi Billing — MikroTik & OpenWrt Hotspot SaaS by DevSpark Soft',
+      bn: 'DSLink WiFi Billing — MikroTik ও OpenWrt হটস্পট বিলিং সফটওয়্যার | DevSpark Soft',
+      my: 'DSLink WiFi Billing — MikroTik နှင့် OpenWrt Hotspot SaaS | DevSpark Soft',
+      'zh-CN': 'DSLink WiFi Billing — MikroTik 与 OpenWrt 热点计费 SaaS | DevSpark Soft',
+    },
+    description: {
+      en: 'Multi-tenant MikroTik WiFi Billing Software & OpenWrt Hotspot Billing SaaS in Bangladesh by DevSpark Soft. QR voucher management, bKash/Nagad/Rocket/Upay/Bank & DSLink Pay automation. First 3 months completely free.',
+      bn: 'বাংলাদেশের সেরা MikroTik ও OpenWrt WiFi Billing SaaS (DevSpark Soft)। QR ভাউচার কার্ড, বিকাশ/নগদ/রকেট/DSLink Pay অটোমেশন ও ৩ মাস সম্পূর্ণ ফ্রি ট্রায়াল।',
+      my: 'MikroTik နှင့် OpenWrt Hotspot Billing SaaS — QR Voucher၊ ငွေပေးချေမှု အလိုအလျောက်စနစ်နှင့် ၃ လ အခမဲ့ အသုံးပြုခွင့်။',
+      'zh-CN': '面向孟加拉国的多租户 MikroTik 与 OpenWrt WiFi 计费 SaaS 平台，支持二维码代金券、自动化网关支付及 3 个月免费试用。',
+    },
+    keywords: {
+      en: 'MikroTik WiFi Billing Software, OpenWrt Hotspot Billing, WiFi Voucher Management Software, Hotspot Billing Software Bangladesh, MikroTik Hotspot Management, WiFi Captive Portal, ISP Billing Software Bangladesh, Automated WiFi Payment System, DSLink WiFi Billing, DevSpark Soft',
+      bn: 'MikroTik WiFi Billing Software, OpenWrt Hotspot Billing, WiFi Voucher Management Software, Hotspot Billing Software Bangladesh, MikroTik Hotspot Management, WiFi Captive Portal, ISP Billing Software Bangladesh, Automated WiFi Payment System',
+      my: 'MikroTik WiFi Billing Software, OpenWrt Hotspot Billing, WiFi Voucher Management Software, Hotspot Billing Software Bangladesh',
+      'zh-CN': 'MikroTik WiFi Billing Software, OpenWrt Hotspot Billing, WiFi Voucher Management Software, ISP Billing Software Bangladesh',
+    },
+  },
+  wifibill_auth: {
+    title: {
+      en: 'Merchant Sign Up & Login — DSLink WiFi Billing SaaS (3 Months Free)',
+      bn: 'মার্চেন্ট রেজিস্ট্রেশন ও লগইন — DSLink WiFi Billing (৩ মাস ফ্রি)',
+      my: 'Merchant Sign Up & Login — DSLink WiFi Billing SaaS',
+      'zh-CN': '商户注册与登录 — DSLink WiFi Billing SaaS（3 个月免费）',
+    },
+    description: {
+      en: 'Create an isolated DSLink WiFi Billing merchant account and activate your 3-month free trial with subdomain captive portal, MikroTik/OpenWrt wizard, and QR PDF vouchers.',
+      bn: 'নতুন DSLink WiFi Billing মার্চেন্ট অ্যাকাউন্ট খুলুন এবং ৩ মাসের ফ্রি ট্রায়াল, সাবডোমেইন পোর্টাল ও রাউটার উইজার্ড চালু করুন।',
+      my: 'DSLink WiFi Billing Merchant အကောင့်အသစ် ဖွင့်လှစ်ပြီး ၃ လ အခမဲ့ စတင်အသုံးပြုပါ။',
+      'zh-CN': '注册 DSLink WiFi Billing 商户账号，立即开启 3 个月免费试用及子域名认证门户。',
+    },
+    keywords: {
+      en: 'DSLink WiFi Billing Register, MikroTik Hotspot Login, OpenWrt WiFi SaaS Signup',
+      bn: 'DSLink WiFi Billing রেজিস্ট্রেশন, মার্চেন্ট লগইন',
+      my: 'DSLink WiFi Billing Signup',
+      'zh-CN': 'DSLink WiFi Billing 注册',
+    },
+  },
+  wifibill_private: {
+    title: {
+      en: 'DSLink WiFi Billing Workspace & Captive Portal',
+      bn: 'DSLink WiFi Billing ড্যাশবোর্ড ও ক্যাপটিভ পোর্টাল',
+      my: 'DSLink WiFi Billing Workspace',
+      'zh-CN': 'DSLink WiFi Billing 控制台与门户',
+    },
+    description: {
+      en: 'Managed MikroTik and OpenWrt hotspot billing portal and multi-tenant workspace powered by DevSpark Soft.',
+      bn: 'DevSpark Soft পরিচালিত MikroTik ও OpenWrt হটস্পট বিলিং পোর্টাল।',
+      my: 'DevSpark Soft မှ ပံ့ပိုးထားသော WiFi Billing Portal။',
+      'zh-CN': 'DevSpark Soft 提供的 WiFi 计费管理控制台与认证门户。',
+    },
+    keywords: {
+      en: 'WiFi Captive Portal, DSLink WiFi Billing Dashboard',
+      bn: 'WiFi Captive Portal, DSLink WiFi Billing',
+      my: 'WiFi Captive Portal',
+      'zh-CN': 'WiFi 认证门户',
+    },
+  },
   not_found: {
     title: {
       en: 'Page Not Found (404) | DevSpark Link (DSLink)',
@@ -958,6 +1018,15 @@ export function getLocalizedRouteSeo(
     ) {
       canonicalBasePath = '/partnerships';
       entryKey = 'partnerships';
+    } else if (lowerPath === '/wifibill') {
+      canonicalBasePath = '/wifibill';
+      entryKey = 'wifibill';
+    } else if (lowerPath === '/wifibill/register' || lowerPath === '/wifibill/login') {
+      canonicalBasePath = lowerPath;
+      entryKey = 'wifibill_auth';
+    } else if (lowerPath.startsWith('/wifibill/')) {
+      canonicalBasePath = rawBasePath;
+      entryKey = 'wifibill_private';
     } else if (
       lowerPath === '/company-profile' ||
       lowerPath === '/corporate-profile' ||

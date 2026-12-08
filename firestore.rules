@@ -189,10 +189,66 @@ service cloud.firestore {
     function isISPAdmin() {
       return request.auth != null && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email == 'artem.berezinsky@gmail.com' ||
-        request.auth.token.email == 'sales@devsparksoft.com.bd' ||
-        request.auth.token.email == 'taksidwalid150@gmail.com'
+        (request.auth.token.email_verified == true && (
+          request.auth.token.email == 'artem.berezinsky@gmail.com' ||
+          request.auth.token.email == 'sales@devsparksoft.com.bd' ||
+          request.auth.token.email == 'taksidwalid150@gmail.com'
+        ))
       );
+    }
+
+    function isValidWifiId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidWifiMerchant(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'businessName', 'subdomain', 'status', 'planId'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'businessName', 'subdomain', 'wifiSsid', 'status', 'planId', 'updatedAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.ownerUid is string && data.ownerUid == request.auth.uid
+        && data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 160
+        && data.subdomain is string && data.subdomain.size() >= 2 && data.subdomain.size() <= 40
+        && data.status in ['trial', 'active', 'grace_period', 'suspended', 'pending_review']
+        && data.planId in ['trial_free', 'monthly_300', 'half_year_1500', 'yearly_3000'];
+    }
+
+    function isValidWifiVoucher(data) {
+      return data.keys().hasAll(['id', 'merchantId', 'code', 'status', 'priceBdt'])
+        && data.id is string && data.id.size() <= 128
+        && data.merchantId is string && data.merchantId.size() <= 128
+        && data.code is string && data.code.size() >= 4 && data.code.size() <= 32
+        && data.status in ['unused', 'active', 'used', 'expired', 'revoked']
+        && data.priceBdt is number && data.priceBdt >= 0;
+    }
+
+    function isValidWifiPayment(data) {
+      return data.keys().hasAll(['id', 'merchantId', 'method', 'netPayableBdt', 'trxId', 'status'])
+        && data.id is string && data.id.size() <= 128
+        && data.merchantId is string && data.merchantId.size() <= 128
+        && data.method in ['bkash', 'nagad', 'rocket', 'upay', 'bank_transfer', 'dslink_pay']
+        && data.netPayableBdt is number && data.netPayableBdt >= 0
+        && data.trxId is string && data.trxId.size() <= 128
+        && data.status is string && data.status.size() <= 48;
+    }
+
+    match /wifibill_merchants/{merchantId} {
+      allow get: if isValidWifiId(merchantId) && (isISPAdmin() || (request.auth != null && resource.data.ownerUid == request.auth.uid));
+      allow list: if isISPAdmin() || (request.auth != null && resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidWifiId(merchantId) && request.auth != null && request.auth.token.email_verified == true && isValidWifiMerchant(request.resource.data);
+      allow update: if isValidWifiId(merchantId) && (isISPAdmin() || (request.auth != null && resource.data.ownerUid == request.auth.uid && isValidWifiMerchant(request.resource.data)));
+      allow delete: if isISPAdmin();
+    }
+
+    match /wifibill_vouchers/{voucherId} {
+      allow get, list: if isISPAdmin();
+      allow create, update: if isValidWifiId(voucherId) && isISPAdmin() && isValidWifiVoucher(request.resource.data);
+      allow delete: if isISPAdmin();
+    }
+
+    match /wifibill_payments/{paymentId} {
+      allow get, list: if isISPAdmin();
+      allow create, update: if isValidWifiId(paymentId) && isISPAdmin() && isValidWifiPayment(request.resource.data);
+      allow delete: if false;
     }
 
     match /media/{mediaId} {
@@ -201,9 +257,9 @@ service cloud.firestore {
       allow update, delete: if isISPAdmin() && resource.data.ispId != null;
     }
 
-    // Fallback for any additional collections
+    // Global safety net: default deny everything else
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
   }
 }

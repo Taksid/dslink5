@@ -97,6 +97,25 @@ const KnowledgeBaseFaqPage = lazy(() =>
 const CompanyProfilePage = lazy(() =>
   import('./pages/CompanyProfilePage').then((m) => ({ default: m.CompanyProfilePage }))
 );
+const WifiBillLandingPage = lazy(() =>
+  import('./pages/WifiBillLandingPage').then((m) => ({ default: m.WifiBillLandingPage }))
+);
+const WifiBillAuthPage = lazy(() =>
+  import('./pages/WifiBillAuthPage').then((m) => ({ default: m.WifiBillAuthPage }))
+);
+const WifiBillMerchantDashboardPage = lazy(() =>
+  import('./pages/WifiBillMerchantDashboardPage').then((m) => ({
+    default: m.WifiBillMerchantDashboardPage,
+  }))
+);
+const WifiBillCaptivePortalPage = lazy(() =>
+  import('./pages/WifiBillCaptivePortalPage').then((m) => ({
+    default: m.WifiBillCaptivePortalPage,
+  }))
+);
+const WifiBillSuperAdminPage = lazy(() =>
+  import('./pages/WifiBillSuperAdminPage').then((m) => ({ default: m.WifiBillSuperAdminPage }))
+);
 
 function RouteLoadingFallback() {
   return (
@@ -228,6 +247,8 @@ export default function App() {
     const isDirectRetailerOrPortalPath =
       rawPathPart === '/retailer' ||
       rawPathPart.startsWith('/retailer/') ||
+      rawPathPart === '/wifibill' ||
+      rawPathPart.startsWith('/wifibill/') ||
       Boolean(parsePublicRetailerRoute(rawPathPart));
     const localized = isDirectRetailerOrPortalPath
       ? path
@@ -674,7 +695,85 @@ export default function App() {
       ? 'login'
       : 'portal';
 
+  const isWifiBillSubdomainPortal =
+    typeof window !== 'undefined' &&
+    window.location.hostname.toLowerCase().includes('.wifibill.') &&
+    normalizedPath === '/';
+
+  const isWifiBillLandingRoute = normalizedPath === '/wifibill';
+  const isWifiBillRegisterRoute = normalizedPath === '/wifibill/register';
+  const isWifiBillLoginRoute = normalizedPath === '/wifibill/login';
+  const isWifiBillDashboardRoute =
+    normalizedPath === '/wifibill/dashboard' ||
+    normalizedPath.startsWith('/wifibill/dashboard/') ||
+    normalizedPath === '/wifibill/routers' ||
+    normalizedPath.startsWith('/wifibill/routers/') ||
+    normalizedPath === '/wifibill/customers' ||
+    normalizedPath.startsWith('/wifibill/customers/') ||
+    normalizedPath === '/wifibill/vouchers' ||
+    normalizedPath.startsWith('/wifibill/vouchers/') ||
+    normalizedPath === '/wifibill/packages' ||
+    normalizedPath.startsWith('/wifibill/packages/') ||
+    normalizedPath === '/wifibill/payments' ||
+    normalizedPath.startsWith('/wifibill/payments/') ||
+    normalizedPath === '/wifibill/covers' ||
+    normalizedPath.startsWith('/wifibill/covers/') ||
+    normalizedPath === '/wifibill/announcements' ||
+    normalizedPath.startsWith('/wifibill/announcements/') ||
+    normalizedPath === '/wifibill/builder' ||
+    normalizedPath.startsWith('/wifibill/builder/') ||
+    normalizedPath === '/wifibill/settings' ||
+    normalizedPath.startsWith('/wifibill/settings/');
+  const wifiBillDashboardInitialTab:
+    | 'overview'
+    | 'routers'
+    | 'packages'
+    | 'vouchers'
+    | 'customers'
+    | 'payments'
+    | 'covers'
+    | 'announcements'
+    | 'builder'
+    | 'branding' =
+    normalizedPath.startsWith('/wifibill/routers')
+      ? 'routers'
+      : normalizedPath.startsWith('/wifibill/customers')
+      ? 'customers'
+      : normalizedPath.startsWith('/wifibill/vouchers')
+      ? 'vouchers'
+      : normalizedPath.startsWith('/wifibill/packages')
+      ? 'packages'
+      : normalizedPath.startsWith('/wifibill/payments')
+      ? 'payments'
+      : normalizedPath.startsWith('/wifibill/covers')
+      ? 'covers'
+      : normalizedPath.startsWith('/wifibill/announcements')
+      ? 'announcements'
+      : normalizedPath.startsWith('/wifibill/builder')
+      ? 'builder'
+      : normalizedPath.startsWith('/wifibill/settings')
+      ? 'branding'
+      : 'overview';
+  const isWifiBillAdminRoute =
+    normalizedPath === '/wifibill/admin' || normalizedPath.startsWith('/wifibill/admin/');
+  const wifiBillPortalSlug = isWifiBillSubdomainPortal
+    ? '_host'
+    : normalizedPath.startsWith('/wifibill/portal/')
+    ? parsedRoute.basePath.replace(/\/+$/, '').slice('/wifibill/portal/'.length).split('/')[0] || ''
+    : null;
+  const isWifiBillWorkspaceOrPortal =
+    isWifiBillSubdomainPortal ||
+    isWifiBillDashboardRoute ||
+    isWifiBillAdminRoute ||
+    wifiBillPortalSlug !== null;
+  const isAnyWifiBillRoute =
+    isWifiBillWorkspaceOrPortal ||
+    isWifiBillLandingRoute ||
+    isWifiBillRegisterRoute ||
+    isWifiBillLoginRoute;
+
   const isKnownCurrentRoute =
+    isAnyWifiBillRoute ||
     isRetailerSubdomainRoot ||
     isPublicRetailerRoute ||
     isRetailerPortalRoute ||
@@ -682,6 +781,7 @@ export default function App() {
 
   const showMobileBottomNav =
     viewMode !== 'pc' &&
+    !isWifiBillWorkspaceOrPortal &&
     !Boolean(payToken) &&
     !isPayRootRoute &&
     !Boolean(subscriberInvoiceId) &&
@@ -716,10 +816,10 @@ export default function App() {
             : ''
         }`}
       >
-        {!payToken && !isPayRootRoute && !isAdminGlobalRoute && !isUnifiedSupportRoute && (
+        {!payToken && !isPayRootRoute && !isAdminGlobalRoute && !isUnifiedSupportRoute && !isAnyWifiBillRoute && (
           <OrderConfirmedPopup onNavigate={navigateTo} />
         )}
-        {!payToken && !isPayRootRoute && !subscriberInvoiceId && !isUnifiedSupportRoute && (
+        {!payToken && !isPayRootRoute && !subscriberInvoiceId && !isUnifiedSupportRoute && !isAnyWifiBillRoute && (
           <DSLinkAIChatWidget
             mode="widget"
             onNavigate={navigateTo}
@@ -857,6 +957,21 @@ export default function App() {
           <BillingPolicyPage />
         ) : subscriberInvoiceId ? (
           <SubscriberInvoiceViewPage invoiceId={subscriberInvoiceId} />
+        ) : isWifiBillLandingRoute ? (
+          <WifiBillLandingPage onNavigate={navigateTo} />
+        ) : isWifiBillRegisterRoute ? (
+          <WifiBillAuthPage initialMode="register" onNavigate={navigateTo} />
+        ) : isWifiBillLoginRoute ? (
+          <WifiBillAuthPage initialMode="login" onNavigate={navigateTo} />
+        ) : isWifiBillDashboardRoute ? (
+          <WifiBillMerchantDashboardPage
+            initialTab={wifiBillDashboardInitialTab}
+            onNavigate={navigateTo}
+          />
+        ) : isWifiBillAdminRoute ? (
+          <WifiBillSuperAdminPage onNavigate={navigateTo} />
+        ) : wifiBillPortalSlug !== null ? (
+          <WifiBillCaptivePortalPage slug={wifiBillPortalSlug || '_host'} onNavigate={navigateTo} />
         ) : isPromoRoute ? (
           <PromosCheckoutPage
             onNavigate={navigateTo}

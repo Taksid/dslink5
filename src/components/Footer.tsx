@@ -87,6 +87,10 @@ export function Footer() {
       label: t3('কাস্টমার ড্যাশবোর্ড', 'အကောင့် ဒက်ရှ်ဘုတ်', 'Customer Dashboard'),
       href: hrefFor('/account'),
     },
+    {
+      label: t3('WiFi Billing', 'WiFi Billing', 'WiFi Billing'),
+      href: '/wifibill',
+    },
   ];
 
   const retailerLinks = [

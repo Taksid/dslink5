@@ -71,6 +71,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
     { path: '/roaming-packages', label: t('nav.roaming', 'Roaming') },
     { path: '/worldwide-delivery', label: t('nav.delivery', 'Delivery') },
     { path: '/warranty', label: t('nav.warranty', 'Warranty') },
+    { path: '/wifibill', label: t('nav.wifiBilling', 'WiFi Billing') },
     { path: '/retailer', label: language === 'bn' ? 'রিটেইলার' : 'Retailer' },
     { path: '/legal', label: t('nav.legal', 'Legal') },
   ];
@@ -80,6 +81,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
     if (p === '/kits') return currentBasePath === '/kits' || currentBasePath.startsWith('/kits/');
     if (p === '/legal') return currentBasePath === '/legal' || currentBasePath.startsWith('/legal/');
     if (p === '/retailer') return currentBasePath === '/retailer' || currentBasePath.startsWith('/retailer/');
+    if (p === '/wifibill') return currentBasePath === '/wifibill' || currentBasePath.startsWith('/wifibill/');
     return currentBasePath === p;
   };
 
@@ -133,7 +135,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
                 : isForcedPc
                 ? 'flex'
                 : 'hidden lg:flex'
-            } items-center gap-0.5 xl:gap-1.5 text-[13px] xl:text-sm font-medium min-w-0`}
+            } items-center gap-0.5 xl:gap-1 text-xs xl:text-[13px] 2xl:text-sm font-medium min-w-0`}
           >
             {navItems.map((item) => {
               const active = isNavActive(item.path);
@@ -143,7 +145,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
                   href={hrefFor(item.path)}
                   onClick={(e) => navigateTo(e, item.path)}
                   aria-current={active ? 'page' : undefined}
-                  className={`px-2 xl:px-2.5 2xl:px-3 py-2 min-h-[40px] inline-flex items-center rounded-md whitespace-nowrap transition-colors ${
+                  className={`px-1.5 xl:px-2 2xl:px-2.5 py-2 min-h-[40px] inline-flex items-center rounded-md whitespace-nowrap shrink-0 transition-colors ${
                     active
                       ? 'text-cyan-300 font-semibold underline decoration-cyan-400 decoration-2 underline-offset-8 bg-cyan-400/10'
                       : 'text-slate-200 hover:text-cyan-300 hover:bg-slate-800/70'

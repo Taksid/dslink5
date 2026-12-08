@@ -522,6 +522,19 @@ export function generateRobotsTxt(_domain: SupportedDomain = PRIMARY_CANONICAL_D
     'Disallow: /invoices/',
     'Disallow: /pay',
     'Disallow: /pay/',
+    'Allow: /wifibill',
+    'Disallow: /wifibill/dashboard',
+    'Disallow: /wifibill/routers',
+    'Disallow: /wifibill/customers',
+    'Disallow: /wifibill/vouchers',
+    'Disallow: /wifibill/packages',
+    'Disallow: /wifibill/payments',
+    'Disallow: /wifibill/settings',
+    'Disallow: /wifibill/covers',
+    'Disallow: /wifibill/announcements',
+    'Disallow: /wifibill/builder',
+    'Disallow: /wifibill/admin',
+    'Disallow: /wifibill/portal/',
     '',
     'User-agent: Googlebot',
     'Allow: /',
@@ -613,6 +626,7 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
       { path: '/red-policy-alert', priority: '0.85', changefreq: 'weekly' },
       { path: '/price-syndicate-alert', priority: '0.85', changefreq: 'weekly' },
       { path: '/services', priority: '0.85', changefreq: 'weekly' },
+      { path: '/wifibill', priority: '0.96', changefreq: 'daily' },
       { path: '/privacy', priority: '0.6', changefreq: 'monthly' },
     ];
   }
@@ -1010,6 +1024,21 @@ export function generateServerRenderedBodyHtml(
         <p><a href="${locLink('/rental')}">Looking for Starlink Standard 4X Rental (BDT 3,000 one-time activation fee)? View Rental Offer</a></p>
         <p class="text-xs text-slate-300">${escapeHtmlAttr(GLOBAL_DELIVERY_COPY.disclaimerEn)}</p>
         <nav aria-label="Language switcher">${languageNavLinks}</nav>
+        ${socialFooterHtml}
+      </div>
+    `.trim();
+  }
+
+  if (normalizedPath === '/wifibill') {
+    return `
+      <div class="min-h-screen bg-[#04070c] text-slate-100 px-6 py-12 max-w-5xl mx-auto space-y-6">
+        <p class="text-xs font-mono text-sky-400">DSLINK WIFI BILLING · DEVELOPED BY DEVSPARK SOFT</p>
+        <h1 class="text-3xl font-bold text-white">DSLink WiFi Billing — MikroTik &amp; OpenWrt Hotspot Billing SaaS</h1>
+        <p class="text-slate-300">Automated multi-tenant MikroTik RouterOS &amp; OpenWrt hotspot billing platform in Bangladesh with QR voucher PDF cards, bKash/Nagad/Rocket/Upay/Bank &amp; DSLink Pay verification, and first 3 months free trial.</p>
+        <div class="flex flex-wrap gap-3">
+          <a href="/wifibill/register" class="inline-block px-5 py-3 rounded-lg bg-sky-600 text-white font-bold">Start 3-Month Free Trial</a>
+          <a href="/wifibill/login" class="inline-block px-5 py-3 rounded-lg border border-slate-600 text-white font-semibold">Merchant Login</a>
+        </div>
         ${socialFooterHtml}
       </div>
     `.trim();
@@ -1597,9 +1626,38 @@ export function buildDomainHtmlDocument(
       ? []
       : buildCatalogSchemasForRoute(domain, normalizedBasePath, localizedSeo.language);
 
+  const isWifiBillPublicPage = normalizedBasePath === '/wifibill';
+  const wifiBillSchemas = isWifiBillPublicPage
+    ? [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'SoftwareApplication',
+          name: 'DSLink WiFi Billing',
+          applicationCategory: 'BusinessApplication',
+          operatingSystem: 'Web, MikroTik RouterOS, OpenWrt',
+          url: 'https://devsparksoft.com.bd/wifibill',
+          creator: {
+            '@type': 'Organization',
+            name: 'DevSpark Soft (DEV SPARK SOFT LIMITED)',
+            url: 'https://devsparksoft.com.bd',
+          },
+          offers: [
+            { '@type': 'Offer', name: '3-Month Free Trial', price: '0', priceCurrency: 'BDT' },
+            { '@type': 'Offer', name: 'Monthly Plan', price: '300', priceCurrency: 'BDT' },
+            { '@type': 'Offer', name: '6-Month Plan', price: '1500', priceCurrency: 'BDT' },
+            { '@type': 'Offer', name: 'Yearly Plan', price: '3000', priceCurrency: 'BDT' },
+          ],
+          description:
+            'Multi-tenant MikroTik WiFi Billing Software and OpenWrt Hotspot Billing SaaS in Bangladesh with QR vouchers, captive portal, bKash/Nagad/DSLink Pay, and automated expiry.',
+        },
+      ]
+    : [];
+
   const pageSchemas =
     isNotFound || localizedSeo.noindex
       ? []
+      : isWifiBillPublicPage
+      ? [...config.jsonLd, ...wifiBillSchemas]
       : isTopUpPage
       ? [...config.jsonLd, ...topUpSchemas]
       : isFaqPage

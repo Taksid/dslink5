@@ -358,6 +358,49 @@
         "timestamp": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "action", "timestamp"]
+    },
+    "WifiBillMerchant": {
+      "title": "WifiBillMerchant",
+      "description": "Isolated merchant account on DSLink WiFi Billing SaaS",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "businessName": { "type": "string", "maxLength": 160 },
+        "subdomain": { "type": "string", "pattern": "^[a-z0-9-]+$", "maxLength": 40 },
+        "wifiSsid": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["trial", "active", "grace_period", "suspended", "pending_review"] },
+        "planId": { "type": "string", "enum": ["trial_free", "monthly_300", "half_year_1500", "yearly_3000"] }
+      },
+      "required": ["id", "ownerUid", "businessName", "subdomain", "status", "planId"]
+    },
+    "WifiBillVoucher": {
+      "title": "WifiBillVoucher",
+      "description": "Hotspot QR/PDF voucher bound to a merchant tenant",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "merchantId": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["unused", "active", "used", "expired", "revoked"] },
+        "priceBdt": { "type": "number" }
+      },
+      "required": ["id", "merchantId", "code", "status", "priceBdt"]
+    },
+    "WifiBillPayment": {
+      "title": "WifiBillPayment",
+      "description": "Tenant WiFi payment transaction including 2% DSLink Pay fee ledger",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "merchantId": { "type": "string", "maxLength": 128 },
+        "method": { "type": "string", "enum": ["bkash", "nagad", "rocket", "upay", "bank_transfer", "dslink_pay"] },
+        "netPayableBdt": { "type": "number" },
+        "dslinkPayFeeBdt": { "type": "number" },
+        "trxId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string" }
+      },
+      "required": ["id", "merchantId", "method", "netPayableBdt", "trxId", "status"]
     }
   },
   "firestore": {
@@ -381,6 +424,9 @@
     "/saas_invoices/{invoiceId}": { "schema": "SaasInvoice", "description": "DevSparkSoft software subscription invoices" },
     "/isp_audit_logs/{logId}": { "schema": "IspAuditLog", "description": "Audit trail of tenant operations" },
     "/isp_router_queue/{queueId}": { "schema": { "type": "object" }, "description": "Queued router commands for offline routers" },
+    "/wifibill_merchants/{merchantId}": { "schema": "WifiBillMerchant", "description": "DSLink WiFi Billing merchant tenants" },
+    "/wifibill_vouchers/{voucherId}": { "schema": "WifiBillVoucher", "description": "DSLink WiFi Billing hotspot vouchers" },
+    "/wifibill_payments/{paymentId}": { "schema": "WifiBillPayment", "description": "DSLink WiFi Billing transactions and 2% fee ledger" },
     "/media/{mediaId}": {
       "schema": {
         "type": "object",
