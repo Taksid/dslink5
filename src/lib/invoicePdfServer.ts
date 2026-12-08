@@ -2,6 +2,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import type PDFDocument from 'pdfkit';
 import {
   DSLinkInvoiceCustomerSnapshot,
@@ -15,6 +17,20 @@ import {
   VERIFIED_BANGLA_QR_MERCHANT_NAME,
   VERIFIED_BANGLA_QR_PHONE,
 } from './dslinkPayConfig';
+
+function loadPdfKitConstructor(): any {
+  if (typeof require === 'function') {
+    const mod: any = require('pdfkit');
+    return mod.default || mod;
+  }
+  const baseUrl =
+    typeof import.meta !== 'undefined' && import.meta.url
+      ? import.meta.url
+      : pathToFileURL(path.join(process.cwd(), 'package.json')).href;
+  const req = createRequire(baseUrl);
+  const mod: any = req('pdfkit');
+  return mod.default || mod;
+}
 
 export const TRANSACTIONAL_FROM_EMAIL = 'DevSpark Link <sales@devsparksoft.com.bd>';
 export const TRANSACTIONAL_ADMIN_EMAIL = 'taksidwalid150@gmail.com';
@@ -457,9 +473,7 @@ export function buildInvoiceItemsSnapshot(params: {
 export async function renderInvoiceRevisionPdfBuffer(
   rev: DSLinkInvoiceRevision
 ): Promise<Buffer> {
-  const pdfkitPkg = 'pdfkit';
-  const pdfkitMod: any = await import(/* @vite-ignore */ pdfkitPkg);
-  const PDFDocumentCtor = pdfkitMod.default || pdfkitMod;
+  const PDFDocumentCtor = loadPdfKitConstructor();
   return new Promise<Buffer>((resolve, reject) => {
     try {
       const doc = new PDFDocumentCtor({

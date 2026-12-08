@@ -170,6 +170,12 @@ export const BanglaQrPaymentBox: React.FC<BanglaQrPaymentBoxProps> = ({
             <img
               data-testid="rental-bangla-qr-image"
               src={EXACT_BANGLA_QR_IMAGE_URL}
+              onError={(e) => {
+                if (e.currentTarget.dataset.fallbackApplied !== '1') {
+                  e.currentTarget.dataset.fallbackApplied = '1';
+                  e.currentTarget.src = '/assets/payments/bangla-qr-merchant.jpg';
+                }
+              }}
               alt={`Official Bangladesh Bank Merchant Bangla QR Code for ${VERIFIED_BANGLA_QR_MERCHANT_NAME} — Merchant ID ${VERIFIED_BANGLA_QR_MERCHANT_ID}`}
               width={1122}
               height={1402}

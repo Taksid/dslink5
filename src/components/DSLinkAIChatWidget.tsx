@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowUp,
   Check,
+  ChevronRight,
   Clock,
   Copy,
   Download,
@@ -64,15 +66,39 @@ export const CHAT_UI_STRINGS = {
     talkToHumanConnecting: 'সংযুক্ত করা হচ্ছে...',
     waitingForAgent: 'Waiting for a support agent.',
     waitingForAgentBn: 'একজন সাপোর্ট এজেন্টের জন্য অপেক্ষা করা হচ্ছে।',
-    inputPlaceholder: 'আপনার মেসেজ লিখুন...',
-    inputPlaceholderWaiting: 'আরও কোনো তথ্য থাকলে লিখুন...',
+    inputPlaceholder: 'আপনার প্রশ্ন লিখুন...',
+    inputPlaceholderWaiting: 'এজেন্টের জন্য আরও তথ্য লিখুন...',
     send: 'পাঠান',
     stop: 'বন্ধ করুন',
-    retry: 'পুনরায় চেষ্টা করুন',
+    retry: 'আবার চেষ্টা',
     attach: 'ফাইল যুক্ত করুন',
-    copy: 'কপি করুন',
+    copy: 'কপি',
     copied: 'কপি হয়েছে',
-    regenerate: 'আবার উত্তর দিন',
+    regenerate: 'নতুন উত্তর',
+    jumpToLatest: 'নিচে যান',
+    quickPromptsTitle: 'এক ট্যাপে জানতে চাইলে বেছে নিন',
+    quickPrompts: [
+      {
+        id: 'kits-price',
+        label: 'Starlink কিট ও দাম জানুন',
+        prompt: 'Starlink কিটগুলোর বর্তমান দাম কত?',
+      },
+      {
+        id: 'monthly-plans',
+        label: 'মাসিক প্ল্যান ও স্পিড',
+        prompt: 'Starlink-এর মাসিক ইন্টারনেট প্ল্যান ও চার্জ কত?',
+      },
+      {
+        id: 'rental-info',
+        label: 'মাসিক ভাড়া (Rental) নিয়ম',
+        prompt: 'Starlink Rental নেওয়ার নিয়ম ও খরচ কত?',
+      },
+      {
+        id: 'order-delivery',
+        label: 'ডেলিভারি ও অর্ডার নিয়ম',
+        prompt: 'ডেলিভারি সময় কতদিন এবং কীভাবে অর্ডার করব?',
+      },
+    ],
     errorDefault:
       'সংযোগে সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।',
     checkoutButton: 'চেকআউট করুন',
@@ -91,15 +117,39 @@ export const CHAT_UI_STRINGS = {
     talkToHumanConnecting: 'Connecting...',
     waitingForAgent: 'Waiting for a support agent.',
     waitingForAgentBn: '',
-    inputPlaceholder: 'Type your message...',
-    inputPlaceholderWaiting: 'Add any extra details for the agent...',
+    inputPlaceholder: 'Ask anything about Starlink...',
+    inputPlaceholderWaiting: 'Add extra details for the agent...',
     send: 'Send',
     stop: 'Stop',
     retry: 'Retry',
     attach: 'Attach file',
     copy: 'Copy',
     copied: 'Copied',
-    regenerate: 'Regenerate',
+    regenerate: 'Retry',
+    jumpToLatest: 'Latest',
+    quickPromptsTitle: 'Tap a quick topic to start',
+    quickPrompts: [
+      {
+        id: 'kits-price',
+        label: 'Starlink Kits & Prices',
+        prompt: 'What are the current Starlink kit prices?',
+      },
+      {
+        id: 'monthly-plans',
+        label: 'Monthly Plans & Speed',
+        prompt: 'What are the monthly Starlink plans and speeds?',
+      },
+      {
+        id: 'rental-info',
+        label: 'Starlink Rental Info',
+        prompt: 'How does Starlink monthly rental work and what is the fee?',
+      },
+      {
+        id: 'order-delivery',
+        label: 'Order & Delivery Time',
+        prompt: 'How do I place an order and how long does delivery take?',
+      },
+    ],
     errorDefault: 'Temporary connection issue. Please try again.',
     checkoutButton: 'Proceed to Checkout',
     whatsappButton: 'Message on WhatsApp',
@@ -540,6 +590,8 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
   const [requestingHuman, setRequestingHuman] = useState<boolean>(false);
 
   const [input, setInput] = useState('');
+  const [isComposerFocused, setIsComposerFocused] = useState(false);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [waitingFirstToken, setWaitingFirstToken] = useState(false);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -554,10 +606,12 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const isNearBottomRef = useRef<boolean>(true);
+  const baselineViewportHeightRef = useRef<number>(0);
+  const lastViewportWidthRef = useRef<number>(0);
 
   const messages = activeSession.messages;
 
-  // Track responsive viewport & mobile visualViewport (tracks top, left, width, height on iOS Safari & Android Chrome)
+  // Track responsive viewport & mobile visualViewport reliably across iOS Safari (resizes-visual) & Android Chrome (resizes-content)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let rafId: number | null = null;
@@ -576,22 +630,39 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
 
         if ((mobileOrStandalone || mode === 'page') && !isDesktopForcedMobile) {
           const vv = window.visualViewport;
-          if (vv) {
-            const height = Math.max(240, Math.round(vv.height));
-            const width = Math.max(280, Math.round(vv.width));
-            const top = Math.max(0, Math.round(vv.offsetTop));
-            const left = Math.max(0, Math.round(vv.offsetLeft));
-            const isKeyboardOpen = window.innerHeight - height > 120;
-            setViewportRect({ top, left, width, height, isKeyboardOpen });
-          } else {
-            setViewportRect({
-              top: 0,
-              left: 0,
-              width: window.innerWidth,
-              height: window.innerHeight,
-              isKeyboardOpen: false,
-            });
+          const height = Math.max(
+            240,
+            Math.round(vv ? vv.height : window.innerHeight),
+          );
+          const width = Math.max(
+            280,
+            Math.round(vv ? vv.width : window.innerWidth),
+          );
+          const top = Math.max(0, Math.round(vv ? vv.offsetTop : 0));
+          const left = Math.max(0, Math.round(vv ? vv.offsetLeft : 0));
+
+          if (
+            Math.abs(width - lastViewportWidthRef.current) > 40 ||
+            baselineViewportHeightRef.current === 0
+          ) {
+            lastViewportWidthRef.current = width;
+            baselineViewportHeightRef.current = Math.max(
+              height,
+              window.innerHeight,
+            );
+          } else if (height > baselineViewportHeightRef.current) {
+            baselineViewportHeightRef.current = height;
           }
+
+          const heightDropFromInner = window.innerHeight - height;
+          const heightDropFromBaseline =
+            baselineViewportHeightRef.current - height;
+          const isKeyboardOpen =
+            heightDropFromInner > 120 ||
+            heightDropFromBaseline > 130 ||
+            (isComposerFocused && heightDropFromBaseline > 80);
+
+          setViewportRect({ top, left, width, height, isKeyboardOpen });
         } else {
           setViewportRect(null);
         }
@@ -610,7 +681,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       window.visualViewport?.removeEventListener('resize', updateLayoutMetrics);
       window.visualViewport?.removeEventListener('scroll', updateLayoutMetrics);
     };
-  }, [isOpen, isForcedMobileOnDesktop, mode]);
+  }, [isOpen, isForcedMobileOnDesktop, mode, isComposerFocused]);
 
   // Strongly lock background page scroll on iOS Safari & Android Chrome when mobile chat is open
   useEffect(() => {
@@ -1039,6 +1110,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     isNearBottomRef.current = distanceFromBottom < 120;
+    setShowScrollToBottom(distanceFromBottom > 160);
   };
 
   const scrollToBottomIfNear = useCallback((force = false) => {
@@ -1046,20 +1118,39 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
     if (!el) return;
     if (force || isNearBottomRef.current) {
       el.scrollTop = el.scrollHeight;
+      if (force) {
+        isNearBottomRef.current = true;
+        setShowScrollToBottom(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     scrollToBottomIfNear(false);
-  }, [messages, isOpen, scrollToBottomIfNear]);
+  }, [
+    messages,
+    isOpen,
+    viewportRect?.height,
+    viewportRect?.isKeyboardOpen,
+    scrollToBottomIfNear,
+  ]);
 
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = 'auto';
-    const nextHeight = Math.min(120, Math.max(24, el.scrollHeight));
+    if (!input) {
+      el.style.height = '44px';
+      el.style.overflowY = 'hidden';
+      return;
+    }
+    el.style.height = '44px';
+    const nextHeight = Math.min(128, Math.max(44, el.scrollHeight));
     el.style.height = `${nextHeight}px`;
-  }, [input]);
+    el.style.overflowY = el.scrollHeight > 128 ? 'auto' : 'hidden';
+    if (isNearBottomRef.current) {
+      requestAnimationFrame(() => scrollToBottomIfNear(false));
+    }
+  }, [input, scrollToBottomIfNear]);
 
   const executeClientAction = useCallback(
     (action?: DSLinkClientActionDirective) => {
@@ -1289,6 +1380,12 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       if (!options?.skipAddingUserBubble) {
         setInput('');
         setPendingAttachment(null);
+        setShowScrollToBottom(false);
+        if (isMobileOrPwa && typeof document !== 'undefined') {
+          if (document.activeElement === textareaRef.current) {
+            textareaRef.current?.blur();
+          }
+        }
       }
 
       const controller = new AbortController();
@@ -1603,6 +1700,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       browserLang,
       buildAuthHeaders,
       executeClientAction,
+      isMobileOrPwa,
       messages,
       pendingAttachment,
       setSupportLanguage,
@@ -2065,6 +2163,9 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           isExpandedDesktop ? 'sm:w-[min(580px,94vw)]' : 'sm:w-[min(420px,92vw)]'
         } h-[100dvh] max-h-[100dvh] bg-[#080C14] border-l border-white/10 text-slate-100 shadow-2xl flex flex-col overflow-hidden overscroll-none transition-[width] duration-200 select-text`;
 
+    const isKeyboardActive = Boolean(viewportRect?.isKeyboardOpen);
+    const hasUserMessages = messages.some((m) => m.sender === 'user');
+
     return (
       <div
         data-testid="dslink-support-chat"
@@ -2072,8 +2173,8 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         className={shellClassName}
       >
         {/* Clean Single-Row Header:
-            Mobile/PWA: Back + DSLink Support + Menu (New Chat, Recent Chats, Language)
-            Desktop: DSLink Support + Menu + 1 Expand control + 1 Close button */}
+            Mobile/PWA: Back + DSLink Support + Quick Language + Menu (New Chat, Recent Chats, Talk to Human)
+            Desktop: DSLink Support + Quick Language + Menu + 1 Expand control + 1 Close button */}
         <header className="min-h-[3.5rem] pt-[env(safe-area-inset-top,0px)] px-2.5 sm:px-4 bg-[#080C14]/95 backdrop-blur-md border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0 relative z-30">
           <div className="flex items-center gap-2 min-w-0">
             {useFullScreenShell ? (
@@ -2098,8 +2199,20 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             </h1>
           </div>
 
-          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
-            {/* Menu button containing New Chat, Recent Chats, and Language */}
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                setSupportLanguage(browserLang === 'bn' ? 'en' : 'bn')
+              }
+              className="min-h-[40px] sm:min-h-[34px] px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-semibold text-cyan-300 transition-colors cursor-pointer shrink-0"
+              aria-label={uiStrings.switchLangAction}
+              title={uiStrings.switchLangAction}
+            >
+              {browserLang === 'bn' ? 'EN' : 'বাংলা'}
+            </button>
+
+            {/* Menu button containing New Chat, Recent Chats, Talk to human, and Language */}
             <button
               type="button"
               onClick={() => {
@@ -2146,63 +2259,85 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             )}
           </div>
 
-          {/* Header Menu Dropdown: New Chat, Recent Chats, Language */}
+          {/* Header Menu Dropdown: New Chat, Recent Chats, Talk to Human, Language */}
           {showHeaderMenu && (
-            <div
-              role="menu"
-              className="absolute top-full right-2.5 sm:right-3 mt-1 w-56 max-w-[calc(100vw-20px)] rounded-xl bg-[#0F1624] border border-white/12 shadow-2xl py-1.5 z-40"
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={handleStartNewConversation}
-                className="w-full min-h-[44px] px-3.5 text-left text-sm text-slate-100 hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer"
+            <>
+              <div
+                className="fixed inset-0 z-30"
+                onClick={() => setShowHeaderMenu(false)}
+                aria-hidden="true"
+              />
+              <div
+                role="menu"
+                className="absolute top-full right-2.5 sm:right-3 mt-1 w-60 max-w-[calc(100vw-20px)] rounded-xl bg-[#0F1624] border border-white/12 shadow-2xl py-1.5 z-40"
               >
-                <Plus className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span>{uiStrings.newChat}</span>
-              </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleStartNewConversation}
+                  className="w-full min-h-[44px] px-3.5 text-left text-sm text-slate-100 hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 text-cyan-400 shrink-0" />
+                  <span>{uiStrings.newChat}</span>
+                </button>
 
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setShowHeaderMenu(false);
-                  setShowRecentsDrawer(true);
-                  syncChatsWithServer({ adoptActiveIfPresent: false });
-                }}
-                className="w-full min-h-[44px] px-3.5 text-left text-sm text-slate-100 hover:bg-white/[0.06] flex items-center justify-between gap-2 cursor-pointer"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>{uiStrings.recentChats}</span>
-                </span>
-                {recentChats.length > 0 && (
-                  <span className="text-xs font-mono text-slate-400">
-                    {recentChats.length}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowHeaderMenu(false);
+                    setShowRecentsDrawer(true);
+                    syncChatsWithServer({ adoptActiveIfPresent: false });
+                  }}
+                  className="w-full min-h-[44px] px-3.5 text-left text-sm text-slate-100 hover:bg-white/[0.06] flex items-center justify-between gap-2 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
+                    <span>{uiStrings.recentChats}</span>
                   </span>
+                  {recentChats.length > 0 && (
+                    <span className="text-xs font-mono text-slate-400">
+                      {recentChats.length}
+                    </span>
+                  )}
+                </button>
+
+                {!hasOpenHumanHandoff && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowHeaderMenu(false);
+                      handleTalkToHuman();
+                    }}
+                    className="w-full min-h-[44px] px-3.5 text-left text-sm text-slate-100 hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <Headphones className="w-4 h-4 text-cyan-400 shrink-0" />
+                    <span>{uiStrings.talkToHuman}</span>
+                  </button>
                 )}
-              </button>
 
-              <div className="my-1 border-t border-white/[0.07]" />
+                <div className="my-1 border-t border-white/[0.07]" />
 
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setSupportLanguage(browserLang === 'bn' ? 'en' : 'bn');
-                  setShowHeaderMenu(false);
-                }}
-                className="w-full min-h-[44px] px-3.5 text-left text-sm text-slate-100 hover:bg-white/[0.06] flex items-center justify-between gap-2 cursor-pointer"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Globe className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span>{browserLang === 'bn' ? 'Language: বাংলা' : 'Language: English'}</span>
-                </span>
-                <span className="text-xs text-cyan-300 font-medium">
-                  {browserLang === 'bn' ? 'EN' : 'বাংলা'}
-                </span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setSupportLanguage(browserLang === 'bn' ? 'en' : 'bn');
+                    setShowHeaderMenu(false);
+                  }}
+                  className="w-full min-h-[44px] px-3.5 text-left text-sm text-slate-100 hover:bg-white/[0.06] flex items-center justify-between gap-2 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Globe className="w-4 h-4 text-cyan-400 shrink-0" />
+                    <span>{browserLang === 'bn' ? 'Language: বাংলা' : 'Language: English'}</span>
+                  </span>
+                  <span className="text-xs text-cyan-300 font-medium">
+                    {browserLang === 'bn' ? 'EN' : 'বাংলা'}
+                  </span>
+                </button>
+              </div>
+            </>
           )}
         </header>
 
@@ -2365,15 +2500,15 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           onClick={() => {
             if (showHeaderMenu) setShowHeaderMenu(false);
           }}
-          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y px-3.5 sm:px-5 py-4 sm:py-5"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y px-3.5 sm:px-5 py-4 sm:py-5 relative"
         >
-          <div className="max-w-2xl mx-auto space-y-5 min-w-0">
+          <div className="max-w-2xl mx-auto space-y-4 min-w-0">
             {messages.map((msg, idx) => {
               const isUser = msg.sender === 'user';
               if (isUser) {
                 return (
-                  <div key={msg.id} className="flex flex-col items-end min-w-0">
-                    <div className="max-w-[88%] sm:max-w-[82%] rounded-2xl rounded-tr-md bg-[#162033] text-slate-100 px-3.5 py-2.5 text-[14.5px] sm:text-[15px] leading-[1.6] whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                  <div key={msg.id} className="flex flex-col items-end min-w-0 gap-1">
+                    <div className="max-w-[88%] sm:max-w-[82%] rounded-2xl rounded-tr-md bg-[#162840] border border-cyan-400/25 text-slate-50 px-3.5 py-2.5 text-[14.5px] sm:text-[15px] leading-[1.6] whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                       {msg.attachment && (
                         <div className="mb-1.5 inline-flex items-center gap-1.5 text-xs text-cyan-300 max-w-full">
                           <Paperclip className="w-3.5 h-3.5 shrink-0" />
@@ -2382,6 +2517,11 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                       )}
                       <div>{msg.text}</div>
                     </div>
+                    {msg.timestamp && (
+                      <span className="text-[11px] text-slate-500 px-1 tabular-nums">
+                        {msg.timestamp}
+                      </span>
+                    )}
                   </div>
                 );
               }
@@ -2393,34 +2533,39 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
 
               return (
                 <div key={msg.id} className="group space-y-1.5 min-w-0">
-                  {/* Clean unboxed sender line: no AI badges, no robot icons, no subtitles */}
-                  <div className="flex items-center gap-2 text-xs min-w-0">
+                  {/* Clean unboxed sender line + subtle timestamp */}
+                  <div className="flex items-center justify-between gap-2 text-xs min-w-0 px-0.5">
                     <span
                       className={`font-medium truncate ${
-                        isStaff ? 'text-emerald-300' : 'text-slate-400'
+                        isStaff ? 'text-emerald-300' : 'text-slate-300'
                       }`}
                     >
                       {senderDisplay}
                     </span>
+                    {msg.timestamp && (
+                      <span className="text-[11px] text-slate-500 shrink-0 tabular-nums">
+                        {msg.timestamp}
+                      </span>
+                    )}
                   </div>
 
                   <div
-                    className={`min-w-0 max-w-full text-slate-100 break-words [overflow-wrap:anywhere] ${
+                    className={`min-w-0 max-w-full text-slate-100 break-words [overflow-wrap:anywhere] rounded-2xl rounded-tl-md px-3.5 py-3 ${
                       isStaff
-                        ? 'rounded-2xl rounded-tl-md bg-emerald-950/30 border border-emerald-500/25 px-3.5 py-2.5'
-                        : ''
+                        ? 'bg-emerald-950/35 border border-emerald-500/25'
+                        : 'bg-[#0E1624] border border-white/[0.08]'
                     }`}
                   >
                     {msg.text ? (
                       <StreamMarkdownRenderer content={msg.text} />
                     ) : waitingFirstToken && msg.isStreaming ? (
                       <div
-                        className="inline-flex items-center gap-1.5 py-2"
+                        className="inline-flex items-center gap-1.5 py-1.5"
                         aria-label="Typing"
                       >
-                        <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-pulse" />
-                        <span className="w-1.5 h-1.5 rounded-full bg-slate-400/70 animate-pulse [animation-delay:150ms]" />
-                        <span className="w-1.5 h-1.5 rounded-full bg-slate-400/40 animate-pulse [animation-delay:300ms]" />
+                        <span className="w-2 h-2 rounded-full bg-cyan-400/90 animate-pulse" />
+                        <span className="w-2 h-2 rounded-full bg-cyan-400/60 animate-pulse [animation-delay:150ms]" />
+                        <span className="w-2 h-2 rounded-full bg-cyan-400/35 animate-pulse [animation-delay:300ms]" />
                       </div>
                     ) : null}
 
@@ -2478,7 +2623,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                             });
                             navigateHelper('/checkout');
                           }}
-                          className="w-full py-2 px-3 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold text-xs transition-colors cursor-pointer"
+                          className="w-full min-h-[42px] py-2 px-3 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold text-xs transition-colors cursor-pointer"
                         >
                           {uiStrings.checkoutButton}
                         </button>
@@ -2492,7 +2637,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                         <button
                           type="button"
                           onClick={() => handleRegenerateMessage(msg, idx)}
-                          className="py-1.5 px-3 rounded-lg bg-cyan-400/15 hover:bg-cyan-400/25 border border-cyan-400/30 text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[40px] py-1.5 px-3 rounded-lg bg-cyan-400/15 hover:bg-cyan-400/25 border border-cyan-400/30 text-cyan-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>{uiStrings.retry}</span>
@@ -2506,27 +2651,34 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                     !msg.isWelcomeGreeting &&
                     msg.id !== 'welcome-msg' &&
                     !isStaff && (
-                      <div className="flex items-center gap-1 text-slate-500">
+                      <div className="flex items-center gap-1.5 text-slate-400">
                         <button
                           type="button"
                           onClick={() => handleCopyMessage(msg.id, msg.text)}
-                          className="p-1.5 rounded-lg hover:bg-white/[0.05] hover:text-slate-300 transition-colors cursor-pointer"
+                          className="min-h-[36px] px-2.5 rounded-lg hover:bg-white/[0.06] hover:text-slate-200 inline-flex items-center gap-1.5 text-xs transition-colors cursor-pointer"
                           aria-label={uiStrings.copy}
                         >
                           {copiedMessageId === msg.id ? (
-                            <Check className="w-3.5 h-3.5 text-cyan-400" />
+                            <>
+                              <Check className="w-3.5 h-3.5 text-cyan-400" />
+                              <span className="text-cyan-300">{uiStrings.copied}</span>
+                            </>
                           ) : (
-                            <Copy className="w-3.5 h-3.5" />
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>{uiStrings.copy}</span>
+                            </>
                           )}
                         </button>
                         {!activeSession.staffTakeoverActive && (
                           <button
                             type="button"
                             onClick={() => handleRegenerateMessage(msg, idx)}
-                            className="p-1.5 rounded-lg hover:bg-white/[0.05] hover:text-slate-300 transition-colors cursor-pointer"
+                            className="min-h-[36px] px-2.5 rounded-lg hover:bg-white/[0.06] hover:text-slate-200 inline-flex items-center gap-1.5 text-xs transition-colors cursor-pointer"
                             aria-label={uiStrings.regenerate}
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
+                            <span>{uiStrings.regenerate}</span>
                           </button>
                         )}
                       </div>
@@ -2534,19 +2686,56 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                 </div>
               );
             })}
+
+            {/* One-tap Quick Questions on fresh chats so customers don't have to type from scratch */}
+            {!hasUserMessages && !isStreaming && !isKeyboardActive && (
+              <div
+                data-testid="dslink-chat-quick-prompts"
+                className="pt-2 space-y-2.5"
+              >
+                <div className="text-xs font-medium text-slate-400 px-0.5">
+                  {uiStrings.quickPromptsTitle}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {uiStrings.quickPrompts.map((qp) => (
+                    <button
+                      key={qp.id}
+                      type="button"
+                      onClick={() => sendChatMessage(qp.prompt)}
+                      className="min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#0F1726] hover:bg-[#152136] active:bg-[#192842] border border-white/10 hover:border-cyan-400/45 text-left text-[13.5px] font-medium text-slate-100 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    >
+                      <span className="leading-snug break-words">{qp.label}</span>
+                      <ChevronRight className="w-4 h-4 text-cyan-400/80 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Bottom Dock: Easy-to-find "Talk to human" bar / Ticket Waiting Status + Message Composer */}
+        {/* Bottom Dock: Jump to Latest + Talk to Human / Live Ticket Status + Keyboard-Optimized Composer */}
         <div
-          className={`px-3 sm:px-4 pt-2 bg-[#080C14] border-t border-white/[0.07] shrink-0 ${
-            viewportRect?.isKeyboardOpen
+          className={`relative px-3 sm:px-4 pt-2 bg-[#080C14]/95 backdrop-blur-md border-t border-white/[0.08] shrink-0 ${
+            isKeyboardActive
               ? 'pb-2'
-              : 'pb-[max(10px,env(safe-area-inset-bottom,10px))]'
+              : 'pb-[max(12px,env(safe-area-inset-bottom,12px))]'
           }`}
         >
+          {showScrollToBottom && (
+            <button
+              type="button"
+              onClick={() => scrollToBottomIfNear(true)}
+              className="absolute -top-12 right-4 min-h-[40px] px-3 rounded-xl bg-[#111A2B]/95 hover:bg-[#18253D] border border-cyan-400/35 text-cyan-300 text-xs font-semibold shadow-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer z-20"
+              aria-label={uiStrings.jumpToLatest}
+            >
+              <ArrowDown className="w-3.5 h-3.5" />
+              <span>{uiStrings.jumpToLatest}</span>
+            </button>
+          )}
+
           <div className="max-w-2xl mx-auto space-y-2 min-w-0">
-            {/* Talk to human action OR live Ticket Waiting / Staff Connected status */}
+            {/* Talk to human bar OR live Ticket Waiting / Staff Connected status (hidden while typing with soft keyboard open unless ticket is active) */}
             {hasOpenHumanHandoff && activeSession.linkedTicketId ? (
               <div
                 data-testid="human-handoff-status"
@@ -2578,7 +2767,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                   onClick={() =>
                     handleTicketWhatsAppHandoff(activeSession.linkedTicketId!)
                   }
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-400/15 hover:bg-emerald-400/25 text-emerald-300 font-medium text-[11px] shrink-0 transition-colors"
+                  className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-400/15 hover:bg-emerald-400/25 text-emerald-300 font-medium text-[11px] shrink-0 transition-colors"
                   title={specialistWhatsappDisplay}
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
@@ -2586,22 +2775,24 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                 </a>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={handleTalkToHuman}
-                  disabled={requestingHuman}
-                  data-testid="talk-to-human-btn"
-                  className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  <Headphones className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span>
-                    {requestingHuman
-                      ? uiStrings.talkToHumanConnecting
-                      : uiStrings.talkToHuman}
-                  </span>
-                </button>
-              </div>
+              !isKeyboardActive && (
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={handleTalkToHuman}
+                    disabled={requestingHuman}
+                    data-testid="talk-to-human-btn"
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <Headphones className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                    <span>
+                      {requestingHuman
+                        ? uiStrings.talkToHumanConnecting
+                        : uiStrings.talkToHuman}
+                    </span>
+                  </button>
+                </div>
+              )
             )}
 
             {pendingAttachment && (
@@ -2613,7 +2804,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                 <button
                   type="button"
                   onClick={() => setPendingAttachment(null)}
-                  className="text-slate-400 hover:text-white p-1 cursor-pointer shrink-0"
+                  className="min-h-[32px] min-w-[32px] flex items-center justify-center text-slate-400 hover:text-white p-1 cursor-pointer shrink-0"
                   aria-label="Remove attachment"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -2621,13 +2812,18 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               </div>
             )}
 
-            {/* Composer: Attachment + Input + Send kept visible above mobile keyboard */}
+            {/* Keyboard-Optimized Composer: tap anywhere to focus, 16px no-zoom text, IME/Bangla safe Enter, 44px touch targets */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 sendChatMessage(input);
               }}
-              className="rounded-2xl bg-[#111826] border border-white/12 focus-within:border-cyan-400/50 px-2 py-1.5 flex items-end gap-1.5 transition-colors"
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('button') === null) {
+                  textareaRef.current?.focus();
+                }
+              }}
+              className="ds-chat-composer rounded-2xl bg-[#111A2B] border border-white/15 focus-within:border-cyan-400/75 focus-within:ring-2 focus-within:ring-cyan-400/15 px-2 py-1.5 flex items-end gap-1.5 transition-colors shadow-lg cursor-text"
             >
               <input
                 ref={fileInputRef}
@@ -2639,7 +2835,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-[40px] min-w-[40px] rounded-xl hover:bg-white/[0.06] flex items-center justify-center text-slate-400 hover:text-slate-200 transition-colors shrink-0 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-white/[0.06] flex items-center justify-center text-slate-400 hover:text-slate-200 transition-colors shrink-0 cursor-pointer"
                 aria-label={uiStrings.attach}
                 title={uiStrings.attach}
               >
@@ -2649,21 +2845,35 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               <textarea
                 ref={textareaRef}
                 rows={1}
+                inputMode="text"
                 enterKeyHint="send"
+                autoCapitalize="sentences"
+                autoCorrect="on"
+                spellCheck={true}
+                dir="auto"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onFocus={() => {
+                  setIsComposerFocused(true);
+                  if (showHeaderMenu) setShowHeaderMenu(false);
                   if (typeof window !== 'undefined' && useFullScreenShell) {
+                    requestAnimationFrame(() => scrollToBottomIfNear(true));
                     setTimeout(() => {
                       window.scrollTo(0, 0);
                       scrollToBottomIfNear(true);
-                    }, 80);
+                    }, 120);
                     setTimeout(() => {
                       scrollToBottomIfNear(true);
-                    }, 280);
+                    }, 320);
+                  } else {
+                    requestAnimationFrame(() => scrollToBottomIfNear(true));
                   }
                 }}
+                onBlur={() => setIsComposerFocused(false)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                    return;
+                  }
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     sendChatMessage(input);
@@ -2674,28 +2884,33 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                     ? uiStrings.inputPlaceholderWaiting
                     : uiStrings.inputPlaceholder
                 }
-                className="flex-1 min-w-0 max-h-[120px] py-2 bg-transparent text-[16px] sm:text-[15px] text-white placeholder:text-slate-500 focus:outline-none resize-none leading-[1.45]"
+                aria-label={
+                  hasOpenHumanHandoff
+                    ? uiStrings.inputPlaceholderWaiting
+                    : uiStrings.inputPlaceholder
+                }
+                className="ds-chat-textarea flex-1 min-w-0 min-h-[44px] max-h-[128px] py-[10px] px-1 bg-transparent text-[16px] lg:text-[15px] text-white placeholder:text-slate-400 focus:outline-none resize-none leading-[22px]"
               />
 
               {isStreaming ? (
                 <button
                   type="button"
                   onClick={handleStopStreaming}
-                  className="min-h-[40px] min-w-[40px] rounded-xl bg-white text-slate-950 hover:bg-slate-200 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] rounded-xl bg-white text-slate-950 hover:bg-slate-200 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
                   aria-label={uiStrings.stop}
                   title={uiStrings.stop}
                 >
-                  <Square className="w-3.5 h-3.5 fill-current" />
+                  <Square className="w-4 h-4 fill-current" />
                 </button>
               ) : (
                 <button
                   type="submit"
                   disabled={!input.trim() && !pendingAttachment}
-                  className="min-h-[40px] min-w-[40px] rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:bg-white/[0.06] disabled:text-slate-600 text-slate-950 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] rounded-xl bg-cyan-400 hover:bg-cyan-300 active:scale-[0.97] disabled:bg-white/[0.06] disabled:text-slate-600 text-slate-950 flex items-center justify-center transition-all shrink-0 cursor-pointer"
                   aria-label={uiStrings.send}
                   title={uiStrings.send}
                 >
-                  <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+                  <ArrowUp className="w-5 h-5 stroke-[2.5]" />
                 </button>
               )}
             </form>
@@ -2726,7 +2941,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             onClick={handleFloatingSupportButtonClick}
             aria-label="Open DSLink Support"
             data-testid="open-dslink-support-btn"
-            className="min-h-[44px] flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#0B111D]/95 hover:bg-[#131D30] text-white font-semibold text-sm shadow-xl border border-white/15 transition-colors cursor-pointer"
+            className="min-h-[48px] flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-[#0B1220]/95 hover:bg-[#131F36] text-white font-semibold text-sm shadow-xl border border-cyan-400/30 hover:border-cyan-400/60 transition-colors cursor-pointer"
           >
             <MessageSquare className="w-4 h-4 text-cyan-400 shrink-0" />
             <span>DSLink Support</span>

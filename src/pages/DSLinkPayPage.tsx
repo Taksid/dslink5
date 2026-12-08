@@ -14,6 +14,7 @@ import {
   FileText,
   Lock,
   MessageCircle,
+  QrCode,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -26,9 +27,12 @@ import {
   DSLINK_PAY_MESSAGES_BN,
   DSLinkPayProvider,
   DSLinkPayRequestPublic,
+  EXACT_BANGLA_QR_IMAGE_URL,
   MANUAL_BANGLA_QR_INSTRUCTIONS_BN,
   MANUAL_BANGLA_QR_PROVIDER_LABEL_BN,
   NPSB_CITY_BANK_INSTRUCTIONS_BN,
+  VERIFIED_BANGLA_QR_MERCHANT_ID,
+  VERIFIED_BANGLA_QR_MERCHANT_NAME,
   formatPayAmount,
   getDSLinkPayStatusMeta,
   getLogoDevUrl,
@@ -52,10 +56,41 @@ interface DSLinkPayPageProps {
 
 type PaymentTabId = 'mfs' | 'bank' | 'card' | 'cod';
 
+const UNIVERSAL_BANGLA_QR_PROVIDER: DSLinkPayProvider = {
+  id: 'bangla-qr',
+  name: 'Bangla QR (Any Wallet or Bank)',
+  nameBn: 'Bangla QR (যেকোনো ওয়ালেট / ব্যাংক)',
+  shortName: 'Bangla QR',
+  category: 'mfs',
+  group: 'wallet',
+  domain: 'banglaqr.com',
+  banglaQrSupported: true,
+  npsbSupported: true,
+  brandPrimaryColor: '#0284c7',
+  brandSecondaryColor: '#0f172a',
+  officialBrandSvgDataUri: '',
+  instructionEn: 'Scan DEV SPARK SOFT LIMITED Bangla QR with any MFS or Bank app and submit TrxID.',
+  instructionBn: MANUAL_BANGLA_QR_INSTRUCTIONS_BN,
+  bankTransferInstructionBn: MANUAL_BANGLA_QR_INSTRUCTIONS_BN,
+  bankTransferInstructionEn: 'Scan DEV SPARK SOFT LIMITED Bangla QR with any Bank or MFS app and submit TrxID.',
+  searchAliases: ['bangla qr', 'qr', 'banglaqr', 'mfs', 'bank'],
+};
+
 const ProviderLogoFrame: React.FC<{ provider: DSLinkPayProvider; compact?: boolean }> = ({
   provider,
   compact = false,
 }) => {
+  if (provider.id === 'bangla-qr') {
+    return (
+      <div
+        className={`inline-flex items-center justify-center rounded-lg bg-sky-50 border border-sky-200 text-sky-700 ${
+          compact ? 'w-12 h-8' : 'w-full h-10'
+        }`}
+      >
+        <QrCode className={compact ? 'w-5 h-5' : 'w-6 h-6'} aria-hidden="true" />
+      </div>
+    );
+  }
   return (
     <BrandLogo
       brand={provider.id as BrandId}
@@ -107,6 +142,7 @@ const DSLinkPayTokenView: React.FC<DSLinkPayPageProps> = ({ token, onNavigate })
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [stripePolling, setStripePolling] = useState(false);
+  const [downloadingQr, setDownloadingQr] = useState(false);
 
   const handleSelectProofFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSubmitError(null);
@@ -767,6 +803,47 @@ const DSLinkPayTokenView: React.FC<DSLinkPayPageProps> = ({ token, onNavigate })
       paymentRequest.status !== 'paid' &&
       paymentRequest.paymentType !== 'subscription'
   );
+
+  const resolvedBanglaQrUrl = useMemo(() => {
+    const raw = String(paymentRequest?.merchant?.banglaQrImageUrl || '').trim();
+    if (!raw || raw.includes('i.ibb.co')) return EXACT_BANGLA_QR_IMAGE_URL;
+    return raw;
+  }, [paymentRequest?.merchant?.banglaQrImageUrl]);
+
+  const [qrImgSrc, setQrImgSrc] = useState<string>(EXACT_BANGLA_QR_IMAGE_URL);
+  useEffect(() => {
+    setQrImgSrc(resolvedBanglaQrUrl);
+  }, [resolvedBanglaQrUrl]);
+
+  const handleQrImageError = useCallback(() => {
+    setQrImgSrc((prev) => (prev === EXACT_BANGLA_QR_IMAGE_URL ? prev : EXACT_BANGLA_QR_IMAGE_URL));
+  }, []);
+
+  const handleDownloadBanglaQr = useCallback(async () => {
+    const targetSrc = qrImgSrc || EXACT_BANGLA_QR_IMAGE_URL;
+    setDownloadingQr(true);
+    try {
+      const response = await fetch(targetSrc);
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `DSLink-Bangla-QR-${paymentRequest?.requestRef || 'DEVSPARK'}.jpg`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      const link = document.createElement('a');
+      link.href = targetSrc;
+      link.download = `DSLink-Bangla-QR-${paymentRequest?.requestRef || 'DEVSPARK'}.jpg`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } finally {
+      setDownloadingQr(false);
+    }
+  }, [qrImgSrc, paymentRequest?.requestRef]);
 
   return (
     <div
@@ -2114,9 +2191,71 @@ const DSLinkPayTokenView: React.FC<DSLinkPayPageProps> = ({ token, onNavigate })
                           </div>
                         </div>
 
-                        {/* TAB CONTENT: MFS OR BANK PROVIDER TILES (Clicking ANY tile opens the ONE Bangla QR Overlay) */}
+                        {/* TAB CONTENT: MFS OR BANK PROVIDER TILES (Direct Bangla QR + Wallet/Bank Tiles opening Bangla QR Overlay) */}
                         {(activeTab === 'mfs' || activeTab === 'bank') && (
                           <div className="space-y-3">
+                            {activeTab === 'mfs' && paymentRequest.currency === 'BDT' && (
+                              <div
+                                data-testid="dslink-pay-direct-bangla-qr-card"
+                                className="rounded-xl border border-sky-200 bg-sky-50/45 p-3 sm:p-3.5 flex flex-col sm:flex-row items-center gap-3.5"
+                              >
+                                <div className="shrink-0 bg-white rounded-xl border border-slate-200 p-1.5 shadow-2xs flex flex-col items-center">
+                                  <img
+                                    data-testid="dslink-pay-inline-bangla-qr-img"
+                                    src={qrImgSrc}
+                                    onError={handleQrImageError}
+                                    alt={`${paymentRequest.merchant.name || VERIFIED_BANGLA_QR_MERCHANT_NAME} Official Bangla QR`}
+                                    width={132}
+                                    height={165}
+                                    decoding="async"
+                                    className="w-28 sm:w-32 h-auto object-contain rounded block select-none"
+                                  />
+                                </div>
+                                <div className="flex-1 min-w-0 text-center sm:text-left space-y-2">
+                                  <div>
+                                    <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-sky-800">
+                                      BANGLA QR · SCAN &amp; PAY
+                                    </div>
+                                    <h3 className="text-sm font-extrabold text-slate-900">
+                                      {paymentRequest.merchant.name || VERIFIED_BANGLA_QR_MERCHANT_NAME}
+                                    </h3>
+                                    <p className="text-[11px] font-mono text-slate-600 break-all">
+                                      Merchant ID:{' '}
+                                      {paymentRequest.merchant.banglaQrMerchantId ||
+                                        VERIFIED_BANGLA_QR_MERCHANT_ID}
+                                    </p>
+                                  </div>
+                                  <p className="text-xs text-slate-700 leading-relaxed">
+                                    bKash, Nagad, Rocket, Upay বা যেকোনো ব্যাংক অ্যাপ দিয়ে{' '}
+                                    <strong className="font-mono text-slate-900">
+                                      {fmt(paymentRequest.requestedAmount)} {paymentRequest.currency}
+                                    </strong>{' '}
+                                    স্ক্যান করে পেমেন্ট করুন, এরপর TrxID জমা দিন।
+                                  </p>
+                                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                                    <button
+                                      type="button"
+                                      data-testid="dslink-pay-open-qr-trx-btn"
+                                      onClick={() => handleOpenProviderOverlay(UNIVERSAL_BANGLA_QR_PROVIDER)}
+                                      className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white font-bold text-xs cursor-pointer transition-colors"
+                                    >
+                                      <QrCode className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                      <span>পেমেন্ট করেছি — TrxID জমা দিন</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={downloadingQr}
+                                      onClick={handleDownloadBanglaQr}
+                                      className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs cursor-pointer disabled:opacity-60"
+                                    >
+                                      <Download className="w-3.5 h-3.5 text-sky-700 shrink-0" aria-hidden="true" />
+                                      <span>{downloadingQr ? 'ডাউনলোড হচ্ছে...' : 'QR ডাউনলোড'}</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
                             {/* Bilingual Search (Bangla & English) */}
                             <div className="relative">
                               <Search
@@ -2149,7 +2288,7 @@ const DSLinkPayTokenView: React.FC<DSLinkPayPageProps> = ({ token, onNavigate })
 
                             <p className="text-xs text-slate-600">
                               {activeTab === 'mfs'
-                                ? 'যেকোনো মোবাইল ওয়ালেট নির্বাচন করলে DEVSPARK LINK Bangla QR পেমেন্ট উইন্ডো খুলবে।'
+                                ? 'অথবা নিচের যেকোনো মোবাইল ওয়ালেট নির্বাচন করে DEVSPARK LINK Bangla QR দিয়ে TrxID জমা দিন।'
                                 : 'NPSB ব্যাংক ট্রান্সফারের জন্য “NPSB — City Bank Transfer” অথবা Bangla QR পেমেন্টের জন্য আপনার ব্যাংক নির্বাচন করুন।'}
                             </p>
 
@@ -2458,21 +2597,26 @@ const DSLinkPayTokenView: React.FC<DSLinkPayPageProps> = ({ token, onNavigate })
                     {/* 3. Shared Merchant Bangla QR with "QR ডাউনলোড" (Preserves Proportions & Quiet Zone) */}
                     <div className="flex flex-col items-center gap-1.5">
                       <img
-                        src={paymentRequest.merchant.banglaQrImageUrl}
+                        data-testid="overlay-bangla-qr-img"
+                        src={qrImgSrc}
+                        onError={handleQrImageError}
                         alt="DEV SPARK SOFT LIMITED Official Bangla QR"
+                        width={1122}
+                        height={1402}
                         className="w-36 sm:w-44 h-auto object-contain rounded-lg border border-slate-200 bg-white p-1.5"
                       />
-                      <a
-                        href={paymentRequest.merchant.banglaQrImageUrl}
-                        download="DSLink-Bangla-QR.jpg"
-                        className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800"
+                      <button
+                        type="button"
+                        disabled={downloadingQr}
+                        onClick={handleDownloadBanglaQr}
+                        className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer disabled:opacity-60"
                       >
                         <Download
                           className={`w-3.5 h-3.5 ${providerAccent.amountBadgeClass}`}
                           aria-hidden="true"
                         />
-                        <span>QR ডাউনলোড</span>
-                      </a>
+                        <span>{downloadingQr ? 'ডাউনলোড হচ্ছে...' : 'QR ডাউনলোড'}</span>
+                      </button>
                     </div>
 
                     {/* 4. Short Scan-and-Pay Instructions */}

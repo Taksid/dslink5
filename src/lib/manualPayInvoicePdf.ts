@@ -1,10 +1,27 @@
 import fs from 'fs';
+import path from 'path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import type PDFDocument from 'pdfkit';
 import {
   VERIFIED_BANGLA_QR_MERCHANT_ID,
   VERIFIED_BANGLA_QR_MERCHANT_NAME,
   VERIFIED_BANGLA_QR_PHONE,
 } from './dslinkPayConfig';
+
+function loadPdfKitConstructor(): any {
+  if (typeof require === 'function') {
+    const mod: any = require('pdfkit');
+    return mod.default || mod;
+  }
+  const baseUrl =
+    typeof import.meta !== 'undefined' && import.meta.url
+      ? import.meta.url
+      : pathToFileURL(path.join(process.cwd(), 'package.json')).href;
+  const req = createRequire(baseUrl);
+  const mod: any = req('pdfkit');
+  return mod.default || mod;
+}
 
 export type ManualPaymentCategory = 'Top-up' | 'Sales' | 'Paid Support';
 
@@ -71,9 +88,7 @@ function formatStatusLabel(status: string): { label: string; bg: string; fg: str
 export async function generateManualPaymentInvoicePdfBuffer(
   input: ManualPaymentLinkInvoiceInput
 ): Promise<Buffer> {
-  const pdfkitPkg = 'pdfkit';
-  const pdfkitMod: any = await import(/* @vite-ignore */ pdfkitPkg);
-  const PDFDocumentCtor = pdfkitMod.default || pdfkitMod;
+  const PDFDocumentCtor = loadPdfKitConstructor();
   return new Promise((resolve, reject) => {
     try {
       const doc: PDFKit.PDFDocument = new PDFDocumentCtor({

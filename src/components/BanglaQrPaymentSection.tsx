@@ -310,6 +310,12 @@ export const BanglaQrPaymentSection: React.FC<BanglaQrPaymentSectionProps> = ({
           <img
             data-testid="bangla-qr-original-image"
             src={EXACT_BANGLA_QR_IMAGE_URL}
+            onError={(e) => {
+              if (e.currentTarget.dataset.fallbackApplied !== '1') {
+                e.currentTarget.dataset.fallbackApplied = '1';
+                e.currentTarget.src = '/assets/payments/bangla-qr-merchant.jpg';
+              }
+            }}
             alt="DSLink Official Bangla QR Scan & Pay Code for Dev Spark Soft Limited"
             width={1122}
             height={1402}

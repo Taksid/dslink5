@@ -112,6 +112,10 @@
     outline-offset: 2px;
   }
 
+  .ds-chat-textarea:focus-visible {
+    outline: none;
+  }
+
   p, h1, h2, h3, h4, dt, dd, td, th, li {
     overflow-wrap: break-word;
   }

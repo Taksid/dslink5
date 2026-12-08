@@ -1,5 +1,7 @@
 import fs from "fs";
 import path from "path";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import type PDFDocument from "pdfkit";
 import {
   computeDSLinkPayTenPercentRule,
@@ -7,6 +9,20 @@ import {
   formatSubscriberMoney,
   SubscriberBillingInvoice,
 } from "./subscriberBillingTypes";
+
+function loadPdfKitConstructor(): any {
+  if (typeof require === "function") {
+    const mod: any = require("pdfkit");
+    return mod.default || mod;
+  }
+  const baseUrl =
+    typeof import.meta !== "undefined" && import.meta.url
+      ? import.meta.url
+      : pathToFileURL(path.join(process.cwd(), "package.json")).href;
+  const req = createRequire(baseUrl);
+  const mod: any = req("pdfkit");
+  return mod.default || mod;
+}
 
 const FONT_PATHS = {
   latinRegular: "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
@@ -29,9 +45,7 @@ export async function renderSubscriberBillingInvoicePdfBuffer(
   tenPercentConfig: DSLinkPayTenPercentConfig,
   appOrigin: string
 ): Promise<Buffer> {
-  const pdfkitPkg = "pdfkit";
-  const pdfkitMod: any = await import(/* @vite-ignore */ pdfkitPkg);
-  const PDFDocumentCtor = pdfkitMod.default || pdfkitMod;
+  const PDFDocumentCtor = loadPdfKitConstructor();
   return new Promise<Buffer>((resolve, reject) => {
     try {
       const doc: PDFKit.PDFDocument = new PDFDocumentCtor({

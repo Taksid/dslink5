@@ -10,7 +10,7 @@
  * are always preserved without ever substituting generic icons or another company's logo.
  */
 
-export const EXACT_BANGLA_QR_IMAGE_URL = 'https://i.ibb.co.com/8n7bPJGb/IMG-3236.jpg';
+export const EXACT_BANGLA_QR_IMAGE_URL = '/assets/payments/bangla-qr-merchant.jpg';
 export const VERIFIED_BANGLA_QR_MERCHANT_NAME = 'DEV SPARK SOFT LIMITED';
 export const VERIFIED_BANGLA_QR_MERCHANT_ID = '9100820013263702185';
 export const VERIFIED_BANGLA_QR_PHONE = '+880 1326-370218';

@@ -7982,49 +7982,61 @@ async function startServer() {
       });
 
       // Generate A4 PDF Invoice & Send COD Order Confirmation Emails
-      const { revisionRecord, pdfBuffer } = await issueOrUpdateInvoiceRevision({
-        invoicesStore: inMemoryInvoices,
-        entity: orderDoc,
-        order: orderDoc,
-        paymentRequest: payRequest,
-        triggerEvent: "cod_confirmed",
-        paymentStatusBadge: "PAYMENT DUE ON DELIVERY",
-        verifiedAmountReceived: 0,
-        currentAmountDue: evaluation.orderTotalAmount,
-        remainingBalanceAmount: evaluation.orderTotalAmount,
-        paymentMethodLabel: "Cash on Delivery (COD)",
-      });
-      persistLocalStore();
+      let revisionRecord: DSLinkInvoiceRevision | undefined;
+      try {
+        const issued = await issueOrUpdateInvoiceRevision({
+          invoicesStore: inMemoryInvoices,
+          entity: orderDoc,
+          order: orderDoc,
+          paymentRequest: payRequest,
+          triggerEvent: "cod_confirmed",
+          paymentStatusBadge: "PAYMENT DUE ON DELIVERY",
+          verifiedAmountReceived: 0,
+          currentAmountDue: evaluation.orderTotalAmount,
+          remainingBalanceAmount: evaluation.orderTotalAmount,
+          paymentMethodLabel: "Cash on Delivery (COD)",
+        });
+        revisionRecord = issued.revisionRecord;
+        persistLocalStore();
 
-      const customerMail = buildInvoiceTransactionalEmailContent({
-        eventType: "order_confirmed",
-        recipientRole: "customer",
-        revision: revisionRecord,
-        order: orderDoc,
-        paymentRequest: payRequest,
-      });
-      const adminMail = buildInvoiceTransactionalEmailContent({
-        eventType: "order_confirmed",
-        recipientRole: "admin",
-        revision: revisionRecord,
-        order: orderDoc,
-        paymentRequest: payRequest,
-      });
+        const customerMail = buildInvoiceTransactionalEmailContent({
+          eventType: "order_confirmed",
+          recipientRole: "customer",
+          revision: issued.revisionRecord,
+          order: orderDoc,
+          paymentRequest: payRequest,
+        });
+        const adminMail = buildInvoiceTransactionalEmailContent({
+          eventType: "order_confirmed",
+          recipientRole: "admin",
+          revision: issued.revisionRecord,
+          order: orderDoc,
+          paymentRequest: payRequest,
+        });
 
-      await enqueueTransactionalEmailPair({
-        eventType: "order_confirmed",
-        recordId: orderDoc.orderId,
-        requestRef: orderDoc.orderId,
-        paymentRequestId: payRequest.id,
-        orderId: orderDoc.orderId,
-        customerEmail: email,
-        customerSubject: customerMail.subject,
-        customerHtml: customerMail.html,
-        adminSubject: adminMail.subject,
-        adminHtml: adminMail.html,
-        invoiceRevision: revisionRecord,
-        pdfBuffer,
-      });
+        await enqueueTransactionalEmailPair({
+          eventType: "order_confirmed",
+          recordId: orderDoc.orderId,
+          requestRef: orderDoc.orderId,
+          paymentRequestId: payRequest.id,
+          orderId: orderDoc.orderId,
+          customerEmail: email,
+          customerSubject: customerMail.subject,
+          customerHtml: customerMail.html,
+          adminSubject: adminMail.subject,
+          adminHtml: adminMail.html,
+          invoiceRevision: issued.revisionRecord,
+          pdfBuffer: issued.pdfBuffer,
+        });
+      } catch (codInvErr: any) {
+        recordAuditLog(
+          "checkout_cod_invoice_or_email_error",
+          "customer_checkout",
+          orderId,
+          { error: codInvErr?.message || "COD invoice/email generation failed" },
+          extractClientIp(req)
+        );
+      }
 
       const payAdminMeta = toAdminPaymentRequest(payRequest, orderDoc);
 
@@ -8034,7 +8046,7 @@ async function startServer() {
         isDraftOnly: false,
         orderId,
         invoiceNumber: orderDoc.invoiceNumber,
-        invoiceRevision: revisionRecord.revision,
+        invoiceRevision: revisionRecord?.revision ?? 1,
         requestRef: orderId,
         orderAccessToken,
         status: orderDoc.status,
@@ -8448,809 +8460,895 @@ async function startServer() {
   app.post("/api/pay/:token/submit", rateLimitMutation(20), async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
-    const token = String(req.params.token || "").trim();
-    if (!PAY_TOKEN_REGEX.test(token)) {
-      return res.status(404).json({ success: false, error: "Invalid payment link." });
-    }
-    const reqRec = await hydratePaymentRequestByToken(token);
-    if (!reqRec) {
-      return res.status(404).json({ success: false, error: "Payment link not found." });
-    }
-    const ctx = resolveRequestContext(reqRec);
-    if (!ctx.entity) {
-      return res.status(404).json({ success: false, error: "Associated order or draft not found." });
-    }
+    try {
+      const token = String(req.params.token || "").trim();
+      if (!PAY_TOKEN_REGEX.test(token)) {
+        return res.status(404).json({ success: false, error: "Invalid payment link." });
+      }
+      const reqRec = await hydratePaymentRequestByToken(token);
+      if (!reqRec) {
+        return res.status(404).json({ success: false, error: "Payment link not found." });
+      }
+      const ctx = resolveRequestContext(reqRec);
+      if (!ctx.entity) {
+        return res.status(404).json({ success: false, error: "Associated order or draft not found." });
+      }
 
-    evaluateRequestExpiry(reqRec);
+      evaluateRequestExpiry(reqRec);
 
-    if (reqRec.status === "paid") {
-      return res.status(409).json({
-        success: false,
-        error: "এই পেমেন্ট লিংকের পেমেন্ট ইতিমধ্যে নিশ্চিত হয়েছে। (This payment link is already paid.)",
-        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
-      });
-    }
-    if (reqRec.status === "expired") {
-      return res.status(410).json({
-        success: false,
-        error: "এই পেমেন্ট লিংকের মেয়াদ শেষ হয়ে গেছে। (This payment link has expired.)",
-        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
-      });
-    }
-    if (reqRec.status === "revoked" || reqRec.status === "cancelled") {
-      return res.status(410).json({
-        success: false,
-        error: "পেমেন্ট রিকোয়েস্ট বাতিল হয়েছে। নতুন পেমেন্ট জমা দেওয়া যাবে না। (This payment request is cancelled or no longer active.)",
-        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
-      });
-    }
-    if (reqRec.status === "under_review") {
-      return res.status(409).json({
-        success: false,
-        error: "পেমেন্ট যাচাই চলছে। আপনার ট্রানজেকশন আইডি ইতিমধ্যে জমা হয়েছে।",
-        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
-      });
-    }
-    if (reqRec.status === "cod_selected") {
-      return res.status(409).json({
-        success: false,
-        error: "এই অর্ডারের জন্য ক্যাশ অন ডেলিভারি নির্বাচিত হয়েছে।",
-        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
-      });
-    }
-
-    const {
-      method = "bangla_qr",
-      trxId = "",
-      bankTransferReference = "",
-      senderBankName = "",
-      institutionId = "",
-      institutionName = "",
-      senderHint = "",
-      proofFile = null,
-    } = req.body || {};
-
-    const isNpsbSubmission = String(institutionId || "").trim().toLowerCase() === "npsb-city-bank";
-    const resolvedMethod: DSLinkPayMethod = isNpsbSubmission
-      ? "bank_transfer"
-      : method === "bank_transfer"
-      ? "bank_transfer"
-      : "bangla_qr";
-
-    if (resolvedMethod !== "bangla_qr" && resolvedMethod !== "bank_transfer") {
-      return res.status(400).json({
-        success: false,
-        error: "Select an eligible MFS, Bangla QR, or NPSB bank option.",
-      });
-    }
-
-    if (isNpsbSubmission && !getNpsbCityBankConfig().available) {
-      return res.status(503).json({
-        success: false,
-        error: DSLINK_PAY_MESSAGES_BN.npsbUnavailable,
-      });
-    }
-
-    // Strictly enforce server-side method eligibility (blocks MFS/Bank/QR/TrxID for international USD requests!)
-    const { eligibleMethods } = computeLiveEligibleMethodsForRequest(reqRec, ctx.entity);
-    if (!eligibleMethods.includes(resolvedMethod) || reqRec.currency !== "BDT") {
-      return res.status(400).json({
-        success: false,
-        error: "MFS, Bank, and Bangla QR payments are not eligible for this destination or currency.",
-      });
-    }
-
-    const rawTrx = String(trxId || bankTransferReference || "").trim();
-    const normTrx = normalizeTrxId(rawTrx);
-    if (!normTrx || !TRX_ID_REGEX.test(normTrx)) {
-      return res.status(400).json({
-        success: false,
-        error: isNpsbSubmission
-          ? DSLINK_PAY_MESSAGES_BN.bankRefRequired
-          : DSLINK_PAY_MESSAGES_BN.trxIdRequired,
-      });
-    }
-
-    // Validate optional payment proof screenshot/receipt BEFORE mutating payment status
-    let parsedProof:
-      | { buffer: Buffer; mimeType: string; safeFileName: string; displayFileName: string; fileSizeBytes: number }
-      | null = null;
-    if (proofFile) {
-      const validatedProof = parseAndValidatePaymentProofUpload(proofFile);
-      if (!validatedProof.ok) {
-        return res.status(400).json({
+      if (reqRec.status === "paid") {
+        return res.status(409).json({
           success: false,
-          code: "INVALID_PAYMENT_PROOF",
-          error: validatedProof.error,
+          error: "এই পেমেন্ট লিংকের পেমেন্ট ইতিমধ্যে নিশ্চিত হয়েছে। (This payment link is already paid.)",
+          paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
         });
       }
-      parsedProof = validatedProof;
-    }
+      if (reqRec.status === "expired") {
+        return res.status(410).json({
+          success: false,
+          error: "এই পেমেন্ট লিংকের মেয়াদ শেষ হয়ে গেছে। (This payment link has expired.)",
+          paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+        });
+      }
+      if (reqRec.status === "revoked" || reqRec.status === "cancelled") {
+        return res.status(410).json({
+          success: false,
+          error: "পেমেন্ট রিকোয়েস্ট বাতিল হয়েছে। নতুন পেমেন্ট জমা দেওয়া যাবে না। (This payment request is cancelled or no longer active.)",
+          paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+        });
+      }
+      if (reqRec.status === "under_review") {
+        return res.status(409).json({
+          success: false,
+          error: "পেমেন্ট যাচাই চলছে। আপনার ট্রানজেকশন আইডি ইতিমধ্যে জমা হয়েছে।",
+          paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+        });
+      }
+      if (reqRec.status === "cod_selected") {
+        return res.status(409).json({
+          success: false,
+          error: "এই অর্ডারের জন্য ক্যাশ অন ডেলিভারি নির্বাচিত হয়েছে।",
+          paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+        });
+      }
 
-    const duplicate = findDuplicateTrxIdConflict(normTrx, {
-      excludeRequestId: reqRec.id,
-      excludeOrderId: ctx.order?.orderId,
-    });
-    if (duplicate) {
-      return res.status(409).json({
-        success: false,
-        error: "এই ট্রানজেকশন আইডি ইতিমধ্যে অন্য একটি রিকোয়েস্টে ব্যবহৃত হয়েছে। সঠিক রেফারেন্স দিন অথবা সাপোর্টে যোগাযোগ করুন।",
+      const {
+        method = "bangla_qr",
+        trxId = "",
+        bankTransferReference = "",
+        senderBankName = "",
+        institutionId = "",
+        institutionName = "",
+        senderHint = "",
+        proofFile = null,
+      } = req.body || {};
+
+      const isNpsbSubmission = String(institutionId || "").trim().toLowerCase() === "npsb-city-bank";
+      const resolvedMethod: DSLinkPayMethod = isNpsbSubmission
+        ? "bank_transfer"
+        : method === "bank_transfer"
+        ? "bank_transfer"
+        : "bangla_qr";
+
+      if (resolvedMethod !== "bangla_qr" && resolvedMethod !== "bank_transfer") {
+        return res.status(400).json({
+          success: false,
+          error: "Select an eligible MFS, Bangla QR, or NPSB bank option.",
+        });
+      }
+
+      if (isNpsbSubmission && !getNpsbCityBankConfig().available) {
+        return res.status(503).json({
+          success: false,
+          error: DSLINK_PAY_MESSAGES_BN.npsbUnavailable,
+        });
+      }
+
+      // Strictly enforce server-side method eligibility (blocks MFS/Bank/QR/TrxID for international USD requests!)
+      const { eligibleMethods } = computeLiveEligibleMethodsForRequest(reqRec, ctx.entity);
+      if (!eligibleMethods.includes(resolvedMethod) || reqRec.currency !== "BDT") {
+        return res.status(400).json({
+          success: false,
+          error: "MFS, Bank, and Bangla QR payments are not eligible for this destination or currency.",
+        });
+      }
+
+      const rawTrx = String(trxId || bankTransferReference || "").trim();
+      const normTrx = normalizeTrxId(rawTrx);
+      if (!normTrx || !TRX_ID_REGEX.test(normTrx)) {
+        return res.status(400).json({
+          success: false,
+          error: isNpsbSubmission
+            ? DSLINK_PAY_MESSAGES_BN.bankRefRequired
+            : DSLINK_PAY_MESSAGES_BN.trxIdRequired,
+        });
+      }
+
+      // Validate optional payment proof screenshot/receipt BEFORE mutating payment status
+      let parsedProof:
+        | { buffer: Buffer; mimeType: string; safeFileName: string; displayFileName: string; fileSizeBytes: number }
+        | null = null;
+      if (proofFile) {
+        const validatedProof = parseAndValidatePaymentProofUpload(proofFile);
+        if (!validatedProof.ok) {
+          return res.status(400).json({
+            success: false,
+            code: "INVALID_PAYMENT_PROOF",
+            error: validatedProof.error,
+          });
+        }
+        parsedProof = validatedProof;
+      }
+
+      const duplicate = findDuplicateTrxIdConflict(normTrx, {
+        excludeRequestId: reqRec.id,
+        excludeOrderId: ctx.order?.orderId,
       });
-    }
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          error: "এই ট্রানজেকশন আইডি ইতিমধ্যে অন্য একটি রিকোয়েস্টে ব্যবহৃত হয়েছে। সঠিক রেফারেন্স দিন অথবা সাপোর্টে যোগাযোগ করুন।",
+        });
+      }
 
-    const cleanSenderBank = String(senderBankName || "").trim().slice(0, 120);
-    const nowIso = new Date().toISOString();
-    reqRec.status = "under_review";
-    reqRec.submittedMethod = resolvedMethod;
-    reqRec.submittedTrxId = rawTrx.slice(0, 64);
-    reqRec.normalizedTrxId = normTrx;
-    reqRec.senderBankName = cleanSenderBank || undefined;
-    reqRec.selectedInstitutionId =
-      String(institutionId || "").trim().slice(0, 64) ||
-      (isNpsbSubmission ? "npsb-city-bank" : undefined);
-    reqRec.selectedInstitutionName =
-      String(institutionName || "").trim().slice(0, 120) ||
-      (isNpsbSubmission ? "NPSB — City Bank Transfer" : undefined);
-    reqRec.senderHint = String(senderHint || cleanSenderBank || "").trim().slice(0, 80) || undefined;
-    reqRec.rejectionReason = undefined;
-    reqRec.submittedAt = nowIso;
-    reqRec.updatedAt = nowIso;
-    if (!Array.isArray(reqRec.reviewHistory)) reqRec.reviewHistory = [];
-    reqRec.reviewHistory.push({
-      at: nowIso,
-      action: "submitted",
-      actor: "customer",
-      expectedAmount: reqRec.requestedAmount,
-      reference: reqRec.submittedTrxId,
-      note: isNpsbSubmission
-        ? `NPSB — City Bank Transfer${cleanSenderBank ? ` (Sender Bank: ${cleanSenderBank})` : ""}${parsedProof ? ` · Proof: ${parsedProof.displayFileName}` : ""}`
-        : `${reqRec.selectedInstitutionName || "Bangla QR"}${parsedProof ? ` · Proof: ${parsedProof.displayFileName}` : ""}`,
-    });
+      // Upload proof BEFORE final status mutation when a file is attached
+      let proofUploadResult: Awaited<ReturnType<typeof uploadPaymentProofToPrivateStorage>> | null = null;
+      if (parsedProof) {
+        proofUploadResult = await uploadPaymentProofToPrivateStorage({
+          buffer: parsedProof.buffer,
+          mimeType: parsedProof.mimeType,
+          safeFileName: parsedProof.safeFileName,
+          paymentRequestId: reqRec.id,
+          orderId: ctx.order?.orderId || reqRec.orderId || undefined,
+          draftId: ctx.draft?.draftId || reqRec.draftId || undefined,
+        });
 
-    let verifiedPaidSoFar = 0;
-    let remainingBalanceSoFar = reqRec.requestedAmount;
+        if (proofUploadResult.configured && !proofUploadResult.success) {
+          return res.status(500).json({
+            success: false,
+            code: "PAYMENT_PROOF_UPLOAD_FAILED",
+            error: `Could not upload your payment proof securely (${proofUploadResult.error || "storage error"}). Please try again.`,
+          });
+        }
+      }
 
-    if (ctx.subscriberInvoice) {
-      await submitSubscriberPaymentConfirmation({
-        state: subscriberBillingStore,
-        callbacks: getSubscriberBillingCallbacks(),
-        invoiceId: ctx.subscriberInvoice.id,
-        paymentMethod: resolvedMethod === "bank_transfer" ? "bank_transfer" : "dslink_pay_manual",
-        transactionReference: reqRec.submittedTrxId,
-        amountReported: reqRec.requestedAmount,
-        notes: reqRec.selectedInstitutionName
-          ? `${reqRec.selectedInstitutionName}${reqRec.senderHint ? ` (${reqRec.senderHint})` : ""}`
-          : reqRec.senderHint,
-        submittedByEmail: ctx.subscriberInvoice.customerEmail,
+      const cleanSenderBank = String(senderBankName || "").trim().slice(0, 120);
+      const nowIso = new Date().toISOString();
+      reqRec.status = "under_review";
+      reqRec.submittedMethod = resolvedMethod;
+      reqRec.submittedTrxId = rawTrx.slice(0, 64);
+      reqRec.normalizedTrxId = normTrx;
+      reqRec.senderBankName = cleanSenderBank || undefined;
+      reqRec.selectedInstitutionId =
+        String(institutionId || "").trim().slice(0, 64) ||
+        (isNpsbSubmission ? "npsb-city-bank" : undefined);
+      reqRec.selectedInstitutionName =
+        String(institutionName || "").trim().slice(0, 120) ||
+        (isNpsbSubmission ? "NPSB — City Bank Transfer" : undefined);
+      reqRec.senderHint = String(senderHint || cleanSenderBank || "").trim().slice(0, 80) || undefined;
+      reqRec.rejectionReason = undefined;
+      reqRec.submittedAt = nowIso;
+      reqRec.updatedAt = nowIso;
+      if (!Array.isArray(reqRec.reviewHistory)) reqRec.reviewHistory = [];
+      reqRec.reviewHistory.push({
+        at: nowIso,
+        action: "submitted",
+        actor: "customer",
+        expectedAmount: reqRec.requestedAmount,
+        reference: reqRec.submittedTrxId,
+        note: isNpsbSubmission
+          ? `NPSB — City Bank Transfer${cleanSenderBank ? ` (Sender Bank: ${cleanSenderBank})` : ""}${parsedProof ? ` · Proof: ${parsedProof.displayFileName}` : ""}`
+          : `${reqRec.selectedInstitutionName || "Bangla QR"}${parsedProof ? ` · Proof: ${parsedProof.displayFileName}` : ""}`,
       });
-      issueCheckoutConfirmationRef(reqRec, ctx.entity, "manual");
+
+      let verifiedPaidSoFar = 0;
+      let remainingBalanceSoFar = reqRec.requestedAmount;
+
+      if (ctx.subscriberInvoice) {
+        await submitSubscriberPaymentConfirmation({
+          state: subscriberBillingStore,
+          callbacks: getSubscriberBillingCallbacks(),
+          invoiceId: ctx.subscriberInvoice.id,
+          paymentMethod: resolvedMethod === "bank_transfer" ? "bank_transfer" : "dslink_pay_manual",
+          transactionReference: reqRec.submittedTrxId,
+          amountReported: reqRec.requestedAmount,
+          notes: reqRec.selectedInstitutionName
+            ? `${reqRec.selectedInstitutionName}${reqRec.senderHint ? ` (${reqRec.senderHint})` : ""}`
+            : reqRec.senderHint,
+          submittedByEmail: ctx.subscriberInvoice.customerEmail,
+        });
+        issueCheckoutConfirmationRef(reqRec, ctx.entity, "manual");
+        await persistPaymentRequestRecord(reqRec);
+        return res.json({
+          success: true,
+          invoiceNumber: ctx.subscriberInvoice.invoiceNumber,
+          invoiceRevision: 1,
+          confirmationRef: reqRec.confirmationRef,
+          message: DSLINK_PAY_MESSAGES_BN.manualSubmitSuccess,
+          paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+        });
+      }
+
+      if (reqRec.isManualPaymentLink && reqRec.manualLink) {
+        issueCheckoutConfirmationRef(reqRec, ctx.entity, "manual");
+        await persistPaymentRequestRecord(reqRec);
+        persistLocalStore();
+        recordAuditLog(
+          "dslink_manual_pay_reference_submitted",
+          "customer",
+          reqRec.invoiceNumber || reqRec.requestRef,
+          {
+            paymentRequestId: reqRec.id,
+            invoiceNumber: reqRec.invoiceNumber,
+            method: resolvedMethod,
+            trxId: reqRec.submittedTrxId,
+            requestedAmount: reqRec.requestedAmount,
+          },
+          extractClientIp(req)
+        );
+        return res.json({
+          success: true,
+          invoiceNumber: reqRec.invoiceNumber,
+          confirmationRef: reqRec.confirmationRef,
+          message: DSLINK_PAY_MESSAGES_BN.manualSubmitSuccess,
+          paymentRequest: toPublicPaymentRequest(reqRec),
+        });
+      }
+
+      // Materialize sequential DSL-XXXXX order record in Under Review status (paidAmount remains 0 until finance verifies)
+      let order = ctx.order;
+      if (!order && ctx.draft) {
+        order = createFinalOrderFromDraft(ctx.draft, {
+          paymentMethod: isNpsbSubmission ? "npsb_city_bank" : resolvedMethod,
+          paymentStatus: "Under Review",
+          orderStatus: "Pending Verification",
+          trxId: reqRec.submittedTrxId,
+          senderBankName: cleanSenderBank || reqRec.selectedInstitutionName,
+          senderNumber: reqRec.senderHint,
+        });
+        reqRec.orderId = order.orderId;
+        reqRec.requestRef = order.orderId;
+        reqRec.invoiceNumber = order.invoiceNumber;
+        ctx.order = order;
+      }
+
+      if (order) {
+        order.paymentMethod = isNpsbSubmission ? "npsb_city_bank" : resolvedMethod;
+        order.trxId = reqRec.submittedTrxId;
+        if (cleanSenderBank || reqRec.selectedInstitutionName) {
+          order.senderBankName = cleanSenderBank || reqRec.selectedInstitutionName;
+        }
+        if (reqRec.senderHint) order.senderNumber = reqRec.senderHint;
+        const summary = recomputeOrderPaymentSummary(order);
+        verifiedPaidSoFar = reqRec.paymentType === "subscription" ? 0 : summary.paidAmount;
+        remainingBalanceSoFar =
+          reqRec.paymentType === "subscription" ? reqRec.requestedAmount : summary.remainingBalanceAmount;
+        issueCheckoutConfirmationRef(reqRec, order, "manual");
+      } else if (ctx.draft) {
+        verifiedPaidSoFar = 0;
+        remainingBalanceSoFar = ctx.draft.orderTotalAmount;
+        issueCheckoutConfirmationRef(reqRec, ctx.draft, "manual");
+      }
+
+      if (parsedProof && proofUploadResult) {
+        const proofId = `PRF-${Date.now()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+        const customerUid =
+          (order as any)?.customerUserId || (ctx.draft as any)?.customerUserId || reqRec.customerUserId;
+        const customerEmail = String(
+          order?.customerEmail || order?.email || ctx.draft?.customerEmail || ctx.draft?.email || ""
+        ).trim();
+
+        const proofRecord: ServerPaymentProofRecord = {
+          id: proofId,
+          paymentRequestId: reqRec.id,
+          orderId: order?.orderId || reqRec.orderId || undefined,
+          draftId: ctx.draft?.draftId || reqRec.draftId || undefined,
+          customerUserId: customerUid,
+          customerEmail: customerEmail || undefined,
+          storageBucket: proofUploadResult.storageBucket || PRIVATE_PAYMENT_PROOFS_BUCKET,
+          storagePath: proofUploadResult.storagePath,
+          fileName: parsedProof.displayFileName,
+          mimeType: parsedProof.mimeType,
+          fileSizeBytes: parsedProof.fileSizeBytes,
+          trxId: reqRec.submittedTrxId,
+          paymentMethod: isNpsbSubmission ? "npsb_city_bank" : resolvedMethod,
+          expectedAmount: reqRec.requestedAmount,
+          currency: reqRec.currency,
+          status: "pending_verification",
+          storageBacked: proofUploadResult.success,
+          ...(!proofUploadResult.configured
+            ? {
+                localPreviewDataUrl: `data:${parsedProof.mimeType};base64,${parsedProof.buffer.toString("base64")}`,
+              }
+            : {}),
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        inMemoryPaymentProofs.unshift(proofRecord);
+
+        if (!Array.isArray(reqRec.paymentProofs)) reqRec.paymentProofs = [];
+        reqRec.paymentProofs.push({
+          id: proofRecord.id,
+          fileName: proofRecord.fileName,
+          mimeType: proofRecord.mimeType,
+          fileSizeBytes: proofRecord.fileSizeBytes,
+          status: "pending_verification",
+          uploadedAt: nowIso,
+          storageBacked: proofRecord.storageBacked,
+        });
+
+        await persistPaymentProofToSupabase({
+          id: proofRecord.id,
+          paymentRequestId: proofRecord.paymentRequestId,
+          orderId: proofRecord.orderId,
+          draftId: proofRecord.draftId,
+          customerUserId: proofRecord.customerUserId,
+          customerEmail: proofRecord.customerEmail,
+          storageBucket: proofRecord.storageBucket,
+          storagePath: proofRecord.storagePath,
+          fileName: proofRecord.fileName,
+          mimeType: proofRecord.mimeType,
+          fileSizeBytes: proofRecord.fileSizeBytes,
+          trxId: proofRecord.trxId,
+          paymentMethod: proofRecord.paymentMethod,
+          expectedAmount: proofRecord.expectedAmount,
+          currency: proofRecord.currency,
+          status: "pending_verification",
+          auditHistory: [
+            {
+              at: nowIso,
+              event: "proof_uploaded",
+              actor: "customer",
+              trxId: proofRecord.trxId,
+            },
+          ],
+          createdAt: nowIso,
+        });
+      }
+
+      if (order) {
+        const orderPersist = await persistOrderToSupabase(order);
+        if (process.env.VERCEL === "1" && !orderPersist.configured) {
+          const errorRef = makeSafeErrorRef();
+          return res.status(503).json({
+            success: false,
+            code: "SUPABASE_NOT_CONFIGURED",
+            errorRef,
+            error: "Order database is temporarily unavailable. Please try submitting again shortly.",
+          });
+        }
+        if (orderPersist.configured && !orderPersist.success) {
+          return res.status(500).json({
+            success: false,
+            code: "SUPABASE_ORDER_SAVE_FAILED",
+            error: `Could not save your order to Supabase (${orderPersist.error || "storage error"}). Please try submitting again.`,
+          });
+        }
+      }
+      if (ctx.draft) {
+        await persistCheckoutDraftToSupabase(ctx.draft);
+      }
       await persistPaymentRequestRecord(reqRec);
-      return res.json({
-        success: true,
-        invoiceNumber: ctx.subscriberInvoice.invoiceNumber,
-        invoiceRevision: 1,
-        confirmationRef: reqRec.confirmationRef,
-        message: DSLINK_PAY_MESSAGES_BN.manualSubmitSuccess,
-        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+      await persistPaymentAuditLogToSupabase({
+        paymentRequestId: reqRec.id,
+        orderId: order?.orderId || reqRec.orderId || undefined,
+        draftId: ctx.draft?.draftId || reqRec.draftId || undefined,
+        eventType: parsedProof ? "customer_payment_and_proof_submitted" : "customer_payment_submitted",
+        actor: "customer",
+        previousStatus: "pending",
+        nextStatus: "under_review",
+        expectedAmount: reqRec.requestedAmount,
+        currency: reqRec.currency,
+        paymentMethod: isNpsbSubmission ? "npsb_city_bank" : resolvedMethod,
+        reference: reqRec.submittedTrxId,
+        metadata: {
+          hasProofUpload: Boolean(parsedProof),
+          proofFileName: parsedProof?.displayFileName || null,
+          institutionId: reqRec.selectedInstitutionId || null,
+        },
       });
-    }
 
-    if (reqRec.isManualPaymentLink && reqRec.manualLink) {
-      issueCheckoutConfirmationRef(reqRec, ctx.entity, "manual");
-      await persistPaymentRequestRecord(reqRec);
-      persistLocalStore();
+      // Generate A4 PDF Invoice Revision & Queue Emails cleanly post-commit
+      let invoiceRecord: DSLinkInvoiceRecord | undefined;
+      let revisionRecord: DSLinkInvoiceRevision | undefined;
+      try {
+        const issued = await issueOrUpdateInvoiceRevision({
+          invoicesStore: inMemoryInvoices,
+          entity: order || ctx.draft,
+          order,
+          draft: ctx.draft,
+          paymentRequest: reqRec,
+          triggerEvent: "trxid_submitted",
+          paymentStatusBadge: "PAYMENT UNDER REVIEW / পেমেন্ট যাচাই চলছে",
+          verifiedAmountReceived: verifiedPaidSoFar,
+          currentAmountDue: reqRec.requestedAmount,
+          remainingBalanceAmount: remainingBalanceSoFar,
+          submittedTrxId: reqRec.submittedTrxId,
+          submittedProviderName: isNpsbSubmission
+            ? `NPSB — City Bank Transfer${cleanSenderBank ? ` · ${cleanSenderBank}` : ""}`
+            : reqRec.selectedInstitutionName,
+          paymentMethodLabel: isNpsbSubmission
+            ? "NPSB — City Bank Transfer"
+            : resolvedMethod === "bank_transfer"
+            ? "Bank Transfer / Bangla QR"
+            : "MFS / Bangla QR",
+        });
+        invoiceRecord = issued.invoiceRecord;
+        revisionRecord = issued.revisionRecord;
+        persistLocalStore();
+
+        const customerEmail = String(
+          ctx.order?.email || ctx.order?.customerEmail || ctx.draft?.email || ctx.draft?.customerEmail || ""
+        ).trim();
+        const customerMail = buildInvoiceTransactionalEmailContent({
+          eventType: "trxid_submitted",
+          recipientRole: "customer",
+          revision: issued.revisionRecord,
+          order: ctx.order,
+          paymentRequest: reqRec,
+        });
+        const adminMail = buildInvoiceTransactionalEmailContent({
+          eventType: "trxid_submitted",
+          recipientRole: "admin",
+          revision: issued.revisionRecord,
+          order: ctx.order,
+          paymentRequest: reqRec,
+        });
+
+        await enqueueTransactionalEmailPair({
+          eventType: "trxid_submitted",
+          recordId: reqRec.id,
+          requestRef: reqRec.orderId || reqRec.requestRef,
+          paymentRequestId: reqRec.id,
+          orderId: reqRec.orderId || undefined,
+          draftId: reqRec.draftId,
+          customerEmail,
+          customerSubject: customerMail.subject,
+          customerHtml: customerMail.html,
+          adminSubject: adminMail.subject,
+          adminHtml: adminMail.html,
+          invoiceRevision: issued.revisionRecord,
+          pdfBuffer: issued.pdfBuffer,
+        });
+      } catch (invOrMailErr: any) {
+        recordAuditLog(
+          "dslink_pay_submit_invoice_or_email_error",
+          "customer",
+          reqRec.requestRef,
+          { error: invOrMailErr?.message || "Invoice/email generation failed after TrxID submission" },
+          extractClientIp(req)
+        );
+      }
+
       recordAuditLog(
-        "dslink_manual_pay_reference_submitted",
+        "dslink_pay_reference_submitted",
         "customer",
-        reqRec.invoiceNumber || reqRec.requestRef,
+        reqRec.requestRef,
         {
           paymentRequestId: reqRec.id,
-          invoiceNumber: reqRec.invoiceNumber,
-          method: resolvedMethod,
+          draftId: reqRec.draftId || null,
+          orderId: reqRec.orderId || null,
+          invoiceNumber: invoiceRecord?.invoiceNumber || reqRec.invoiceNumber || order?.invoiceNumber || null,
+          invoiceRevision: revisionRecord?.revision ?? null,
+          method,
           trxId: reqRec.submittedTrxId,
+          institution: reqRec.selectedInstitutionName || null,
           requestedAmount: reqRec.requestedAmount,
+          currency: reqRec.currency,
         },
         extractClientIp(req)
       );
+
       return res.json({
         success: true,
-        invoiceNumber: reqRec.invoiceNumber,
+        orderId: reqRec.orderId || undefined,
+        invoiceNumber: invoiceRecord?.invoiceNumber || reqRec.invoiceNumber || order?.invoiceNumber,
+        invoiceRevision: revisionRecord?.revision ?? 1,
         confirmationRef: reqRec.confirmationRef,
         message: DSLINK_PAY_MESSAGES_BN.manualSubmitSuccess,
-        paymentRequest: toPublicPaymentRequest(reqRec),
+        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+      });
+    } catch (err: any) {
+      const errorRef = makeSafeErrorRef();
+      console.error("[DSLink Pay] TrxID submission failed:", {
+        errorRef,
+        message: err?.message || String(err),
+      });
+      return res.status(500).json({
+        success: false,
+        code: "PAYMENT_SUBMIT_ERROR",
+        errorRef,
+        error: "পেমেন্টের তথ্য জমা দেওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
       });
     }
-
-    // Materialize sequential DSL-XXXXX order record in Under Review status (paidAmount remains 0 until finance verifies)
-    let order = ctx.order;
-    if (!order && ctx.draft) {
-      order = createFinalOrderFromDraft(ctx.draft, {
-        paymentMethod: isNpsbSubmission ? "npsb_city_bank" : resolvedMethod,
-        paymentStatus: "Under Review",
-        orderStatus: "Pending Verification",
-        trxId: reqRec.submittedTrxId,
-        senderBankName: cleanSenderBank || reqRec.selectedInstitutionName,
-        senderNumber: reqRec.senderHint,
-      });
-      reqRec.orderId = order.orderId;
-      reqRec.requestRef = order.orderId;
-      reqRec.invoiceNumber = order.invoiceNumber;
-      ctx.order = order;
-    }
-
-    if (order) {
-      order.paymentMethod = isNpsbSubmission ? "npsb_city_bank" : resolvedMethod;
-      order.trxId = reqRec.submittedTrxId;
-      if (cleanSenderBank || reqRec.selectedInstitutionName) {
-        order.senderBankName = cleanSenderBank || reqRec.selectedInstitutionName;
-      }
-      if (reqRec.senderHint) order.senderNumber = reqRec.senderHint;
-      const summary = recomputeOrderPaymentSummary(order);
-      verifiedPaidSoFar = reqRec.paymentType === "subscription" ? 0 : summary.paidAmount;
-      remainingBalanceSoFar =
-        reqRec.paymentType === "subscription" ? reqRec.requestedAmount : summary.remainingBalanceAmount;
-      issueCheckoutConfirmationRef(reqRec, order, "manual");
-    } else if (ctx.draft) {
-      verifiedPaidSoFar = 0;
-      remainingBalanceSoFar = ctx.draft.orderTotalAmount;
-      issueCheckoutConfirmationRef(reqRec, ctx.draft, "manual");
-    }
-
-    // Generate A4 PDF Invoice Revision marked "PAYMENT UNDER REVIEW / পেমেন্ট যাচাই চলছে"
-    // Counting ONLY verified payments as received (0 for new/unverified TrxID)
-    const { invoiceRecord, revisionRecord, pdfBuffer } = await issueOrUpdateInvoiceRevision({
-      invoicesStore: inMemoryInvoices,
-      entity: order || ctx.draft,
-      order,
-      draft: ctx.draft,
-      paymentRequest: reqRec,
-      triggerEvent: "trxid_submitted",
-      paymentStatusBadge: "PAYMENT UNDER REVIEW / পেমেন্ট যাচাই চলছে",
-      verifiedAmountReceived: verifiedPaidSoFar,
-      currentAmountDue: reqRec.requestedAmount,
-      remainingBalanceAmount: remainingBalanceSoFar,
-      submittedTrxId: reqRec.submittedTrxId,
-      submittedProviderName: isNpsbSubmission
-        ? `NPSB — City Bank Transfer${cleanSenderBank ? ` · ${cleanSenderBank}` : ""}`
-        : reqRec.selectedInstitutionName,
-      paymentMethodLabel: isNpsbSubmission
-        ? "NPSB — City Bank Transfer"
-        : resolvedMethod === "bank_transfer"
-        ? "Bank Transfer / Bangla QR"
-        : "MFS / Bangla QR",
-    });
-
-    // Upload validated payment proof screenshot/PDF to private Supabase Storage ('payment-proofs' bucket)
-    if (parsedProof) {
-      const proofId = `PRF-${Date.now()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
-      const uploadRes = await uploadPaymentProofToPrivateStorage({
-        buffer: parsedProof.buffer,
-        mimeType: parsedProof.mimeType,
-        safeFileName: parsedProof.safeFileName,
-        paymentRequestId: reqRec.id,
-        orderId: order?.orderId || reqRec.orderId || undefined,
-        draftId: ctx.draft?.draftId || reqRec.draftId || undefined,
-      });
-
-      if (uploadRes.configured && !uploadRes.success) {
-        return res.status(500).json({
-          success: false,
-          code: "PAYMENT_PROOF_UPLOAD_FAILED",
-          error: `Could not upload your payment proof securely (${uploadRes.error || "storage error"}). Please try again.`,
-        });
-      }
-
-      const customerUid =
-        (order as any)?.customerUserId || (ctx.draft as any)?.customerUserId || reqRec.customerUserId;
-      const customerEmail = String(
-        order?.customerEmail || order?.email || ctx.draft?.customerEmail || ctx.draft?.email || ""
-      ).trim();
-
-      const proofRecord: ServerPaymentProofRecord = {
-        id: proofId,
-        paymentRequestId: reqRec.id,
-        orderId: order?.orderId || reqRec.orderId || undefined,
-        draftId: ctx.draft?.draftId || reqRec.draftId || undefined,
-        customerUserId: customerUid,
-        customerEmail: customerEmail || undefined,
-        storageBucket: uploadRes.storageBucket || PRIVATE_PAYMENT_PROOFS_BUCKET,
-        storagePath: uploadRes.storagePath,
-        fileName: parsedProof.displayFileName,
-        mimeType: parsedProof.mimeType,
-        fileSizeBytes: parsedProof.fileSizeBytes,
-        trxId: reqRec.submittedTrxId,
-        paymentMethod: isNpsbSubmission ? "npsb_city_bank" : resolvedMethod,
-        expectedAmount: reqRec.requestedAmount,
-        currency: reqRec.currency,
-        status: "pending_verification",
-        storageBacked: uploadRes.success,
-        ...(!uploadRes.configured
-          ? {
-              localPreviewDataUrl: `data:${parsedProof.mimeType};base64,${parsedProof.buffer.toString("base64")}`,
-            }
-          : {}),
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-      inMemoryPaymentProofs.unshift(proofRecord);
-
-      if (!Array.isArray(reqRec.paymentProofs)) reqRec.paymentProofs = [];
-      reqRec.paymentProofs.push({
-        id: proofRecord.id,
-        fileName: proofRecord.fileName,
-        mimeType: proofRecord.mimeType,
-        fileSizeBytes: proofRecord.fileSizeBytes,
-        status: "pending_verification",
-        uploadedAt: nowIso,
-        storageBacked: proofRecord.storageBacked,
-      });
-
-      await persistPaymentProofToSupabase({
-        id: proofRecord.id,
-        paymentRequestId: proofRecord.paymentRequestId,
-        orderId: proofRecord.orderId,
-        draftId: proofRecord.draftId,
-        customerUserId: proofRecord.customerUserId,
-        customerEmail: proofRecord.customerEmail,
-        storageBucket: proofRecord.storageBucket,
-        storagePath: proofRecord.storagePath,
-        fileName: proofRecord.fileName,
-        mimeType: proofRecord.mimeType,
-        fileSizeBytes: proofRecord.fileSizeBytes,
-        trxId: proofRecord.trxId,
-        paymentMethod: proofRecord.paymentMethod,
-        expectedAmount: proofRecord.expectedAmount,
-        currency: proofRecord.currency,
-        status: "pending_verification",
-        auditHistory: [
-          {
-            at: nowIso,
-            event: "proof_uploaded",
-            actor: "customer",
-            trxId: proofRecord.trxId,
-          },
-        ],
-        createdAt: nowIso,
-      });
-    }
-
-    if (order) {
-      const orderPersist = await persistOrderToSupabase(order);
-      if (process.env.VERCEL === "1" && !orderPersist.configured) {
-        const errorRef = makeSafeErrorRef();
-        return res.status(503).json({
-          success: false,
-          code: "SUPABASE_NOT_CONFIGURED",
-          errorRef,
-          error: "Order database is temporarily unavailable. Please try submitting again shortly.",
-        });
-      }
-      if (orderPersist.configured && !orderPersist.success) {
-        return res.status(500).json({
-          success: false,
-          code: "SUPABASE_ORDER_SAVE_FAILED",
-          error: `Could not save your order to Supabase (${orderPersist.error || "storage error"}). Please try submitting again.`,
-        });
-      }
-    }
-    if (ctx.draft) {
-      await persistCheckoutDraftToSupabase(ctx.draft);
-    }
-    await persistPaymentRequestRecord(reqRec);
-    await persistPaymentAuditLogToSupabase({
-      paymentRequestId: reqRec.id,
-      orderId: order?.orderId || reqRec.orderId || undefined,
-      draftId: ctx.draft?.draftId || reqRec.draftId || undefined,
-      eventType: parsedProof ? "customer_payment_and_proof_submitted" : "customer_payment_submitted",
-      actor: "customer",
-      previousStatus: "pending",
-      nextStatus: "under_review",
-      expectedAmount: reqRec.requestedAmount,
-      currency: reqRec.currency,
-      paymentMethod: isNpsbSubmission ? "npsb_city_bank" : resolvedMethod,
-      reference: reqRec.submittedTrxId,
-      metadata: {
-        hasProofUpload: Boolean(parsedProof),
-        proofFileName: parsedProof?.displayFileName || null,
-        institutionId: reqRec.selectedInstitutionId || null,
-      },
-    });
-
-    recordAuditLog(
-      "dslink_pay_reference_submitted",
-      "customer",
-      reqRec.requestRef,
-      {
-        paymentRequestId: reqRec.id,
-        draftId: reqRec.draftId || null,
-        orderId: reqRec.orderId || null,
-        invoiceNumber: invoiceRecord.invoiceNumber,
-        invoiceRevision: revisionRecord.revision,
-        method,
-        trxId: reqRec.submittedTrxId,
-        institution: reqRec.selectedInstitutionName || null,
-        requestedAmount: reqRec.requestedAmount,
-        currency: reqRec.currency,
-      },
-      extractClientIp(req)
-    );
-
-    const customerEmail = String(
-      ctx.order?.email || ctx.order?.customerEmail || ctx.draft?.email || ctx.draft?.customerEmail || ""
-    ).trim();
-    const customerMail = buildInvoiceTransactionalEmailContent({
-      eventType: "trxid_submitted",
-      recipientRole: "customer",
-      revision: revisionRecord,
-      order: ctx.order,
-      paymentRequest: reqRec,
-    });
-    const adminMail = buildInvoiceTransactionalEmailContent({
-      eventType: "trxid_submitted",
-      recipientRole: "admin",
-      revision: revisionRecord,
-      order: ctx.order,
-      paymentRequest: reqRec,
-    });
-
-    await enqueueTransactionalEmailPair({
-      eventType: "trxid_submitted",
-      recordId: reqRec.id,
-      requestRef: reqRec.orderId || reqRec.requestRef,
-      paymentRequestId: reqRec.id,
-      orderId: reqRec.orderId || undefined,
-      draftId: reqRec.draftId,
-      customerEmail,
-      customerSubject: customerMail.subject,
-      customerHtml: customerMail.html,
-      adminSubject: adminMail.subject,
-      adminHtml: adminMail.html,
-      invoiceRevision: revisionRecord,
-      pdfBuffer,
-    });
-
-    return res.json({
-      success: true,
-      orderId: reqRec.orderId || undefined,
-      invoiceNumber: invoiceRecord.invoiceNumber,
-      invoiceRevision: revisionRecord.revision,
-      confirmationRef: reqRec.confirmationRef,
-      message: DSLINK_PAY_MESSAGES_BN.manualSubmitSuccess,
-      paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
-    });
   });
 
   // Allow customer who selected Cash on Delivery (COD) to pay online anytime via the same DSLink Pay link
   app.post("/api/pay/:token/pay-online-instead", rateLimitMutation(20), async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
-    const token = String(req.params.token || "").trim();
-    if (!PAY_TOKEN_REGEX.test(token)) {
-      return res.status(404).json({ success: false, error: "Invalid payment link." });
-    }
-    const reqRec = await hydratePaymentRequestByToken(token);
-    if (!reqRec) {
-      return res.status(404).json({ success: false, error: "Payment link not found." });
-    }
-    const ctx = resolveRequestContext(reqRec);
-    if (!ctx.entity) {
-      return res.status(404).json({ success: false, error: "Associated order or draft not found." });
-    }
-    if (reqRec.status !== "cod_selected") {
+    try {
+      const token = String(req.params.token || "").trim();
+      if (!PAY_TOKEN_REGEX.test(token)) {
+        return res.status(404).json({ success: false, error: "Invalid payment link." });
+      }
+      const reqRec = await hydratePaymentRequestByToken(token);
+      if (!reqRec) {
+        return res.status(404).json({ success: false, error: "Payment link not found." });
+      }
+      const ctx = resolveRequestContext(reqRec);
+      if (!ctx.entity) {
+        return res.status(404).json({ success: false, error: "Associated order or draft not found." });
+      }
+      if (reqRec.status !== "cod_selected") {
+        return res.json({
+          success: true,
+          paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+        });
+      }
+      const nowIso = new Date().toISOString();
+      reqRec.status = "pending";
+      reqRec.updatedAt = nowIso;
+      if (!Array.isArray(reqRec.reviewHistory)) reqRec.reviewHistory = [];
+      reqRec.reviewHistory.push({
+        at: nowIso,
+        action: "reopened_for_online_pay",
+        actor: "customer",
+        expectedAmount: reqRec.requestedAmount,
+        note: "Customer opted to pay online via DSLink Pay alongside COD order",
+      });
+      await persistPaymentRequestRecord(reqRec);
       return res.json({
         success: true,
         paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
       });
+    } catch (err: any) {
+      const errorRef = makeSafeErrorRef();
+      console.error("[DSLink Pay] pay-online-instead failed:", {
+        errorRef,
+        message: err?.message || String(err),
+      });
+      return res.status(500).json({
+        success: false,
+        errorRef,
+        error: "অনলাইন পেমেন্ট অপশন চালু করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
+      });
     }
-    const nowIso = new Date().toISOString();
-    reqRec.status = "pending";
-    reqRec.updatedAt = nowIso;
-    if (!Array.isArray(reqRec.reviewHistory)) reqRec.reviewHistory = [];
-    reqRec.reviewHistory.push({
-      at: nowIso,
-      action: "reopened_for_online_pay",
-      actor: "customer",
-      expectedAmount: reqRec.requestedAmount,
-      note: "Customer opted to pay online via DSLink Pay alongside COD order",
-    });
-    await persistPaymentRequestRecord(reqRec);
-    return res.json({
-      success: true,
-      paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
-    });
   });
 
   app.post("/api/pay/:token/select-cod", rateLimitMutation(20), async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
-    const token = String(req.params.token || "").trim();
-    if (!PAY_TOKEN_REGEX.test(token)) {
-      return res.status(404).json({ success: false, error: "Invalid payment link." });
-    }
-    const reqRec = await hydratePaymentRequestByToken(token);
-    if (!reqRec) {
-      return res.status(404).json({ success: false, error: "Payment link not found." });
-    }
-    const ctx = resolveRequestContext(reqRec);
-    if (!ctx.entity) {
-      return res.status(404).json({ success: false, error: "Associated order or draft not found." });
-    }
+    try {
+      const token = String(req.params.token || "").trim();
+      if (!PAY_TOKEN_REGEX.test(token)) {
+        return res.status(404).json({ success: false, error: "Invalid payment link." });
+      }
+      const reqRec = await hydratePaymentRequestByToken(token);
+      if (!reqRec) {
+        return res.status(404).json({ success: false, error: "Payment link not found." });
+      }
+      const ctx = resolveRequestContext(reqRec);
+      if (!ctx.entity) {
+        return res.status(404).json({ success: false, error: "Associated order or draft not found." });
+      }
 
-    evaluateRequestExpiry(reqRec);
+      evaluateRequestExpiry(reqRec);
 
-    const { eligibleMethods } = computeLiveEligibleMethodsForRequest(reqRec, ctx.entity);
-    if (reqRec.isManualPaymentLink || !eligibleMethods.includes("cod")) {
-      return res.status(400).json({
-        success: false,
-        error: "এই পেমেন্ট লিংকের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়। (Cash on Delivery is not eligible for this payment request.)",
+      const { eligibleMethods } = computeLiveEligibleMethodsForRequest(reqRec, ctx.entity);
+      if (reqRec.isManualPaymentLink || !eligibleMethods.includes("cod")) {
+        return res.status(400).json({
+          success: false,
+          error: "এই পেমেন্ট লিংকের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়। (Cash on Delivery is not eligible for this payment request.)",
+        });
+      }
+      if (reqRec.status === "cod_selected") {
+        return res.json({
+          success: true,
+          reused: true,
+          orderId: ctx.order?.orderId || reqRec.orderId,
+          invoiceNumber: reqRec.invoiceNumber || ctx.order?.invoiceNumber,
+          confirmationRef: reqRec.confirmationRef,
+          message: DSLINK_PAY_MESSAGES_BN.codAccepted,
+          paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+        });
+      }
+      if (reqRec.status !== "pending" && reqRec.status !== "rejected") {
+        return res.status(409).json({
+          success: false,
+          error: "এই পেমেন্ট লিংকটি আর পরিবর্তনযোগ্য নয়।",
+          paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+        });
+      }
+      if (reqRec.codAdvanceRequiredAmount && reqRec.codAdvanceRequiredAmount > 0) {
+        return res.status(400).json({
+          success: false,
+          error: `ক্যাশ অন ডেলিভারির আগে অগ্রিম ৳${reqRec.codAdvanceRequiredAmount.toLocaleString("en-US")} পরিশোধ করতে হবে।`,
+        });
+      }
+
+      let order = ctx.order;
+      if (!order && ctx.draft) {
+        order = createFinalOrderFromDraft(ctx.draft, {
+          paymentMethod: "cod",
+          paymentStatus: "Pending COD Collection",
+          orderStatus: "Confirmed",
+        });
+        reqRec.orderId = order.orderId;
+        reqRec.requestRef = order.orderId;
+      }
+
+      const nowIso = new Date().toISOString();
+      // Always settle full due-on-delivery balance when customer chooses Cash on Delivery (COD)
+      const fullDueAmount = roundCurrencyAmount(
+        Number(order?.orderTotalAmount ?? ctx.draft?.orderTotalAmount ?? reqRec.requestedAmount) ||
+          reqRec.requestedAmount,
+        reqRec.currency === "USD" ? "USD" : "BDT"
+      );
+      const fullDueBdt = Math.max(
+        0,
+        Math.round(
+          Number(order?.orderTotalBdt ?? ctx.draft?.orderTotalBdt ?? reqRec.requestedAmountBdt) ||
+            reqRec.requestedAmountBdt
+        )
+      );
+      reqRec.paymentPlanMode = "full";
+      reqRec.paymentType = "full";
+      reqRec.requestedAmount = fullDueAmount;
+      reqRec.requestedAmountMinor = Math.round(fullDueAmount * 100);
+      reqRec.requestedAmountBdt = fullDueBdt;
+      reqRec.status = "cod_selected";
+      reqRec.submittedMethod = "cod";
+      reqRec.submittedAt = nowIso;
+      reqRec.updatedAt = nowIso;
+      if (!Array.isArray(reqRec.reviewHistory)) reqRec.reviewHistory = [];
+      reqRec.reviewHistory.push({
+        at: nowIso,
+        action: "cod_confirmed",
+        actor: "customer",
+        expectedAmount: reqRec.requestedAmount,
+        note: "Cash on Delivery selected",
       });
-    }
-    if (reqRec.status === "cod_selected") {
+
+      let codPaidSoFar = 0;
+      let codDueOnDelivery = reqRec.requestedAmount;
+
+      if (order) {
+        order.paymentMethod = "cod";
+        order.status = "Confirmed";
+        const summary = recomputeOrderPaymentSummary(order);
+        codPaidSoFar = summary.paidAmount;
+        codDueOnDelivery = summary.remainingBalanceAmount;
+        reqRec.invoiceNumber = order.invoiceNumber;
+        issueCheckoutConfirmationRef(reqRec, order, "cod");
+      }
+
+      if (order) {
+        const codSave = await persistOrderToSupabase(order);
+        if (process.env.VERCEL === "1" && !codSave.configured) {
+          const errorRef = makeSafeErrorRef();
+          return res.status(503).json({
+            success: false,
+            code: "SUPABASE_NOT_CONFIGURED",
+            errorRef,
+            error: "Order database is temporarily unavailable. Please try again shortly.",
+          });
+        }
+        if (codSave.configured && !codSave.success) {
+          return res.status(500).json({
+            success: false,
+            code: "SUPABASE_ORDER_SAVE_FAILED",
+            error: `Could not confirm your COD order in Supabase (${codSave.error || "storage error"}). Please try again.`,
+          });
+        }
+      }
+      if (ctx.draft) {
+        await persistCheckoutDraftToSupabase(ctx.draft);
+      }
+      await persistPaymentRequestRecord(reqRec);
+
+      // Generate A4 PDF Invoice Revision marked "PAYMENT DUE ON DELIVERY" carrying invoiceNumber forward
+      let invoiceRecord: DSLinkInvoiceRecord | undefined;
+      let revisionRecord: DSLinkInvoiceRevision | undefined;
+      try {
+        const issued = await issueOrUpdateInvoiceRevision({
+          invoicesStore: inMemoryInvoices,
+          entity: order || ctx.draft,
+          order,
+          draft: ctx.draft,
+          paymentRequest: reqRec,
+          triggerEvent: "cod_confirmed",
+          paymentStatusBadge: "PAYMENT DUE ON DELIVERY",
+          verifiedAmountReceived: codPaidSoFar,
+          currentAmountDue: codDueOnDelivery,
+          remainingBalanceAmount: codDueOnDelivery,
+          paymentMethodLabel: "Cash on Delivery (COD)",
+        });
+        invoiceRecord = issued.invoiceRecord;
+        revisionRecord = issued.revisionRecord;
+        persistLocalStore();
+
+        const customerEmail = String(
+          order?.email || order?.customerEmail || ctx.draft?.email || ctx.draft?.customerEmail || ""
+        ).trim();
+        const customerMail = buildInvoiceTransactionalEmailContent({
+          eventType: "order_confirmed",
+          recipientRole: "customer",
+          revision: issued.revisionRecord,
+          order,
+          paymentRequest: reqRec,
+        });
+        const adminMail = buildInvoiceTransactionalEmailContent({
+          eventType: "order_confirmed",
+          recipientRole: "admin",
+          revision: issued.revisionRecord,
+          order,
+          paymentRequest: reqRec,
+        });
+
+        await enqueueTransactionalEmailPair({
+          eventType: "order_confirmed",
+          recordId: order?.orderId || reqRec.id,
+          requestRef: order?.orderId || reqRec.requestRef,
+          paymentRequestId: reqRec.id,
+          orderId: order?.orderId,
+          draftId: reqRec.draftId,
+          customerEmail,
+          customerSubject: customerMail.subject,
+          customerHtml: customerMail.html,
+          adminSubject: adminMail.subject,
+          adminHtml: adminMail.html,
+          invoiceRevision: issued.revisionRecord,
+          pdfBuffer: issued.pdfBuffer,
+        });
+      } catch (codInvErr: any) {
+        recordAuditLog(
+          "dslink_pay_cod_invoice_or_email_error",
+          "customer",
+          reqRec.orderId || reqRec.requestRef,
+          { error: codInvErr?.message || "COD invoice/email generation failed" },
+          extractClientIp(req)
+        );
+      }
+
+      recordAuditLog(
+        "dslink_pay_cod_selected",
+        "customer",
+        reqRec.orderId || reqRec.requestRef,
+        {
+          paymentRequestId: reqRec.id,
+          invoiceNumber: invoiceRecord?.invoiceNumber || order?.invoiceNumber || reqRec.invoiceNumber || null,
+          invoiceRevision: revisionRecord?.revision ?? null,
+          codAmountBdt: order?.codAmountToCollectBdt ?? reqRec.requestedAmountBdt,
+        },
+        extractClientIp(req)
+      );
+
       return res.json({
         success: true,
-        reused: true,
-        orderId: ctx.order?.orderId || reqRec.orderId,
-        invoiceNumber: reqRec.invoiceNumber || ctx.order?.invoiceNumber,
+        orderId: order?.orderId || reqRec.orderId,
+        invoiceNumber: invoiceRecord?.invoiceNumber || order?.invoiceNumber || reqRec.invoiceNumber,
+        invoiceRevision: revisionRecord?.revision ?? 1,
         confirmationRef: reqRec.confirmationRef,
         message: DSLINK_PAY_MESSAGES_BN.codAccepted,
-        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+        paymentRequest: toPublicPaymentRequest(reqRec, order, ctx.draft),
       });
-    }
-    if (reqRec.status !== "pending" && reqRec.status !== "rejected") {
-      return res.status(409).json({
+    } catch (err: any) {
+      const errorRef = makeSafeErrorRef();
+      console.error("[DSLink Pay] select-cod failed:", {
+        errorRef,
+        message: err?.message || String(err),
+      });
+      return res.status(500).json({
         success: false,
-        error: "এই পেমেন্ট লিংকটি আর পরিবর্তনযোগ্য নয়।",
-        paymentRequest: toPublicPaymentRequest(reqRec, ctx.order, ctx.draft),
+        code: "COD_SELECT_ERROR",
+        errorRef,
+        error: "ক্যাশ অন ডেলিভারি নিশ্চিত করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
       });
     }
-    if (reqRec.codAdvanceRequiredAmount && reqRec.codAdvanceRequiredAmount > 0) {
-      return res.status(400).json({
-        success: false,
-        error: `ক্যাশ অন ডেলিভারির আগে অগ্রিম ৳${reqRec.codAdvanceRequiredAmount.toLocaleString("en-US")} পরিশোধ করতে হবে।`,
-      });
-    }
-
-    let order = ctx.order;
-    if (!order && ctx.draft) {
-      order = createFinalOrderFromDraft(ctx.draft, {
-        paymentMethod: "cod",
-        paymentStatus: "Pending COD Collection",
-        orderStatus: "Confirmed",
-      });
-      reqRec.orderId = order.orderId;
-      reqRec.requestRef = order.orderId;
-    }
-
-    const nowIso = new Date().toISOString();
-    // Always settle full due-on-delivery balance when customer chooses Cash on Delivery (COD)
-    const fullDueAmount = roundCurrencyAmount(
-      Number(order?.orderTotalAmount ?? ctx.draft?.orderTotalAmount ?? reqRec.requestedAmount) ||
-        reqRec.requestedAmount,
-      reqRec.currency === "USD" ? "USD" : "BDT"
-    );
-    const fullDueBdt = Math.max(
-      0,
-      Math.round(
-        Number(order?.orderTotalBdt ?? ctx.draft?.orderTotalBdt ?? reqRec.requestedAmountBdt) ||
-          reqRec.requestedAmountBdt
-      )
-    );
-    reqRec.paymentPlanMode = "full";
-    reqRec.paymentType = "full";
-    reqRec.requestedAmount = fullDueAmount;
-    reqRec.requestedAmountMinor = Math.round(fullDueAmount * 100);
-    reqRec.requestedAmountBdt = fullDueBdt;
-    reqRec.status = "cod_selected";
-    reqRec.submittedMethod = "cod";
-    reqRec.submittedAt = nowIso;
-    reqRec.updatedAt = nowIso;
-    if (!Array.isArray(reqRec.reviewHistory)) reqRec.reviewHistory = [];
-    reqRec.reviewHistory.push({
-      at: nowIso,
-      action: "cod_confirmed",
-      actor: "customer",
-      expectedAmount: reqRec.requestedAmount,
-      note: "Cash on Delivery selected",
-    });
-
-    let codPaidSoFar = 0;
-    let codDueOnDelivery = reqRec.requestedAmount;
-
-    if (order) {
-      order.paymentMethod = "cod";
-      order.status = "Confirmed";
-      const summary = recomputeOrderPaymentSummary(order);
-      codPaidSoFar = summary.paidAmount;
-      codDueOnDelivery = summary.remainingBalanceAmount;
-      reqRec.invoiceNumber = order.invoiceNumber;
-      issueCheckoutConfirmationRef(reqRec, order, "cod");
-    }
-
-    // Generate A4 PDF Invoice Revision marked "PAYMENT DUE ON DELIVERY" carrying invoiceNumber forward
-    const { invoiceRecord, revisionRecord, pdfBuffer } = await issueOrUpdateInvoiceRevision({
-      invoicesStore: inMemoryInvoices,
-      entity: order || ctx.draft,
-      order,
-      draft: ctx.draft,
-      paymentRequest: reqRec,
-      triggerEvent: "cod_confirmed",
-      paymentStatusBadge: "PAYMENT DUE ON DELIVERY",
-      verifiedAmountReceived: codPaidSoFar,
-      currentAmountDue: codDueOnDelivery,
-      remainingBalanceAmount: codDueOnDelivery,
-      paymentMethodLabel: "Cash on Delivery (COD)",
-    });
-
-    if (order) {
-      const codSave = await persistOrderToSupabase(order);
-      if (process.env.VERCEL === "1" && !codSave.configured) {
-        const errorRef = makeSafeErrorRef();
-        return res.status(503).json({
-          success: false,
-          code: "SUPABASE_NOT_CONFIGURED",
-          errorRef,
-          error: "Order database is temporarily unavailable. Please try again shortly.",
-        });
-      }
-      if (codSave.configured && !codSave.success) {
-        return res.status(500).json({
-          success: false,
-          code: "SUPABASE_ORDER_SAVE_FAILED",
-          error: `Could not confirm your COD order in Supabase (${codSave.error || "storage error"}). Please try again.`,
-        });
-      }
-    }
-    if (ctx.draft) {
-      await persistCheckoutDraftToSupabase(ctx.draft);
-    }
-    await persistPaymentRequestRecord(reqRec);
-
-    recordAuditLog(
-      "dslink_pay_cod_selected",
-      "customer",
-      reqRec.orderId || reqRec.requestRef,
-      {
-        paymentRequestId: reqRec.id,
-        invoiceNumber: invoiceRecord.invoiceNumber,
-        invoiceRevision: revisionRecord.revision,
-        codAmountBdt: order?.codAmountToCollectBdt ?? reqRec.requestedAmountBdt,
-      },
-      extractClientIp(req)
-    );
-
-    const customerEmail = String(
-      order?.email || order?.customerEmail || ctx.draft?.email || ctx.draft?.customerEmail || ""
-    ).trim();
-    const customerMail = buildInvoiceTransactionalEmailContent({
-      eventType: "order_confirmed",
-      recipientRole: "customer",
-      revision: revisionRecord,
-      order,
-      paymentRequest: reqRec,
-    });
-    const adminMail = buildInvoiceTransactionalEmailContent({
-      eventType: "order_confirmed",
-      recipientRole: "admin",
-      revision: revisionRecord,
-      order,
-      paymentRequest: reqRec,
-    });
-
-    await enqueueTransactionalEmailPair({
-      eventType: "order_confirmed",
-      recordId: order?.orderId || reqRec.id,
-      requestRef: order?.orderId || reqRec.requestRef,
-      paymentRequestId: reqRec.id,
-      orderId: order?.orderId,
-      draftId: reqRec.draftId,
-      customerEmail,
-      customerSubject: customerMail.subject,
-      customerHtml: customerMail.html,
-      adminSubject: adminMail.subject,
-      adminHtml: adminMail.html,
-      invoiceRevision: revisionRecord,
-      pdfBuffer,
-    });
-
-    return res.json({
-      success: true,
-      orderId: order?.orderId || reqRec.orderId,
-      invoiceNumber: invoiceRecord.invoiceNumber,
-      invoiceRevision: revisionRecord.revision,
-      confirmationRef: reqRec.confirmationRef,
-      message: DSLINK_PAY_MESSAGES_BN.codAccepted,
-      paymentRequest: toPublicPaymentRequest(reqRec, order, ctx.draft),
-    });
   });
 
   // DSLink Pay — Start COD Advance Payment Request when COD requires an upfront advance (BD purchase kits only)
   app.post("/api/pay/:token/start-cod-advance", rateLimitMutation(20), async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
-    const token = String(req.params.token || "").trim();
-    if (!PAY_TOKEN_REGEX.test(token)) {
-      return res.status(404).json({ success: false, error: "Invalid payment link." });
-    }
-    const reqRec = await hydratePaymentRequestByToken(token);
-    if (!reqRec) {
-      return res.status(404).json({ success: false, error: "Payment link not found." });
-    }
-    const ctx = resolveRequestContext(reqRec);
-    if (!ctx.entity) {
-      return res.status(404).json({ success: false, error: "Associated order or draft not found." });
-    }
-    evaluateRequestExpiry(reqRec);
-    const { eligibleMethods } = computeLiveEligibleMethodsForRequest(reqRec, ctx.entity);
-    if (!eligibleMethods.includes("cod") || reqRec.currency !== "BDT") {
-      return res.status(400).json({
-        success: false,
-        error: "এই অর্ডারের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়।",
-      });
-    }
-    if (reqRec.status !== "pending" && reqRec.status !== "rejected") {
-      return res.status(409).json({
-        success: false,
-        error: "এই পেমেন্ট লিংকটি আর পরিবর্তনযোগ্য নয়।",
-      });
-    }
-    const advanceAmt = Number(reqRec.codAdvanceRequiredAmount || 0);
-    if (advanceAmt <= 0 || advanceAmt >= reqRec.requestedAmount) {
-      return res.status(400).json({
-        success: false,
-        error: "এই অর্ডারের জন্য আলাদা COD অগ্রিম প্রয়োজন নেই।",
-      });
-    }
+    try {
+      const token = String(req.params.token || "").trim();
+      if (!PAY_TOKEN_REGEX.test(token)) {
+        return res.status(404).json({ success: false, error: "Invalid payment link." });
+      }
+      const reqRec = await hydratePaymentRequestByToken(token);
+      if (!reqRec) {
+        return res.status(404).json({ success: false, error: "Payment link not found." });
+      }
+      const ctx = resolveRequestContext(reqRec);
+      if (!ctx.entity) {
+        return res.status(404).json({ success: false, error: "Associated order or draft not found." });
+      }
+      evaluateRequestExpiry(reqRec);
+      const { eligibleMethods } = computeLiveEligibleMethodsForRequest(reqRec, ctx.entity);
+      if (!eligibleMethods.includes("cod") || reqRec.currency !== "BDT") {
+        return res.status(400).json({
+          success: false,
+          error: "এই অর্ডারের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়।",
+        });
+      }
+      if (reqRec.status !== "pending" && reqRec.status !== "rejected") {
+        return res.status(409).json({
+          success: false,
+          error: "এই পেমেন্ট লিংকটি আর পরিবর্তনযোগ্য নয়।",
+        });
+      }
+      const advanceAmt = Number(reqRec.codAdvanceRequiredAmount || 0);
+      if (advanceAmt <= 0 || advanceAmt >= reqRec.requestedAmount) {
+        return res.status(400).json({
+          success: false,
+          error: "এই অর্ডারের জন্য আলাদা COD অগ্রিম প্রয়োজন নেই।",
+        });
+      }
 
-    // Reuse an existing active advance request for the same draft/order if present
-    const existingAdvance = inMemoryPaymentRequests.find(
-      (r) =>
-        r.paymentType === "advance" &&
-        r.requestedAmount === advanceAmt &&
-        ((reqRec.orderId && r.orderId === reqRec.orderId) ||
-          (reqRec.draftId && r.draftId === reqRec.draftId)) &&
-        !evaluateRequestExpiry(r) &&
-        (r.status === "pending" || r.status === "under_review")
-    );
-    if (existingAdvance) {
+      // Reuse an existing active advance request for the same draft/order if present
+      const existingAdvance = inMemoryPaymentRequests.find(
+        (r) =>
+          r.paymentType === "advance" &&
+          r.requestedAmount === advanceAmt &&
+          ((reqRec.orderId && r.orderId === reqRec.orderId) ||
+            (reqRec.draftId && r.draftId === reqRec.draftId)) &&
+          !evaluateRequestExpiry(r) &&
+          (r.status === "pending" || r.status === "under_review")
+      );
+      if (existingAdvance) {
+        return res.json({
+          success: true,
+          reused: true,
+          payPath: `/pay/${existingAdvance.token}`,
+          paymentRequest: toPublicPaymentRequest(existingAdvance, ctx.order, ctx.draft),
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      const advanceReq: ServerPaymentRequestRecord = {
+        id: `PR-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`,
+        token: generateSecurePayToken(),
+        orderId: reqRec.orderId || "",
+        draftId: reqRec.draftId,
+        requestRef: reqRec.orderId || reqRec.draftId || reqRec.requestRef,
+        paymentType: "advance",
+        currency: "BDT",
+        requestedAmount: advanceAmt,
+        requestedAmountMinor: toMinorUnits(advanceAmt, "BDT"),
+        requestedAmountBdt: Math.round(advanceAmt),
+        eligibleMethods: eligibleMethods.filter((m) => m !== "cod"),
+        codAdvanceRequiredAmount: advanceAmt,
+        codRemainingOnDeliveryAmount: Math.max(0, Math.round(reqRec.requestedAmount - advanceAmt)),
+        status: "pending",
+        expiresAt: reqRec.expiresAt,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        createdBy: "customer_cod_advance",
+        note: `COD Advance (Remaining ৳${Math.max(0, Math.round(reqRec.requestedAmount - advanceAmt))} due on delivery)`,
+      };
+      inMemoryPaymentRequests.unshift(advanceReq);
+      await persistPaymentRequestRecord(advanceReq);
+
       return res.json({
         success: true,
-        reused: true,
-        payPath: `/pay/${existingAdvance.token}`,
-        paymentRequest: toPublicPaymentRequest(existingAdvance, ctx.order, ctx.draft),
+        reused: false,
+        payPath: `/pay/${advanceReq.token}`,
+        paymentRequest: toPublicPaymentRequest(advanceReq, ctx.order, ctx.draft),
+      });
+    } catch (err: any) {
+      const errorRef = makeSafeErrorRef();
+      console.error("[DSLink Pay] start-cod-advance failed:", {
+        errorRef,
+        message: err?.message || String(err),
+      });
+      return res.status(500).json({
+        success: false,
+        errorRef,
+        error: "COD অগ্রিম পেমেন্ট লিংক তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
       });
     }
-
-    const nowIso = new Date().toISOString();
-    const advanceReq: ServerPaymentRequestRecord = {
-      id: `PR-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`,
-      token: generateSecurePayToken(),
-      orderId: reqRec.orderId || "",
-      draftId: reqRec.draftId,
-      requestRef: reqRec.orderId || reqRec.draftId || reqRec.requestRef,
-      paymentType: "advance",
-      currency: "BDT",
-      requestedAmount: advanceAmt,
-      requestedAmountMinor: toMinorUnits(advanceAmt, "BDT"),
-      requestedAmountBdt: Math.round(advanceAmt),
-      eligibleMethods: eligibleMethods.filter((m) => m !== "cod"),
-      codAdvanceRequiredAmount: advanceAmt,
-      codRemainingOnDeliveryAmount: Math.max(0, Math.round(reqRec.requestedAmount - advanceAmt)),
-      status: "pending",
-      expiresAt: reqRec.expiresAt,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-      createdBy: "customer_cod_advance",
-      note: `COD Advance (Remaining ৳${Math.max(0, Math.round(reqRec.requestedAmount - advanceAmt))} due on delivery)`,
-    };
-    inMemoryPaymentRequests.unshift(advanceReq);
-    await persistPaymentRequestRecord(advanceReq);
-
-    return res.json({
-      success: true,
-      reused: false,
-      payPath: `/pay/${advanceReq.token}`,
-      paymentRequest: toPublicPaymentRequest(advanceReq, ctx.order, ctx.draft),
-    });
   });
 
   // DSLink Pay — Stripe-Hosted Card Checkout Session (BDT & USD, Draft or Order; Disabled when STRIPE_ENABLED !== "true")
@@ -9846,58 +9944,71 @@ async function startServer() {
   // Rental Activation Trigger — creates or reuses the EXACT SAME subscription payment request as Delivery
   app.post("/api/rental/orders/:orderId/start-activation", rateLimitMutation(20), async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const orderId = String(req.params.orderId || "").trim();
-    const order = await hydrateOrderByOrderId(orderId);
-    if (!order) {
-      return res.status(404).json({ success: false, error: "Rental order not found." });
-    }
-    if (!isOrderRental(order)) {
-      return res.status(400).json({ success: false, error: "Order is not a Starlink Rental order." });
-    }
+    try {
+      const orderId = String(req.params.orderId || "").trim();
+      const order = await hydrateOrderByOrderId(orderId);
+      if (!order) {
+        return res.status(404).json({ success: false, error: "Rental order not found." });
+      }
+      if (!isOrderRental(order)) {
+        return res.status(400).json({ success: false, error: "Order is not a Starlink Rental order." });
+      }
 
-    const { planId, billingPeriod } = req.body || {};
-    const { paymentRequest, reused } = await createOrReuseRentalSubscriptionRequest({
-      order,
-      planId,
-      billingPeriod,
-      createdBy: "rental_activation",
-    });
+      const { planId, billingPeriod } = req.body || {};
+      const { paymentRequest, reused } = await createOrReuseRentalSubscriptionRequest({
+        order,
+        planId,
+        billingPeriod,
+        createdBy: "rental_activation",
+      });
 
-    order.activationStartedAt = order.activationStartedAt || new Date().toISOString();
-    persistLocalStore();
+      order.activationStartedAt = order.activationStartedAt || new Date().toISOString();
+      persistLocalStore();
 
-    recordAuditLog(
-      "rental_activation_subscription_request",
-      "customer_or_staff",
-      order.orderId,
-      {
-        paymentRequestId: paymentRequest.id,
+      recordAuditLog(
+        "rental_activation_subscription_request",
+        "customer_or_staff",
+        order.orderId,
+        {
+          paymentRequestId: paymentRequest.id,
+          reused,
+          planId: paymentRequest.subscriptionPlanId,
+          billingPeriod: paymentRequest.subscriptionBillingPeriod,
+        },
+        extractClientIp(req)
+      );
+
+      const adminMeta = toAdminPaymentRequest(paymentRequest, order);
+      return res.json({
+        success: true,
         reused,
-        planId: paymentRequest.subscriptionPlanId,
-        billingPeriod: paymentRequest.subscriptionBillingPeriod,
-      },
-      extractClientIp(req)
-    );
-
-    const adminMeta = toAdminPaymentRequest(paymentRequest, order);
-    return res.json({
-      success: true,
-      reused,
-      orderId: order.orderId,
-      paymentRequest: {
-        id: adminMeta.id,
-        token: adminMeta.token,
-        requestRef: adminMeta.requestRef,
-        payPath: adminMeta.payPath,
-        payUrl: adminMeta.payUrl,
-        status: adminMeta.status,
-        requestedAmount: adminMeta.requestedAmount,
-        currency: adminMeta.currency,
-        subscriptionPlanId: adminMeta.subscriptionPlanId,
-        subscriptionPlanName: adminMeta.subscriptionPlanName,
-        subscriptionBillingPeriod: adminMeta.subscriptionBillingPeriod,
-      },
-    });
+        orderId: order.orderId,
+        paymentRequest: {
+          id: adminMeta.id,
+          token: adminMeta.token,
+          requestRef: adminMeta.requestRef,
+          payPath: adminMeta.payPath,
+          payUrl: adminMeta.payUrl,
+          status: adminMeta.status,
+          requestedAmount: adminMeta.requestedAmount,
+          currency: adminMeta.currency,
+          subscriptionPlanId: adminMeta.subscriptionPlanId,
+          subscriptionPlanName: adminMeta.subscriptionPlanName,
+          subscriptionBillingPeriod: adminMeta.subscriptionBillingPeriod,
+        },
+      });
+    } catch (err: any) {
+      const errorRef = makeSafeErrorRef();
+      console.error("[Rental Activation] start-activation failed:", {
+        errorRef,
+        message: err?.message || String(err),
+      });
+      return res.status(500).json({
+        success: false,
+        errorRef,
+        error: "Could not start rental activation payment link right now. Please retry.",
+      });
+    }
   });
 
   // ============================================================================
@@ -10247,104 +10358,136 @@ async function startServer() {
     if (!isAuthorizedAdminRequest(req)) {
       return res.status(403).json({ success: false, error: "Authorized DSLink admin required." });
     }
-    const adminEmail = String(req.headers["x-admin-email"] || "admin").trim();
-    const order = await hydrateOrderByOrderId(req.params.orderId);
-    if (!order) {
-      return res.status(404).json({ success: false, error: "Order not found." });
+    try {
+      const adminEmail = String(req.headers["x-admin-email"] || "admin").trim();
+      const order = await hydrateOrderByOrderId(req.params.orderId);
+      if (!order) {
+        return res.status(404).json({ success: false, error: "Order not found." });
+      }
+
+      order.status = "Confirmed";
+      order.updatedAt = new Date().toISOString();
+      const summary = recomputeOrderPaymentSummary(order);
+      await persistOrderToSupabase(order);
+      persistLocalStore();
+      const draft = order.draftId
+        ? inMemoryCheckoutDrafts.find((d) => d.draftId === order.draftId)
+        : undefined;
+      const relatedReq = inMemoryPaymentRequests.find((r) => r.orderId === order.orderId);
+
+      const badge: DSLinkInvoiceStatusBadge =
+        summary.remainingBalanceAmount === 0 && summary.orderTotalAmount > 0
+          ? "PAID"
+          : summary.paidAmount > 0
+          ? "PARTIALLY PAID"
+          : order.paymentMethod === "cod"
+          ? "PAYMENT DUE ON DELIVERY"
+          : "PAYMENT UNDER REVIEW / পেমেন্ট যাচাই চলছে";
+
+      let invoiceRecord: DSLinkInvoiceRecord | undefined;
+      let revisionRecord: DSLinkInvoiceRevision | undefined;
+      let customerJob: DSLinkPayEmailJob | undefined;
+      let adminJob: DSLinkPayEmailJob | undefined;
+
+      try {
+        const issued = await issueOrUpdateInvoiceRevision({
+          invoicesStore: inMemoryInvoices,
+          entity: order,
+          order,
+          draft,
+          paymentRequest: relatedReq,
+          triggerEvent: order.paymentMethod === "cod" ? "cod_confirmed" : "order_confirmed",
+          paymentStatusBadge: badge,
+          verifiedAmountReceived: summary.paidAmount,
+          currentAmountDue: summary.remainingBalanceAmount,
+          remainingBalanceAmount: summary.remainingBalanceAmount,
+          submittedTrxId: order.trxId || relatedReq?.submittedTrxId,
+          submittedProviderName: order.senderBankName || relatedReq?.selectedInstitutionName,
+          paymentMethodLabel:
+            order.paymentMethod === "cod" ? "Cash on Delivery (COD)" : "DSLink Pay",
+        });
+        invoiceRecord = issued.invoiceRecord;
+        revisionRecord = issued.revisionRecord;
+        persistLocalStore();
+
+        const customerEmail = String(order.email || order.customerEmail || "").trim();
+        const customerMail = buildInvoiceTransactionalEmailContent({
+          eventType: "order_confirmed",
+          recipientRole: "customer",
+          revision: issued.revisionRecord,
+          order,
+          paymentRequest: relatedReq,
+        });
+        const adminMail = buildInvoiceTransactionalEmailContent({
+          eventType: "order_confirmed",
+          recipientRole: "admin",
+          revision: issued.revisionRecord,
+          order,
+          paymentRequest: relatedReq,
+        });
+
+        const emailRes = await enqueueTransactionalEmailPair({
+          eventType: "order_confirmed",
+          recordId: order.orderId,
+          requestRef: order.orderId,
+          paymentRequestId: relatedReq?.id,
+          orderId: order.orderId,
+          draftId: order.draftId,
+          customerEmail,
+          customerSubject: customerMail.subject,
+          customerHtml: customerMail.html,
+          adminSubject: adminMail.subject,
+          adminHtml: adminMail.html,
+          invoiceRevision: issued.revisionRecord,
+          pdfBuffer: issued.pdfBuffer,
+        });
+        customerJob = emailRes.customerJob;
+        adminJob = emailRes.adminJob;
+      } catch (invErr: any) {
+        recordAuditLog(
+          "admin_order_confirm_invoice_or_email_error",
+          adminEmail,
+          order.orderId,
+          { error: invErr?.message || "Admin order confirm invoice/email failed" },
+          extractClientIp(req)
+        );
+      }
+
+      recordAuditLog(
+        "admin_order_confirmed",
+        adminEmail,
+        order.orderId,
+        {
+          invoiceNumber: invoiceRecord?.invoiceNumber || order.invoiceNumber || null,
+          revision: revisionRecord?.revision ?? null,
+          paymentStatusBadge: badge,
+        },
+        extractClientIp(req)
+      );
+
+      return res.json({
+        success: true,
+        orderId: order.orderId,
+        status: order.status,
+        invoiceNumber: invoiceRecord?.invoiceNumber || order.invoiceNumber,
+        invoiceRevision: revisionRecord,
+        emailJobs: {
+          customer: customerJob,
+          admin: adminJob,
+        },
+      });
+    } catch (err: any) {
+      const errorRef = makeSafeErrorRef();
+      console.error("[DSLink Pay Admin] Order confirm failed:", {
+        errorRef,
+        message: err?.message || String(err),
+      });
+      return res.status(500).json({
+        success: false,
+        errorRef,
+        error: "Could not confirm order right now.",
+      });
     }
-
-    order.status = "Confirmed";
-    order.updatedAt = new Date().toISOString();
-    const summary = recomputeOrderPaymentSummary(order);
-    await persistOrderToSupabase(order);
-    const draft = order.draftId
-      ? inMemoryCheckoutDrafts.find((d) => d.draftId === order.draftId)
-      : undefined;
-    const relatedReq = inMemoryPaymentRequests.find((r) => r.orderId === order.orderId);
-
-    const badge: DSLinkInvoiceStatusBadge =
-      summary.remainingBalanceAmount === 0 && summary.orderTotalAmount > 0
-        ? "PAID"
-        : summary.paidAmount > 0
-        ? "PARTIALLY PAID"
-        : order.paymentMethod === "cod"
-        ? "PAYMENT DUE ON DELIVERY"
-        : "PAYMENT UNDER REVIEW / পেমেন্ট যাচাই চলছে";
-
-    const { invoiceRecord, revisionRecord, pdfBuffer } = await issueOrUpdateInvoiceRevision({
-      invoicesStore: inMemoryInvoices,
-      entity: order,
-      order,
-      draft,
-      paymentRequest: relatedReq,
-      triggerEvent: order.paymentMethod === "cod" ? "cod_confirmed" : "order_confirmed",
-      paymentStatusBadge: badge,
-      verifiedAmountReceived: summary.paidAmount,
-      currentAmountDue: summary.remainingBalanceAmount,
-      remainingBalanceAmount: summary.remainingBalanceAmount,
-      submittedTrxId: order.trxId || relatedReq?.submittedTrxId,
-      submittedProviderName: order.senderBankName || relatedReq?.selectedInstitutionName,
-      paymentMethodLabel:
-        order.paymentMethod === "cod" ? "Cash on Delivery (COD)" : "DSLink Pay",
-    });
-
-    persistLocalStore();
-
-    const customerEmail = String(order.email || order.customerEmail || "").trim();
-    const customerMail = buildInvoiceTransactionalEmailContent({
-      eventType: "order_confirmed",
-      recipientRole: "customer",
-      revision: revisionRecord,
-      order,
-      paymentRequest: relatedReq,
-    });
-    const adminMail = buildInvoiceTransactionalEmailContent({
-      eventType: "order_confirmed",
-      recipientRole: "admin",
-      revision: revisionRecord,
-      order,
-      paymentRequest: relatedReq,
-    });
-
-    const { customerJob, adminJob } = await enqueueTransactionalEmailPair({
-      eventType: "order_confirmed",
-      recordId: order.orderId,
-      requestRef: order.orderId,
-      paymentRequestId: relatedReq?.id,
-      orderId: order.orderId,
-      draftId: order.draftId,
-      customerEmail,
-      customerSubject: customerMail.subject,
-      customerHtml: customerMail.html,
-      adminSubject: adminMail.subject,
-      adminHtml: adminMail.html,
-      invoiceRevision: revisionRecord,
-      pdfBuffer,
-    });
-
-    recordAuditLog(
-      "admin_order_confirmed",
-      adminEmail,
-      order.orderId,
-      {
-        invoiceNumber: invoiceRecord.invoiceNumber,
-        revision: revisionRecord.revision,
-        paymentStatusBadge: badge,
-      },
-      extractClientIp(req)
-    );
-
-    return res.json({
-      success: true,
-      orderId: order.orderId,
-      status: order.status,
-      invoiceNumber: invoiceRecord.invoiceNumber,
-      invoiceRevision: revisionRecord,
-      emailJobs: {
-        customer: customerJob,
-        admin: adminJob,
-      },
-    });
   });
 
   app.post("/api/admin/dslink-pay/requests", rateLimitMutation(40), async (req, res) => {

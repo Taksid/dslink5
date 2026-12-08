@@ -190,9 +190,9 @@ export const DSLinkSupportChat: React.FC<DSLinkSupportChatProps> = ({
       aria-label="DSLink Customer Support Chat"
       data-testid="dslink-support-chat-drawer"
     >
-      <div className="flex h-full w-full max-w-md flex-col border-l border-slate-700/80 bg-[#070b12] text-slate-100 shadow-2xl">
+      <div className="flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col border-l border-slate-700/80 bg-[#070b12] text-slate-100 shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-800 bg-[#0b111c] px-4 py-3.5">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-800 bg-[#0b111c] px-4 pt-[max(14px,env(safe-area-inset-top,14px))] pb-3.5 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cyan-500/15 border border-cyan-400/30 text-cyan-300">
               <MessageCircle className="h-5 w-5" aria-hidden="true" />
@@ -255,10 +255,11 @@ export const DSLinkSupportChat: React.FC<DSLinkSupportChatProps> = ({
               </label>
               <input
                 type="text"
+                autoComplete="name"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder={preferBangla ? 'নাম লিখুন' : 'Your name'}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                className="w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-[16px] lg:text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
               />
             </div>
             <div>
@@ -267,10 +268,11 @@ export const DSLinkSupportChat: React.FC<DSLinkSupportChatProps> = ({
               </label>
               <input
                 type="text"
+                autoComplete="email"
                 value={customerContact}
                 onChange={(e) => setCustomerContact(e.target.value)}
                 placeholder="+880... / email"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                className="w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-[16px] lg:text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
               />
             </div>
           </div>
@@ -338,23 +340,41 @@ export const DSLinkSupportChat: React.FC<DSLinkSupportChatProps> = ({
         {/* Composer */}
         <form
           onSubmit={handleSend}
-          className="border-t border-slate-800 bg-[#0b111c] p-3 flex items-end gap-2"
+          className="border-t border-slate-800 bg-[#0b111c] px-3 pt-2.5 pb-[max(12px,env(safe-area-inset-bottom,12px))] flex items-end gap-2 shrink-0"
         >
           <textarea
-            rows={2}
+            rows={1}
+            inputMode="text"
+            enterKeyHint="send"
+            autoCapitalize="sentences"
+            autoCorrect="on"
+            spellCheck={true}
+            dir="auto"
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onFocus={() => {
+              setTimeout(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), 150);
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (input.trim() && !sending) {
+                  void handleSend(e as unknown as React.FormEvent);
+                }
+              }
+            }}
             placeholder={
               preferBangla
                 ? 'আপনার মেসেজ লিখুন...'
                 : 'Write your message...'
             }
-            className="flex-1 resize-none rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+            className="flex-1 min-h-[44px] max-h-[120px] resize-none rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-[16px] lg:text-sm leading-[22px] text-white placeholder-slate-400 focus:border-cyan-400 focus:outline-none"
           />
           <button
             type="submit"
             disabled={sending || !input.trim()}
-            className="inline-flex h-11 min-w-[44px] items-center justify-center rounded-lg bg-cyan-400 px-3.5 text-sm font-bold text-slate-950 transition hover:bg-cyan-300 disabled:opacity-50 cursor-pointer"
+            className="inline-flex h-11 min-w-[44px] items-center justify-center rounded-xl bg-cyan-400 px-3.5 text-sm font-bold text-slate-950 transition hover:bg-cyan-300 disabled:opacity-50 cursor-pointer shrink-0"
             aria-label="Send message"
           >
             <Send className="h-4 w-4" />
