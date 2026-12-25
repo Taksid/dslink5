@@ -806,7 +806,7 @@ const DSLinkPayTokenView: React.FC<DSLinkPayPageProps> = ({ token, onNavigate })
 
   const resolvedBanglaQrUrl = useMemo(() => {
     const raw = String(paymentRequest?.merchant?.banglaQrImageUrl || '').trim();
-    if (!raw || raw.includes('i.ibb.co')) return EXACT_BANGLA_QR_IMAGE_URL;
+    if (!raw) return EXACT_BANGLA_QR_IMAGE_URL;
     return raw;
   }, [paymentRequest?.merchant?.banglaQrImageUrl]);
 
@@ -816,7 +816,8 @@ const DSLinkPayTokenView: React.FC<DSLinkPayPageProps> = ({ token, onNavigate })
   }, [resolvedBanglaQrUrl]);
 
   const handleQrImageError = useCallback(() => {
-    setQrImgSrc((prev) => (prev === EXACT_BANGLA_QR_IMAGE_URL ? prev : EXACT_BANGLA_QR_IMAGE_URL));
+    const fallbackUrl = '/assets/payments/bangla-qr-merchant.jpg';
+    setQrImgSrc((prev) => (prev === fallbackUrl ? prev : fallbackUrl));
   }, []);
 
   const handleDownloadBanglaQr = useCallback(async () => {

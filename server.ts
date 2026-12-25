@@ -9,6 +9,7 @@ import {
   fetchCustomerOrdersFromSupabase,
   fetchOrderFromSupabase,
   fetchOrdersFromSupabase,
+  fetchPayAdminAuthRecordFromSupabase,
   fetchPaymentProofByIdFromSupabase,
   fetchPaymentRequestByIdFromSupabase,
   fetchPaymentRequestByTokenFromSupabase,
@@ -23,6 +24,7 @@ import {
   isSupabaseServerConfigured,
   persistCheckoutDraftToSupabase,
   persistOrderToSupabase,
+  persistPayAdminAuthRecordToSupabase,
   persistPaymentAuditLogToSupabase,
   persistPaymentProofToSupabase,
   persistPaymentRequestToSupabase,
@@ -33,6 +35,7 @@ import {
   verifySupabaseBearerAdmin,
   verifySupabaseBearerUser,
 } from "./src/lib/supabaseServer";
+import { upstashRedis } from "./src/lib/upstashRedisServer";
 import fs from "fs";
 import os from "os";
 import crypto from "crypto";
@@ -621,7 +624,12 @@ function parseAndValidatePaymentProofUpload(input: any):
   };
 }
 
-let manualPayAdminPasswordRecord: { salt: string; hash: string } | null = null;
+let manualPayAdminPasswordRecord: {
+  salt: string;
+  hash: string;
+  sessionSecret?: string;
+  updatedAt?: string;
+} | null = null;
 
 interface CheckoutConfirmationRecord {
   ref: string;
@@ -1326,6 +1334,13 @@ const loadLocalStore = () => {
       manualPayAdminPasswordRecord = {
         salt: parsed.manualPayAdminPasswordRecord.salt,
         hash: parsed.manualPayAdminPasswordRecord.hash,
+        ...(typeof parsed.manualPayAdminPasswordRecord.sessionSecret === "string" &&
+        parsed.manualPayAdminPasswordRecord.sessionSecret
+          ? { sessionSecret: parsed.manualPayAdminPasswordRecord.sessionSecret }
+          : {}),
+        ...(typeof parsed.manualPayAdminPasswordRecord.updatedAt === "string"
+          ? { updatedAt: parsed.manualPayAdminPasswordRecord.updatedAt }
+          : {}),
       };
     }
     if (parsed?.knowledgeBasePublished && typeof parsed.knowledgeBasePublished === "object") {
@@ -8444,7 +8459,7 @@ async function startServer() {
     res.setHeader("Cache-Control", "no-store, private");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     const token = String(req.params.token || "").trim();
-    if (!PAY_TOKEN_REGEX.test(token)) {
+    if (!token || token.startsWith("__sys_") || !PAY_TOKEN_REGEX.test(token)) {
       return res.status(404).json({ success: false, error: DSLINK_PAY_MESSAGES_BN.linkUnavailable });
     }
     const reqRec = await hydratePaymentRequestByToken(token);
@@ -8466,7 +8481,7 @@ async function startServer() {
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     try {
       const token = String(req.params.token || "").trim();
-      if (!PAY_TOKEN_REGEX.test(token)) {
+      if (!token || token.startsWith("__sys_") || !PAY_TOKEN_REGEX.test(token)) {
         return res.status(404).json({ success: false, error: "Invalid payment link." });
       }
       const reqRec = await hydratePaymentRequestByToken(token);
@@ -9447,15 +9462,197 @@ async function startServer() {
   // ============================================================================
   // Manual Payment Link Admin Portal APIs (/pay Admin Login + Link Management)
   // ============================================================================
-  const PAY_ADMIN_SESSION_SECRET =
-    process.env.SESSION_SECRET ||
-    process.env.ADMIN_API_SECRET ||
-    crypto.randomBytes(32).toString("hex");
+  const PAY_ADMIN_COOKIE_NAME = "dslink_pay_admin_session";
+  const PAY_ADMIN_REDIS_AUTH_KEY = "dslink:pay_admin:auth_record";
+  const PAY_ADMIN_SESSION_TTL_SEC = 12 * 60 * 60;
+  const EPHEMERAL_PAY_ADMIN_SESSION_SECRET = crypto.randomBytes(32).toString("hex");
 
   const getConfiguredPayAdminPassword = (): string =>
     String(process.env.DSLINK_PAY_ADMIN_PASSWORD || "").trim();
 
   const isPayAdminConfiguredViaEnv = (): boolean => getConfiguredPayAdminPassword().length > 0;
+
+  const getPayAdminSessionSecret = (): string => {
+    const explicitSecret = String(
+      process.env.SESSION_SECRET || process.env.ADMIN_API_SECRET || ""
+    ).trim();
+    if (explicitSecret) return explicitSecret;
+
+    const envPass = getConfiguredPayAdminPassword();
+    if (envPass) {
+      return crypto
+        .createHash("sha256")
+        .update(`dslink-pay-admin-session:${envPass}`, "utf8")
+        .digest("hex");
+    }
+
+    if (manualPayAdminPasswordRecord?.sessionSecret) {
+      return manualPayAdminPasswordRecord.sessionSecret;
+    }
+
+    return EPHEMERAL_PAY_ADMIN_SESSION_SECRET;
+  };
+
+  let lastPayAdminAuthHydrateMs = 0;
+  const hydratePayAdminAuthRecord = async (force = false): Promise<void> => {
+    if (isPayAdminConfiguredViaEnv()) return;
+    if (
+      !force &&
+      manualPayAdminPasswordRecord &&
+      manualPayAdminPasswordRecord.sessionSecret &&
+      Date.now() - lastPayAdminAuthHydrateMs < 30_000
+    ) {
+      return;
+    }
+    try {
+      const fromSupabase = await fetchPayAdminAuthRecordFromSupabase();
+      if (fromSupabase && fromSupabase.salt && fromSupabase.hash) {
+        manualPayAdminPasswordRecord = {
+          salt: fromSupabase.salt,
+          hash: fromSupabase.hash,
+          ...(fromSupabase.sessionSecret ? { sessionSecret: fromSupabase.sessionSecret } : {}),
+          ...(fromSupabase.updatedAt ? { updatedAt: fromSupabase.updatedAt } : {}),
+        };
+        lastPayAdminAuthHydrateMs = Date.now();
+        persistLocalStore();
+        return;
+      }
+    } catch {
+      // ignore transient Supabase fetch errors and check Redis fallback
+    }
+    try {
+      const fromRedis = await upstashRedis.getJson<{
+        salt?: string;
+        hash?: string;
+        sessionSecret?: string;
+        updatedAt?: string;
+      }>(PAY_ADMIN_REDIS_AUTH_KEY);
+      if (fromRedis && typeof fromRedis.salt === "string" && typeof fromRedis.hash === "string") {
+        manualPayAdminPasswordRecord = {
+          salt: fromRedis.salt,
+          hash: fromRedis.hash,
+          ...(typeof fromRedis.sessionSecret === "string" && fromRedis.sessionSecret
+            ? { sessionSecret: fromRedis.sessionSecret }
+            : {}),
+          ...(typeof fromRedis.updatedAt === "string" ? { updatedAt: fromRedis.updatedAt } : {}),
+        };
+        lastPayAdminAuthHydrateMs = Date.now();
+        persistLocalStore();
+      }
+    } catch {
+      // ignore transient Redis errors
+    }
+  };
+
+  const hydrateManualPaymentLinksFromSupabase = async (): Promise<void> => {
+    try {
+      const rows = await fetchPaymentRequestsFromSupabase(300);
+      if (!Array.isArray(rows) || rows.length === 0) return;
+      for (const row of rows) {
+        if (!row || !row.id || !row.isManualPaymentLink || !row.manualLink) continue;
+        const existingIdx = inMemoryPaymentRequests.findIndex((r) => r.id === row.id);
+        if (existingIdx === -1) {
+          inMemoryPaymentRequests.push(row as ServerPaymentRequestRecord);
+        } else {
+          const existingTime = new Date(inMemoryPaymentRequests[existingIdx].updatedAt || 0).getTime();
+          const dbTime = new Date(row.updatedAt || 0).getTime();
+          if (dbTime > existingTime) {
+            inMemoryPaymentRequests[existingIdx] = row as ServerPaymentRequestRecord;
+          }
+        }
+      }
+    } catch {
+      // keep existing in-memory list on transient DB failure
+    }
+  };
+
+  const parseCookieHeader = (cookieHeader: string | undefined): Record<string, string> => {
+    const out: Record<string, string> = {};
+    if (!cookieHeader) return out;
+    for (const part of cookieHeader.split(";")) {
+      const eq = part.indexOf("=");
+      if (eq === -1) continue;
+      const key = part.slice(0, eq).trim();
+      const val = part.slice(eq + 1).trim();
+      if (!key) continue;
+      try {
+        out[key] = decodeURIComponent(val);
+      } catch {
+        out[key] = val;
+      }
+    }
+    return out;
+  };
+
+  const isLocalHttpRequest = (req: express.Request): boolean => {
+    const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+    const isHttps = req.secure || forwardedProto === "https";
+    if (isHttps) return false;
+    const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim().toLowerCase();
+    return host.startsWith("localhost") || host.startsWith("127.0.0.1") || host.startsWith("[::1]");
+  };
+
+  const setPayAdminSessionCookie = (req: express.Request, res: express.Response, token: string): void => {
+    const encoded = encodeURIComponent(token);
+    if (isLocalHttpRequest(req)) {
+      res.setHeader(
+        "Set-Cookie",
+        `${PAY_ADMIN_COOKIE_NAME}=${encoded}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${PAY_ADMIN_SESSION_TTL_SEC}`
+      );
+      return;
+    }
+    res.setHeader(
+      "Set-Cookie",
+      `${PAY_ADMIN_COOKIE_NAME}=${encoded}; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=${PAY_ADMIN_SESSION_TTL_SEC}`
+    );
+  };
+
+  const clearPayAdminSessionCookie = (req: express.Request, res: express.Response): void => {
+    if (isLocalHttpRequest(req)) {
+      res.setHeader(
+        "Set-Cookie",
+        `${PAY_ADMIN_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`
+      );
+      return;
+    }
+    res.setHeader(
+      "Set-Cookie",
+      `${PAY_ADMIN_COOKIE_NAME}=; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=0`
+    );
+  };
+
+  const verifySameOriginOrCustomHeader = (req: express.Request): boolean => {
+    const method = String(req.method || "GET").toUpperCase();
+    if (method === "GET" || method === "HEAD" || method === "OPTIONS") return true;
+    const xRequestedWith = String(req.headers["x-requested-with"] || "").trim();
+    if (xRequestedWith) return true;
+
+    const expectedHost = String(req.headers["x-forwarded-host"] || req.headers.host || "")
+      .split(",")[0]
+      .trim()
+      .toLowerCase();
+    if (!expectedHost) return false;
+
+    const originHeader = String(req.headers.origin || "").trim();
+    if (originHeader) {
+      try {
+        return new URL(originHeader).host.toLowerCase() === expectedHost;
+      } catch {
+        return false;
+      }
+    }
+
+    const refererHeader = String(req.headers.referer || "").trim();
+    if (refererHeader) {
+      try {
+        return new URL(refererHeader).host.toLowerCase() === expectedHost;
+      } catch {
+        return false;
+      }
+    }
+
+    return false;
+  };
 
   const verifyPayAdminPassword = (candidate: string): boolean => {
     const clean = String(candidate || "");
@@ -9484,11 +9681,11 @@ async function startServer() {
       JSON.stringify({
         role: "dslink_pay_admin",
         iat: Date.now(),
-        exp: Date.now() + 12 * 60 * 60 * 1000,
+        exp: Date.now() + PAY_ADMIN_SESSION_TTL_SEC * 1000,
       })
     ).toString("base64url");
     const sig = crypto
-      .createHmac("sha256", PAY_ADMIN_SESSION_SECRET)
+      .createHmac("sha256", getPayAdminSessionSecret())
       .update(payload)
       .digest("base64url");
     return `${payload}.${sig}`;
@@ -9499,7 +9696,7 @@ async function startServer() {
     const [payload, sig] = token.split(".");
     if (!payload || !sig) return false;
     const expectedSig = crypto
-      .createHmac("sha256", PAY_ADMIN_SESSION_SECRET)
+      .createHmac("sha256", getPayAdminSessionSecret())
       .update(payload)
       .digest("base64url");
     const a = Buffer.from(sig);
@@ -9525,14 +9722,30 @@ async function startServer() {
     return "";
   };
 
+  const extractPayAdminAuth = (req: express.Request): { token: string; source: "bearer" | "cookie" | "none" } => {
+    const bearer = extractPayAdminBearer(req);
+    if (bearer) return { token: bearer, source: "bearer" };
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const cookieToken = cookies[PAY_ADMIN_COOKIE_NAME] || "";
+    if (cookieToken) return { token: cookieToken, source: "cookie" };
+    return { token: "", source: "none" };
+  };
+
   const requirePayAdminAuth = (req: express.Request, res: express.Response): boolean => {
     res.setHeader("Cache-Control", "no-store, private");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
-    const token = extractPayAdminBearer(req);
+    const { token, source } = extractPayAdminAuth(req);
     if (!verifyPayAdminSessionToken(token)) {
       res.status(401).json({
         success: false,
         error: "অ্যাডমিন সেশন যাচাই হয়নি। অনুগ্রহ করে আবার লগইন করুন।",
+      });
+      return false;
+    }
+    if (source === "cookie" && !verifySameOriginOrCustomHeader(req)) {
+      res.status(403).json({
+        success: false,
+        error: "অননুমোদিত অনুরোধ ব্লক করা হয়েছে। পেজটি রিলোড করে আবার চেষ্টা করুন।",
       });
       return false;
     }
@@ -9597,12 +9810,14 @@ async function startServer() {
     };
   };
 
-  app.get("/api/pay-admin/auth/status", (req, res) => {
+  app.get("/api/pay-admin/auth/status", async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    await hydratePayAdminAuthRecord();
     const configuredViaEnv = isPayAdminConfiguredViaEnv();
     const setupRequired = !configuredViaEnv && !manualPayAdminPasswordRecord;
-    const authenticated = verifyPayAdminSessionToken(extractPayAdminBearer(req));
+    const { token } = extractPayAdminAuth(req);
+    const authenticated = verifyPayAdminSessionToken(token);
     return res.json({
       success: true,
       configuredViaEnv,
@@ -9611,9 +9826,10 @@ async function startServer() {
     });
   });
 
-  app.post("/api/pay-admin/auth/setup", rateLimitMutation(10), (req, res) => {
+  app.post("/api/pay-admin/auth/setup", rateLimitMutation(10), async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    await hydratePayAdminAuthRecord(true);
     if (isPayAdminConfiguredViaEnv() || manualPayAdminPasswordRecord) {
       return res.status(409).json({
         success: false,
@@ -9629,19 +9845,31 @@ async function startServer() {
     }
     const salt = crypto.randomBytes(16).toString("hex");
     const hash = crypto.scryptSync(password, salt, 64).toString("hex");
-    manualPayAdminPasswordRecord = { salt, hash };
+    const sessionSecret = crypto.randomBytes(32).toString("hex");
+    const updatedAt = new Date().toISOString();
+    manualPayAdminPasswordRecord = { salt, hash, sessionSecret, updatedAt };
+    lastPayAdminAuthHydrateMs = Date.now();
     persistLocalStore();
+
+    await Promise.allSettled([
+      persistPayAdminAuthRecordToSupabase(manualPayAdminPasswordRecord),
+      upstashRedis.setJson(PAY_ADMIN_REDIS_AUTH_KEY, manualPayAdminPasswordRecord, 0),
+    ]);
+
     const token = issuePayAdminSessionToken();
+    setPayAdminSessionCookie(req, res, token);
     recordAuditLog("dslink_pay_admin_setup", "pay_admin", "pay_portal", {}, extractClientIp(req));
     return res.status(201).json({
       success: true,
+      authenticated: true,
       token,
     });
   });
 
-  app.post("/api/pay-admin/auth/login", rateLimitMutation(15), (req, res) => {
+  app.post("/api/pay-admin/auth/login", rateLimitMutation(15), async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    await hydratePayAdminAuthRecord();
     if (!isPayAdminConfiguredViaEnv() && !manualPayAdminPasswordRecord) {
       return res.status(409).json({
         success: false,
@@ -9664,15 +9892,26 @@ async function startServer() {
       });
     }
     const token = issuePayAdminSessionToken();
+    setPayAdminSessionCookie(req, res, token);
     recordAuditLog("dslink_pay_admin_login_ok", "pay_admin", "pay_portal", {}, extractClientIp(req));
     return res.json({
       success: true,
+      authenticated: true,
       token,
     });
   });
 
-  app.get("/api/pay-admin/links", (req, res) => {
+  app.post("/api/pay-admin/auth/logout", (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    clearPayAdminSessionCookie(req, res);
+    return res.json({ success: true });
+  });
+
+  app.get("/api/pay-admin/links", async (req, res) => {
+    await hydratePayAdminAuthRecord();
     if (!requirePayAdminAuth(req, res)) return;
+    await hydrateManualPaymentLinksFromSupabase();
     const links = inMemoryPaymentRequests
       .filter((r) => Boolean(r.isManualPaymentLink && r.manualLink))
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -9684,7 +9923,9 @@ async function startServer() {
   });
 
   app.post("/api/pay-admin/links", rateLimitMutation(30), async (req, res) => {
+    await hydratePayAdminAuthRecord();
     if (!requirePayAdminAuth(req, res)) return;
+    await hydrateManualPaymentLinksFromSupabase();
 
     const body = req.body || {};
     const validCategories: ManualPaymentCategory[] = ["Top-up", "Sales", "Paid Support"];
@@ -9811,7 +10052,9 @@ async function startServer() {
   });
 
   app.post("/api/pay-admin/links/:id/cancel", rateLimitMutation(20), async (req, res) => {
+    await hydratePayAdminAuthRecord();
     if (!requirePayAdminAuth(req, res)) return;
+    await hydrateManualPaymentLinksFromSupabase();
     const id = String(req.params.id || "").trim();
     const reqRec = inMemoryPaymentRequests.find(
       (r) => r.isManualPaymentLink && r.manualLink && (r.id === id || r.token === id)
@@ -9846,7 +10089,9 @@ async function startServer() {
   });
 
   app.post("/api/pay-admin/links/:id/mark-paid", rateLimitMutation(20), async (req, res) => {
+    await hydratePayAdminAuthRecord();
     if (!requirePayAdminAuth(req, res)) return;
+    await hydrateManualPaymentLinksFromSupabase();
     const id = String(req.params.id || "").trim();
     const reqRec = inMemoryPaymentRequests.find(
       (r) => r.isManualPaymentLink && r.manualLink && (r.id === id || r.token === id)
@@ -9903,7 +10148,9 @@ async function startServer() {
   });
 
   app.get("/api/pay-admin/links/:id/invoice.pdf", async (req, res) => {
+    await hydratePayAdminAuthRecord();
     if (!requirePayAdminAuth(req, res)) return;
+    await hydrateManualPaymentLinksFromSupabase();
     const id = String(req.params.id || "").trim();
     const reqRec = inMemoryPaymentRequests.find(
       (r) => r.isManualPaymentLink && r.manualLink && (r.id === id || r.token === id)

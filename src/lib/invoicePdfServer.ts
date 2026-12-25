@@ -37,11 +37,19 @@ export const TRANSACTIONAL_ADMIN_EMAIL = 'taksidwalid150@gmail.com';
 
 const PRIVATE_INVOICE_DIR = path.join(os.tmpdir(), 'dslink-invoices');
 
+function resolveInvoiceFontPath(filename: string): string {
+  const bundled = path.join(process.cwd(), 'server', 'fonts', filename);
+  if (fs.existsSync(bundled)) return bundled;
+  const altBundled = path.join(process.cwd(), '..', 'server', 'fonts', filename);
+  if (fs.existsSync(altBundled)) return altBundled;
+  return `/usr/share/fonts/truetype/noto/${filename}`;
+}
+
 const FONT_PATHS = {
-  latinRegular: '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
-  latinBold: '/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf',
-  bengaliRegular: '/usr/share/fonts/truetype/noto/NotoSansBengali-Regular.ttf',
-  bengaliBold: '/usr/share/fonts/truetype/noto/NotoSansBengali-Bold.ttf',
+  latinRegular: resolveInvoiceFontPath('NotoSans-Regular.ttf'),
+  latinBold: resolveInvoiceFontPath('NotoSans-Bold.ttf'),
+  bengaliRegular: resolveInvoiceFontPath('NotoSansBengali-Regular.ttf'),
+  bengaliBold: resolveInvoiceFontPath('NotoSansBengali-Bold.ttf'),
 };
 
 function ensureInvoiceStorageDir(): string {
@@ -174,9 +182,10 @@ function drawBilingualLine(
     return;
   }
 
-  // Render multi-segment mixed line using PDFKit's continued:true
-  segments.forEach((seg, idx) => {
-    const isLast = idx === segments.length - 1;
+  // Render multi-segment mixed line with explicit X positions (avoids PDFKit continued:true overlap)
+  const safeWidth = opts.width || 500;
+  let totalWidth = 0;
+  const measured = segments.map((seg) => {
     const fontName = seg.isBengali
       ? bold
         ? 'NotoSansBengali-Bold'
@@ -184,19 +193,44 @@ function drawBilingualLine(
       : bold
       ? 'NotoSans-Bold'
       : 'NotoSans-Regular';
-    doc.font(fontName);
-    if (idx === 0) {
-      doc.text(seg.text, x, y, {
-        width: opts.width,
-        align: opts.align || 'left',
-        continued: !isLast,
-      });
-    } else {
-      doc.text(seg.text, {
-        continued: !isLast,
-      });
-    }
+    doc.font(fontName).fontSize(fontSize);
+    const w = doc.widthOfString(seg.text);
+    totalWidth += w;
+    return { text: seg.text, fontName, width: w };
   });
+
+  if (totalWidth <= safeWidth || measured.length <= 1) {
+    let cursorX = x;
+    if (opts.align === 'right') cursorX = x + Math.max(0, safeWidth - totalWidth);
+    else if (opts.align === 'center') cursorX = x + Math.max(0, (safeWidth - totalWidth) / 2);
+    for (const part of measured) {
+      doc.font(part.fontName).fontSize(fontSize).fillColor(color);
+      doc.text(part.text, cursorX, y, { lineBreak: false });
+      cursorX += part.width;
+    }
+    doc.y = y + fontSize * 1.4;
+    return;
+  }
+
+  // Multi-line fallback: wrap cleanly without continued:true overlap
+  let cursorX = x;
+  let cursorY = y;
+  const lineH = fontSize * 1.4;
+  for (const part of measured) {
+    const tokens = part.text.split(/(\s+)/).filter(Boolean);
+    doc.font(part.fontName).fontSize(fontSize).fillColor(color);
+    for (const tok of tokens) {
+      const tw = doc.widthOfString(tok);
+      if (cursorX > x && cursorX + tw > x + safeWidth) {
+        cursorX = x;
+        cursorY += lineH;
+        if (!tok.trim()) continue;
+      }
+      doc.text(tok, cursorX, cursorY, { lineBreak: false });
+      cursorX += tw;
+    }
+  }
+  doc.y = cursorY + lineH;
 }
 
 function getStatusBadgeTheme(badge: string): {

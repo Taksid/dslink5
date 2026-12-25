@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
+  Download,
   ExternalLink,
   FileDown,
   Link2,
@@ -13,9 +15,14 @@ import {
   MessageSquare,
   Plus,
   RefreshCw,
+  RotateCcw,
+  Search,
   ShieldCheck,
+  Wallet,
+  X,
   XCircle,
 } from 'lucide-react';
+import { DSLinkLogo } from './DSLinkLogo';
 
 export type ManualPaymentCategory = 'Top-up' | 'Sales' | 'Paid Support';
 
@@ -87,8 +94,9 @@ const statusBadgeMeta = (status: string) => {
 };
 
 export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) {
-  // Keep admin session token strictly in React memory (never localStorage/sessionStorage)
+  // Keep any Bearer token strictly in React memory; server also maintains an HttpOnly session cookie
   const [authToken, setAuthToken] = useState<string>('');
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [setupRequired, setSetupRequired] = useState(false);
   const [configuredViaEnv, setConfiguredViaEnv] = useState(false);
@@ -98,9 +106,13 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  // Links list & form toggle
+  // Links list, search/filters & form toggle
   const [links, setLinks] = useState<ManualPaymentLinkRecord[]>([]);
   const [loadingLinks, setLoadingLinks] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'under_review' | 'paid' | 'cancelled' | 'expired'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | ManualPaymentCategory>('all');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'amount_desc' | 'amount_asc'>('newest');
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [lastCreatedLink, setLastCreatedLink] = useState<ManualPaymentLinkRecord | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -123,6 +135,16 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
   const creatingRef = useRef(false);
   const formIdempotencyRef = useRef<string>('');
 
+  const buildAuthHeaders = (tokenOverride?: string, includeJson = false): Record<string, string> => {
+    const activeToken = tokenOverride !== undefined ? tokenOverride : authToken;
+    const headers: Record<string, string> = {
+      'X-Requested-With': 'XMLHttpRequest',
+    };
+    if (includeJson) headers['Content-Type'] = 'application/json';
+    if (activeToken) headers.Authorization = `Bearer ${activeToken}`;
+    return headers;
+  };
+
   const resetIdempotencyKey = () => {
     formIdempotencyRef.current = `mp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   };
@@ -135,11 +157,17 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
     let active = true;
     const checkStatus = async () => {
       try {
-        const res = await fetch('/api/pay-admin/auth/status', { cache: 'no-store' });
+        const res = await fetch('/api/pay-admin/auth/status', {
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
         const data = await res.json().catch(() => ({}));
         if (!active) return;
         setSetupRequired(Boolean(data?.setupRequired));
         setConfiguredViaEnv(Boolean(data?.configuredViaEnv));
+        if (data?.authenticated) {
+          setIsAuthenticated(true);
+        }
       } catch {
         // ignore transient errors
       } finally {
@@ -152,17 +180,18 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
     };
   }, []);
 
-  const fetchLinks = async (tokenToUse: string) => {
-    if (!tokenToUse) return;
+  const fetchLinks = async (tokenOverride?: string) => {
     setLoadingLinks(true);
     try {
       const res = await fetch('/api/pay-admin/links', {
-        headers: { Authorization: `Bearer ${tokenToUse}` },
+        headers: buildAuthHeaders(tokenOverride),
+        credentials: 'same-origin',
         cache: 'no-store',
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) {
         setAuthToken('');
+        setIsAuthenticated(false);
         setAuthError('আপনার সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।');
         return;
       }
@@ -177,10 +206,10 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
   };
 
   useEffect(() => {
-    if (authToken) {
+    if (isAuthenticated || authToken) {
       fetchLinks(authToken);
     }
-  }, [authToken]);
+  }, [isAuthenticated, authToken]);
 
   const handleCopyText = async (key: string, value: string) => {
     try {
@@ -218,18 +247,23 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
       const endpoint = setupRequired ? '/api/pay-admin/auth/setup' : '/api/pay-admin/auth/login';
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'same-origin',
         body: JSON.stringify({ password }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.token) {
+      if (!res.ok || (!data?.token && !data?.authenticated)) {
         if (data?.setupRequired) {
           setSetupRequired(true);
         }
         setAuthError(data?.error || 'লগইন সফল হয়নি। সঠিক পাসওয়ার্ড দিন।');
         return;
       }
-      setAuthToken(String(data.token));
+      if (data?.token) setAuthToken(String(data.token));
+      setIsAuthenticated(true);
       setSetupRequired(false);
       setPassword('');
       setConfirmPassword('');
@@ -266,7 +300,7 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
 
   const handleCreatePaymentLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (creatingRef.current || creating || !authToken) return;
+    if (creatingRef.current || creating || (!isAuthenticated && !authToken)) return;
     setCreateError(null);
     setPortalNotice(null);
 
@@ -283,10 +317,8 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
     try {
       const res = await fetch('/api/pay-admin/links', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
+        headers: buildAuthHeaders(authToken, true),
+        credentials: 'same-origin',
         body: JSON.stringify({
           paymentCategory,
           customerName: customerName.trim(),
@@ -302,6 +334,7 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) {
         setAuthToken('');
+        setIsAuthenticated(false);
         setAuthError('অ্যাডমিন সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।');
         return;
       }
@@ -344,15 +377,17 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
   };
 
   const handleDownloadInvoicePdf = async (link: ManualPaymentLinkRecord) => {
-    if (!authToken) return;
+    if (!isAuthenticated && !authToken) return;
     setActionBusyId(`pdf:${link.id}`);
     setPortalNotice(null);
     try {
       const res = await fetch(`/api/pay-admin/links/${encodeURIComponent(link.id)}/invoice.pdf`, {
-        headers: { Authorization: `Bearer ${authToken}` },
+        headers: buildAuthHeaders(authToken),
+        credentials: 'same-origin',
       });
       if (res.status === 401) {
         setAuthToken('');
+        setIsAuthenticated(false);
         setAuthError('অ্যাডমিন সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।');
         return;
       }
@@ -377,21 +412,20 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
   };
 
   const handleCancelLink = async (link: ManualPaymentLinkRecord) => {
-    if (!authToken) return;
+    if (!isAuthenticated && !authToken) return;
     setActionBusyId(`cancel:${link.id}`);
     setPortalNotice(null);
     try {
       const res = await fetch(`/api/pay-admin/links/${encodeURIComponent(link.id)}/cancel`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
+        headers: buildAuthHeaders(authToken, true),
+        credentials: 'same-origin',
         body: JSON.stringify({ reason: 'Cancelled by admin from /pay portal' }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) {
         setAuthToken('');
+        setIsAuthenticated(false);
         setAuthError('অ্যাডমিন সেশনের মেয়াদ শেষ হয়েছে। আবার লগইন করুন।');
         return;
       }
@@ -410,21 +444,20 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
   };
 
   const handleMarkPaid = async (link: ManualPaymentLinkRecord) => {
-    if (!authToken) return;
+    if (!isAuthenticated && !authToken) return;
     setActionBusyId(`paid:${link.id}`);
     setPortalNotice(null);
     try {
       const res = await fetch(`/api/pay-admin/links/${encodeURIComponent(link.id)}/mark-paid`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
+        headers: buildAuthHeaders(authToken, true),
+        credentials: 'same-origin',
         body: JSON.stringify({ note: 'Verified & marked Paid by DSLink Pay Admin' }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) {
         setAuthToken('');
+        setIsAuthenticated(false);
         setAuthError('অ্যাডমিন সেশনের মেয়াদ শেষ হয়েছে। আবার লগইন করুন।');
         return;
       }
@@ -453,6 +486,160 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
     }
   };
 
+  const normalizeStatusGroup = (rawStatus: string): 'pending' | 'under_review' | 'paid' | 'cancelled' | 'expired' => {
+    if (rawStatus === 'paid') return 'paid';
+    if (rawStatus === 'under_review') return 'under_review';
+    if (rawStatus === 'cancelled' || rawStatus === 'revoked') return 'cancelled';
+    if (rawStatus === 'expired') return 'expired';
+    return 'pending';
+  };
+
+  const stats = useMemo(() => {
+    const out = {
+      totalCount: links.length,
+      totalAmount: 0,
+      paidCount: 0,
+      paidAmount: 0,
+      reviewCount: 0,
+      reviewAmount: 0,
+      unpaidCount: 0,
+      unpaidAmount: 0,
+      cancelledCount: 0,
+      expiredCount: 0,
+    };
+    for (const item of links) {
+      const amt = Number(item.amountBdt) || 0;
+      const group = normalizeStatusGroup(item.status);
+      out.totalAmount += amt;
+      if (group === 'paid') {
+        out.paidCount += 1;
+        out.paidAmount += amt;
+      } else if (group === 'under_review') {
+        out.reviewCount += 1;
+        out.reviewAmount += amt;
+      } else if (group === 'pending') {
+        out.unpaidCount += 1;
+        out.unpaidAmount += amt;
+      } else if (group === 'cancelled') {
+        out.cancelledCount += 1;
+      } else if (group === 'expired') {
+        out.expiredCount += 1;
+      }
+    }
+    return out;
+  }, [links]);
+
+  const filteredLinks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = links.filter((item) => {
+      if (statusFilter !== 'all' && normalizeStatusGroup(item.status) !== statusFilter) {
+        return false;
+      }
+      if (categoryFilter !== 'all' && item.paymentCategory !== categoryFilter) {
+        return false;
+      }
+      if (q) {
+        const haystack = [
+          item.invoiceNumber,
+          item.requestRef,
+          item.customerName,
+          item.customerEmail,
+          item.whatsappNumber,
+          item.kitNumber,
+          item.paymentCategory,
+          item.paymentPurpose,
+          item.address,
+          item.submittedTrxId,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'oldest') {
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      }
+      if (sortBy === 'amount_desc') {
+        return (Number(b.amountBdt) || 0) - (Number(a.amountBdt) || 0);
+      }
+      if (sortBy === 'amount_asc') {
+        return (Number(a.amountBdt) || 0) - (Number(b.amountBdt) || 0);
+      }
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [links, searchQuery, statusFilter, categoryFilter, sortBy]);
+
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    statusFilter !== 'all' ||
+    categoryFilter !== 'all' ||
+    sortBy !== 'newest';
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
+    setCategoryFilter('all');
+    setSortBy('newest');
+  };
+
+  const escapeCsvCell = (raw: unknown): string => {
+    let val = String(raw ?? '');
+    if (/^[=+\-@\t\r]/.test(val)) {
+      val = `'${val}`;
+    }
+    return `"${val.replace(/"/g, '""')}"`;
+  };
+
+  const handleExportCsv = () => {
+    if (filteredLinks.length === 0) return;
+    const headers = [
+      'Invoice Number',
+      'Status',
+      'Category',
+      'Customer Name',
+      'Email',
+      'WhatsApp',
+      'KIT Number',
+      'Amount (BDT)',
+      'Purpose',
+      'Submitted TrxID',
+      'Created At',
+      'Payment URL',
+    ];
+    const rows = filteredLinks.map((item) =>
+      [
+        item.invoiceNumber,
+        item.status,
+        item.paymentCategory,
+        item.customerName,
+        item.customerEmail,
+        item.whatsappNumber,
+        item.kitNumber,
+        Math.round(Number(item.amountBdt) || 0),
+        item.paymentPurpose,
+        item.submittedTrxId,
+        item.createdAt,
+        item.paymentUrl,
+      ]
+        .map(escapeCsvCell)
+        .join(',')
+    );
+    const csv = '\uFEFF' + [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dslink-pay-links-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+
   // Loading initial auth config
   if (authChecking) {
     return (
@@ -466,7 +653,7 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
   }
 
   // Unauthenticated view: Admin Login (or first-run password setup if env unset)
-  if (!authToken) {
+  if (!isAuthenticated && !authToken) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col">
         <header className="bg-white border-b border-slate-200 px-4 py-3">
@@ -481,14 +668,12 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
               }}
               className="flex items-center gap-2 text-slate-900 font-bold text-base"
             >
-              <img
-                src="/assets/dslink-logo-trimmed.png"
-                alt="DevSpark Link"
-                className="h-8 w-auto object-contain"
+              <DSLinkLogo
+                variant="compact"
+                label="DSLink Pay Admin"
+                theme="light"
+                size="sm"
               />
-              <span className="text-xs font-semibold text-sky-700 border-l border-slate-300 pl-2">
-                DSLink Pay Admin
-              </span>
             </a>
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
               <Lock className="w-3.5 h-3.5 text-sky-600" />
@@ -616,10 +801,11 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
               }}
               className="flex items-center"
             >
-              <img
-                src="/assets/dslink-logo-trimmed.png"
-                alt="DevSpark Link"
-                className="h-8 w-auto object-contain"
+              <DSLinkLogo
+                variant="compact"
+                label="DSLink Pay"
+                theme="light"
+                size="sm"
               />
             </a>
             <div className="border-l border-slate-200 pl-3">
@@ -652,8 +838,18 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
             </button>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                try {
+                  await fetch('/api/pay-admin/auth/logout', {
+                    method: 'POST',
+                    headers: buildAuthHeaders(authToken),
+                    credentials: 'same-origin',
+                  });
+                } catch {
+                  // ignore network error on logout
+                }
                 setAuthToken('');
+                setIsAuthenticated(false);
                 setLinks([]);
                 setLastCreatedLink(null);
                 setShowCreateForm(false);
@@ -1062,28 +1258,240 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
           </section>
         )}
 
+        {/* Summary KPI Stats Strip */}
+        <section aria-label="Payment links summary" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => setStatusFilter('all')}
+            className={`text-left rounded-2xl border p-4 bg-white transition cursor-pointer ${
+              statusFilter === 'all'
+                ? 'border-sky-500 ring-2 ring-sky-500/15'
+                : 'border-slate-200 hover:border-slate-300'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500">
+              <span>মোট লিংক</span>
+              <Wallet className="w-4 h-4 text-sky-600" />
+            </div>
+            <div className="mt-2 text-2xl font-mono font-extrabold text-slate-900 tabular-nums">
+              {stats.totalCount}
+            </div>
+            <div className="mt-0.5 text-xs font-mono font-semibold text-slate-600 tabular-nums">
+              {formatBdt(stats.totalAmount)}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusFilter('paid')}
+            className={`text-left rounded-2xl border p-4 bg-white transition cursor-pointer ${
+              statusFilter === 'paid'
+                ? 'border-emerald-500 ring-2 ring-emerald-500/15'
+                : 'border-slate-200 hover:border-emerald-200'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-emerald-700">
+              <span>Paid / সংগৃহীত</span>
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            </div>
+            <div className="mt-2 text-2xl font-mono font-extrabold text-emerald-800 tabular-nums">
+              {stats.paidCount}
+            </div>
+            <div className="mt-0.5 text-xs font-mono font-semibold text-emerald-700 tabular-nums">
+              {formatBdt(stats.paidAmount)}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusFilter('under_review')}
+            className={`text-left rounded-2xl border p-4 bg-white transition cursor-pointer ${
+              statusFilter === 'under_review'
+                ? 'border-amber-500 ring-2 ring-amber-500/15'
+                : 'border-slate-200 hover:border-amber-200'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-amber-800">
+              <span>Under Review</span>
+              <Clock className="w-4 h-4 text-amber-600" />
+            </div>
+            <div className="mt-2 text-2xl font-mono font-extrabold text-amber-900 tabular-nums">
+              {stats.reviewCount}
+            </div>
+            <div className="mt-0.5 text-xs font-mono font-semibold text-amber-700 tabular-nums">
+              {formatBdt(stats.reviewAmount)}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusFilter('pending')}
+            className={`text-left rounded-2xl border p-4 bg-white transition cursor-pointer ${
+              statusFilter === 'pending'
+                ? 'border-sky-500 ring-2 ring-sky-500/15'
+                : 'border-slate-200 hover:border-sky-200'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-sky-800">
+              <span>Unpaid / অপেক্ষমাণ</span>
+              <Link2 className="w-4 h-4 text-sky-600" />
+            </div>
+            <div className="mt-2 text-2xl font-mono font-extrabold text-sky-900 tabular-nums">
+              {stats.unpaidCount}
+            </div>
+            <div className="mt-0.5 text-xs font-mono font-semibold text-sky-700 tabular-nums">
+              {formatBdt(stats.unpaidAmount)}
+            </div>
+          </button>
+        </section>
+
         {/* Saved Manual Payment Links List */}
-        <section className="space-y-3">
+        <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                তৈরিকৃত পেমেন্ট লিংক ({links.length})
+                তৈরিকৃত পেমেন্ট লিংক ({filteredLinks.length}
+                {filteredLinks.length !== links.length ? ` / ${links.length}` : ''})
               </h2>
               <p className="text-xs text-slate-500">
                 লিংক, PDF ইনভয়েস এবং WhatsApp মেসেজ এখান থেকে কপি বা ডাউনলোড করে ম্যানুয়ালি শেয়ার করুন।
               </p>
             </div>
-            {!showCreateForm && (
-              <button
-                type="button"
-                onClick={() => setShowCreateForm(true)}
-                className="min-h-[38px] px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>নতুন লিংক যোগ করুন</span>
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {filteredLinks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="min-h-[38px] px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export CSV</span>
+                </button>
+              )}
+              {!showCreateForm && (
+                <button
+                  type="button"
+                  onClick={() => setShowCreateForm(true)}
+                  className="min-h-[38px] px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>নতুন লিংক যোগ করুন</span>
+                </button>
+              )}
+            </div>
           </div>
+
+          {/* Search, Status Filter Chips & Category/Sort Bar */}
+          {links.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-3 shadow-xs">
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="ইনভয়েস, নাম, ইমেইল, WhatsApp, KIT বা TrxID দিয়ে খুঁজুন..."
+                    aria-label="Search payment links"
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50/60 focus:bg-white pl-9 pr-8 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap sm:flex-nowrap gap-2 shrink-0">
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) =>
+                      setCategoryFilter(e.target.value as 'all' | ManualPaymentCategory)
+                    }
+                    aria-label="Filter by category"
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                  >
+                    <option value="all">সব ধরন</option>
+                    {CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={sortBy}
+                    onChange={(e) =>
+                      setSortBy(
+                        e.target.value as 'newest' | 'oldest' | 'amount_desc' | 'amount_asc'
+                      )
+                    }
+                    aria-label="Sort payment links"
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                  >
+                    <option value="newest">সর্বশেষ আগে</option>
+                    <option value="oldest">পুরোনো আগে</option>
+                    <option value="amount_desc">বেশি টাকা আগে</option>
+                    <option value="amount_asc">কম টাকা আগে</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: 'সব', count: stats.totalCount },
+                      { id: 'pending', label: 'Unpaid', count: stats.unpaidCount },
+                      { id: 'under_review', label: 'Under Review', count: stats.reviewCount },
+                      { id: 'paid', label: 'Paid', count: stats.paidCount },
+                      { id: 'cancelled', label: 'Cancelled', count: stats.cancelledCount },
+                      { id: 'expired', label: 'Expired', count: stats.expiredCount },
+                    ] as const
+                  ).map((chip) => {
+                    const active = statusFilter === chip.id;
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => setStatusFilter(chip.id)}
+                        className={`px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                          active
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <span>{chip.label}</span>
+                        <span
+                          className={`font-mono text-[11px] tabular-nums ${
+                            active ? 'text-slate-300' : 'text-slate-500'
+                          }`}
+                        >
+                          {chip.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="text-xs font-semibold text-sky-700 hover:text-sky-900 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>ফিল্টার রিসেট</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {loadingLinks && links.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
@@ -1105,9 +1513,24 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
                 <span>Create Payment Link</span>
               </button>
             </div>
+          ) : filteredLinks.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center space-y-3">
+              <Search className="w-7 h-7 text-slate-400 mx-auto" />
+              <div className="text-sm font-semibold text-slate-700">
+                আপনার সার্চ বা ফিল্টারের সাথে কোনো লিংক মেলেনি
+              </div>
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>সব লিংক দেখান</span>
+              </button>
+            </div>
           ) : (
             <div className="space-y-3">
-              {links.map((item) => {
+              {filteredLinks.map((item) => {
                 const badge = statusBadgeMeta(item.status);
                 const canMarkPaid = item.status === 'pending' || item.status === 'under_review';
                 const canCancel = item.status === 'pending' || item.status === 'under_review';

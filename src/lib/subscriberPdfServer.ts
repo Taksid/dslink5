@@ -24,9 +24,17 @@ function loadPdfKitConstructor(): any {
   return mod.default || mod;
 }
 
+function resolveSubscriberFontPath(filename: string): string {
+  const bundled = path.join(process.cwd(), "server", "fonts", filename);
+  if (fs.existsSync(bundled)) return bundled;
+  const altBundled = path.join(process.cwd(), "..", "server", "fonts", filename);
+  if (fs.existsSync(altBundled)) return altBundled;
+  return `/usr/share/fonts/truetype/noto/${filename}`;
+}
+
 const FONT_PATHS = {
-  latinRegular: "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-  latinBold: "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+  latinRegular: resolveSubscriberFontPath("NotoSans-Regular.ttf"),
+  latinBold: resolveSubscriberFontPath("NotoSans-Bold.ttf"),
 };
 
 function hasEmbeddedLatinFonts(): boolean {

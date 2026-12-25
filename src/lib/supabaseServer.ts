@@ -463,14 +463,96 @@ export async function fetchPaymentRequestsFromSupabase(limit = 300): Promise<any
     const { data, error } = await client
       .from('payment_requests')
       .select('payload')
+      .not('id', 'like', '__sys_%')
       .order('created_at', { ascending: false })
       .limit(limit);
     if (error || !Array.isArray(data)) return [];
     return data
       .map((row: any) => row?.payload)
-      .filter((p: any) => p && typeof p === 'object' && p.id);
+      .filter(
+        (p: any) =>
+          p &&
+          typeof p === 'object' &&
+          p.id &&
+          !String(p.id).startsWith('__sys_')
+      );
   } catch {
     return [];
+  }
+}
+
+export const SYS_PAY_ADMIN_AUTH_ID = '__sys_pay_admin_auth__';
+
+export interface StoredPayAdminAuthRecord {
+  salt: string;
+  hash: string;
+  sessionSecret?: string;
+  updatedAt?: string;
+}
+
+export async function persistPayAdminAuthRecordToSupabase(
+  record: StoredPayAdminAuthRecord
+): Promise<SupabasePersistResult> {
+  const client = getSupabaseAdminClient();
+  if (!client) {
+    return { success: false, configured: false, error: 'Supabase not configured' };
+  }
+  const nowIso = new Date().toISOString();
+  try {
+    const { error } = await client
+      .from('payment_requests')
+      .upsert(
+        {
+          id: SYS_PAY_ADMIN_AUTH_ID,
+          token: SYS_PAY_ADMIN_AUTH_ID,
+          request_ref: 'SYSTEM_CONFIG',
+          status: 'system',
+          currency: 'BDT',
+          requested_amount: 0,
+          payload: {
+            kind: 'pay_admin_auth',
+            salt: record.salt,
+            hash: record.hash,
+            ...(record.sessionSecret ? { sessionSecret: record.sessionSecret } : {}),
+            updatedAt: record.updatedAt || nowIso,
+          },
+          updated_at: nowIso,
+        },
+        { onConflict: 'id' }
+      );
+    if (error) {
+      return { success: false, configured: true, error: error.message };
+    }
+    return { success: true, configured: true };
+  } catch (err: any) {
+    return { success: false, configured: true, error: err?.message || String(err) };
+  }
+}
+
+export async function fetchPayAdminAuthRecordFromSupabase(): Promise<StoredPayAdminAuthRecord | null> {
+  const client = getSupabaseAdminClient();
+  if (!client) return null;
+  try {
+    const { data, error } = await client
+      .from('payment_requests')
+      .select('payload')
+      .eq('id', SYS_PAY_ADMIN_AUTH_ID)
+      .maybeSingle();
+    if (error || !data?.payload) return null;
+    const p = data.payload;
+    if (typeof p.salt === 'string' && p.salt && typeof p.hash === 'string' && p.hash) {
+      return {
+        salt: p.salt,
+        hash: p.hash,
+        ...(typeof p.sessionSecret === 'string' && p.sessionSecret
+          ? { sessionSecret: p.sessionSecret }
+          : {}),
+        ...(typeof p.updatedAt === 'string' ? { updatedAt: p.updatedAt } : {}),
+      };
+    }
+    return null;
+  } catch {
+    return null;
   }
 }
 
