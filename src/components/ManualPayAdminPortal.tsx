@@ -598,46 +598,77 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
     if (filteredLinks.length === 0) return;
     const headers = [
       'Invoice Number',
+      'Request Ref',
       'Status',
       'Category',
       'Customer Name',
       'Email',
       'WhatsApp',
       'KIT Number',
+      'Address',
+      'Currency',
       'Amount (BDT)',
       'Purpose',
+      'Submitted Method',
+      'Institution / Bank',
       'Submitted TrxID',
+      'Verified At',
+      'Verified By',
+      'Cancellation Reason',
       'Created At',
+      'Updated At',
       'Payment URL',
     ];
-    const rows = filteredLinks.map((item) =>
-      [
+    let exportedTotalBdt = 0;
+    const rows = filteredLinks.map((item) => {
+      const amountRounded = Math.round(Number(item.amountBdt) || 0);
+      exportedTotalBdt += amountRounded;
+      return [
         item.invoiceNumber,
+        item.requestRef,
         item.status,
         item.paymentCategory,
         item.customerName,
         item.customerEmail,
         item.whatsappNumber,
         item.kitNumber,
-        Math.round(Number(item.amountBdt) || 0),
+        item.address,
+        item.currency || 'BDT',
+        amountRounded,
         item.paymentPurpose,
+        item.submittedMethod,
+        item.selectedInstitutionName,
         item.submittedTrxId,
+        item.verifiedAt,
+        item.verifiedBy,
+        item.cancellationReason,
         item.createdAt,
+        item.updatedAt,
         item.paymentUrl,
       ]
         .map(escapeCsvCell)
-        .join(',')
-    );
+        .join(',');
+    });
     const csv = '\uFEFF' + [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
+    const statusSlug = statusFilter === 'all' ? 'all' : statusFilter;
+    const categorySlug =
+      categoryFilter === 'all'
+        ? ''
+        : `-${categoryFilter.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    const fileName = `dslink-pay-invoices-${statusSlug}${categorySlug}-${new Date().toISOString().slice(0, 10)}.csv`;
     const a = document.createElement('a');
     a.href = url;
-    a.download = `dslink-pay-links-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = fileName;
     document.body.appendChild(a);
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setPortalNotice({
+      tone: 'ok',
+      text: `${filteredLinks.length}টি ইনভয়েস CSV ফাইলে এক্সপোর্ট হয়েছে (মোট ${formatBdt(exportedTotalBdt)})।`,
+    });
   };
 
   // Loading initial auth config
@@ -1358,16 +1389,22 @@ export function ManualPayAdminPortal({ onNavigate }: ManualPayAdminPortalProps) 
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {filteredLinks.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className="min-h-[38px] px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Export CSV</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                disabled={filteredLinks.length === 0}
+                title={
+                  filteredLinks.length === 0
+                    ? 'এক্সপোর্ট করার মতো কোনো ইনভয়েস নেই'
+                    : `${filteredLinks.length}টি ফিল্টারকৃত ইনভয়েস CSV হিসেবে ডাউনলোড করুন`
+                }
+                className="min-h-[38px] px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>
+                  Export CSV{filteredLinks.length > 0 ? ` (${filteredLinks.length})` : ''}
+                </span>
+              </button>
               {!showCreateForm && (
                 <button
                   type="button"

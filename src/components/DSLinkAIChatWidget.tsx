@@ -21,6 +21,8 @@ import {
   RotateCcw,
   ShoppingBag,
   Square,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   X,
 } from 'lucide-react';
@@ -44,13 +46,13 @@ import { useViewMode } from '../lib/viewMode';
 const SUPPORT_BROWSER_SESSION_TOKEN_KEY = 'dslink_chat_session_token_v1';
 const SUPPORT_LANG_STORAGE_KEY = 'dslink_support_lang_v1';
 
-export const AUTOMATED_SENDER_LABEL = 'Nadia from DSLink Support';
+export const AUTOMATED_SENDER_LABEL = 'DSLink AI Support Assistant';
 
 export const WELCOME_GREETING_BN =
-  'হ্যালো, আমি Nadia, DSLink Support থেকে। কীভাবে সাহায্য করতে পারি?';
+  'হ্যালো! আমি DSLink AI সাপোর্ট অ্যাসিস্ট্যান্ট। Starlink কিট, দাম, অর্ডার বা টেকনিক্যাল যেকোনো প্রশ্ন করতে পারেন।';
 
 export const WELCOME_GREETING_EN =
-  "Hello, I'm Nadia from DSLink Support. How can I help you?";
+  'Hello! I am the DSLink AI Support Assistant. Ask me anything about Starlink kits, pricing, orders, or technical help.';
 
 export const CHAT_UI_STRINGS = {
   bn: {
@@ -1390,6 +1392,11 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
+      let timedOut = false;
+      const clientSafetyTimer = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, 15000);
 
       let streamedText = '';
       let completedViaStream = false;
@@ -1666,6 +1673,26 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           applyCompletedPayload(fallbackData);
         }
       } catch (err: any) {
+        if (timedOut) {
+          setWaitingFirstToken(false);
+          updateActiveSessionMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsgId
+                ? {
+                    ...m,
+                    isStreaming: false,
+                    hasError: !m.text?.trim(),
+                    text:
+                      m.text?.trim() ||
+                      (browserLang === 'bn'
+                        ? 'উত্তর আসতে বেশি সময় লাগছে। অনুগ্রহ করে Retry করুন অথবা "Talk to human" বাটনে ক্লিক করুন।'
+                        : 'Response took longer than expected. Please tap Retry or click "Talk to human".'),
+                  }
+                : m,
+            ),
+          );
+          return;
+        }
         if (err?.name === 'AbortError' || controller.signal.aborted) {
           return;
         }
@@ -1686,6 +1713,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           ),
         );
       } finally {
+        window.clearTimeout(clientSafetyTimer);
         isStreamingRef.current = false;
         setIsStreaming(false);
         setWaitingFirstToken(false);
@@ -2652,6 +2680,46 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                     msg.id !== 'welcome-msg' &&
                     !isStaff && (
                       <div className="flex items-center gap-1.5 text-slate-400">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            fetch(
+                              `/api/support/chats/${encodeURIComponent(activeSession.id)}/feedback`,
+                              {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', ...buildAuthHeaders() },
+                                body: JSON.stringify({ resolved: true, rating: 5 }),
+                              },
+                            ).catch(() => {});
+                          }}
+                          className="min-h-[36px] px-2 rounded-lg hover:bg-emerald-500/15 hover:text-emerald-300 inline-flex items-center gap-1 text-xs transition-colors cursor-pointer"
+                          aria-label="Helpful"
+                          title={browserLang === 'bn' ? 'সমাধান হয়েছে' : 'Helpful / Resolved'}
+                        >
+                          <ThumbsUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            fetch(
+                              `/api/support/chats/${encodeURIComponent(activeSession.id)}/feedback`,
+                              {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', ...buildAuthHeaders() },
+                                body: JSON.stringify({
+                                  resolved: false,
+                                  rating: 2,
+                                  comment: msg.text.slice(0, 120),
+                                }),
+                              },
+                            ).catch(() => {});
+                          }}
+                          className="min-h-[36px] px-2 rounded-lg hover:bg-amber-500/15 hover:text-amber-300 inline-flex items-center gap-1 text-xs transition-colors cursor-pointer"
+                          aria-label="Need more help"
+                          title={browserLang === 'bn' ? 'আরও সাহায্য প্রয়োজন' : 'Need more help'}
+                        >
+                          <ThumbsDown className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleCopyMessage(msg.id, msg.text)}

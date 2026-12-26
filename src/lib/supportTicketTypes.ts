@@ -17,6 +17,15 @@ export const DSLINK_TICKET_STATUSES: readonly DSLinkSupportTicketStatus[] = [
   'Closed',
 ] as const;
 
+export type DSLinkSupportTicketPriority = 'Low' | 'Medium' | 'High' | 'Critical';
+
+export const DSLINK_TICKET_PRIORITIES: readonly DSLinkSupportTicketPriority[] = [
+  'Low',
+  'Medium',
+  'High',
+  'Critical',
+] as const;
+
 export type DSLinkSupportIssueCategory =
   | 'Technical Troubleshooting'
   | 'Payment Dispute & Verification'
@@ -24,7 +33,16 @@ export type DSLinkSupportIssueCategory =
   | 'Order & Delivery Inquiry'
   | 'Subscription & Roaming Eligibility'
   | 'Account & Billing Modification'
-  | 'Human Assistance Request';
+  | 'Human Assistance Request'
+  | 'Sales & Product Inquiry'
+  | 'Order & Delivery'
+  | 'Payment & Billing'
+  | 'Technical Support'
+  | 'Starlink Activation'
+  | 'Warranty & Replacement'
+  | 'Refund & Cancellation'
+  | 'Account Problems'
+  | 'Other Issues';
 
 export interface DSLinkSupportConversationTurn {
   id?: string;
@@ -68,9 +86,12 @@ export interface DSLinkSupportTicketRecord {
   orderId: string;
   productOrService: string;
   issueCategory: DSLinkSupportIssueCategory;
+  priority?: DSLinkSupportTicketPriority;
   issueSummary: string;
   troubleshootingPerformed: string;
   troubleshootingCompleted?: string[];
+  aiInvestigation?: string;
+  attemptedSolutions?: string[];
   relevantErrorMessages: string;
   createdAt: string;
   updatedAt: string;
@@ -85,8 +106,13 @@ export interface DSLinkSupportTicketRecord {
   staffTakeoverActive?: boolean;
   aiPaused?: boolean;
   humanHandoffRequested?: boolean;
+  humanAgentAccepted?: boolean;
+  humanAgentAcceptedAt?: string;
   staffTakeoverBy?: string;
   staffTakeoverAt?: string;
+  resolvedBy?: 'ai' | 'human';
+  csatRating?: number;
+  csatComment?: string;
   specialistWhatsappDisplay?: string;
   specialistWhatsappDigits?: string;
   secureTicketUrl: string;

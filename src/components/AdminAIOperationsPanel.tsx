@@ -17,6 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { AdminAiIntelligenceTabs } from './AdminAiIntelligenceTabs';
 import {
   ALLOWED_ORDER_STAGE_TRANSITIONS,
   type AIOpsActionAuditEntry,
@@ -130,6 +131,9 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
     | 'payments-approvals'
     | 'inventory-courier'
     | 'audit-log'
+    | 'ai-analytics'
+    | 'crm-leads'
+    | 'ai-learning'
   >('overview');
 
   // Named AI Team & Specialist WhatsApp Config state
@@ -1479,6 +1483,9 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
             { id: 'payments-approvals', label: '5. Payment Reviews & Owner Approvals' },
             { id: 'inventory-courier', label: '6. Stock Reservations & Courier Pickup' },
             { id: 'audit-log', label: '7. AI & Staff Audit Log' },
+            { id: 'ai-analytics', label: '8. AI Support Metrics' },
+            { id: 'crm-leads', label: '9. CRM Leads' },
+            { id: 'ai-learning', label: '10. AI Learning & Gaps' },
           ] as const
         ).map((tab) => (
           <button
@@ -3708,6 +3715,12 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
             </table>
           </div>
         </div>
+      )}
+
+      {(activeSubTab === 'ai-analytics' ||
+        activeSubTab === 'crm-leads' ||
+        activeSubTab === 'ai-learning') && (
+        <AdminAiIntelligenceTabs mode={activeSubTab} adminHeaders={adminHeaders} />
       )}
     </div>
   );

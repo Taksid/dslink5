@@ -20,6 +20,7 @@ import {
   type DSLinkKnowledgeBaseRecord,
 } from '../lib/knowledgeBaseConfig';
 import { PRICING_UPDATED_EVENT } from '../lib/pricingConfig';
+import { AdminKbDocumentsSection } from './AdminKbDocumentsSection';
 
 interface AdminKnowledgeBasePanelProps {
   adminHeaders: () => Record<string, string>;
@@ -634,6 +635,9 @@ export const AdminKnowledgeBasePanel: React.FC<AdminKnowledgeBasePanelProps> = (
           </ul>
         </div>
       </div>
+
+      {/* Central RAG Knowledge Base Documents CRUD & Version History */}
+      <AdminKbDocumentsSection adminHeaders={adminHeaders} />
     </div>
   );
 };

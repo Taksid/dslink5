@@ -847,6 +847,17 @@ class LiveSupportCoordinatorRuntime {
     );
   }
 
+  public listWebsiteChatThreadsForAdmin(): WebsiteChatThreadRecord[] {
+    return this.state.websiteChats
+      .filter((c) => c.status !== 'deleted')
+      .slice()
+      .sort((a, b) =>
+        String(b.lastActivityAt || b.createdAt || '').localeCompare(
+          String(a.lastActivityAt || a.createdAt || ''),
+        ),
+      );
+  }
+
   /**
    * Gets or creates an active website chat thread for an incoming customer message.
    * If the referenced conversation was already auto-archived (>= 5 minutes since last customer message),

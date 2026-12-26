@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import type express from 'express';
 import QRCode from 'qrcode';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import {
   AGENT_ROLE_METADATA,
   ALLOWED_ORDER_STAGE_TRANSITIONS,
@@ -435,25 +435,24 @@ export async function callFreeModelClaudeCompletion(params: {
         apiKey: geminiKey,
         httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
       });
-      const resp = await Promise.race([
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: wrappedCustomerContent,
-          config: {
-            systemInstruction: params.systemPrompt,
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          },
+      const resp: any = await Promise.race([
+        ai.interactions.create({
+          model: 'gemini-helium',
+          input: wrappedCustomerContent,
+          system_instruction: params.systemPrompt,
+          store: false,
+          generation_config: { thinking_level: 'minimal' } as any,
         }),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error('GEMINI_TIMEOUT')), timeoutMs),
         ),
       ]);
-      const text = String(resp?.text || '').trim();
+      const text = String(resp?.output_text || '').trim();
       if (text) {
         return {
           ok: true,
           provider: 'gemini_fallback',
-          model: 'gemini-4-hydrogen',
+          model: 'gemini-helium',
           reply: text,
         };
       }

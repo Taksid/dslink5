@@ -224,6 +224,7 @@ import {
   type DSLinkKnowledgeBaseRecord,
 } from "./src/lib/knowledgeBaseConfig";
 import { registerKnowledgeBaseAndAISupportRoutes } from "./src/lib/knowledgeBaseServer";
+import { dslinkIntelligence } from "./src/lib/dslinkSupportIntelligenceServer";
 import { registerAIOperationsSystem } from "./src/lib/aiOpsEngineServer";
 import {
   attachWifiBillingWebSocket,
@@ -1379,6 +1380,9 @@ const loadLocalStore = () => {
     ) {
       supportTicketSequenceCounter = parsed.supportTicketSequenceCounter;
     }
+    if (parsed?.dslinkIntelligenceSnapshot && typeof parsed.dslinkIntelligenceSnapshot === "object") {
+      dslinkIntelligence.hydrateSnapshot(parsed.dslinkIntelligenceSnapshot);
+    }
   } catch {
     // Ignore corrupt or unreadable temp store and keep canonical defaults
   }
@@ -1426,6 +1430,7 @@ const persistLocalStore = () => {
       knowledgeBaseDraft,
       supportTickets: inMemorySupportTickets.slice(0, 1000),
       supportTicketSequenceCounter,
+      dslinkIntelligenceSnapshot: dslinkIntelligence.exportSnapshot(),
       ...(manualPayAdminPasswordRecord ? { manualPayAdminPasswordRecord } : {}),
     };
     fs.writeFileSync(LOCAL_STORE_PATH, JSON.stringify(payload), "utf-8");

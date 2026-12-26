@@ -6,9 +6,11 @@ import {
   ExternalLink,
   MessageSquare,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   ShieldCheck,
+  Sparkles,
   Ticket,
   UserCheck,
 } from 'lucide-react';
@@ -69,7 +71,55 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
   });
   const [staffReplyInput, setStaffReplyInput] = useState<string>('');
   const [sendingReply, setSendingReply] = useState<boolean>(false);
+  const [suggestingReply, setSuggestingReply] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
+
+  const handleSuggestReply = async (ticketId: string) => {
+    setSuggestingReply(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(
+        `/api/admin/support/tickets/${encodeURIComponent(ticketId)}/suggest-reply`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...adminHeaders() },
+        },
+      );
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && data.suggestion) {
+        setStaffReplyInput(data.suggestion);
+        setStatusFeedback('AI draft inserted — review before sending.');
+      } else {
+        setErrorMsg(data?.error || 'Could not generate suggested reply.');
+      }
+    } finally {
+      setSuggestingReply(false);
+    }
+  };
+
+  const handleReturnToAi = async (ticketId: string) => {
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(
+        `/api/admin/support/tickets/${encodeURIComponent(ticketId)}/return-to-ai`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...adminHeaders() },
+          body: JSON.stringify({ staffName: staffNameInput.trim() || 'Admin' }),
+        },
+      );
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        setStatusFeedback(`Control of ${ticketId} returned to DSLink AI Support Assistant.`);
+        await loadTickets();
+      } else {
+        setErrorMsg(data?.error || 'Failed to return ticket to AI.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const loadTickets = async () => {
     setLoading(true);
@@ -438,7 +488,27 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
                     >
                       {selectedTicket.status}
                     </span>
+                    {selectedTicket.priority && (
+                      <span
+                        className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${
+                          selectedTicket.priority === 'Critical'
+                            ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                            : selectedTicket.priority === 'High'
+                            ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                            : selectedTicket.priority === 'Low'
+                            ? 'bg-slate-700/40 text-slate-300 border-slate-600'
+                            : 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40'
+                        }`}
+                      >
+                        {selectedTicket.priority} Priority
+                      </span>
+                    )}
                   </div>
+                  {selectedTicket.aiInvestigation && (
+                    <p className="text-[11px] text-cyan-200/80 mt-1">
+                      {selectedTicket.aiInvestigation}
+                    </p>
+                  )}
                   <p className="text-slate-400 mt-1">
                     Created: {new Date(selectedTicket.createdAt).toLocaleString()} • Last Updated:{' '}
                     {new Date(selectedTicket.updatedAt).toLocaleString()}
@@ -589,7 +659,29 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
                     placeholder="Write your reply to the customer in Bangla or English..."
                     className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white placeholder:text-slate-500 resize-y"
                   />
-                  <div className="flex items-center justify-end">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={suggestingReply}
+                        onClick={() => handleSuggestReply(selectedTicket.ticketId)}
+                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-cyan-500/35 text-cyan-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{suggestingReply ? 'Drafting...' : 'AI Suggest Reply'}</span>
+                      </button>
+                      {selectedTicket.staffTakeoverActive && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleReturnToAi(selectedTicket.ticketId)}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Return to AI</span>
+                        </button>
+                      )}
+                    </div>
                     <button
                       type="button"
                       disabled={sendingReply || !staffNameInput.trim() || !staffReplyInput.trim()}
@@ -737,7 +829,7 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
                         ? turn.senderName || selectedTicket.customerName || 'Customer'
                         : isStaff
                         ? `${turn.staffName || turn.senderName || 'Support Staff'} from DSLink Support`
-                        : 'Nadia from DSLink Support';
+                        : 'DSLink AI Support Assistant';
                       return (
                         <div
                           key={turn.id || idx}
