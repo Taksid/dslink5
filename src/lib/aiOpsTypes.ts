@@ -1241,6 +1241,10 @@ export interface WebsiteChatThreadRecord {
   activeAgentName: string;
   activeAgentTitle?: string;
   activeAgentRoleTitle?: string;
+  personaId?: string;
+  personaName?: string;
+  personaRoleTitle?: string;
+  personaDepartment?: string;
   introducedAgents: NamedAIAgentId[];
   caseSummary: string;
   troubleshootingStepsCount?: number;

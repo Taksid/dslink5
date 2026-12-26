@@ -225,6 +225,7 @@ import {
 } from "./src/lib/knowledgeBaseConfig";
 import { registerKnowledgeBaseAndAISupportRoutes } from "./src/lib/knowledgeBaseServer";
 import { dslinkIntelligence } from "./src/lib/dslinkSupportIntelligenceServer";
+import { humanSupportTeam } from "./src/lib/humanSupportTeamServer";
 import { registerAIOperationsSystem } from "./src/lib/aiOpsEngineServer";
 import {
   attachWifiBillingWebSocket,
@@ -1118,7 +1119,7 @@ let knowledgeBaseDraft: DSLinkKnowledgeBaseRecord = {
   status: "draft",
 };
 const inMemorySupportTickets: any[] = [];
-let supportTicketSequenceCounter = 1;
+let supportTicketSequenceCounter = 13779;
 let hasHydratedPricingFromDb = false;
 
 const loadLocalStore = () => {
@@ -1374,21 +1375,38 @@ const loadLocalStore = () => {
       inMemorySupportTickets.length = 0;
       inMemorySupportTickets.push(...parsed.supportTickets.slice(0, 1000));
     }
-    if (
-      typeof parsed?.supportTicketSequenceCounter === "number" &&
-      parsed.supportTicketSequenceCounter > supportTicketSequenceCounter
-    ) {
-      supportTicketSequenceCounter = parsed.supportTicketSequenceCounter;
+    let maxExistingTicketNum = 13778;
+    for (const tk of inMemorySupportTickets) {
+      const m = /^DS-(\d+)$/i.exec(String(tk?.ticketId || '').trim());
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (Number.isFinite(n) && n > maxExistingTicketNum) {
+          maxExistingTicketNum = n;
+        }
+      }
     }
+    const storedCounter =
+      typeof parsed?.supportTicketSequenceCounter === "number" &&
+      Number.isFinite(parsed.supportTicketSequenceCounter)
+        ? Math.floor(parsed.supportTicketSequenceCounter)
+        : 13779;
+    supportTicketSequenceCounter = Math.max(
+      13779,
+      storedCounter,
+      maxExistingTicketNum + 1,
+    );
     if (parsed?.dslinkIntelligenceSnapshot && typeof parsed.dslinkIntelligenceSnapshot === "object") {
       dslinkIntelligence.hydrateSnapshot(parsed.dslinkIntelligenceSnapshot);
+    }
+    if (parsed?.humanSupportTeamSnapshot && typeof parsed.humanSupportTeamSnapshot === "object") {
+      humanSupportTeam.hydrateSnapshot(parsed.humanSupportTeamSnapshot);
     }
   } catch {
     // Ignore corrupt or unreadable temp store and keep canonical defaults
   }
 };
 
-const persistLocalStore = () => {
+const persistLocalStore = (): boolean => {
   try {
     const payload = {
       updatedAt: new Date().toISOString(),
@@ -1431,11 +1449,14 @@ const persistLocalStore = () => {
       supportTickets: inMemorySupportTickets.slice(0, 1000),
       supportTicketSequenceCounter,
       dslinkIntelligenceSnapshot: dslinkIntelligence.exportSnapshot(),
+      humanSupportTeamSnapshot: humanSupportTeam.exportSnapshot(),
       ...(manualPayAdminPasswordRecord ? { manualPayAdminPasswordRecord } : {}),
     };
     fs.writeFileSync(LOCAL_STORE_PATH, JSON.stringify(payload), "utf-8");
-  } catch {
-    // Non-fatal if temp storage is unavailable
+    return true;
+  } catch (err) {
+    console.error("[DSLink Store] Failed to persist local store:", err);
+    return false;
   }
 };
 

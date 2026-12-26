@@ -27,12 +27,18 @@ import {
 } from './supportTicketTypes';
 
 import { upstashRedis } from './upstashRedisServer';
+import {
+  VIRTUAL_SUPPORT_PERSONAS,
+  buildVirtualPersonaWelcome,
+  getVirtualAgentPersonaById,
+  type VirtualAgentPersona,
+} from './humanSupportTeam';
 
-export const CUSTOMER_AUTOMATED_SENDER_NAME = 'Nadia from DSLink Support';
+export const CUSTOMER_AUTOMATED_SENDER_NAME = 'DSLink AI Support';
 export const CUSTOMER_WELCOME_GREETING_BN =
-  'হ্যালো, আমি Nadia, DSLink Support থেকে। কীভাবে সাহায্য করতে পারি?';
+  'হ্যালো! আমি DSLink AI Support (AI সহকারী)। Starlink কিট, দাম, অর্ডার বা টেকনিক্যাল যেকোনো বিষয়ে কীভাবে সাহায্য করতে পারি?';
 export const CUSTOMER_WELCOME_GREETING_EN =
-  "Hello, I'm Nadia from DSLink Support. How can I help you?";
+  'Hello! Welcome to DSLink Support. I am DSLink AI Support, an AI assistant. How can I help you today?';
 
 export function formatStaffDisplaySenderName(rawName?: string | null): string {
   const cleaned = String(rawName || '')
@@ -66,6 +72,8 @@ function isLegacyOrCurrentWelcomeText(text: string): boolean {
   return (
     t === CUSTOMER_WELCOME_GREETING_BN ||
     t === CUSTOMER_WELCOME_GREETING_EN ||
+    /^হ্যালো!\s*আমি\s+.+,\s*DSLink Customer Support থেকে বলছি[।.]/.test(t) ||
+    /^Hi!\s*I'm\s+.+\s+from\s+DSLink Customer Support\./i.test(t) ||
     /^হ্যালো,\s*আমি\s+Nadia,\s*DSLink(?:-এর\s+AI\s*লাইভ\s*সাপোর্ট|\s+Support\s+থেকে)[।.]\s*(?:কী\s+সমস্যা\s+হচ্ছে\s+বলবেন|কীভাবে\s+সাহায্য\s+করতে\s+পারি)\??$/i.test(
       t,
     ) ||
@@ -135,6 +143,7 @@ class LiveSupportCoordinatorRuntime {
   };
 
   private backgroundTimer: NodeJS.Timeout | null = null;
+  private personaCursor = 0;
 
   constructor() {
     this.loadFromDisk();
@@ -190,6 +199,11 @@ class LiveSupportCoordinatorRuntime {
           ...parsed.workerStatus,
         };
       }
+      if (typeof parsed.personaCursor === 'number' && Number.isFinite(parsed.personaCursor)) {
+        this.personaCursor = Math.max(0, Math.floor(parsed.personaCursor));
+      } else if (Array.isArray(parsed.websiteChats)) {
+        this.personaCursor = parsed.websiteChats.length;
+      }
     } catch {
       // Ignore corrupt disk cache
     }
@@ -201,6 +215,7 @@ class LiveSupportCoordinatorRuntime {
         COORDINATOR_STORE_PATH,
         JSON.stringify({
           ...this.state,
+          personaCursor: this.personaCursor,
           websiteChats: this.state.websiteChats.slice(0, 300),
           backgroundJobs: this.state.backgroundJobs.slice(0, 300),
           processedIdempotencyKeys: this.state.processedIdempotencyKeys.slice(-1000),
@@ -210,6 +225,60 @@ class LiveSupportCoordinatorRuntime {
     } catch {
       // Ignore ephemeral disk write errors
     }
+  }
+
+  /**
+   * Returns the conversation's already-persisted virtual agent persona so it NEVER changes mid-conversation.
+   * Assigns a persona strictly once when a thread does not yet have one (round-robin across the 35-persona pool).
+   */
+  public getOrAssignThreadPersona(
+    thread: WebsiteChatThreadRecord,
+    requestedPersonaId?: string,
+  ): VirtualAgentPersona {
+    if (thread.personaId) {
+      const matched = getVirtualAgentPersonaById(thread.personaId);
+      if (matched) return matched;
+    }
+    if (thread.personaName) {
+      const byName = VIRTUAL_SUPPORT_PERSONAS.find(
+        (p) => p.name.toLowerCase() === String(thread.personaName).toLowerCase(),
+      );
+      if (byName) {
+        thread.personaId = byName.id;
+        thread.personaRoleTitle = byName.roleTitle;
+        thread.personaDepartment = byName.department;
+        return byName;
+      }
+    }
+
+    const chosen =
+      getVirtualAgentPersonaById(requestedPersonaId) ||
+      VIRTUAL_SUPPORT_PERSONAS[this.personaCursor % VIRTUAL_SUPPORT_PERSONAS.length];
+    this.personaCursor = (this.personaCursor + 1) % VIRTUAL_SUPPORT_PERSONAS.length;
+    thread.personaId = chosen.id;
+    thread.personaName = chosen.name;
+    thread.personaRoleTitle = chosen.roleTitle;
+    thread.personaDepartment = chosen.department;
+    return chosen;
+  }
+
+  private pickNextPersona(requestedPersonaId?: string): VirtualAgentPersona {
+    const requested = getVirtualAgentPersonaById(requestedPersonaId);
+    if (requested) {
+      const idx = VIRTUAL_SUPPORT_PERSONAS.findIndex((p) => p.id === requested.id);
+      if (idx >= 0) {
+        this.personaCursor = (idx + 1) % VIRTUAL_SUPPORT_PERSONAS.length;
+      }
+      return requested;
+    }
+    const lastThreadPersonaId = this.state.websiteChats[0]?.personaId;
+    let candidate = VIRTUAL_SUPPORT_PERSONAS[this.personaCursor % VIRTUAL_SUPPORT_PERSONAS.length];
+    if (lastThreadPersonaId && candidate.id === lastThreadPersonaId && VIRTUAL_SUPPORT_PERSONAS.length > 1) {
+      this.personaCursor = (this.personaCursor + 1) % VIRTUAL_SUPPORT_PERSONAS.length;
+      candidate = VIRTUAL_SUPPORT_PERSONAS[this.personaCursor % VIRTUAL_SUPPORT_PERSONAS.length];
+    }
+    this.personaCursor = (this.personaCursor + 1) % VIRTUAL_SUPPORT_PERSONAS.length;
+    return candidate;
   }
 
   private startBackgroundSweepLoop(): void {
@@ -500,15 +569,18 @@ class LiveSupportCoordinatorRuntime {
   public sanitizeThreadForCustomerView(
     thread: WebsiteChatThreadRecord,
   ): WebsiteChatThreadRecord {
+    const persona = this.getOrAssignThreadPersona(thread);
     let seenWelcome = false;
     const cleanedMessages: WebsiteChatMessageItem[] = [];
 
     for (const rawMsg of thread.messages || []) {
       const role = rawMsg.role || rawMsg.sender || 'assistant';
       const isUser = role === 'user';
+      const isSystem = role === 'system';
       const isStaff =
-        role === 'staff' ||
-        (role !== 'user' && rawMsg.isAi === false && Boolean(rawMsg.staffName || rawMsg.agentName));
+        !isSystem &&
+        (role === 'staff' ||
+          (role !== 'user' && rawMsg.isAi === false && Boolean(rawMsg.staffName || rawMsg.agentName)));
 
       if (isUser) {
         cleanedMessages.push({
@@ -519,19 +591,32 @@ class LiveSupportCoordinatorRuntime {
         continue;
       }
 
+      if (isSystem) {
+        cleanedMessages.push({
+          ...rawMsg,
+          role: 'system',
+          sender: 'system',
+          isAi: false,
+          isAiGenerated: false,
+        });
+        continue;
+      }
+
       if (isStaff) {
         const rawStaff = rawMsg.staffName || rawMsg.agentName || 'Support Agent';
-        const displayName = formatStaffDisplaySenderName(rawStaff);
+        const cleanStaff = rawStaff.replace(/\s+from\s+DSLink\s+Support$/i, '').trim();
+        const roleTitle = String(rawMsg.agentRoleTitle || '').trim();
+        const displayName = roleTitle ? cleanStaff : formatStaffDisplaySenderName(rawStaff);
         cleanedMessages.push({
           ...rawMsg,
           role: 'staff',
           sender: 'staff',
           isAi: false,
           isAiGenerated: false,
-          staffName: rawStaff.replace(/\s+from\s+DSLink\s+Support$/i, '').trim(),
+          staffName: cleanStaff,
           agentName: displayName,
           displaySenderName: displayName,
-          agentRoleTitle: '',
+          agentRoleTitle: roleTitle,
         });
         continue;
       }
@@ -549,19 +634,17 @@ class LiveSupportCoordinatorRuntime {
         }
         seenWelcome = true;
         const looksEnglish =
-          /^[A-Za-z0-9\s,'".?!-]+$/.test(rawText) && rawText.length > 0;
+          !/[\u0980-\u09FF]/.test(rawText) && rawText.length > 0;
         cleanedMessages.push({
           ...rawMsg,
           id: 'welcome-msg',
           role: 'assistant',
           sender: 'assistant',
           isWelcomeGreeting: true,
-          text: looksEnglish
-            ? CUSTOMER_WELCOME_GREETING_EN
-            : CUSTOMER_WELCOME_GREETING_BN,
-          agentName: CUSTOMER_AUTOMATED_SENDER_NAME,
-          displaySenderName: CUSTOMER_AUTOMATED_SENDER_NAME,
-          agentRoleTitle: '',
+          text: buildVirtualPersonaWelcome(persona.name, looksEnglish ? 'en' : 'bn'),
+          agentName: persona.name,
+          displaySenderName: persona.name,
+          agentRoleTitle: persona.roleTitle,
           isAi: true,
           isAiGenerated: true,
         });
@@ -574,9 +657,9 @@ class LiveSupportCoordinatorRuntime {
         role: 'assistant',
         sender: 'assistant',
         text: cleanedText,
-        agentName: CUSTOMER_AUTOMATED_SENDER_NAME,
-        displaySenderName: CUSTOMER_AUTOMATED_SENDER_NAME,
-        agentRoleTitle: '',
+        agentName: persona.name,
+        displaySenderName: persona.name,
+        agentRoleTitle: persona.roleTitle,
         isAi: true,
         isAiGenerated: true,
       });
@@ -584,9 +667,13 @@ class LiveSupportCoordinatorRuntime {
 
     return {
       ...thread,
-      activeAgentName: CUSTOMER_AUTOMATED_SENDER_NAME,
-      activeAgentRoleTitle: '',
-      activeAgentTitle: '',
+      personaId: persona.id,
+      personaName: persona.name,
+      personaRoleTitle: persona.roleTitle,
+      personaDepartment: persona.department,
+      activeAgentName: persona.name,
+      activeAgentRoleTitle: persona.roleTitle,
+      activeAgentTitle: persona.roleTitle,
       messages: cleanedMessages,
     };
   }
@@ -758,6 +845,9 @@ class LiveSupportCoordinatorRuntime {
       activeAgentId: NamedAIAgentId;
       activeAgentName: string;
       activeAgentRoleTitle: string;
+      personaId?: string;
+      personaName?: string;
+      personaRoleTitle?: string;
       lastCustomerMessageAt: string;
       lastActivityAt: string;
       archivedAt?: string;
@@ -782,7 +872,8 @@ class LiveSupportCoordinatorRuntime {
       }).allowed;
     });
 
-    // Sync live ticket status without ever closing tickets on chat archive
+    // Sync live ticket status and purge orphaned ticket references so deleted/test tickets never reappear
+    let clearedAnyOrphan = false;
     for (const thread of ownedThreads) {
       if (thread.linkedTicketId) {
         const liveTicket = params.allTickets.find(
@@ -792,14 +883,50 @@ class LiveSupportCoordinatorRuntime {
         if (liveTicket) {
           thread.linkedTicketStatus = liveTicket.status;
           thread.staffTakeoverActive = Boolean(liveTicket.staffTakeoverActive);
+        } else {
+          thread.linkedTicketId = undefined;
+          thread.linkedTicketStatus = undefined;
+          thread.staffTakeoverActive = false;
+          clearedAnyOrphan = true;
         }
       }
     }
+    if (clearedAnyOrphan) {
+      this.persistToDisk();
+    }
 
+    const validTicketIds = new Set(
+      params.allTickets.map((tk) => tk.ticketId.toUpperCase()),
+    );
+    const stripOrphanedMessageTickets = (
+      thread: WebsiteChatThreadRecord,
+    ): WebsiteChatThreadRecord => {
+      const sanitized = this.sanitizeThreadForCustomerView(thread);
+      return {
+        ...sanitized,
+        messages: sanitized.messages.map((m) => {
+          if (
+            m.ticket?.ticketId &&
+            !validTicketIds.has(m.ticket.ticketId.toUpperCase())
+          ) {
+            const { ticket: _removed, ...rest } = m;
+            return rest;
+          }
+          return m;
+        }),
+      };
+    };
+
+    // Only surface an activeChat if it actually contains at least one customer message
     const activeChatRaw =
-      ownedThreads.find((t) => t.status === 'active') || null;
+      ownedThreads.find(
+        (t) =>
+          t.status === 'active' &&
+          Array.isArray(t.messages) &&
+          t.messages.some((m) => (m.role || m.sender) === 'user'),
+      ) || null;
     const activeChat = activeChatRaw
-      ? this.sanitizeThreadForCustomerView(activeChatRaw)
+      ? stripOrphanedMessageTickets(activeChatRaw)
       : null;
 
     const recentChats = ownedThreads
@@ -819,8 +946,11 @@ class LiveSupportCoordinatorRuntime {
               ? ('active' as const)
               : ('archived' as const),
           activeAgentId: sanitized.activeAgentId,
-          activeAgentName: CUSTOMER_AUTOMATED_SENDER_NAME,
-          activeAgentRoleTitle: '',
+          activeAgentName: sanitized.personaName || sanitized.activeAgentName,
+          activeAgentRoleTitle: sanitized.personaRoleTitle || 'DSLink Customer Support',
+          personaId: sanitized.personaId,
+          personaName: sanitized.personaName,
+          personaRoleTitle: sanitized.personaRoleTitle,
           lastCustomerMessageAt: sanitized.lastCustomerMessageAt || sanitized.createdAt,
           lastActivityAt: sanitized.lastActivityAt,
           archivedAt: sanitized.archivedAt,
@@ -865,6 +995,7 @@ class LiveSupportCoordinatorRuntime {
    */
   public getOrCreateActiveWebsiteChatForCustomerMessage(params: {
     requestedConversationId?: string;
+    requestedPersonaId?: string;
     ownerAccountId?: string;
     ownerBrowserSessionHash?: string;
     customerName?: string;
@@ -915,8 +1046,9 @@ class LiveSupportCoordinatorRuntime {
       }
     }
 
-    // Create a fresh website chat thread starting with Nadia (AI Live Support)
+    // Create a fresh website chat thread assigned to a persistent virtual Bangladeshi persona
     const nadia = this.getNamedAgentProfile('nadia');
+    const assignedPersona = this.pickNextPersona(params.requestedPersonaId);
     const newConvId =
       params.requestedConversationId &&
       !this.state.websiteChats.some(
@@ -937,16 +1069,13 @@ class LiveSupportCoordinatorRuntime {
       role: 'assistant',
       sender: 'assistant',
       isWelcomeGreeting: true,
-      text:
-        params.language === 'bn'
-          ? CUSTOMER_WELCOME_GREETING_BN
-          : CUSTOMER_WELCOME_GREETING_EN,
+      text: buildVirtualPersonaWelcome(assignedPersona.name, params.language),
       createdAt: nowIso,
       timestamp: nowIso,
       agentId: nadia.agentId,
-      agentName: CUSTOMER_AUTOMATED_SENDER_NAME,
-      displaySenderName: CUSTOMER_AUTOMATED_SENDER_NAME,
-      agentRoleTitle: '',
+      agentName: assignedPersona.name,
+      displaySenderName: assignedPersona.name,
+      agentRoleTitle: assignedPersona.roleTitle,
       isAi: true,
       isAiGenerated: true,
     };
@@ -963,8 +1092,12 @@ class LiveSupportCoordinatorRuntime {
       topic: cleanTopic,
       status: 'active',
       activeAgentId: 'nadia',
-      activeAgentName: CUSTOMER_AUTOMATED_SENDER_NAME,
-      activeAgentRoleTitle: '',
+      activeAgentName: assignedPersona.name,
+      activeAgentRoleTitle: assignedPersona.roleTitle,
+      personaId: assignedPersona.id,
+      personaName: assignedPersona.name,
+      personaRoleTitle: assignedPersona.roleTitle,
+      personaDepartment: assignedPersona.department,
       introducedAgents: ['nadia'],
       caseSummary: cleanTopic,
       troubleshootingStepsCompleted: [],
@@ -1061,14 +1194,18 @@ class LiveSupportCoordinatorRuntime {
     nowMs?: number;
   }): WebsiteChatMessageItem {
     const nowIso = new Date(params.nowMs ?? Date.now()).toISOString();
-    const displaySenderName = params.isAi
-      ? CUSTOMER_AUTOMATED_SENDER_NAME
-      : formatStaffDisplaySenderName(params.staffName || params.agentName);
+    const threadPersona = this.getOrAssignThreadPersona(params.thread);
+    const staffRoleTitle = params.isAi ? threadPersona.roleTitle : String(params.agentRoleTitle || '').trim();
     const cleanStaffName = params.isAi
       ? undefined
       : String(params.staffName || params.agentName || 'Support Agent')
           .replace(/\s+from\s+DSLink\s+Support$/i, '')
           .trim();
+    const displaySenderName = params.isAi
+      ? threadPersona.name
+      : staffRoleTitle
+      ? cleanStaffName || 'Support Agent'
+      : formatStaffDisplaySenderName(params.staffName || params.agentName);
 
     const item: WebsiteChatMessageItem = {
       id: `MSG-AGT-${Date.now().toString(36).toUpperCase()}-${crypto
@@ -1084,7 +1221,7 @@ class LiveSupportCoordinatorRuntime {
       agentName: displaySenderName,
       displaySenderName,
       staffName: cleanStaffName,
-      agentRoleTitle: '',
+      agentRoleTitle: staffRoleTitle,
       isAi: params.isAi,
       isAiGenerated: params.isAi,
       ticket: params.ticket,
@@ -1110,8 +1247,8 @@ class LiveSupportCoordinatorRuntime {
         });
       }
       params.thread.activeAgentId = params.agentId;
-      params.thread.activeAgentName = CUSTOMER_AUTOMATED_SENDER_NAME;
-      params.thread.activeAgentRoleTitle = '';
+      params.thread.activeAgentName = threadPersona.name;
+      params.thread.activeAgentRoleTitle = threadPersona.roleTitle;
       if (!params.thread.introducedAgents.includes(params.agentId)) {
         params.thread.introducedAgents.push(params.agentId);
       }
@@ -1243,30 +1380,147 @@ class LiveSupportCoordinatorRuntime {
     this.persistToDisk();
   }
 
+  public recordHumanExpertJoinedOnTicket(params: {
+    ticket: DSLinkSupportTicketRecord;
+    expertName: string;
+    expertRoleTitle: string;
+    department: string;
+    initialReplyText?: string;
+  }): WebsiteChatThreadRecord | undefined {
+    const nowIso = new Date().toISOString();
+    const { ticket, expertName, expertRoleTitle, department, initialReplyText } = params;
+    const cleanName = String(expertName || 'Support Specialist')
+      .replace(/\s+from\s+DSLink\s+Support$/i, '')
+      .trim();
+    const cleanRole =
+      String(expertRoleTitle || '').trim() ||
+      `${department || 'DSLink Support'} Expert`;
+
+    const linkedThread = this.state.websiteChats.find(
+      (c) =>
+        c.linkedTicketId?.toUpperCase() === ticket.ticketId.toUpperCase() ||
+        c.conversationId === ticket.conversationReference,
+    );
+
+    const joinText = 'Your specialized support expert has joined the conversation.';
+
+    if (linkedThread) {
+      linkedThread.linkedTicketId = ticket.ticketId;
+      linkedThread.linkedTicketStatus = ticket.status;
+      linkedThread.staffTakeoverActive = true;
+      linkedThread.staffTakeoverBy = cleanName;
+      linkedThread.lastActivityAt = nowIso;
+
+      const alreadyLoggedJoin = linkedThread.messages.some(
+        (m) =>
+          (m.role === 'system' || m.sender === 'system') &&
+          m.ticketId === ticket.ticketId &&
+          m.staffName === cleanName,
+      );
+
+      if (!alreadyLoggedJoin) {
+        linkedThread.messages.push({
+          id: `SYS-JOIN-${Date.now().toString(36).toUpperCase()}`,
+          role: 'system',
+          sender: 'system',
+          text: joinText,
+          createdAt: nowIso,
+          timestamp: nowIso,
+          agentName: cleanName,
+          staffName: cleanName,
+          displaySenderName: cleanName,
+          agentRoleTitle: cleanRole,
+          ticketId: ticket.ticketId,
+          isAi: false,
+          isAiGenerated: false,
+        });
+      }
+
+      if (initialReplyText && initialReplyText.trim()) {
+        this.recordAgentOrStaffMessageOnWebsiteChat({
+          thread: linkedThread,
+          text: initialReplyText.trim(),
+          agentName: cleanName,
+          staffName: cleanName,
+          agentRoleTitle: cleanRole,
+          isAi: false,
+          ticket,
+        });
+      }
+    }
+
+    const alreadyInHistory = ticket.conversationHistory.some(
+      (h) =>
+        (h.sender === 'system' || h.role === 'system') &&
+        h.text === joinText &&
+        h.staffName === cleanName,
+    );
+    if (!alreadyInHistory) {
+      ticket.conversationHistory.push({
+        id: `SYS-JOIN-${Date.now().toString(36).toUpperCase()}`,
+        sender: 'system',
+        role: 'system',
+        senderName: cleanName,
+        staffName: cleanName,
+        text: joinText,
+        timestamp: nowIso,
+      });
+    }
+
+    if (initialReplyText && initialReplyText.trim()) {
+      ticket.conversationHistory.push({
+        id: `STAFF-${Date.now().toString(36).toUpperCase()}`,
+        sender: 'staff',
+        role: 'staff',
+        senderName: cleanName,
+        staffName: cleanName,
+        text: initialReplyText.trim(),
+        timestamp: nowIso,
+      });
+    }
+
+    this.persistToDisk();
+    return linkedThread;
+  }
+
   public setTicketStaffTakeover(params: {
     ticket: DSLinkSupportTicketRecord;
     active: boolean;
     staffActor: string;
+    agentRoleTitle?: string;
     staffReplyText?: string;
   }): DSLinkSupportTicketRecord {
     const nowIso = new Date().toISOString();
-    const { ticket, active, staffActor, staffReplyText } = params;
+    const { ticket, active, staffActor, agentRoleTitle, staffReplyText } = params;
     const cleanStaffName = String(staffActor || 'Support Agent')
       .replace(/\s+from\s+DSLink\s+Support$/i, '')
       .trim();
-    const staffDisplaySender = formatStaffDisplaySenderName(cleanStaffName);
+    const resolvedRoleTitle =
+      String(agentRoleTitle || ticket.assignedAgentRoleTitle || '').trim() ||
+      (ticket.assignedDepartment ? `${ticket.assignedDepartment} Expert` : '');
+    const staffDisplaySender = resolvedRoleTitle
+      ? cleanStaffName
+      : formatStaffDisplaySenderName(cleanStaffName);
 
     ticket.staffTakeoverActive = active;
     ticket.aiPaused = active;
     if (active) {
       ticket.staffTakeoverBy = cleanStaffName;
       ticket.staffTakeoverAt = nowIso;
+      ticket.humanAgentAccepted = true;
+      ticket.humanAgentAcceptedAt = ticket.humanAgentAcceptedAt || nowIso;
       ticket.handoffStatus = 'staff_takeover_active';
-      ticket.status = 'Human Support In Progress';
+      ticket.status = 'In Progress';
       ticket.assignedAgent = cleanStaffName;
+      ticket.assignedAgentName = cleanStaffName;
+      if (resolvedRoleTitle) {
+        ticket.assignedAgentRoleTitle = resolvedRoleTitle;
+      }
     } else {
       ticket.handoffStatus =
-        ticket.status === 'Resolved' ? 'resolved' : 'ticket_created';
+        ticket.status === 'Resolved' || ticket.status === 'Closed'
+          ? 'resolved'
+          : 'ticket_created';
     }
     ticket.updatedAt = nowIso;
 
@@ -1298,7 +1552,7 @@ class LiveSupportCoordinatorRuntime {
           text: staffReplyText.trim(),
           agentName: staffDisplaySender,
           staffName: cleanStaffName,
-          agentRoleTitle: '',
+          agentRoleTitle: resolvedRoleTitle,
           isAi: false,
           ticket,
         });
@@ -1622,6 +1876,11 @@ class LiveSupportCoordinatorRuntime {
     this.runWebsiteChatInactivityArchiveSweep();
     const specialistHandoffs = allTickets.filter(
       (t) =>
+        t.status === 'Waiting for Support Agent' ||
+        t.status === 'Agent Assigned' ||
+        t.status === 'In Progress' ||
+        t.status === 'Waiting for Customer' ||
+        t.status === 'Investigating' ||
         t.status === 'Awaiting Human Support' ||
         t.status === 'WhatsApp Handoff Initiated' ||
         t.status === 'Human Support In Progress' ||
@@ -1659,15 +1918,18 @@ class LiveSupportCoordinatorRuntime {
     whatsappButtonLabelEn: string;
   } {
     const settings = this.state.teamSettings;
-    const tania = this.getNamedAgentProfile('tania');
 
-    ticket.assignedAgentName = tania.name;
-    ticket.assignedAgentRoleTitle =
-      language === 'bn' ? tania.roleTitleBn : tania.roleTitleEn;
+    // Never overwrite unassigned tickets with a fake/AI agent name.
+    // Only keep assignedAgentName if a real verified human agent is assigned.
+    if (!ticket.assignedAgentId && ticket.assignedAgent === 'Unassigned') {
+      ticket.assignedAgentName = undefined;
+      ticket.assignedAgentRoleTitle = undefined;
+    }
     ticket.assignedQueue =
       assignedQueue ||
+      ticket.assignedDepartment ||
       ticket.assignedQueue ||
-      'DSLink Specialist Technical & Escalation Queue';
+      'Starlink Technical Support';
     ticket.specialistWhatsappDisplay = settings.specialistWhatsappDisplay;
     ticket.specialistWhatsappDigits = settings.specialistWhatsappDigits;
     if (!ticket.handoffStatus || ticket.handoffStatus === 'not_escalated') {
@@ -1676,8 +1938,10 @@ class LiveSupportCoordinatorRuntime {
 
     ticket.whatsappUrl = buildSupportTicketWhatsAppUrl({
       ticketId: ticket.ticketId,
+      customerName: ticket.customerName,
       issueCategory: ticket.issueCategory as DSLinkSupportIssueCategory,
       issueSummary: ticket.issueSummary,
+      troubleshootingPerformed: ticket.troubleshootingPerformed,
       specialistWhatsappDigits: settings.specialistWhatsappDigits,
     });
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Bell,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -13,12 +14,20 @@ import {
   Sparkles,
   Ticket,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import {
   DSLINK_TICKET_STATUSES,
   type DSLinkSupportTicketRecord,
   type DSLinkSupportTicketStatus,
 } from '../lib/supportTicketTypes';
+import {
+  HUMAN_SUPPORT_DEPARTMENTS,
+  type BangladeshiRosterTemplate,
+  type HumanSupportAgentWithMetrics,
+  type SupportTeamNotificationRecord,
+} from '../lib/humanSupportTeam';
+import { AdminHumanExpertsTab } from './AdminHumanExpertsTab';
 
 interface AdminSupportTicketsPanelProps {
   adminHeaders: () => Record<string, string>;
@@ -29,14 +38,21 @@ function getStatusBadgeClass(status: DSLinkSupportTicketStatus): string {
     case 'AI Resolved':
     case 'Resolved':
       return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+    case 'Agent Assigned':
     case 'WhatsApp Handoff Initiated':
       return 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40';
+    case 'In Progress':
     case 'Human Support In Progress':
       return 'bg-blue-500/20 text-blue-300 border-blue-400/40';
+    case 'Waiting for Customer':
+      return 'bg-purple-500/20 text-purple-300 border-purple-400/40';
+    case 'Investigating':
+    case 'AI Investigating':
+      return 'bg-indigo-500/20 text-indigo-300 border-indigo-400/40';
     case 'Closed':
       return 'bg-slate-700/40 text-slate-300 border-slate-600';
+    case 'Waiting for Support Agent':
     case 'Awaiting Human Support':
-    case 'AI Investigating':
     default:
       return 'bg-amber-500/20 text-amber-300 border-amber-400/40';
   }
@@ -45,6 +61,12 @@ function getStatusBadgeClass(status: DSLinkSupportTicketStatus): string {
 export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> = ({
   adminHeaders,
 }) => {
+  const [activeTab, setActiveTab] = useState<'tickets' | 'team' | 'notifications'>('tickets');
+  const [agents, setAgents] = useState<HumanSupportAgentWithMetrics[]>([]);
+  const [rosterTemplates, setRosterTemplates] = useState<readonly BangladeshiRosterTemplate[]>([]);
+  const [notifications, setNotifications] = useState<SupportTeamNotificationRecord[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState<number>(0);
+
   const [tickets, setTickets] = useState<DSLinkSupportTicketRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -57,11 +79,14 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
     return '';
   });
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
 
   // Edit controls for selected ticket
   const [agentInput, setAgentInput] = useState<string>('');
-  const [statusInput, setStatusInput] = useState<DSLinkSupportTicketStatus>('Awaiting Human Support');
+  const [reassignAgentId, setReassignAgentId] = useState<string>('');
+  const [reassignDept, setReassignDept] = useState<string>('Starlink Technical Support');
+  const [statusInput, setStatusInput] = useState<DSLinkSupportTicketStatus>('Waiting for Support Agent');
   const [internalNoteInput, setInternalNoteInput] = useState<string>('');
   const [staffNameInput, setStaffNameInput] = useState<string>(() => {
     if (typeof window !== 'undefined') {
@@ -111,11 +136,102 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
       );
       const data = await res.json().catch(() => null);
       if (res.ok && data?.success) {
-        setStatusFeedback(`Control of ${ticketId} returned to DSLink AI Support Assistant.`);
+        setStatusFeedback(`Control of ${ticketId} returned to DSLink AI Support.`);
         await loadTickets();
       } else {
         setErrorMsg(data?.error || 'Failed to return ticket to AI.');
       }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const loadTeamAndNotifications = async () => {
+    try {
+      const res = await fetch('/api/admin/support/agents', {
+        headers: { ...adminHeaders(), Accept: 'application/json' },
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        setAgents(Array.isArray(data.agents) ? data.agents : []);
+        setRosterTemplates(Array.isArray(data.rosterTemplates) ? data.rosterTemplates : []);
+        setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+        setUnreadNotifications(Number(data.unreadNotificationsCount || 0));
+      }
+    } catch {
+      // Keep current team state if background fetch fails
+    }
+  };
+
+  const handleMarkNotificationsRead = async () => {
+    try {
+      const res = await fetch('/api/admin/support/notifications/read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...adminHeaders() },
+        body: JSON.stringify({}),
+      });
+      if (res.ok) {
+        await loadTeamAndNotifications();
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleAcceptTicket = async (ticket: DSLinkSupportTicketRecord) => {
+    setSaving(true);
+    setErrorMsg(null);
+    setStatusFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/admin/support/tickets/${encodeURIComponent(ticket.ticketId)}/accept`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...adminHeaders() },
+          body: JSON.stringify({
+            agentId: ticket.assignedAgentId || undefined,
+            staffName: staffNameInput.trim() || undefined,
+          }),
+        },
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setErrorMsg(data?.error || 'Could not accept ticket.');
+        return;
+      }
+      setStatusFeedback(`Accepted ticket ${ticket.ticketId}. Status is now In Progress.`);
+      await Promise.all([loadTickets(), loadTeamAndNotifications()]);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReassignTicket = async (ticketId: string) => {
+    setSaving(true);
+    setErrorMsg(null);
+    setStatusFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/admin/support/tickets/${encodeURIComponent(ticketId)}/reassign`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...adminHeaders() },
+          body: JSON.stringify({
+            department: reassignDept,
+            agentId: reassignAgentId || 'UNASSIGNED',
+          }),
+        },
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setErrorMsg(data?.error || 'Could not reassign ticket.');
+        return;
+      }
+      setStatusFeedback(
+        `Ticket ${ticketId} routed to ${data.ticket.assignedDepartment} (${data.ticket.assignedAgent}).`,
+      );
+      await Promise.all([loadTickets(), loadTeamAndNotifications()]);
     } finally {
       setSaving(false);
     }
@@ -166,16 +282,24 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
 
   useEffect(() => {
     loadTickets();
+    loadTeamAndNotifications();
   }, [statusFilter]);
 
+  const filteredTickets = useMemo(() => {
+    if (departmentFilter === 'ALL') return tickets;
+    return tickets.filter((t) => (t.assignedDepartment || '') === departmentFilter);
+  }, [tickets, departmentFilter]);
+
   const selectedTicket = useMemo(
-    () => tickets.find((t) => t.ticketId === selectedTicketId) || null,
-    [tickets, selectedTicketId],
+    () => filteredTickets.find((t) => t.ticketId === selectedTicketId) || null,
+    [filteredTickets, selectedTicketId],
   );
 
   useEffect(() => {
     if (selectedTicket) {
       setAgentInput(selectedTicket.assignedAgent || '');
+      setReassignAgentId(selectedTicket.assignedAgentId || 'UNASSIGNED');
+      setReassignDept(selectedTicket.assignedDepartment || 'Starlink Technical Support');
       setStatusInput(selectedTicket.status);
     }
   }, [selectedTicket?.ticketId]);
@@ -276,22 +400,35 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
   const metrics = useMemo(() => {
     const awaitingCount = tickets.filter(
       (t) =>
+        t.status === 'Waiting for Support Agent' ||
         t.status === 'Awaiting Human Support' ||
         t.status === 'WhatsApp Handoff Initiated',
     ).length;
     const inProgressCount = tickets.filter(
       (t) =>
+        t.status === 'Investigating' ||
+        t.status === 'Agent Assigned' ||
+        t.status === 'In Progress' ||
+        t.status === 'Waiting for Customer' ||
         t.status === 'Human Support In Progress' ||
         t.status === 'AI Investigating',
     ).length;
     const resolvedCount = tickets.filter(
       (t) => t.status === 'Resolved' || t.status === 'AI Resolved' || t.status === 'Closed',
     ).length;
+    const unassignedCount = tickets.filter(
+      (t) =>
+        (!t.assignedAgentId || t.assignedAgent === 'Unassigned') &&
+        t.status !== 'Resolved' &&
+        t.status !== 'Closed' &&
+        t.status !== 'AI Resolved',
+    ).length;
     return {
       total: tickets.length,
       awaitingCount,
       inProgressCount,
       resolvedCount,
+      unassignedCount,
     };
   }, [tickets]);
 
@@ -303,23 +440,84 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[10px] font-mono uppercase tracking-wider">
               <Ticket className="w-3.5 h-3.5" />
-              <span>HUMAN SUPPORT ESCALATION &amp; WHATSAPP HANDOFF DASHBOARD</span>
+              <span>SPECIALIZED HUMAN SUPPORT TEAMS &amp; TICKET ROUTING</span>
             </div>
             <h2 className="text-lg sm:text-xl font-extrabold text-white mt-1.5">
-              DEVSPARK LINK — AI Support Tickets &amp; WhatsApp Escalation Queue
+              DEVSPARK LINK — Support Tickets &amp; Verified Human Experts
             </h2>
             <p className="text-slate-400 mt-0.5">
-              Review AI-generated issue summaries, conversation history, troubleshooting performed, assign support agents, update ticket status, and add internal notes.
+              DSLink AI Support handles customers first and routes unresolved issues sequentially (starting at DS-13779) to 7 specialized human departments.
             </p>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                loadTickets();
+                loadTeamAndNotifications();
+              }}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold cursor-pointer transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Sub-Tabs */}
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800/80">
           <button
             type="button"
-            onClick={loadTickets}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold cursor-pointer transition"
+            onClick={() => setActiveTab('tickets')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+              activeTab === 'tickets'
+                ? 'bg-cyan-500 text-slate-950'
+                : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
+            }`}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{loading ? 'Refreshing...' : 'Refresh Tickets'}</span>
+            <Ticket className="w-3.5 h-3.5" />
+            <span>Support Tickets ({metrics.total})</span>
+            {metrics.unassignedCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-mono">
+                {metrics.unassignedCount} pending
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('team');
+              loadTeamAndNotifications();
+            }}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+              activeTab === 'team'
+                ? 'bg-cyan-500 text-slate-950'
+                : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Human Experts ({agents.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('notifications');
+              loadTeamAndNotifications();
+            }}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+              activeTab === 'notifications'
+                ? 'bg-cyan-500 text-slate-950'
+                : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5" />
+            <span>Team Alerts</span>
+            {unreadNotifications > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[10px] font-mono">
+                {unreadNotifications}
+              </span>
+            )}
           </button>
         </div>
 
@@ -332,13 +530,13 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
             </div>
           </div>
           <div className="p-3.5 rounded-xl bg-slate-900/90 border border-amber-500/30">
-            <div className="text-amber-300">Awaiting Human / WhatsApp Handoff</div>
+            <div className="text-amber-300">Waiting for Support Agent</div>
             <div className="text-2xl font-mono font-extrabold text-amber-300 mt-1">
               {metrics.awaitingCount}
             </div>
           </div>
           <div className="p-3.5 rounded-xl bg-slate-900/90 border border-blue-500/30">
-            <div className="text-blue-300">Human Support In Progress</div>
+            <div className="text-blue-300">Assigned / In Progress</div>
             <div className="text-2xl font-mono font-extrabold text-blue-300 mt-1">
               {metrics.inProgressCount}
             </div>
@@ -369,6 +567,18 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
               className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
             />
           </div>
+          <select
+            value={departmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}
+            className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-semibold"
+          >
+            <option value="ALL">All Departments (7)</option>
+            {HUMAN_SUPPORT_DEPARTMENTS.map((dept) => (
+              <option key={dept} value={dept}>
+                {dept}
+              </option>
+            ))}
+          </select>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -401,24 +611,90 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
         )}
       </div>
 
-      {/* Main Split View: Ticket List (Left) + Ticket Detail Inspector (Right) */}
+      {activeTab === 'team' ? (
+        <AdminHumanExpertsTab
+          agents={agents}
+          rosterTemplates={rosterTemplates}
+          adminHeaders={adminHeaders}
+          onRefreshAll={async () => {
+            await Promise.all([loadTickets(), loadTeamAndNotifications()]);
+          }}
+        />
+      ) : activeTab === 'notifications' ? (
+        <div className="rounded-2xl border border-slate-800 bg-[#070E1B] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-white">Team &amp; Unassigned Queue Alerts</h3>
+              <p className="text-[11px] text-slate-400">
+                Real notifications generated whenever a ticket is routed to a specialist or held in the pending unassigned queue.
+              </p>
+            </div>
+            {unreadNotifications > 0 && (
+              <button
+                type="button"
+                onClick={handleMarkNotificationsRead}
+                className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold cursor-pointer"
+              >
+                Mark all read ({unreadNotifications})
+              </button>
+            )}
+          </div>
+          {notifications.length === 0 ? (
+            <div className="py-12 text-center text-slate-500">No notifications yet.</div>
+          ) : (
+            <div className="space-y-2">
+              {notifications.map((n) => (
+                <div
+                  key={n.id}
+                  className={`p-3 rounded-xl border flex flex-wrap items-start justify-between gap-2 ${
+                    n.type === 'unassigned_queue_alert'
+                      ? 'bg-amber-950/25 border-amber-500/35'
+                      : n.read
+                      ? 'bg-slate-900/60 border-slate-800'
+                      : 'bg-cyan-950/25 border-cyan-500/35'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-white">{n.title}</div>
+                    <div className="text-[11px] text-slate-300">{n.message}</div>
+                    <div className="text-[10px] text-slate-500 font-mono">
+                      {n.department} · {new Date(n.createdAt).toLocaleString()}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedTicketId(n.ticketId);
+                      setActiveTab('tickets');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-[11px] cursor-pointer"
+                  >
+                    Open {n.ticketId}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+      /* Main Split View: Ticket List (Left) + Ticket Detail Inspector (Right) */
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left Column: Escalated Tickets List */}
         <div className="lg:col-span-5 rounded-2xl border border-slate-800 bg-[#070E1B] p-4 space-y-3 max-h-[780px] overflow-y-auto">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
             <h3 className="font-bold text-white text-sm">
-              Escalated Support Tickets ({tickets.length})
+              Escalated Support Tickets ({filteredTickets.length})
             </h3>
           </div>
 
-          {tickets.length === 0 ? (
+          {filteredTickets.length === 0 ? (
             <div className="py-12 text-center text-slate-400 space-y-2">
               <Ticket className="w-8 h-8 text-slate-600 mx-auto" />
               <p>No support tickets match the current search/filter.</p>
             </div>
           ) : (
             <div className="space-y-2.5">
-              {tickets.map((t) => {
+              {filteredTickets.map((t) => {
                 const isSelected = t.ticketId === selectedTicketId;
                 return (
                   <button
@@ -509,6 +785,22 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
                       {selectedTicket.aiInvestigation}
                     </p>
                   )}
+                  {(selectedTicket.assignedDepartment || selectedTicket.recommendedSolution) && (
+                    <div className="mt-1.5 space-y-0.5 text-[11px] text-slate-300">
+                      {selectedTicket.assignedDepartment && (
+                        <div>
+                          <strong className="text-slate-200">Department:</strong>{' '}
+                          {selectedTicket.assignedDepartment}
+                        </div>
+                      )}
+                      {selectedTicket.recommendedSolution && (
+                        <div>
+                          <strong className="text-emerald-300">Recommended Solution:</strong>{' '}
+                          {selectedTicket.recommendedSolution}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <p className="text-slate-400 mt-1">
                     Created: {new Date(selectedTicket.createdAt).toLocaleString()} • Last Updated:{' '}
                     {new Date(selectedTicket.updatedAt).toLocaleString()}
@@ -516,6 +808,19 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {!selectedTicket.humanAgentAccepted &&
+                    selectedTicket.status !== 'Resolved' &&
+                    selectedTicket.status !== 'Closed' && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleAcceptTicket(selectedTicket)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold cursor-pointer transition"
+                      >
+                        <UserCheck className="w-4 h-4" />
+                        <span>Accept Ticket</span>
+                      </button>
+                    )}
                   {selectedTicket.status !== 'Resolved' && (
                     <button
                       type="button"
@@ -699,14 +1004,62 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
                 </div>
               </div>
 
-              {/* Ticket Assignment & Status Management Controls */}
+              {/* Specialized Department Routing & Ticket Reassignment */}
               <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3">
                 <h4 className="font-bold text-white flex items-center gap-1.5">
                   <UserCheck className="w-4 h-4 text-cyan-400" />
-                  <span>Assign Support Agent &amp; Update Ticket Status</span>
+                  <span>Reassign Department / Verified Human Expert &amp; Status</span>
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Specialized Department
+                    </label>
+                    <select
+                      value={reassignDept}
+                      onChange={(e) => setReassignDept(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-semibold"
+                    >
+                      {HUMAN_SUPPORT_DEPARTMENTS.map((dept) => (
+                        <option key={dept} value={dept}>
+                          {dept}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Verified Human Specialist
+                    </label>
+                    <select
+                      value={reassignAgentId}
+                      onChange={(e) => setReassignAgentId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-semibold"
+                    >
+                      <option value="UNASSIGNED">Unassigned (Pending Queue)</option>
+                      {agents
+                        .filter((a) => a.isVerified)
+                        .map((a) => (
+                          <option key={a.agentId} value={a.agentId}>
+                            {a.name} ({a.availability})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleReassignTicket(selectedTicket.ticketId)}
+                      className="w-full py-2 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold cursor-pointer transition"
+                    >
+                      {saving ? 'Routing...' : 'Route / Reassign Ticket'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-800">
                   <div>
                     <label className="block text-[11px] text-slate-400 mb-1">
                       Ticket Status
@@ -728,13 +1081,13 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
 
                   <div>
                     <label className="block text-[11px] text-slate-400 mb-1">
-                      Assigned Support Agent
+                      Display Assignee Label
                     </label>
                     <input
                       type="text"
                       value={agentInput}
                       onChange={(e) => setAgentInput(e.target.value)}
-                      placeholder="e.g. Tanvir (Senior Support)"
+                      placeholder="Unassigned"
                       className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white"
                     />
                   </div>
@@ -751,7 +1104,7 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
                       }
                       className="w-full py-2 px-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold cursor-pointer transition"
                     >
-                      {saving ? 'Saving...' : 'Save Assignment & Status'}
+                      {saving ? 'Saving...' : 'Save Status'}
                     </button>
                   </div>
                 </div>
@@ -824,18 +1177,23 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
                     selectedTicket.conversationHistory.map((turn, idx) => {
                       const role = turn.sender || turn.role || 'assistant';
                       const isUser = role === 'user';
+                      const isSystem = role === 'system';
                       const isStaff = role === 'staff';
                       const label = isUser
                         ? turn.senderName || selectedTicket.customerName || 'Customer'
+                        : isSystem
+                        ? `System • ${turn.staffName || turn.senderName || 'Support Expert Joined'}`
                         : isStaff
-                        ? `${turn.staffName || turn.senderName || 'Support Staff'} from DSLink Support`
-                        : 'DSLink AI Support Assistant';
+                        ? `${turn.staffName || turn.senderName || 'Support Staff'} (Human Specialist)`
+                        : turn.senderName || 'DSLink Customer Support';
                       return (
                         <div
                           key={turn.id || idx}
                           className={`p-2.5 rounded-lg border ${
                             isUser
                               ? 'bg-cyan-950/30 border-cyan-500/30 text-cyan-100'
+                              : isSystem
+                              ? 'bg-emerald-950/45 border-emerald-400/40 text-emerald-200'
                               : isStaff
                               ? 'bg-emerald-950/30 border-emerald-500/35 text-emerald-100'
                               : 'bg-slate-950 border-slate-800 text-slate-200'
@@ -888,6 +1246,7 @@ export const AdminSupportTicketsPanel: React.FC<AdminSupportTicketsPanelProps> =
           )}
         </div>
       </div>
+      )}
     </div>
   );
 };

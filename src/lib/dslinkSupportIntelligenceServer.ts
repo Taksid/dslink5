@@ -296,8 +296,8 @@ function buildSeedDocuments(): KbDocumentRecord[] {
       tags: ['company', 'about', 'dslink', 'devspark', 'contact', 'whatsapp', 'support', 'hours', 'legal', 'privacy', 'কোম্পানি', 'ঠিকানা', 'যোগাযোগ', 'হোয়াটসঅ্যাপ'],
       content: [
         'Official Business Name: DS Softbank Corp. | Parent Company: DEV SPARK SOFT LIMITED | Bangladesh Operating Brand: DSLink (DevSpark Link) | Website: https://devsparksoft.com.bd.',
-        'Official Support WhatsApp: +880 1326-370218. Website chat is powered by the DSLink AI Support Assistant; customers may request "Talk to human" anytime to escalate to a live support agent.',
-        'Transparency Rule: Always be honest that automated responses come from DSLink AI Support Assistant. Never pretend to be a human employee or claim a human agent joined until staff actually accepts/replies.',
+        'Official Support WhatsApp: +880 1326-370218. Website chat is handled first by DSLink AI Support (AI assistant). If unresolved after troubleshooting, DSLink AI Support automatically creates a real sequential support ticket (starting from DS-13779) and routes it to the right specialized human expert team (Starlink Technical Support, Hardware & Replacement, Payment & Billing, Order & Delivery, Sales & Product, Account & Subscription, or Refund & Cancellation).',
+        'Transparency Rule: Always be honest that DSLink AI Support is an AI assistant. Never pretend to be a human employee or claim a human agent joined until a verified specialist actually accepts the ticket.',
       ].join('\n'),
       updatedBy: 'system_seed',
       createdAt: ts,
@@ -744,48 +744,202 @@ class DSLinkSupportIntelligenceStore {
     };
   }
 
-  // ---- Smart Categorization & Priority ----
+  // ---- Smart Categorization, Department Routing & Priority ----
   classifySupportTicket(message: string): {
     category: DSLinkSupportIssueCategory;
+    department: string;
     priority: DSLinkSupportTicketPriority;
     queue: string;
+    recommendedSolution: string;
   } {
     const m = String(message || '').toLowerCase();
 
     let priority: DSLinkSupportTicketPriority = 'Medium';
-    if (/(urgent|emergency|critical|fraud|scam|double charged|broken|damaged on arrival|water damage|fire|জরুরি|ভুয়া|দুইবার কেটেছে|ভাঙা|নষ্ট)/i.test(m)) {
+    if (/(urgent|emergency|critical|fraud|scam|double charged|broken|damaged on arrival|water damage|fire|burnt|জরুরি|ভুয়া|দুইবার কেটেছে|ভাঙা|পুড়ে গেছে|পানি ঢুকেছে)/i.test(m)) {
       priority = 'Critical';
-    } else if (/(refund|cancel|offline|no internet|disconnected|payment failed|not working|restricted|suspended|রিফান্ড|বাতিল|অফলাইন|নেট নেই|কাজ করছে না|পেমেন্ট হয়নি)/i.test(m)) {
+    } else if (/(refund|cancel|offline|no internet|disconnected|payment failed|not working|restricted|suspended|red light|রিফান্ড|বাতিল|অফলাইন|নেট নেই|কাজ করছে না|পেমেন্ট হয়নি|রেড লাইট)/i.test(m)) {
       priority = 'High';
     } else if (/(price|specs|info|compare|delivery time|question|দাম|কত|তথ্য)/i.test(m)) {
       priority = 'Low';
     }
 
-    if (/(refund|cancel|money back|রিফান্ড|বাতিল|টাকা ফেরত)/i.test(m)) {
-      return { category: 'Refund & Cancellation', priority: priority === 'Low' ? 'High' : priority, queue: 'billing-refunds' };
+    if (/(refund|cancel|money back|return order|রিফান্ড|বাতিল|টাকা ফেরত)/i.test(m)) {
+      return {
+        category: 'Refund / Cancellation',
+        department: 'Refund & Cancellation',
+        priority: priority === 'Low' ? 'High' : priority,
+        queue: 'refund-cancellation',
+        recommendedSolution: 'Verify order payment & dispatch status against DSLink refund/cancellation policy; request manager approval before processing.',
+      };
     }
-    if (/(warranty|replace|replacement|defect|damaged|broken|rma|ওয়ারেন্টি|ওয়ারেন্টি|রিপ্লেসমেন্ট|ভাঙা|নষ্ট)/i.test(m)) {
-      return { category: 'Warranty & Replacement', priority: priority === 'Low' ? 'High' : priority, queue: 'warranty-team' };
+    if (/(warranty|replace|replacement|defect|damaged|broken|burnt|rma|power supply|no power|won'?t turn on|completely dead|hardware fail|dish (is )?(broken|dead|damaged)|router (is )?(broken|dead|damaged)|cable (is )?(cut|broken|damaged)|ওয়ারেন্টি|ওয়ারেন্টি|রিপ্লেসমেন্ট|ভাঙা|নষ্ট|কেবল কাটা|পাওয়ার নেই|পাওয়ার নেই)/i.test(m)) {
+      return {
+        category: 'Hardware Replacement',
+        department: 'Hardware & Replacement',
+        priority: priority === 'Low' ? 'High' : priority,
+        queue: 'hardware-replacement',
+        recommendedSolution: 'Collect Kit Serial/UTID, invoice number, and photo/video evidence; inspect power supply/cable/router/dish fault and warranty eligibility.',
+      };
     }
-    if (/(activat|restricted|kit serial|utid|setup|install|অ্যাক্টিভ|ইনস্টল|সেটআপ)/i.test(m)) {
-      return { category: 'Starlink Activation', priority, queue: 'activation-team' };
+    if (/(offline|slow|disconnect|red light|no internet|net nei|kaj korche na|kaj hoyni|booting|searching|ping|speed|troubleshoot|satellite|network|restricted|obstruction|অফলাইন|স্লো|নেট নেই|সমস্যা|ডিসকানেক্ট|রেড লাইট|সিগন্যাল|নেটওয়ার্ক|ইনস্টল|সেটআপ)/i.test(m)) {
+      return {
+        category: 'Starlink Technical Support',
+        department: 'Starlink Technical Support',
+        priority: priority === 'Low' ? 'High' : priority,
+        queue: 'tech-support',
+        recommendedSolution: 'Confirm power-cycle, cable seating, clear sky view, and Starlink App status; escalate account/telemetry check if still offline.',
+      };
     }
-    if (/(offline|slow|disconnect|red light|no internet|booting|searching|cable|router|ping|speed|troubleshoot|অফলাইন|স্লো|নেট নেই|সমস্যা|ডিসকানেক্ট)/i.test(m)) {
-      return { category: 'Technical Support', priority: priority === 'Low' ? 'High' : priority, queue: 'tech-support' };
+    if (/(payment|paid|bkash|nagad|invoice|bill|trxid|charge|deducted|টাকা কেটে|পেমেন্ট|বিকাশ|নগদ|ইনভয়েস|বিল)/i.test(m)) {
+      return {
+        category: 'Payment / Billing',
+        department: 'Payment & Billing',
+        priority,
+        queue: 'payment-billing',
+        recommendedSolution: 'Cross-check TrxID / invoice number inside DSLink Pay ledger and verify gateway settlement manually.',
+      };
     }
-    if (/(payment|paid|bkash|nagad|invoice|bill|trxid|charge|পেমেন্ট|বিকাশ|নগদ|ইনভয়েস|বিল)/i.test(m)) {
-      return { category: 'Payment & Billing', priority, queue: 'billing-team' };
+    if (/(order|delivery|shipping|courier|track|steadfast|late|not received|missing order|incorrect order|কুরিয়ার|ডেলিভারি|ট্র্যাক|অর্ডার|আসেনি)/i.test(m)) {
+      return {
+        category: 'Order & Delivery',
+        department: 'Order & Delivery',
+        priority,
+        queue: 'order-delivery',
+        recommendedSolution: 'Check order fulfillment stage and Steadfast Courier tracking code; follow up with hub if delayed.',
+      };
     }
-    if (/(order|delivery|shipping|courier|track|steadfast|কুরিয়ার|ডেলিভারি|ট্র্যাক|অর্ডার)/i.test(m)) {
-      return { category: 'Order & Delivery', priority, queue: 'logistics-team' };
-    }
-    if (/(account|login|password|email|subscription|pause|renew|অ্যাকাউন্ট|লগইন|পাসওয়ার্ড|সাবস্ক্রিপশন)/i.test(m)) {
-      return { category: 'Account Problems', priority, queue: 'account-support' };
+    if (/(account|login|password|email|subscription|activat|pause|renew|locked|disabled|অ্যাকাউন্ট|লগইন|পাসওয়ার্ড|সাবস্ক্রিপশন|অ্যাক্টিভ)/i.test(m)) {
+      return {
+        category: 'Account Support',
+        department: 'Account & Subscription',
+        priority,
+        queue: 'account-subscription',
+        recommendedSolution: 'Verify account ownership via registered phone/email and inspect activation or active subscription status.',
+      };
     }
     if (/(price|buy|purchase|quote|bulk|discount|mini|standard|4x|rental|interested|দাম|কিনতে|কত|রেন্টাল)/i.test(m)) {
-      return { category: 'Sales & Product Inquiry', priority: priority === 'Medium' ? 'Low' : priority, queue: 'sales-team' };
+      return {
+        category: 'Product / Sales',
+        department: 'Sales & Product',
+        priority: priority === 'Medium' ? 'Low' : priority,
+        queue: 'sales-product',
+        recommendedSolution: 'Share live catalog pricing and variant recommendation; follow up with a custom quote if bulk/corporate.',
+      };
     }
-    return { category: 'Other Issues', priority, queue: 'general-support' };
+    return {
+      category: 'Starlink Technical Support',
+      department: 'Starlink Technical Support',
+      priority,
+      queue: 'tech-support',
+      recommendedSolution: 'Review full conversation transcript, acknowledge customer concern empathetically, and respond with resolution steps.',
+    };
+  }
+
+  // ---- Multi-Turn Intelligent Escalation Readiness ----
+  assessConversationEscalationReadiness(params: {
+    latestMessage: string;
+    messages: Array<{ role?: string; sender?: string; text?: string }>;
+    forceEscalate?: boolean;
+  }): {
+    shouldCreateTicket: boolean;
+    reason: 'explicit_request' | 'unresolved_after_troubleshooting' | 'critical_issue' | 'dispute_with_details' | 'none';
+    classification: ReturnType<DSLinkSupportIntelligenceStore['classifySupportTicket']>;
+    problemSummary: string;
+  } {
+    const latest = String(params.latestMessage || '').trim();
+    const userMessages = (params.messages || [])
+      .filter((m) => (m.role || m.sender) === 'user')
+      .map((m) => String(m.text || '').trim())
+      .filter(Boolean);
+    const fullUserText = [...userMessages, latest].filter(Boolean).join('\n');
+    const classification = this.classifySupportTicket(fullUserText || latest);
+    const problemSummary = userMessages.length > 0
+      ? [...userMessages.slice(-3)].join(' | ').slice(0, 420)
+      : latest.slice(0, 420);
+
+    // 0. NEVER create tickets when the customer confirms their problem is resolved!
+    const problemResolved =
+      /(it('?s| is) working now|works now|working fine now|fixed now|everything is working|problem (is )?solved|issue (is )?resolved|all good now|back online|thanks,? it works|thank you,? it('?s| is) fixed|got it working|কাজ করছে এখন|এখন কাজ করছে|ঠিক হয়ে গেছে|সমাধান হয়ে গেছে|সমাধান হয়েছে|চালু হয়েছে|ধন্যবাদ ঠিক হয়েছে|kaj korche ekhon|thik hoye geche|solve hoye geche)/i.test(
+        latest,
+      );
+    if (problemResolved && !params.forceEscalate) {
+      return { shouldCreateTicket: false, reason: 'none', classification, problemSummary };
+    }
+
+    // 1. Explicit request for human agent or ticket creation
+    const explicitHuman =
+      Boolean(params.forceEscalate) ||
+      /(talk to human|human agent|live agent|support agent|escalate|create ticket|open ticket|connect (me )?(to|with) (a )?human|real person|হিউম্যান এজেন্ট|মানুষের সাথে কথা|সাপোর্ট এজেন্ট|টিকিট খুলুন|টিকিট তৈরি|এজেন্টের সাথে)/i.test(
+        latest,
+      );
+    if (explicitHuman) {
+      return { shouldCreateTicket: true, reason: 'explicit_request', classification, problemSummary };
+    }
+
+    // 2. NEVER create tickets for greetings, general info, or ordinary product price inquiries
+    const isSimpleGreetingOrPriceQuery =
+      /^(hi|hello|hey|salam|slm|hlw|assalamu alaikum|good (morning|afternoon|evening)|হ্যালো|হাই|সালাম|আসসালামু আলাইকুম|কেমন আছেন|কি অবস্থা|thanks|thank you|ধন্যবাদ|ok|okay|ঠিক আছে)[!?.।,\s]*$/i.test(
+        latest,
+      ) ||
+      (/(price|cost|koto|dam|দাম|কত|খরচ|compare|পার্থক্য|তুলনা|specs|spec|বিস্তারিত|ফিচার|plan|প্ল্যান|monthly|মাসিক)/i.test(latest) &&
+        !/(paid|deducted|not working|broken|offline|refund|cancel|complaint|problem|issue|সমস্যা|নষ্ট|কাটছে|হয়নি|কাজ করছে না|অভিযোগ)/i.test(latest));
+
+    if (isSimpleGreetingOrPriceQuery) {
+      return { shouldCreateTicket: false, reason: 'none', classification, problemSummary };
+    }
+
+    // 3. Confirmed unresolved issue after customer already tried steps
+    const confirmsStillUnresolved =
+      /(still not working|still doesn'?t work|still won'?t (turn on|power|work|connect)|still no (power|internet|signal|connection|light)|still offline|still dead|still (having|same) (issue|problem)|everything is connected.*still|checked.*(cable|power|supply).*still|tried (reboot|restart|everything|that)|already (restarted|rebooted|checked|reset|tried)|not resolved|didn'?t work|doesn'?t work|nothing worked|কাজ হচ্ছে না এখনো|রিস্টার্ট দিয়েও কাজ হয়নি|চেষ্টা করেছি কিন্তু হয়নি|সমাধান হয়নি|একই সমস্যা|এখনো অফলাইন|এখনো ঠিক হয়নি|এখনো পাওয়ার নেই|এখনো কাজ করছে না|kono kaj hoyni|ekhono kaj korche na|still kaj korche na)/i.test(
+        latest,
+      );
+
+    // 4. Critical hardware damage / double charge / fraud report with clear details
+    const criticalImmediate =
+      /(damaged on arrival|arrived broken|burnt|fire|water damage|double charged|charged twice|scam|fraud|দুইবার কেটেছে|ভাঙা এসেছে|পুড়ে গেছে|পানি ঢুকেছে)/i.test(
+        latest,
+      );
+    if (criticalImmediate) {
+      return { shouldCreateTicket: true, reason: 'critical_issue', classification, problemSummary };
+    }
+
+    // Count distinct non-welcome turns where the agent and customer engaged (prevents premature first-turn escalation!)
+    const nonWelcomeAssistantTurns = (params.messages || []).filter((m) => {
+      const role = m.role || m.sender;
+      if (role !== 'assistant') return false;
+      const txt = String((m as any).text || '').trim();
+      const id = String((m as any).id || '');
+      const isWelcome =
+        id === 'welcome-msg' ||
+        id.startsWith('MSG-INIT-') ||
+        (m as any).isWelcomeGreeting === true ||
+        /^(হ্যালো!\s*আমি\s+.+,\s*DSLink|Hi!\s*I'm\s+.+\s+from\s+DSLink)/i.test(txt);
+      return !isWelcome;
+    }).length;
+    const customerTurnCount = new Set(userMessages.concat(latest).map((s) => s.toLowerCase())).size;
+
+    if (confirmsStillUnresolved && (nonWelcomeAssistantTurns >= 1 || customerTurnCount >= 2)) {
+      return { shouldCreateTicket: true, reason: 'unresolved_after_troubleshooting', classification, problemSummary };
+    }
+
+    // 5. Payment dispute / refund / complaint when customer has provided concrete identifier (TrxID / Order ID / Phone)
+    const hasConcreteRef =
+      /\b(DSL-[A-Z0-9-]+|ORD-[A-Z0-9-]+|INV-[A-Z0-9-]+|REQ-[A-Z0-9-]+)\b/i.test(fullUserText) ||
+      /(?:\+?88)?01[3-9]\d{8}/.test(fullUserText) ||
+      /\btrxid[:\s-]*[A-Z0-9]{6,}\b/i.test(fullUserText);
+    const isActionRequiringHumanDept =
+      classification.category === 'Payment / Billing' ||
+      classification.category === 'Refund / Cancellation' ||
+      classification.category === 'Hardware Replacement' ||
+      classification.category === 'Account Support' ||
+      classification.category === 'Other Customer Complaints';
+
+    if (isActionRequiringHumanDept && hasConcreteRef && customerTurnCount >= 2) {
+      return { shouldCreateTicket: true, reason: 'dispute_with_details', classification, problemSummary };
+    }
+
+    // Otherwise: stay in human-like diagnostic conversation (ask one question at a time, check KB, try to solve first!)
+    return { shouldCreateTicket: false, reason: 'none', classification, problemSummary };
   }
 
   // ---- Natural Progressive Lead Extraction & CRM ----
@@ -1102,7 +1256,15 @@ class DSLinkSupportIntelligenceStore {
   }) {
     const tickets = params.tickets || [];
     const openTickets = tickets.filter((t) => t.status !== 'Resolved' && t.status !== 'Closed' && t.status !== 'AI Resolved').length;
-    const escalatedTickets = tickets.filter((t) => t.humanHandoffRequested || t.status === 'Awaiting Human Support' || t.status === 'Human Support In Progress').length;
+    const escalatedTickets = tickets.filter(
+      (t) =>
+        t.humanHandoffRequested ||
+        t.status === 'Waiting for Support Agent' ||
+        t.status === 'Agent Assigned' ||
+        t.status === 'In Progress' ||
+        t.status === 'Awaiting Human Support' ||
+        t.status === 'Human Support In Progress',
+    ).length;
     const aiResolvedTickets = tickets.filter((t) => t.status === 'AI Resolved' || t.resolvedBy === 'ai').length;
     const humanResolvedTickets = tickets.filter((t) => (t.status === 'Resolved' || t.status === 'Closed') && t.resolvedBy !== 'ai').length;
 

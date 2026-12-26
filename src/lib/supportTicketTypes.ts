@@ -1,18 +1,24 @@
 export type DSLinkSupportTicketStatus =
+  | 'Investigating'
+  | 'Waiting for Support Agent'
+  | 'Agent Assigned'
+  | 'In Progress'
+  | 'Waiting for Customer'
+  | 'Resolved'
+  | 'Closed'
+  // Legacy compatibility statuses for previously stored records
   | 'AI Investigating'
   | 'AI Resolved'
   | 'Awaiting Human Support'
   | 'WhatsApp Handoff Initiated'
-  | 'Human Support In Progress'
-  | 'Resolved'
-  | 'Closed';
+  | 'Human Support In Progress';
 
 export const DSLINK_TICKET_STATUSES: readonly DSLinkSupportTicketStatus[] = [
-  'AI Investigating',
-  'AI Resolved',
-  'Awaiting Human Support',
-  'WhatsApp Handoff Initiated',
-  'Human Support In Progress',
+  'Investigating',
+  'Waiting for Support Agent',
+  'Agent Assigned',
+  'In Progress',
+  'Waiting for Customer',
   'Resolved',
   'Closed',
 ] as const;
@@ -42,7 +48,15 @@ export type DSLinkSupportIssueCategory =
   | 'Warranty & Replacement'
   | 'Refund & Cancellation'
   | 'Account Problems'
-  | 'Other Issues';
+  | 'Other Issues'
+  | 'Product / Sales'
+  | 'Payment / Billing'
+  | 'Order / Delivery'
+  | 'Starlink Technical Support'
+  | 'Hardware Replacement'
+  | 'Refund / Cancellation'
+  | 'Account Support'
+  | 'Other Customer Complaints';
 
 export interface DSLinkSupportConversationTurn {
   id?: string;
@@ -92,13 +106,17 @@ export interface DSLinkSupportTicketRecord {
   troubleshootingCompleted?: string[];
   aiInvestigation?: string;
   attemptedSolutions?: string[];
+  recommendedSolution?: string;
+  assignedDepartment?: string;
   relevantErrorMessages: string;
   createdAt: string;
   updatedAt: string;
   status: DSLinkSupportTicketStatus;
+  createdSuccessfully?: boolean;
   conversationReference: string;
   issueFingerprint: string; // used to prevent duplicate tickets for the same unresolved issue
   assignedAgent: string;
+  assignedAgentId?: string;
   assignedAgentName?: string;
   assignedAgentRoleTitle?: string;
   assignedQueue?: string;
@@ -180,12 +198,19 @@ export function sanitizeForSupportMessage(raw: string): string {
 }
 
 /**
- * Formats a concise ticket ID (e.g. DS-1234).
+ * First production ticket serial number.
+ */
+export const TICKET_SEQUENCE_START = 13779;
+
+/**
+ * Formats a sequential production ticket ID starting from DS-13779 (DS-13780, DS-13781, ...).
  */
 export function formatTicketId(sequenceNumber: number, _dateInput?: Date): string {
-  const numericSeq = Math.max(1, Math.floor(Number(sequenceNumber) || 1));
-  const code = numericSeq >= 1000 ? numericSeq : 1233 + numericSeq;
-  return `DS-${code}`;
+  const numericSeq = Math.max(
+    TICKET_SEQUENCE_START,
+    Math.floor(Number(sequenceNumber) || TICKET_SEQUENCE_START),
+  );
+  return `DS-${numericSeq}`;
 }
 
 /**
@@ -201,12 +226,14 @@ export function normalizeSpecialistWhatsAppDigits(raw?: string | null): string {
 }
 
 /**
- * Generates the specialist WhatsApp click-to-chat link:
+ * Generates the official DSLink WhatsApp click-to-chat link:
  * https://wa.me/8801326370218?text={URL_ENCODED_MESSAGE}
- * Contains ONLY the ticket ID and a short, non-sensitive issue category.
+ * Contains ticket ID, customer name (if available), sanitized issue summary,
+ * and request for human support (never passwords/OTPs/PINs/cards).
  */
 export function buildSupportTicketWhatsAppUrl(params: {
   ticketId: string;
+  customerName?: string;
   issueCategory?: string;
   issueSummary?: string;
   troubleshootingPerformed?: string;
@@ -218,11 +245,32 @@ export function buildSupportTicketWhatsAppUrl(params: {
   const digits = normalizeSpecialistWhatsAppDigits(
     params.specialistWhatsappDigits || OFFICIAL_SUPPORT_WHATSAPP_DIGITS,
   );
-  const shortCategory = sanitizeForSupportMessage(
-    params.issueCategory || 'Technical & Customer Support',
-  ).slice(0, 60);
-  const message = `Ticket ID: ${params.ticketId} | Category: ${shortCategory}`;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+  const cleanTicketId = sanitizeForSupportMessage(params.ticketId || '').slice(0, 32);
+  const rawName = sanitizeForSupportMessage(params.customerName || '').trim();
+  const hasRealName = rawName && rawName.toLowerCase() !== 'website visitor';
+  const cleanIssue = sanitizeForSupportMessage(
+    params.issueSummary || params.issueCategory || 'Customer support issue',
+  ).slice(0, 220);
+  const cleanInvestigation = sanitizeForSupportMessage(
+    params.troubleshootingPerformed ||
+      'Initial AI troubleshooting performed by DSLink AI Support; unresolved.',
+  ).slice(0, 260);
+
+  const lines = [
+    `Hello DSLink Support,`,
+    ``,
+    `I need help with my support ticket.`,
+    ``,
+    `Ticket ID: ${cleanTicketId}`,
+    ...(hasRealName ? [``, `Name: ${rawName.slice(0, 60)}`] : []),
+    ``,
+    `Issue: ${cleanIssue}`,
+    ``,
+    `AI Investigation: ${cleanInvestigation}`,
+    ``,
+    `Please connect me with a support expert.`,
+  ];
+  return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
 /**

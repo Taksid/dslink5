@@ -10,7 +10,6 @@ import {
   Download,
   ExternalLink,
   Globe,
-  Headphones,
   Maximize2,
   MessageSquare,
   Minimize2,
@@ -42,17 +41,28 @@ import type {
 import { addItemToCart, clearCart } from '../lib/cartStore';
 import { OPEN_DSLINK_AI_CHAT_EVENT } from '../lib/chatEvents';
 import { useViewMode } from '../lib/viewMode';
+import {
+  VIRTUAL_SUPPORT_PERSONAS,
+  buildVirtualPersonaWelcome,
+  getVirtualAgentPersonaById,
+  pickRandomVirtualAgentPersona,
+  type VirtualAgentPersona,
+} from '../lib/humanSupportTeam';
 
 const SUPPORT_BROWSER_SESSION_TOKEN_KEY = 'dslink_chat_session_token_v1';
 const SUPPORT_LANG_STORAGE_KEY = 'dslink_support_lang_v1';
 
-export const AUTOMATED_SENDER_LABEL = 'DSLink AI Support Assistant';
+export const AUTOMATED_SENDER_LABEL = VIRTUAL_SUPPORT_PERSONAS[0].name;
 
-export const WELCOME_GREETING_BN =
-  'হ্যালো! আমি DSLink AI সাপোর্ট অ্যাসিস্ট্যান্ট। Starlink কিট, দাম, অর্ডার বা টেকনিক্যাল যেকোনো প্রশ্ন করতে পারেন।';
+export const WELCOME_GREETING_BN = buildVirtualPersonaWelcome(
+  VIRTUAL_SUPPORT_PERSONAS[0].name,
+  'bn',
+);
 
-export const WELCOME_GREETING_EN =
-  'Hello! I am the DSLink AI Support Assistant. Ask me anything about Starlink kits, pricing, orders, or technical help.';
+export const WELCOME_GREETING_EN = buildVirtualPersonaWelcome(
+  VIRTUAL_SUPPORT_PERSONAS[0].name,
+  'en',
+);
 
 export const CHAT_UI_STRINGS = {
   bn: {
@@ -64,10 +74,6 @@ export const CHAT_UI_STRINGS = {
     switchLangAction: 'English-এ পরিবর্তন করুন',
     continueChat: 'Continue chat',
     deleteChat: 'Delete Chat',
-    talkToHuman: 'Talk to human',
-    talkToHumanConnecting: 'সংযুক্ত করা হচ্ছে...',
-    waitingForAgent: 'Waiting for a support agent.',
-    waitingForAgentBn: 'একজন সাপোর্ট এজেন্টের জন্য অপেক্ষা করা হচ্ছে।',
     inputPlaceholder: 'আপনার প্রশ্ন লিখুন...',
     inputPlaceholderWaiting: 'এজেন্টের জন্য আরও তথ্য লিখুন...',
     send: 'পাঠান',
@@ -104,7 +110,7 @@ export const CHAT_UI_STRINGS = {
     errorDefault:
       'সংযোগে সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।',
     checkoutButton: 'চেকআউট করুন',
-    whatsappButton: 'WhatsApp-এ মেসেজ করুন',
+    whatsappButton: 'WhatsApp-এ সাপোর্টে যোগাযোগ করুন',
   },
   en: {
     chatTitle: 'DSLink Support',
@@ -115,10 +121,6 @@ export const CHAT_UI_STRINGS = {
     switchLangAction: 'Switch to বাংলা',
     continueChat: 'Continue chat',
     deleteChat: 'Delete Chat',
-    talkToHuman: 'Talk to human',
-    talkToHumanConnecting: 'Connecting...',
-    waitingForAgent: 'Waiting for a support agent.',
-    waitingForAgentBn: '',
     inputPlaceholder: 'Ask anything about Starlink...',
     inputPlaceholderWaiting: 'Add extra details for the agent...',
     send: 'Send',
@@ -154,7 +156,7 @@ export const CHAT_UI_STRINGS = {
     ],
     errorDefault: 'Temporary connection issue. Please try again.',
     checkoutButton: 'Proceed to Checkout',
-    whatsappButton: 'Message on WhatsApp',
+    whatsappButton: 'Contact Support on WhatsApp',
   },
 };
 
@@ -258,6 +260,10 @@ function isWelcomeGreetingText(text: string): boolean {
   return (
     t === WELCOME_GREETING_BN ||
     t === WELCOME_GREETING_EN ||
+    /^হ্যালো!\s*আমি\s+.+,\s*DSLink Customer Support থেকে বলছি[।.]/.test(t) ||
+    /^Hi!\s*I'm\s+.+\s+from\s+DSLink Customer Support\./i.test(t) ||
+    /^হ্যালো!\s*আমি DSLink AI Support/.test(t) ||
+    /^Hello!\s*I am DSLink AI Support/.test(t) ||
     /^হ্যালো,\s*আমি\s+Nadia,\s*DSLink(?:-এর\s+AI\s*লাইভ\s*সাপোর্ট|\s+Support\s+থেকে)[।.]\s*(?:কী\s+সমস্যা\s+হচ্ছে\s+বলবেন|কীভাবে\s+সাহায্য\s+করতে\s+পারি)\??$/i.test(
       t,
     ) ||
@@ -275,9 +281,10 @@ export interface ChatAttachmentMeta {
 
 export interface ChatMessageItem {
   id: string;
-  sender: 'assistant' | 'user' | 'staff';
+  sender: 'assistant' | 'user' | 'staff' | 'system';
   senderLabel?: string;
   staffName?: string;
+  agentRoleTitle?: string;
   text: string;
   timestamp: string;
   isWelcomeGreeting?: boolean;
@@ -293,12 +300,15 @@ export interface ChatMessageItem {
 export interface SupportConversationSession {
   id: string;
   title: string;
+  persona: VirtualAgentPersona;
   status?: 'active' | 'archived';
   lastCustomerMessageAt?: string;
   updatedAt: string;
   linkedTicketId?: string;
   linkedTicketStatus?: string;
-  linkedTicket?: DSLinkSupportTicketRecord;
+  linkedTicket?: DSLinkSupportTicketRecord | null;
+  showTicket?: boolean;
+  explicitTicketLookup?: boolean;
   staffTakeoverActive?: boolean;
   staffTakeoverBy?: string;
   messages: ChatMessageItem[];
@@ -308,6 +318,9 @@ export interface RecentServerChatSummary {
   conversationId: string;
   topic: string;
   status: 'active' | 'archived';
+  personaId?: string;
+  personaName?: string;
+  personaRoleTitle?: string;
   lastCustomerMessageAt: string;
   lastActivityAt: string;
   archivedAt?: string;
@@ -318,13 +331,36 @@ export interface RecentServerChatSummary {
   previewText: string;
 }
 
-function createInitialWelcomeMessage(lang: 'bn' | 'en'): ChatMessageItem {
+function resolvePersonaFromServerData(
+  personaObj?: any,
+  personaId?: string | null,
+  personaName?: string | null,
+): VirtualAgentPersona {
+  if (personaObj && personaObj.id && personaObj.name) {
+    const matched = getVirtualAgentPersonaById(personaObj.id);
+    if (matched) return matched;
+  }
+  const byId = getVirtualAgentPersonaById(personaId);
+  if (byId) return byId;
+  if (personaName) {
+    const byName = VIRTUAL_SUPPORT_PERSONAS.find(
+      (p) => p.name.toLowerCase() === String(personaName).toLowerCase(),
+    );
+    if (byName) return byName;
+  }
+  return VIRTUAL_SUPPORT_PERSONAS[0];
+}
+
+function createInitialWelcomeMessage(
+  lang: 'bn' | 'en',
+  persona: VirtualAgentPersona,
+): ChatMessageItem {
   return {
     id: 'welcome-msg',
     sender: 'assistant',
-    senderLabel: AUTOMATED_SENDER_LABEL,
+    senderLabel: persona.name,
     isWelcomeGreeting: true,
-    text: CHAT_UI_STRINGS[lang].welcome,
+    text: buildVirtualPersonaWelcome(persona.name, lang),
     timestamp: new Date().toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
@@ -332,7 +368,11 @@ function createInitialWelcomeMessage(lang: 'bn' | 'en'): ChatMessageItem {
   };
 }
 
-function createFreshSession(lang: 'bn' | 'en'): SupportConversationSession {
+function createFreshSession(
+  lang: 'bn' | 'en',
+  excludePersonaId?: string | null,
+): SupportConversationSession {
+  const persona = pickRandomVirtualAgentPersona(excludePersonaId);
   const id = `CONV-${Date.now().toString(36).toUpperCase()}-${Math.random()
     .toString(36)
     .slice(2, 6)
@@ -340,10 +380,51 @@ function createFreshSession(lang: 'bn' | 'en'): SupportConversationSession {
   return {
     id,
     title: lang === 'bn' ? 'নতুন চ্যাট' : 'New Chat',
+    persona,
     status: 'active',
     updatedAt: new Date().toISOString(),
-    messages: [createInitialWelcomeMessage(lang)],
+    linkedTicketId: undefined,
+    linkedTicketStatus: undefined,
+    linkedTicket: null,
+    showTicket: false,
+    explicitTicketLookup: false,
+    staffTakeoverActive: false,
+    staffTakeoverBy: undefined,
+    messages: [createInitialWelcomeMessage(lang, persona)],
   };
+}
+
+function isConfirmedActiveTicketForConversation(
+  ticket: DSLinkSupportTicketRecord | null | undefined,
+  conversationId: string,
+  messages: ChatMessageItem[],
+  allowExplicitLookup = false,
+): ticket is DSLinkSupportTicketRecord {
+  if (!ticket) return false;
+  if (!ticket.ticketId || !ticket.status || !ticket.createdAt) return false;
+  if (ticket.createdSuccessfully !== true) return false;
+  if (
+    ticket.status === 'Resolved' ||
+    ticket.status === 'Closed' ||
+    ticket.status === 'AI Resolved'
+  ) {
+    return false;
+  }
+  if (
+    !allowExplicitLookup &&
+    ticket.conversationReference &&
+    conversationId &&
+    ticket.conversationReference !== conversationId
+  ) {
+    return false;
+  }
+  const hasCustomerMessage = messages.some(
+    (m) => m.sender === 'user' && String(m.text || '').trim().length > 0,
+  );
+  if (!allowExplicitLookup && !hasCustomerMessage) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -589,13 +670,14 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
   const [specialistWhatsappDigits, setSpecialistWhatsappDigits] =
     useState<string>('8801326370218');
   const [autoResetNotice, setAutoResetNotice] = useState<string | null>(null);
-  const [requestingHuman, setRequestingHuman] = useState<boolean>(false);
+  const [ticketError, setTicketError] = useState<string | null>(null);
 
   const [input, setInput] = useState('');
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [waitingFirstToken, setWaitingFirstToken] = useState(false);
+  const [investigationStatus, setInvestigationStatus] = useState<string | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [pendingAttachment, setPendingAttachment] =
     useState<ChatAttachmentMeta | null>(null);
@@ -747,6 +829,11 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
    */
   const convertServerThreadToSession = useCallback(
     (thread: any, ticketObj?: DSLinkSupportTicketRecord): SupportConversationSession => {
+      const threadPersona = resolvePersonaFromServerData(
+        thread.persona,
+        thread.personaId,
+        thread.personaName || thread.activeAgentName,
+      );
       const normalizedMessages: ChatMessageItem[] = [];
       let seenWelcome = false;
 
@@ -754,9 +841,11 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         for (const m of thread.messages) {
           const role = m.role || m.sender || 'assistant';
           const isUser = role === 'user';
+          const isSystem = role === 'system';
           const isStaff =
-            role === 'staff' ||
-            (!isUser && m.isAi === false && Boolean(m.staffName || m.agentName));
+            !isSystem &&
+            (role === 'staff' ||
+              (!isUser && m.isAi === false && Boolean(m.staffName || m.agentName)));
           const ts = m.createdAt || m.timestamp
             ? new Date(m.createdAt || m.timestamp).toLocaleTimeString([], {
                 hour: '2-digit',
@@ -775,15 +864,44 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             continue;
           }
 
+          if (isSystem) {
+            const expertRaw = m.staffName || m.agentName || '';
+            const expertClean = String(expertRaw)
+              .replace(/\s+from\s+DSLink\s+Support$/i, '')
+              .trim();
+            normalizedMessages.push({
+              id: String(m.id || `sys-${normalizedMessages.length}`),
+              sender: 'system',
+              staffName: expertClean || undefined,
+              senderLabel: expertClean || String(m.senderName || 'DSLink Support'),
+              agentRoleTitle: m.agentRoleTitle
+                ? String(m.agentRoleTitle).trim()
+                : undefined,
+              text: String(
+                m.text || 'Your specialized support expert has joined the conversation.',
+              ),
+              timestamp: ts,
+            });
+            continue;
+          }
+
           if (isStaff) {
             const rawStaff = m.staffName || m.displaySenderName || m.agentName;
+            const cleanStaff = String(rawStaff || '')
+              .replace(/\s+from\s+DSLink\s+Support$/i, '')
+              .trim();
+            const roleTitle = m.agentRoleTitle
+              ? String(m.agentRoleTitle).trim()
+              : undefined;
             normalizedMessages.push({
               id: String(m.id || `s-${normalizedMessages.length}`),
               sender: 'staff',
-              staffName: String(rawStaff || '')
-                .replace(/\s+from\s+DSLink\s+Support$/i, '')
-                .trim(),
-              senderLabel: formatStaffDisplayLabel(rawStaff),
+              staffName: cleanStaff,
+              senderLabel:
+                roleTitle && cleanStaff
+                  ? cleanStaff
+                  : formatStaffDisplayLabel(rawStaff),
+              agentRoleTitle: roleTitle,
               text: String(m.text || ''),
               timestamp: ts,
               ticket: m.ticket,
@@ -802,13 +920,16 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             if (seenWelcome) continue;
             seenWelcome = true;
             const looksEnglish =
-              /^[A-Za-z0-9\s,'".?!-]+$/.test(rawText) && rawText.length > 0;
+              !/[\u0980-\u09FF]/.test(rawText) && rawText.length > 0;
             normalizedMessages.push({
               id: 'welcome-msg',
               sender: 'assistant',
-              senderLabel: AUTOMATED_SENDER_LABEL,
+              senderLabel: threadPersona.name,
               isWelcomeGreeting: true,
-              text: looksEnglish ? WELCOME_GREETING_EN : WELCOME_GREETING_BN,
+              text: buildVirtualPersonaWelcome(
+                threadPersona.name,
+                looksEnglish ? 'en' : 'bn',
+              ),
               timestamp: ts,
             });
             continue;
@@ -822,7 +943,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           normalizedMessages.push({
             id: String(m.id || `a-${normalizedMessages.length}`),
             sender: 'assistant',
-            senderLabel: AUTOMATED_SENDER_LABEL,
+            senderLabel: threadPersona.name,
             text: cleanedText,
             timestamp: ts,
             ticket: m.ticket,
@@ -833,29 +954,43 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       }
 
       if (normalizedMessages.length === 0) {
-        normalizedMessages.push(createInitialWelcomeMessage(browserLang));
+        normalizedMessages.push(createInitialWelcomeMessage(browserLang, threadPersona));
       }
 
-      const foundTicket =
+      const candidateTicket =
         ticketObj ||
-        [...normalizedMessages].reverse().find((m) => Boolean(m.ticket))?.ticket;
+        [...normalizedMessages].reverse().find((m) => Boolean(m.ticket))?.ticket ||
+        null;
+      const confirmedTicket = isConfirmedActiveTicketForConversation(
+        candidateTicket,
+        String(thread.conversationId),
+        normalizedMessages,
+        false,
+      )
+        ? candidateTicket
+        : null;
 
       return {
         id: String(thread.conversationId),
         title: String(thread.topic || 'DSLink Support'),
+        persona: threadPersona,
         status: thread.status === 'archived' ? 'archived' : 'active',
         lastCustomerMessageAt: thread.lastCustomerMessageAt,
         updatedAt: String(thread.lastActivityAt || new Date().toISOString()),
-        linkedTicketId: thread.linkedTicketId || foundTicket?.ticketId,
-        linkedTicketStatus: thread.linkedTicketStatus || foundTicket?.status,
-        linkedTicket: foundTicket,
+        linkedTicketId: confirmedTicket?.ticketId,
+        linkedTicketStatus: confirmedTicket?.status,
+        linkedTicket: confirmedTicket,
+        showTicket: Boolean(confirmedTicket),
+        explicitTicketLookup: false,
         staffTakeoverActive: Boolean(
-          thread.staffTakeoverActive ||
-            foundTicket?.staffTakeoverActive ||
-            foundTicket?.aiPaused,
+          confirmedTicket &&
+            (thread.staffTakeoverActive ||
+              confirmedTicket.staffTakeoverActive ||
+              confirmedTicket.aiPaused),
         ),
-        staffTakeoverBy:
-          thread.staffTakeoverBy || foundTicket?.staffTakeoverBy,
+        staffTakeoverBy: confirmedTicket
+          ? thread.staffTakeoverBy || confirmedTicket.staffTakeoverBy
+          : undefined,
         messages: normalizedMessages,
       };
     },
@@ -906,35 +1041,29 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                 ? '৫ মিনিট নতুন মেসেজ না থাকায় আগের চ্যাটটি Recent Chats-এ সংরক্ষিত হয়েছে।'
                 : 'Your previous chat was archived to Recent Chats after 5 minutes of inactivity.',
             );
-            return createFreshSession(browserLang);
+            return createFreshSession(browserLang, prev.persona?.id);
           }
 
-          if (
-            options?.adoptActiveIfPresent &&
-            data.activeChat &&
-            prev.messages.length <= 1
-          ) {
-            return convertServerThreadToSession(data.activeChat);
-          }
-
+          // Never silently overwrite a fresh empty chat with an old ticketed session on mount/focus.
+          // Previous conversations remain available explicitly in Recent Chats.
           return prev;
         });
       } catch {
         // Non-fatal offline/network error
       }
     },
-    [browserLang, buildAuthHeaders, convertServerThreadToSession],
+    [browserLang, buildAuthHeaders],
   );
 
   useEffect(() => {
-    syncChatsWithServer({ adoptActiveIfPresent: true });
+    syncChatsWithServer({ adoptActiveIfPresent: false });
     const interval = setInterval(() => {
       syncChatsWithServer({ adoptActiveIfPresent: false });
     }, 15000);
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
-        syncChatsWithServer({ adoptActiveIfPresent: true });
+        syncChatsWithServer({ adoptActiveIfPresent: false });
       }
     };
     window.addEventListener('focus', handleVisibilityOrFocus);
@@ -975,7 +1104,11 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             if (
               synced.messages.length !== prev.messages.length ||
               synced.linkedTicketStatus !== prev.linkedTicketStatus ||
-              synced.staffTakeoverBy !== prev.staffTakeoverBy
+              synced.staffTakeoverBy !== prev.staffTakeoverBy ||
+              synced.linkedTicket?.humanAgentAccepted !==
+                prev.linkedTicket?.humanAgentAccepted ||
+              synced.linkedTicket?.assignedAgentId !==
+                prev.linkedTicket?.assignedAgentId
             ) {
               return synced;
             }
@@ -1011,7 +1144,11 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         m.id === 'welcome-msg' || m.isWelcomeGreeting
           ? {
               ...m,
-              text: CHAT_UI_STRINGS[nextLang].welcome,
+              senderLabel: prev.persona?.name || VIRTUAL_SUPPORT_PERSONAS[0].name,
+              text: buildVirtualPersonaWelcome(
+                prev.persona?.name || VIRTUAL_SUPPORT_PERSONAS[0].name,
+                nextLang,
+              ),
             }
           : m,
       ),
@@ -1082,8 +1219,8 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                   {
                     id: `ticket-ref-${loadedTicket.ticketId}`,
                     sender: 'assistant',
-                    senderLabel: AUTOMATED_SENDER_LABEL,
-                    text: `Ticket ${loadedTicket.ticketId} — Waiting for a support agent.`,
+                    senderLabel: activeSession.persona?.name || VIRTUAL_SUPPORT_PERSONAS[0].name,
+                    text: `Ticket ${loadedTicket.ticketId} — ${loadedTicket.status}`,
                     timestamp: new Date().toLocaleTimeString([], {
                       hour: '2-digit',
                       minute: '2-digit',
@@ -1095,7 +1232,9 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               {
                 linkedTicketId: loadedTicket.ticketId,
                 linkedTicketStatus: loadedTicket.status,
-                linkedTicket: loadedTicket,
+                linkedTicket: { ...loadedTicket, createdSuccessfully: true },
+                showTicket: true,
+                explicitTicketLookup: true,
                 staffTakeoverActive: Boolean(
                   loadedTicket.staffTakeoverActive || loadedTicket.aiPaused,
                 ),
@@ -1190,87 +1329,6 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
     );
   };
 
-  // Explicit "Talk to human" handoff: creates or reuses ONE ticket, pauses automated replies
-  const handleTalkToHuman = useCallback(async () => {
-    if (requestingHuman) return;
-    if (isStreamingRef.current) {
-      handleStopStreaming();
-    }
-    setRequestingHuman(true);
-    setAutoResetNotice(null);
-
-    try {
-      const historySnapshot: DSLinkSupportConversationTurn[] = messages
-        .filter((m) => m.text.trim().length > 0 && !m.hasError)
-        .slice(-30)
-        .map((m) => ({
-          id: m.id,
-          sender:
-            m.sender === 'user'
-              ? 'user'
-              : m.sender === 'staff'
-              ? 'staff'
-              : 'assistant',
-          senderName:
-            m.sender === 'user'
-              ? 'Customer'
-              : m.sender === 'staff'
-              ? m.staffName || m.senderLabel || 'Support Agent'
-              : AUTOMATED_SENDER_LABEL,
-          text: m.text,
-          timestamp: m.timestamp,
-        }));
-
-      const res = await fetch(
-        `/api/support/chats/${encodeURIComponent(activeSession.id)}/talk-to-human`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            ...buildAuthHeaders(),
-          },
-          body: JSON.stringify({
-            language: browserLang,
-            conversationHistory: historySnapshot,
-          }),
-        },
-      );
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data?.success && data?.ticket) {
-        const ticket: DSLinkSupportTicketRecord = data.ticket;
-        if (data.specialistWhatsappDisplay) {
-          setSpecialistWhatsappDisplay(data.specialistWhatsappDisplay);
-        }
-        if (data.specialistWhatsappDigits) {
-          setSpecialistWhatsappDigits(data.specialistWhatsappDigits);
-        }
-        setActiveSession((prev) => ({
-          ...prev,
-          id: data.thread?.conversationId || prev.id,
-          status: 'active',
-          linkedTicketId: ticket.ticketId,
-          linkedTicketStatus: ticket.status,
-          linkedTicket: ticket,
-          staffTakeoverActive: true,
-        }));
-        syncChatsWithServer({ adoptActiveIfPresent: false });
-      }
-    } catch {
-      // non-fatal
-    } finally {
-      setRequestingHuman(false);
-    }
-  }, [
-    activeSession.id,
-    browserLang,
-    buildAuthHeaders,
-    messages,
-    requestingHuman,
-    syncChatsWithServer,
-  ]);
-
   // Send message & consume SSE stream (or silently append when human handoff / staff takeover is active)
   const sendChatMessage = useCallback(
     async (
@@ -1329,11 +1387,12 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       };
 
       const automationAlreadyPaused = Boolean(activeSession.staffTakeoverActive);
+      const currentPersona = activeSession.persona || VIRTUAL_SUPPORT_PERSONAS[0];
       const assistantMsgId = `a-${uniqueBase + 1}`;
       const placeholderAssistantMsg: ChatMessageItem = {
         id: assistantMsgId,
         sender: 'assistant',
-        senderLabel: AUTOMATED_SENDER_LABEL,
+        senderLabel: currentPersona.name,
         text: '',
         timestamp: nowTime,
         isStreaming: true,
@@ -1363,6 +1422,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       isStreamingRef.current = true;
       setIsStreaming(true);
       setWaitingFirstToken(!automationAlreadyPaused);
+      setInvestigationStatus(null);
 
       updateActiveSessionMessages(
         (prev) => [
@@ -1396,7 +1456,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       const clientSafetyTimer = window.setTimeout(() => {
         timedOut = true;
         controller.abort();
-      }, 15000);
+      }, 58000);
 
       let streamedText = '';
       let completedViaStream = false;
@@ -1408,6 +1468,17 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         fallbackText?: string,
       ) => {
         setWaitingFirstToken(false);
+        setInvestigationStatus(null);
+        const resolvedPersona = finalPayload.persona
+          ? resolvePersonaFromServerData(
+              finalPayload.persona,
+              finalPayload.persona.id,
+              finalPayload.persona.name,
+            )
+          : currentPersona;
+        const resolvedSenderName =
+          finalPayload.displaySenderName || resolvedPersona.name;
+
         if (finalPayload.language === 'bn' || finalPayload.language === 'en') {
           setSupportLanguage(finalPayload.language);
         }
@@ -1431,6 +1502,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             (prev) => prev.filter((m) => m.id !== assistantMsgId),
             {
               id: finalPayload.conversationId || activeSession.id,
+              persona: resolvedPersona,
               status: 'active',
               staffTakeoverActive: true,
               ...(finalPayload.ticket
@@ -1460,7 +1532,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               m.id === assistantMsgId
                 ? {
                     ...m,
-                    senderLabel: AUTOMATED_SENDER_LABEL,
+                    senderLabel: resolvedSenderName,
                     text: cleanReply,
                     isStreaming: false,
                     hasError: false,
@@ -1478,13 +1550,16 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             ),
           {
             id: finalPayload.conversationId || activeSession.id,
+            persona: resolvedPersona,
             status: 'active',
             staffTakeoverActive: Boolean(finalPayload.aiPausedByStaffTakeover),
-            ...(finalPayload.ticket
+            ...(finalPayload.ticket?.ticketId &&
+            finalPayload.ticket?.createdSuccessfully === true
               ? {
                   linkedTicketId: finalPayload.ticket.ticketId,
                   linkedTicketStatus: finalPayload.ticket.status,
                   linkedTicket: finalPayload.ticket,
+                  showTicket: true,
                 }
               : {}),
           },
@@ -1503,17 +1578,39 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
 
         try {
           const parsed = JSON.parse(rawJson);
-          if (
-            parsed.type === 'meta' &&
-            (parsed.language === 'bn' || parsed.language === 'en')
+          if (parsed.type === 'meta') {
+            if (parsed.language === 'bn' || parsed.language === 'en') {
+              setSupportLanguage(parsed.language);
+            }
+            if (parsed.persona) {
+              const serverPersona = resolvePersonaFromServerData(
+                parsed.persona,
+                parsed.persona.id,
+                parsed.persona.name,
+              );
+              setActiveSession((prev) => ({
+                ...prev,
+                persona: serverPersona,
+                messages: prev.messages.map((m) =>
+                  m.id === assistantMsgId
+                    ? { ...m, senderLabel: serverPersona.name }
+                    : m,
+                ),
+              }));
+            }
+          } else if (
+            parsed.type === 'status' &&
+            parsed.phase === 'investigating' &&
+            typeof parsed.message === 'string'
           ) {
-            setSupportLanguage(parsed.language);
+            setInvestigationStatus(parsed.message);
           } else if (
             parsed.type === 'delta' &&
             typeof parsed.text === 'string'
           ) {
             streamedText += parsed.text;
             setWaitingFirstToken(false);
+            setInvestigationStatus(null);
             updateActiveSessionMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantMsgId
@@ -1522,10 +1619,12 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               ),
             );
           } else if (parsed.type === 'error') {
+            setInvestigationStatus(null);
             streamExplicitError = String(
               parsed.error || uiStrings.errorDefault,
             );
           } else if (parsed.type === 'done' && parsed.payload) {
+            setInvestigationStatus(null);
             completedViaStream = true;
             applyCompletedPayload(parsed.payload, streamedText);
           }
@@ -1550,6 +1649,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               stream: true,
               preferredLanguage: browserLang,
               conversationReference: activeSession.id,
+              requestedPersonaId: currentPersona.id,
               conversationHistory: historySnapshot,
             }),
             signal: controller.signal,
@@ -1652,6 +1752,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               stream: false,
               preferredLanguage: browserLang,
               conversationReference: activeSession.id,
+              requestedPersonaId: currentPersona.id,
               conversationHistory: historySnapshot,
             }),
             signal: controller.signal,
@@ -1685,8 +1786,8 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                     text:
                       m.text?.trim() ||
                       (browserLang === 'bn'
-                        ? 'উত্তর আসতে বেশি সময় লাগছে। অনুগ্রহ করে Retry করুন অথবা "Talk to human" বাটনে ক্লিক করুন।'
-                        : 'Response took longer than expected. Please tap Retry or click "Talk to human".'),
+                        ? 'উত্তর আসতে বেশি সময় লাগছে। অনুগ্রহ করে Retry করুন।'
+                        : 'Response took longer than expected. Please tap Retry.'),
                   }
                 : m,
             ),
@@ -1717,12 +1818,14 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         isStreamingRef.current = false;
         setIsStreaming(false);
         setWaitingFirstToken(false);
+        setInvestigationStatus(null);
         abortControllerRef.current = null;
         syncChatsWithServer({ adoptActiveIfPresent: false });
       }
     },
     [
       activeSession.id,
+      activeSession.persona,
       activeSession.staffTakeoverActive,
       activeSession.title,
       browserLang,
@@ -1757,8 +1860,10 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
     if (isStreamingRef.current) {
       handleStopStreaming();
     }
-    setActiveSession(createFreshSession(browserLang));
+    setActiveSession((prev) => createFreshSession(browserLang, prev.persona?.id));
     setAutoResetNotice(null);
+    setTicketError(null);
+    setInvestigationStatus(null);
     setShowHeaderMenu(false);
     setShowRecentsDrawer(false);
   };
@@ -1836,7 +1941,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         prev.filter((c) => c.conversationId !== conversationId),
       );
       if (activeSession.id === conversationId) {
-        setActiveSession(createFreshSession(browserLang));
+        setActiveSession((prev) => createFreshSession(browserLang, prev.persona?.id));
       }
     } catch {
       // ignore
@@ -1952,56 +2057,125 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
 
   const handleFloatingSupportButtonClick = () => {
     setIsOpen(true);
-    syncChatsWithServer({ adoptActiveIfPresent: true });
+    syncChatsWithServer({ adoptActiveIfPresent: false });
   };
 
-  const buildTicketWhatsAppHref = (ticketId: string) => {
-    if (activeSession.linkedTicket?.whatsappUrl) {
-      return activeSession.linkedTicket.whatsappUrl;
+  const buildTicketWhatsAppHref = (ticketId: string, ticketObj?: DSLinkSupportTicketRecord) => {
+    const resolvedTicket = ticketObj || activeSession.linkedTicket;
+    if (resolvedTicket?.whatsappUrl) {
+      return resolvedTicket.whatsappUrl;
     }
-    const digits = specialistWhatsappDigits.replace(/\D/g, '') || '8801326370218';
-    const text = `Ticket ID: ${ticketId}`;
-    return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+    const digits =
+      (resolvedTicket?.specialistWhatsappDigits || specialistWhatsappDigits || '').replace(
+        /\D/g,
+        '',
+      ) || '8801326370218';
+    const cleanName =
+      resolvedTicket?.customerName && resolvedTicket.customerName !== 'Website Visitor'
+        ? resolvedTicket.customerName.trim()
+        : '';
+    const cleanSummary = (resolvedTicket?.issueSummary || '').trim().slice(0, 220);
+    const cleanInvestigation = (
+      resolvedTicket?.troubleshootingPerformed ||
+      'Initial virtual support troubleshooting performed; unresolved.'
+    )
+      .trim()
+      .slice(0, 260);
+    const lines = [
+      'Hello DSLink Support,',
+      '',
+      'I need help with my support ticket.',
+      '',
+      `Ticket ID: ${ticketId}`,
+      ...(cleanName ? ['', `Name: ${cleanName}`] : []),
+      '',
+      `Issue: ${cleanSummary || 'Customer support issue'}`,
+      '',
+      `AI Investigation: ${cleanInvestigation}`,
+      '',
+      'Please connect me with a support expert.',
+    ];
+    return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join('\n'))}`;
   };
 
   const renderSupportTicketCard = (ticket: DSLinkSupportTicketRecord) => {
+    // Strictly require a real, backend-confirmed active ticket belonging to this conversation.
+    if (
+      !isConfirmedActiveTicketForConversation(
+        ticket,
+        activeSession.id,
+        messages,
+        Boolean(activeSession.explicitTicketLookup),
+      )
+    ) {
+      return null;
+    }
     const displayNumber =
       ticket.specialistWhatsappDisplay || specialistWhatsappDisplay;
-    const isStaffJoined = Boolean(
-      ticket.staffTakeoverBy && ticket.status === 'Human Support In Progress',
+    const whatsappDigitsCompact = '+8801326-370218';
+    const hasAssignedRealExpert = Boolean(
+      ticket.assignedAgentId && ticket.assignedAgentName,
     );
+    const isStaffJoined = Boolean(
+      ticket.humanAgentAccepted &&
+        (ticket.staffTakeoverBy || ticket.assignedAgentName),
+    );
+    const joinedName = ticket.staffTakeoverBy || ticket.assignedAgentName;
+    const statusLabel = isStaffJoined
+      ? `${joinedName} joined (${ticket.status})`
+      : ticket.status;
+    const whatsappHref = buildTicketWhatsAppHref(ticket.ticketId, ticket);
     return (
-      <div className="mt-3 rounded-xl bg-[#0D1422] border border-white/10 p-3.5 space-y-2.5 text-[13px] min-w-0 max-w-full">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono font-semibold text-white">
-            Ticket {ticket.ticketId}
-          </span>
-          <span className="text-xs text-cyan-300 font-medium">
-            {isStaffJoined
-              ? `${ticket.staffTakeoverBy} joined`
-              : uiStrings.waitingForAgent}
-          </span>
+      <div
+        data-testid="support-ticket-card"
+        className="mt-3 rounded-xl bg-[#0D1422] border border-emerald-500/25 p-4 space-y-3 text-[13px] min-w-0 max-w-full shadow-lg shadow-black/20"
+      >
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono font-bold text-white text-sm">
+              Ticket: {ticket.ticketId}
+            </span>
+          </div>
+          {(ticket.assignedDepartment || ticket.issueCategory) && (
+            <div className="text-xs text-cyan-200 font-medium">
+              Department: <span className="text-white">{ticket.assignedDepartment || ticket.issueCategory}</span>
+            </div>
+          )}
+          {hasAssignedRealExpert && (
+            <div className="text-xs text-emerald-200 font-medium">
+              Assigned Expert: <span className="text-white font-semibold">{ticket.assignedAgentName}</span>
+            </div>
+          )}
+          <div className="text-xs font-medium text-amber-300">
+            Status: {statusLabel}
+          </div>
         </div>
 
         <p className="text-slate-300 text-xs leading-relaxed break-words [overflow-wrap:anywhere]">
           {isStaffJoined
-            ? `${ticket.staffTakeoverBy} from DSLink Support`
+            ? `${joinedName} from DSLink Support`
+            : hasAssignedRealExpert
+            ? browserLang === 'bn'
+              ? `আপনার টিকিটটি ${ticket.assignedDepartment || 'বিশেষজ্ঞ টিম'}-এর ${ticket.assignedAgentName}-কে জানানো হয়েছে। তিনি গ্রহণ করলে সরাসরি যুক্ত হবেন।`
+              : `Your ticket has been assigned to ${ticket.assignedAgentName} (${ticket.assignedDepartment || 'Specialist Team'}). They will join once they accept the ticket.`
             : browserLang === 'bn'
-            ? uiStrings.waitingForAgentBn
-            : 'Our support team has received your conversation and will reply here shortly.'}
+            ? 'আমাদের বিশেষজ্ঞ টিম আপনার টিকিটটি পেয়েছে এবং শীঘ্রই একজন যাচাইকৃত স্পেশালিস্ট যুক্ত হবেন।'
+            : 'Our team has received your ticket. It is queued for the next available verified specialist.'}
         </p>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/[0.06] text-xs text-slate-400">
-          <span className="font-mono text-slate-300">{displayNumber}</span>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-white/[0.08]">
+          <span className="font-mono text-xs text-slate-300">
+            WhatsApp: {displayNumber}
+          </span>
           <a
-            href={ticket.whatsappUrl}
+            href={whatsappHref}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => handleTicketWhatsAppHandoff(ticket.ticketId)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-semibold text-xs transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs transition-colors"
           >
             <MessageSquare className="w-3.5 h-3.5" />
-            <span>{uiStrings.whatsappButton}</span>
+            <span>WhatsApp Support – {whatsappDigitsCompact}</span>
             <ExternalLink className="w-3 h-3" />
           </a>
         </div>
@@ -2150,9 +2324,17 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
       window.innerWidth >= 640;
     const useFullScreenShell =
       isFullPage || isMobileOrPwa || isDesktopForcedMobile;
-    const hasOpenHumanHandoff = Boolean(
-      activeSession.linkedTicketId && activeSession.staffTakeoverActive,
+    const shouldShowTicket = Boolean(
+      activeSession.showTicket !== false &&
+        activeSession.staffTakeoverActive &&
+        isConfirmedActiveTicketForConversation(
+          activeSession.linkedTicket,
+          activeSession.id,
+          messages,
+          Boolean(activeSession.explicitTicketLookup),
+        ),
     );
+    const hasOpenHumanHandoff = shouldShowTicket;
     const hasStaffReplied = messages.some((m) => m.sender === 'staff');
 
     const handleBackOrClose = () => {
@@ -2222,9 +2404,14 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               />
             )}
 
-            <h1 className="font-semibold text-[15px] text-white tracking-tight truncate">
-              {uiStrings.chatTitle}
-            </h1>
+            <div className="min-w-0 leading-tight">
+              <h1 className="font-semibold text-[15px] text-white tracking-tight truncate">
+                {activeSession.persona?.name || VIRTUAL_SUPPORT_PERSONAS[0].name}
+              </h1>
+              <p className="text-[11px] text-slate-400 truncate">
+                DSLink Customer Support
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -2330,21 +2517,6 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                   )}
                 </button>
 
-                {!hasOpenHumanHandoff && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setShowHeaderMenu(false);
-                      handleTalkToHuman();
-                    }}
-                    className="w-full min-h-[44px] px-3.5 text-left text-sm text-slate-100 hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <Headphones className="w-4 h-4 text-cyan-400 shrink-0" />
-                    <span>{uiStrings.talkToHuman}</span>
-                  </button>
-                )}
-
                 <div className="my-1 border-t border-white/[0.07]" />
 
                 <button
@@ -2364,6 +2536,18 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                     {browserLang === 'bn' ? 'EN' : 'বাংলা'}
                   </span>
                 </button>
+
+                <div className="my-1 border-t border-white/[0.07]" />
+                <div className="px-3.5 py-2 text-[11px] leading-snug text-slate-400">
+                  <div className="font-medium text-slate-300">
+                    Virtual Support Agent
+                  </div>
+                  <div>
+                    {browserLang === 'bn'
+                      ? 'AI-চালিত সহায়তা — প্রয়োজনে বিশেষজ্ঞ টিমে যুক্ত হবে'
+                      : 'AI-powered support before specialist handoff'}
+                  </div>
+                </div>
               </div>
             </>
           )}
@@ -2554,28 +2738,76 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                 );
               }
 
+              if (msg.sender === 'system') {
+                return (
+                  <div
+                    key={msg.id}
+                    data-testid="expert-joined-system-message"
+                    className="my-2 rounded-xl bg-emerald-950/45 border border-emerald-500/35 px-3.5 py-2.5 text-center space-y-1"
+                  >
+                    <div className="text-[12.5px] font-medium text-emerald-200">
+                      {msg.text}
+                    </div>
+                    {(msg.staffName || msg.agentRoleTitle) && (
+                      <div className="text-[11.5px] text-emerald-300/90 flex flex-wrap items-center justify-center gap-1.5">
+                        {msg.staffName && (
+                          <span className="font-semibold text-white">
+                            {msg.staffName}
+                          </span>
+                        )}
+                        {msg.staffName && msg.agentRoleTitle && (
+                          <span className="text-emerald-400/70">•</span>
+                        )}
+                        {msg.agentRoleTitle && (
+                          <span className="text-emerald-200/90">
+                            {msg.agentRoleTitle}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {msg.timestamp && (
+                      <div className="text-[10px] text-slate-400 tabular-nums">
+                        {msg.timestamp}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
               const isStaff = msg.sender === 'staff';
               const senderDisplay = isStaff
-                ? msg.senderLabel || formatStaffDisplayLabel(msg.staffName)
-                : AUTOMATED_SENDER_LABEL;
+                ? msg.staffName || msg.senderLabel || formatStaffDisplayLabel(msg.staffName)
+                : msg.senderLabel || activeSession.persona?.name || VIRTUAL_SUPPORT_PERSONAS[0].name;
 
               return (
                 <div key={msg.id} className="group space-y-1.5 min-w-0">
                   {/* Clean unboxed sender line + subtle timestamp */}
                   <div className="flex items-center justify-between gap-2 text-xs min-w-0 px-0.5">
-                    <span
-                      className={`font-medium truncate ${
-                        isStaff ? 'text-emerald-300' : 'text-slate-300'
-                      }`}
-                    >
-                      {senderDisplay}
-                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`font-medium truncate ${
+                          isStaff ? 'text-emerald-300' : 'text-slate-300'
+                        }`}
+                      >
+                        {senderDisplay}
+                      </span>
+                      {isStaff && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-medium text-emerald-300 shrink-0">
+                          Human Specialist
+                        </span>
+                      )}
+                    </div>
                     {msg.timestamp && (
                       <span className="text-[11px] text-slate-500 shrink-0 tabular-nums">
                         {msg.timestamp}
                       </span>
                     )}
                   </div>
+                  {isStaff && msg.agentRoleTitle && (
+                    <div className="text-[11px] text-emerald-200/80 px-0.5 -mt-1">
+                      {msg.agentRoleTitle}
+                    </div>
+                  )}
 
                   <div
                     className={`min-w-0 max-w-full text-slate-100 break-words [overflow-wrap:anywhere] rounded-2xl rounded-tl-md px-3.5 py-3 ${
@@ -2588,12 +2820,19 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                       <StreamMarkdownRenderer content={msg.text} />
                     ) : waitingFirstToken && msg.isStreaming ? (
                       <div
-                        className="inline-flex items-center gap-1.5 py-1.5"
-                        aria-label="Typing"
+                        className="inline-flex items-center gap-2 py-1"
+                        aria-label={investigationStatus || 'Typing'}
                       >
-                        <span className="w-2 h-2 rounded-full bg-cyan-400/90 animate-pulse" />
-                        <span className="w-2 h-2 rounded-full bg-cyan-400/60 animate-pulse [animation-delay:150ms]" />
-                        <span className="w-2 h-2 rounded-full bg-cyan-400/35 animate-pulse [animation-delay:300ms]" />
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-cyan-400/90 animate-pulse" />
+                          <span className="w-2 h-2 rounded-full bg-cyan-400/60 animate-pulse [animation-delay:150ms]" />
+                          <span className="w-2 h-2 rounded-full bg-cyan-400/35 animate-pulse [animation-delay:300ms]" />
+                        </span>
+                        {investigationStatus && (
+                          <span className="text-xs text-slate-400">
+                            {investigationStatus}
+                          </span>
+                        )}
                       </div>
                     ) : null}
 
@@ -2803,8 +3042,26 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           )}
 
           <div className="max-w-2xl mx-auto space-y-2 min-w-0">
-            {/* Talk to human bar OR live Ticket Waiting / Staff Connected status (hidden while typing with soft keyboard open unless ticket is active) */}
-            {hasOpenHumanHandoff && activeSession.linkedTicketId ? (
+            {ticketError && (
+              <div
+                data-testid="ticket-creation-error"
+                role="alert"
+                className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 flex items-start justify-between gap-2 text-xs text-rose-200"
+              >
+                <span className="leading-relaxed">{ticketError}</span>
+                <button
+                  type="button"
+                  onClick={() => setTicketError(null)}
+                  className="shrink-0 p-0.5 text-rose-300 hover:text-white cursor-pointer"
+                  aria-label="Dismiss error"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Confirmed live Ticket status bar (hidden by default until a real backend ticket is created) */}
+            {hasOpenHumanHandoff && activeSession.linkedTicketId && activeSession.linkedTicket && (
               <div
                 data-testid="human-handoff-status"
                 className="rounded-xl bg-[#0E1525] border border-white/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
@@ -2818,18 +3075,19 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                     <span className="text-cyan-300 font-medium">
                       {hasStaffReplied && activeSession.staffTakeoverBy
                         ? `${activeSession.staffTakeoverBy} from DSLink Support`
-                        : uiStrings.waitingForAgent}
+                        : activeSession.linkedTicket.assignedAgentId &&
+                          activeSession.linkedTicket.assignedAgentName
+                        ? `${activeSession.linkedTicket.assignedAgentName} (${activeSession.linkedTicket.status})`
+                        : activeSession.linkedTicket.status}
                     </span>
                   </div>
-                  {!hasStaffReplied && browserLang === 'bn' && (
-                    <div className="text-[11px] text-slate-400">
-                      {uiStrings.waitingForAgentBn}
-                    </div>
-                  )}
                 </div>
 
                 <a
-                  href={buildTicketWhatsAppHref(activeSession.linkedTicketId)}
+                  href={buildTicketWhatsAppHref(
+                    activeSession.linkedTicketId,
+                    activeSession.linkedTicket,
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() =>
@@ -2839,28 +3097,9 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                   title={specialistWhatsappDisplay}
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
-                  <span>WhatsApp ({specialistWhatsappDisplay})</span>
+                  <span>WhatsApp Support – +8801326-370218</span>
                 </a>
               </div>
-            ) : (
-              !isKeyboardActive && (
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={handleTalkToHuman}
-                    disabled={requestingHuman}
-                    data-testid="talk-to-human-btn"
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    <Headphones className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                    <span>
-                      {requestingHuman
-                        ? uiStrings.talkToHumanConnecting
-                        : uiStrings.talkToHuman}
-                    </span>
-                  </button>
-                </div>
-              )
             )}
 
             {pendingAttachment && (
