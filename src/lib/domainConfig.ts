@@ -495,17 +495,16 @@ export function getCanonicalUrl(_domain: SupportedDomain, pathname: string = '/'
 
 export function generateRobotsTxt(_domain: SupportedDomain = PRIMARY_CANONICAL_DOMAIN): string {
   const origin = PRIMARY_CANONICAL_ORIGIN;
-
-  return [
-    'User-agent: *',
+  const sharedDirectives = [
     'Allow: /',
     'Allow: /bn',
     'Allow: /my',
     'Allow: /zh-hans',
     'Allow: /retailer',
-    'Allow: /BD/',
-    'Allow: /USA/',
+    'Allow: /BD',
+    'Allow: /USA',
     'Allow: /assets/',
+    'Allow: /wifibill',
     'Disallow: /hugli',
     'Disallow: /hugli/',
     'Disallow: /admin',
@@ -516,10 +515,6 @@ export function generateRobotsTxt(_domain: SupportedDomain = PRIMARY_CANONICAL_D
     'Disallow: /cart',
     'Disallow: /checkout',
     'Disallow: /track',
-    'Disallow: /reseller',
-    'Disallow: /reseller/',
-    'Disallow: /resell',
-    'Disallow: /resell/',
     'Disallow: /retailer/portal',
     'Disallow: /retailer/portal/',
     'Disallow: /retailer/login',
@@ -532,7 +527,6 @@ export function generateRobotsTxt(_domain: SupportedDomain = PRIMARY_CANONICAL_D
     'Disallow: /invoices/',
     'Disallow: /pay',
     'Disallow: /pay/',
-    'Allow: /wifibill',
     'Disallow: /wifibill/dashboard',
     'Disallow: /wifibill/routers',
     'Disallow: /wifibill/customers',
@@ -545,14 +539,16 @@ export function generateRobotsTxt(_domain: SupportedDomain = PRIMARY_CANONICAL_D
     'Disallow: /wifibill/builder',
     'Disallow: /wifibill/admin',
     'Disallow: /wifibill/portal/',
+  ];
+
+  // Note: Googlebot reads ONLY its own group when present, so mirror the exact same directives.
+  // Legacy /resell and /reseller are intentionally crawlable so Googlebot follows their 301 to /retailer.
+  return [
+    'User-agent: *',
+    ...sharedDirectives,
     '',
     'User-agent: Googlebot',
-    'Allow: /',
-    'Disallow: /hugli',
-    'Disallow: /hugli/',
-    'Disallow: /admin',
-    'Disallow: /admin/',
-    'Disallow: /api/',
+    ...sharedDirectives,
     '',
     `Sitemap: ${origin}/sitemap.xml`,
     '',
@@ -688,12 +684,13 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
 }
 
 export function generateSitemapXml(_domain: SupportedDomain = PRIMARY_CANONICAL_DOMAIN): string {
-  const lastmod = '2026-12-01';
+  const lastmod = '2026-12-28';
   const defaultOrigin = PRIMARY_CANONICAL_ORIGIN;
   const retailerOrigin = PRIMARY_CANONICAL_ORIGIN;
   const basePages = getIndexableSitemapBasePages(PRIMARY_CANONICAL_DOMAIN);
 
   const urlEntries: string[] = [];
+  const seenLocs = new Set<string>();
 
   // 1. Storefront & Product Catalog Pages (with XML Image Sitemap entries for approved catalog photos)
   for (const page of basePages) {
@@ -718,6 +715,8 @@ export function generateSitemapXml(_domain: SupportedDomain = PRIMARY_CANONICAL_
     for (const loc of PUBLISHED_SEO_LOCALES) {
       const localizedPath = buildLocalePath(page.path, loc.code);
       const locUrl = `${defaultOrigin}${localizedPath}`;
+      if (seenLocs.has(locUrl)) continue;
+      seenLocs.add(locUrl);
       urlEntries.push(`  <url>
     <loc>${escapeHtmlAttr(locUrl)}</loc>
 ${alternates}${imageNodes ? `\n${imageNodes}` : ''}
@@ -729,9 +728,13 @@ ${alternates}${imageNodes ? `\n${imageNodes}` : ''}
   }
 
   // 2. Worldwide Retailer Directory (/retailer)
-  urlEntries.push(`  <url>
-    <loc>${retailerOrigin}/retailer</loc>
-    <xhtml:link rel="alternate" hreflang="x-default" href="${retailerOrigin}/retailer" />
+  const retailerDirUrl = `${retailerOrigin}/retailer`;
+  if (!seenLocs.has(retailerDirUrl)) {
+    seenLocs.add(retailerDirUrl);
+    urlEntries.push(`  <url>
+    <loc>${retailerDirUrl}</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="${retailerDirUrl}" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="${retailerDirUrl}" />
     <image:image>
       <image:loc>${retailerOrigin}/assets/catalog/starlink-standard-4x-bd-residential.webp</image:loc>
       <image:title>DSLink Worldwide Starlink Retailer &amp; Dropshipping Program</image:title>
@@ -740,6 +743,7 @@ ${alternates}${imageNodes ? `\n${imageNodes}` : ''}
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>`);
+  }
 
   // 3. All 249 ISO Country Retailer Pages & Published Language Variants (reciprocal hreflang + x-default)
   for (const country of ISO_COUNTRIES) {
@@ -752,6 +756,9 @@ ${alternates}${imageNodes ? `\n${imageNodes}` : ''}
 
     for (const lang of country.supportedLangs) {
       const path = buildCountryRetailerPath(country.slug, lang);
+      const countryLocUrl = `${retailerOrigin}${path}`;
+      if (seenLocs.has(countryLocUrl)) continue;
+      seenLocs.add(countryLocUrl);
       const priority =
         country.iso2 === 'BD' || country.iso2 === 'US'
           ? '0.95'
@@ -759,7 +766,7 @@ ${alternates}${imageNodes ? `\n${imageNodes}` : ''}
           ? '0.85'
           : '0.7';
       urlEntries.push(`  <url>
-    <loc>${escapeHtmlAttr(`${retailerOrigin}${path}`)}</loc>
+    <loc>${escapeHtmlAttr(countryLocUrl)}</loc>
 ${hreflangLinks}
     <lastmod>${lastmod}</lastmod>
     <changefreq>weekly</changefreq>
@@ -1528,7 +1535,7 @@ export function buildDomainHtmlDocument(
     <meta property="og:description" content="${safeDescription}" />
     <meta property="og:image" content="${escapeHtmlAttr(ogImageUrl)}" />
     <meta property="og:image:secure_url" content="${escapeHtmlAttr(ogImageUrl)}" />
-    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:type" content="image/webp" />
     <meta property="og:image:width" content="1254" />
     <meta property="og:image:height" content="1254" />
     <meta property="og:image:alt" content="${safeTitle}" />

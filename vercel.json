@@ -82,7 +82,7 @@
       ]
     },
     {
-      "source": "/(admin|cart|checkout|account|track|promos|pay|invoice|invoices|retailer/portal|retailer/login|retailer/set-password|sub)(.*)",
+      "source": "/((?:admin|cart|checkout|account|track|promos|pay|invoice|invoices|retailer/portal|retailer/login|retailer/set-password|sub)(?:/.*)?)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -95,7 +95,7 @@
       ]
     },
     {
-      "source": "/(bn|my|zh-hans)/(admin|cart|checkout|account|track|promos|pay|invoice|invoices|retailer/portal|retailer/login|retailer/set-password|sub)(.*)",
+      "source": "/(bn|my|zh-hans)/((?:admin|cart|checkout|account|track|promos|pay|invoice|invoices|retailer/portal|retailer/login|retailer/set-password|sub)(?:/.*)?)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -402,17 +402,17 @@
     },
     {
       "source": "/(bn|my|zh-hans)/resell",
-      "destination": "/$1/retailer",
+      "destination": "/retailer",
       "permanent": true
     },
     {
       "source": "/(bn|my|zh-hans)/resell/:path*",
-      "destination": "/$1/retailer",
+      "destination": "/retailer",
       "permanent": true
     },
     {
       "source": "/(bn|my|zh-hans)/reseller",
-      "destination": "/$1/retailer",
+      "destination": "/retailer",
       "permanent": true
     }
   ],

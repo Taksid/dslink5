@@ -573,8 +573,8 @@ export const ResellPublicHubPage: React.FC<ResellPublicHubPageProps> = ({
               </dl>
               <div className="flex flex-wrap gap-3">
                 <a
-                  href="/reseller/portal"
-                  onClick={(e) => navigateInternal(e, '/reseller/portal')}
+                  href="/retailer/portal"
+                  onClick={(e) => navigateInternal(e, '/retailer/portal')}
                   data-testid="go-to-reseller-dashboard-btn"
                   className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
                 >

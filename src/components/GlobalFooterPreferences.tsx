@@ -139,28 +139,28 @@ export const GlobalFooterPreferences: React.FC = () => {
           className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-slate-200"
         >
           <a
-            href={buildLocalePath('/resell', language)}
+            href="/retailer"
             className="text-emerald-300 hover:text-emerald-200 font-semibold transition-colors"
           >
             Reseller Application
           </a>
           <span aria-hidden="true" className="text-slate-500">·</span>
           <a
-            href={buildLocalePath('/resell/authorized-retailer', language)}
+            href="/retailer?inquiry=authorized-retailer"
             className="hover:text-cyan-200 transition-colors"
           >
             Authorized Retailer Inquiry
           </a>
           <span aria-hidden="true" className="text-slate-500">·</span>
           <a
-            href={buildLocalePath('/resell/business-partnership', language)}
+            href="/retailer?inquiry=business-partnership"
             className="hover:text-cyan-200 transition-colors"
           >
             Business Partnership
           </a>
           <span aria-hidden="true" className="text-slate-500">·</span>
           <a
-            href="/reseller/portal"
+            href="/retailer/portal"
             className="hover:text-cyan-200 transition-colors"
           >
             Reseller Portal

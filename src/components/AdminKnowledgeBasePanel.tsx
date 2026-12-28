@@ -316,12 +316,12 @@ export const AdminKnowledgeBasePanel: React.FC<AdminKnowledgeBasePanelProps> = (
                 <span>Copy URL</span>
               </button>
               <a
-                href="/help"
+                href="/support"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-2.5 py-1 rounded bg-cyan-500/15 text-cyan-300 inline-flex items-center gap-1"
               >
-                <span>Open /help</span>
+                <span>Open /support</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>

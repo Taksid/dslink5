@@ -2372,6 +2372,67 @@ async function startServer() {
     "www.dslink.cyou",
   ]);
 
+  const resolveCanonicalPathRedirect = (
+    inputPath: string,
+    inputQs: string
+  ): { path: string; qs: string; redirected: boolean } => {
+    const cleanPath = inputPath.startsWith("/") ? inputPath : `/${inputPath}`;
+    const lowerNoTrail = cleanPath.toLowerCase().replace(/\/+$/, "") || "/";
+
+    // Legacy /resell & /reseller routes -> single-hop canonical /retailer destinations
+    if (lowerNoTrail === "/resell/authorized-retailer") {
+      return {
+        path: "/retailer",
+        qs: inputQs || "?inquiry=authorized-retailer",
+        redirected: true,
+      };
+    }
+    if (lowerNoTrail === "/resell/business-partnership") {
+      return {
+        path: "/retailer",
+        qs: inputQs || "?inquiry=business-partnership",
+        redirected: true,
+      };
+    }
+    if (lowerNoTrail === "/resell" || lowerNoTrail.startsWith("/resell/")) {
+      return { path: "/retailer", qs: inputQs, redirected: true };
+    }
+    if (lowerNoTrail === "/reseller") {
+      return { path: "/retailer", qs: inputQs, redirected: true };
+    }
+    if (lowerNoTrail.startsWith("/reseller/")) {
+      const sub = lowerNoTrail.slice("/reseller/".length);
+      const mapped =
+        sub === "login"
+          ? "/retailer/login"
+          : sub === "set-password" || sub === "reset-password"
+          ? "/retailer/set-password"
+          : "/retailer/portal";
+      return { path: mapped, qs: inputQs, redirected: true };
+    }
+
+    // Country retailer routes (e.g. /BD/ -> /BD, /us/ -> /USA, /BD/bn -> /BD, preserves /BN & /MY)
+    const parsedRetailer = parsePublicRetailerRoute(cleanPath);
+    if (
+      parsedRetailer?.kind === "redirect_to_canonical" &&
+      parsedRetailer.redirectTarget &&
+      parsedRetailer.redirectTarget !== cleanPath
+    ) {
+      return { path: parsedRetailer.redirectTarget, qs: inputQs, redirected: true };
+    }
+    if (parsedRetailer?.kind === "country" || parsedRetailer?.kind === "worldwide") {
+      return { path: cleanPath, qs: inputQs, redirected: false };
+    }
+
+    // Locale prefix normalization (/en -> /, /zh-cn -> /zh-hans, /bn/wifibill -> /wifibill, /bn/retailer -> /retailer)
+    const parsed = parseLocalePath(cleanPath);
+    if (parsed.canonicalRedirectPath && parsed.canonicalRedirectPath !== cleanPath) {
+      return { path: parsed.canonicalRedirectPath, qs: inputQs, redirected: true };
+    }
+
+    return { path: cleanPath, qs: inputQs, redirected: false };
+  };
+
   app.use((req, res, next) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
     if (req.path.startsWith("/api/") || req.path.startsWith("/assets/")) return next();
@@ -2391,8 +2452,9 @@ async function startServer() {
       .toLowerCase();
 
     if (REDIRECT_TO_PRIMARY_HOSTS.has(rawHost)) {
+      const resolved = resolveCanonicalPathRedirect(req.path, qs);
       res.setHeader("Cache-Control", "public, max-age=3600");
-      return res.redirect(301, `https://${CANONICAL_PRIMARY_HOST}${safeOriginalUrl}`);
+      return res.redirect(301, `https://${CANONICAL_PRIMARY_HOST}${resolved.path}${resolved.qs}`);
     }
 
     if (
@@ -2452,51 +2514,10 @@ async function startServer() {
       return res.redirect(301, `https://${CANONICAL_PRIMARY_HOST}${targetPath}${qs}`);
     }
 
-    const lowerNoTrail = req.path.toLowerCase().replace(/\/+$/, "") || "/";
-    if (lowerNoTrail === "/resell/authorized-retailer") {
+    const resolved = resolveCanonicalPathRedirect(req.path, qs);
+    if (resolved.redirected && `${resolved.path}${resolved.qs}` !== `${req.path}${qs}`) {
       res.setHeader("Cache-Control", "public, max-age=3600");
-      const targetQs = qs ? qs : "?inquiry=authorized-retailer";
-      return res.redirect(308, `/retailer${targetQs}`);
-    }
-    if (lowerNoTrail === "/resell/business-partnership") {
-      res.setHeader("Cache-Control", "public, max-age=3600");
-      const targetQs = qs ? qs : "?inquiry=business-partnership";
-      return res.redirect(308, `/retailer${targetQs}`);
-    }
-    if (lowerNoTrail === "/resell" || lowerNoTrail.startsWith("/resell/")) {
-      res.setHeader("Cache-Control", "public, max-age=3600");
-      return res.redirect(308, `/retailer${qs}`);
-    }
-    if (lowerNoTrail === "/reseller") {
-      res.setHeader("Cache-Control", "public, max-age=3600");
-      return res.redirect(308, `/retailer${qs}`);
-    }
-    if (lowerNoTrail.startsWith("/reseller/")) {
-      const sub = lowerNoTrail.slice("/reseller/".length);
-      const mapped =
-        sub === "login"
-          ? "/retailer/login"
-          : sub === "set-password" || sub === "reset-password"
-          ? "/retailer/set-password"
-          : "/retailer/portal";
-      res.setHeader("Cache-Control", "public, max-age=3600");
-      return res.redirect(308, `${mapped}${qs}`);
-    }
-
-    const parsedRetailer = parsePublicRetailerRoute(req.path);
-    if (
-      parsedRetailer?.kind === "redirect_to_canonical" &&
-      parsedRetailer.redirectTarget &&
-      parsedRetailer.redirectTarget !== req.path
-    ) {
-      res.setHeader("Cache-Control", "public, max-age=3600");
-      return res.redirect(301, `${parsedRetailer.redirectTarget}${qs}`);
-    }
-
-    const parsed = parseLocalePath(req.path);
-    if (parsed.canonicalRedirectPath && parsed.canonicalRedirectPath !== req.path) {
-      res.setHeader("Cache-Control", "public, max-age=3600");
-      return res.redirect(301, `${parsed.canonicalRedirectPath}${qs}`);
+      return res.redirect(301, `${resolved.path}${resolved.qs}`);
     }
     next();
   });

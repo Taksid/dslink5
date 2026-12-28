@@ -77,12 +77,14 @@ try {
 
   // 3. Prerender static localized HTML for every published locale route under primary canonical domain
   const basePages = getIndexableSitemapBasePages(primaryDomain);
+  const seenLocalizedPaths = new Set(['/', '/retailer']);
   let prerenderedCount = 1; // includes dist/retailer.html
 
   for (const page of basePages) {
     for (const loc of PUBLISHED_SEO_LOCALES) {
       const localizedPath = buildLocalePath(page.path, loc.code);
-      if (localizedPath === '/') continue; // already written to dist/index.html
+      if (seenLocalizedPaths.has(localizedPath)) continue;
+      seenLocalizedPaths.add(localizedPath);
 
       const cleanRel = localizedPath.replace(/^\/+/, '');
       const targetDir = path.join(distDir, cleanRel);

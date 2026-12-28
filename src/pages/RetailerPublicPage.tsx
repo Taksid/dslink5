@@ -655,7 +655,7 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
                         >
                           <span className="truncate">{c.name}</span>
                           <span className="font-mono text-[11px] text-slate-400 shrink-0 ml-2">
-                            /{c.slug}/
+                            /{c.slug}
                           </span>
                         </a>
                       );
@@ -1551,7 +1551,7 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
                             }`}
                           >
                             <span>{c.name}</span>
-                            <span className="font-mono text-[10px] text-slate-500">/{c.slug}/</span>
+                            <span className="font-mono text-[10px] text-slate-500">/{c.slug}</span>
                           </a>
                         );
                       })}

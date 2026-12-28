@@ -428,12 +428,12 @@ export function buildCountryRetailerPath(countrySlug: string, lang?: string | nu
   if (!country) return '/retailer';
   const cleanLang = (lang || '').trim().toLowerCase();
   if (!cleanLang || cleanLang === country.defaultLang) {
-    return `/${country.slug}/`;
+    return `/${country.slug}`;
   }
   if (country.supportedLangs.includes(cleanLang)) {
-    return `/${country.slug}/${cleanLang}/`;
+    return `/${country.slug}/${cleanLang}`;
   }
-  return `/${country.slug}/`;
+  return `/${country.slug}`;
 }
 
 export interface ParsedRetailerRoute {
@@ -444,11 +444,11 @@ export interface ParsedRetailerRoute {
 }
 
 /**
- * Parses public retailer routes:
+ * Parses public retailer routes (no trailing slash, aligned with vercel.json trailingSlash: false):
  * - /retailer -> worldwide entry & crawlable 249-country directory
- * - /BD/, /USA/, /MM/, /CA/, ... -> country root in country's default language
- * - /BD/en/, /USA/es/, /MM/en/, /CA/fr/, ... -> explicit published country-language page
- * - Case or missing trailing slash normalization -> 301 redirect target (e.g. /us/ -> /USA/, /bd -> /BD/)
+ * - /BD, /USA, /MM, /CA, ... -> country root in country's default language
+ * - /BD/en, /USA/es, /MM/en, /CA/fr, ... -> explicit published country-language page
+ * - Case or trailing-slash normalization -> 301 redirect target (e.g. /us/ -> /USA, /BD/ -> /BD, /bd -> /BD)
  */
 export function parsePublicRetailerRoute(pathnameInput?: string | null): ParsedRetailerRoute | null {
   const raw = (pathnameInput || '/').split('?')[0].split('#')[0];
@@ -476,40 +476,39 @@ export function parsePublicRetailerRoute(pathnameInput?: string | null): ParsedR
     return null;
   }
 
-  // Match uppercase country slug (or /US/ -> /USA/ redirect, or /BD without trailing slash -> /BD/)
+  // Match uppercase country slug (e.g. /BD, /BN, /MY, /USA, or /us -> /USA redirect, or /BD/ -> /BD redirect)
   const firstUpper = firstRaw.toUpperCase();
   const isExactSlugMatch = COUNTRY_BY_SLUG.has(firstUpper);
   const isUsAlias = firstUpper === 'US';
   if (!isExactSlugMatch && !isUsAlias) return null;
 
-  // Reject lowercase 2-letter non-country storefront routes if any exist (only 'bn', 'my', 'en' exist and were excluded above)
   const country = isUsAlias ? COUNTRY_BY_ISO2.get('US')! : COUNTRY_BY_SLUG.get(firstUpper)!;
 
   if (segments.length === 1) {
-    const canonical = `/${country.slug}/`;
+    const canonical = `/${country.slug}`;
     if (raw !== canonical) {
       return { kind: 'redirect_to_canonical', country, lang: country.defaultLang, redirectTarget: canonical };
     }
     return { kind: 'country', country, lang: country.defaultLang };
   }
 
-  // Two segments: /<COUNTRY>/<lang>/
+  // Two segments: /<COUNTRY>/<lang>
   const langSeg = segments[1].toLowerCase();
   if (!country.supportedLangs.includes(langSeg)) {
     return null;
   }
 
-  // Default language lives at /<COUNTRY>/ root, not duplicated at /<COUNTRY>/<defaultLang>/
+  // Default language lives at /<COUNTRY> root, not duplicated at /<COUNTRY>/<defaultLang>
   if (langSeg === country.defaultLang) {
     return {
       kind: 'redirect_to_canonical',
       country,
       lang: country.defaultLang,
-      redirectTarget: `/${country.slug}/`,
+      redirectTarget: `/${country.slug}`,
     };
   }
 
-  const canonical = `/${country.slug}/${langSeg}/`;
+  const canonical = `/${country.slug}/${langSeg}`;
   if (raw !== canonical) {
     return { kind: 'redirect_to_canonical', country, lang: langSeg, redirectTarget: canonical };
   }

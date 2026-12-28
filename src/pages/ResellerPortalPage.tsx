@@ -800,15 +800,15 @@ export const ResellerPortalPage: React.FC<{ onNavigate?: (path: string) => void 
                   Public Program Guides (devsparksoft.com.bd)
                 </div>
                 <div className="flex flex-col gap-2 text-xs font-semibold text-emerald-700">
-                  <a href="/resell" className="hover:underline flex items-center justify-between">
+                  <a href="/retailer" className="hover:underline flex items-center justify-between">
                     <span>Starlink Reseller Application in Bangladesh</span>
                     <ChevronRight className="w-4 h-4" />
                   </a>
-                  <a href="/resell/authorized-retailer" className="hover:underline flex items-center justify-between">
+                  <a href="/retailer?inquiry=authorized-retailer" className="hover:underline flex items-center justify-between">
                     <span>Starlink Authorized Retailer Inquiry</span>
                     <ChevronRight className="w-4 h-4" />
                   </a>
-                  <a href="/resell/business-partnership" className="hover:underline flex items-center justify-between">
+                  <a href="/retailer?inquiry=business-partnership" className="hover:underline flex items-center justify-between">
                     <span>Starlink Business Partnership in Bangladesh</span>
                     <ChevronRight className="w-4 h-4" />
                   </a>

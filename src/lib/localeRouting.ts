@@ -142,39 +142,46 @@ export function parseLocalePath(pathnameInput?: string | null): ParsedLocalePath
     return { path: p, redirected: false };
   };
 
-  if (firstSegment === 'bn') {
+  const isUnprefixedPublicCanonical = (p: string): boolean => {
+    const low = p.toLowerCase();
+    return low === '/wifibill' || low === '/retailer';
+  };
+
+  if (firstSegmentRaw === 'bn' || (firstSegment === 'bn' && firstSegmentRaw !== 'BN')) {
     const config = PUBLISHED_LOCALE_BY_CODE.bn;
     const legacy = canonicalizeLegacyRetailerRest(restPath);
     restPath = legacy.path;
     const isPrivateTarget = restPath.toLowerCase().startsWith('/retailer/portal') ||
       restPath.toLowerCase().startsWith('/retailer/login') ||
       restPath.toLowerCase().startsWith('/retailer/set-password');
-    const canonical = isPrivateTarget ? restPath : restPath === '/' ? '/bn' : `/bn${restPath}`;
+    const isUnprefixed = isPrivateTarget || isUnprefixedPublicCanonical(restPath);
+    const canonical = isUnprefixed ? restPath : restPath === '/' ? '/bn' : `/bn${restPath}`;
     return {
       locale: 'bn',
       localeConfig: config,
       prefix: '/bn',
       basePath: restPath,
       hasExplicitPrefix: true,
-      ...(firstSegmentRaw !== 'bn' || legacy.redirected ? { canonicalRedirectPath: canonical } : {}),
+      ...(firstSegmentRaw !== 'bn' || legacy.redirected || isUnprefixed ? { canonicalRedirectPath: canonical } : {}),
     };
   }
 
-  if (firstSegment === 'my') {
+  if (firstSegmentRaw === 'my' || (firstSegment === 'my' && firstSegmentRaw !== 'MY')) {
     const config = PUBLISHED_LOCALE_BY_CODE.my;
     const legacy = canonicalizeLegacyRetailerRest(restPath);
     restPath = legacy.path;
     const isPrivateTarget = restPath.toLowerCase().startsWith('/retailer/portal') ||
       restPath.toLowerCase().startsWith('/retailer/login') ||
       restPath.toLowerCase().startsWith('/retailer/set-password');
-    const canonical = isPrivateTarget ? restPath : restPath === '/' ? '/my' : `/my${restPath}`;
+    const isUnprefixed = isPrivateTarget || isUnprefixedPublicCanonical(restPath);
+    const canonical = isUnprefixed ? restPath : restPath === '/' ? '/my' : `/my${restPath}`;
     return {
       locale: 'my',
       localeConfig: config,
       prefix: '/my',
       basePath: restPath,
       hasExplicitPrefix: true,
-      ...(firstSegmentRaw !== 'my' || legacy.redirected ? { canonicalRedirectPath: canonical } : {}),
+      ...(firstSegmentRaw !== 'my' || legacy.redirected || isUnprefixed ? { canonicalRedirectPath: canonical } : {}),
     };
   }
 
@@ -185,8 +192,9 @@ export function parseLocalePath(pathnameInput?: string | null): ParsedLocalePath
     const isPrivateTarget = restPath.toLowerCase().startsWith('/retailer/portal') ||
       restPath.toLowerCase().startsWith('/retailer/login') ||
       restPath.toLowerCase().startsWith('/retailer/set-password');
-    const canonical = isPrivateTarget ? restPath : restPath === '/' ? '/zh-hans' : `/zh-hans${restPath}`;
-    const needsRedirect = firstSegmentRaw !== 'zh-hans' || legacy.redirected;
+    const isUnprefixed = isPrivateTarget || isUnprefixedPublicCanonical(restPath);
+    const canonical = isUnprefixed ? restPath : restPath === '/' ? '/zh-hans' : `/zh-hans${restPath}`;
+    const needsRedirect = firstSegmentRaw !== 'zh-hans' || legacy.redirected || isUnprefixed;
     return {
       locale: 'zh-CN',
       localeConfig: config,
@@ -255,6 +263,7 @@ export function buildLocalePath(pathInput: string, targetLang: AppLanguage | str
     lower.startsWith('/assets/') ||
     lower === '/wifibill' ||
     lower.startsWith('/wifibill/') ||
+    lower === '/retailer' ||
     lower.startsWith('/retailer/portal') ||
     lower.startsWith('/retailer/login') ||
     lower.startsWith('/retailer/set-password')
@@ -354,7 +363,11 @@ export function isPrivateOrNonIndexablePath(pathnameInput?: string | null): bool
     '/api/',
     '/reseller/',
     '/resell/confirmation/',
-    '/retailer/',
+    '/retailer/portal/',
+    '/retailer/dashboard/',
+    '/retailer/login/',
+    '/retailer/set-password/',
+    '/retailer/reset-password/',
     '/sub/',
     '/wifibill/dashboard/',
     '/wifibill/routers/',

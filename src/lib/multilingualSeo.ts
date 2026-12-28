@@ -89,6 +89,16 @@ export function buildHreflangLinks(origin: string, canonicalBasePath: string): H
   const cleanOrigin = origin.replace(/\/+$/, '');
   const { basePath } = parseLocalePath(canonicalBasePath);
   const normalizedBase = basePath === '/' ? '/' : basePath.replace(/\/+$/, '');
+  const lowerBase = normalizedBase.toLowerCase();
+
+  // Single-URL unprefixed routes emit clean self-referencing en + x-default only (never 4 duplicate tags)
+  if (lowerBase === '/wifibill' || lowerBase === '/retailer') {
+    const href = `${cleanOrigin}${normalizedBase}`;
+    return [
+      { hreflang: 'en', href },
+      { hreflang: 'x-default', href },
+    ];
+  }
 
   const entries: HreflangEntry[] = PUBLISHED_SEO_LOCALES.map((loc) => {
     const localizedPath = buildLocalePath(normalizedBase, loc.code);
@@ -1074,13 +1084,13 @@ export function getLocalizedRouteSeo(
     } else if (lowerPath === '/starlink-uk' || lowerPath === '/starlink-united-kingdom') {
       canonicalBasePath = '/starlink-uk';
       entryKey = 'starlink_uk';
-    } else if (lowerPath === '/worldwide-delivery') {
+    } else if (lowerPath === '/worldwide-delivery' || lowerPath === '/delivery') {
       canonicalBasePath = '/worldwide-delivery';
       entryKey = 'worldwide_delivery';
-    } else if (lowerPath === '/roaming-packages') {
+    } else if (lowerPath === '/roaming-packages' || lowerPath === '/roaming') {
       canonicalBasePath = '/roaming-packages';
       entryKey = 'roaming_packages';
-    } else if (lowerPath === '/top-up-starlink') {
+    } else if (lowerPath === '/top-up-starlink' || lowerPath === '/top-up') {
       canonicalBasePath = '/top-up-starlink';
       entryKey = 'top_up_starlink';
     } else if (
@@ -1167,7 +1177,7 @@ export function getLocalizedRouteSeo(
     } else if (lowerPath === '/faq') {
       canonicalBasePath = '/faq';
       entryKey = 'faq';
-    } else if (lowerPath === '/support') {
+    } else if (lowerPath === '/support' || lowerPath === '/help') {
       canonicalBasePath = '/support';
       entryKey = 'support';
     } else if (lowerPath === '/privacy') {
