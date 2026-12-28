@@ -1,5 +1,4 @@
 import { useEffect, useState, useCallback } from 'react';
-import { getAdminAuthHeaders } from './supabaseBrowser';
 import {
   CentralPricingSnapshot,
   CentralProductPrice,
@@ -205,6 +204,7 @@ export async function syncAdminProductPriceToServer(
   meta?: Partial<CentralProductPrice> & { adminEmail?: string }
 ): Promise<CentralPricingSnapshot> {
   const numericPrice = Math.max(0, Math.round(Number(price) || 0));
+  const { getAdminAuthHeaders } = await import('./supabaseBrowser');
   const headers = await getAdminAuthHeaders(meta?.adminEmail, {
     'Content-Type': 'application/json',
   });

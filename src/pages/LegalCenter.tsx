@@ -126,7 +126,7 @@ export const LegalCenterPage: React.FC<LegalCenterPageProps> = ({
   );
 
   return (
-    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col overflow-x-clip">
       <SiteHeader
         sectionLabel={t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
         onNavigate={onNavigate}
@@ -135,7 +135,7 @@ export const LegalCenterPage: React.FC<LegalCenterPageProps> = ({
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8"
+        className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 py-5 sm:py-10 space-y-5 sm:space-y-8 min-w-0"
       >
         {/* Breadcrumb */}
         <nav aria-label="Breadcrumb" className="text-xs sm:text-sm text-slate-400">
@@ -158,21 +158,37 @@ export const LegalCenterPage: React.FC<LegalCenterPageProps> = ({
           </ol>
         </nav>
 
-        {/* Masthead & Search */}
-        <section className="space-y-4 border-b border-slate-800 pb-8">
-          <p className="text-xs font-mono uppercase tracking-[0.14em] text-cyan-300">
-            DEV SPARK SOFT LIMITED · DEVSPARK LINK
-          </p>
-          <h1 className="text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight">
-            {t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
+        {/* Masthead & Quick Topic Options */}
+        <section className="space-y-4 border-b border-slate-800 pb-6">
+          <h1 className="text-xl sm:text-3xl font-bold text-white tracking-tight leading-tight">
+            {t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Policies & Legal')}
           </h1>
-          <p className="text-sm sm:text-base text-slate-300 max-w-2xl leading-relaxed">
-            {t3(
-              'অর্ডার, পেমেন্ট, শিপিং, রেন্টাল, রোমিং, ওয়ারেন্টি, প্রাইভেসি, রিটেইলার শর্তাবলি এবং গ্রাহক সতর্কবার্তা সংক্রান্ত সকল অফিসিয়াল নীতিমালা এখানে বিষয়ভিত্তিকভাবে সাজানো আছে।',
-              'အမှာစာ၊ ငွေပေးချေမှု၊ ပို့ဆောင်ရေး၊ ငှားရမ်းခြင်း၊ Roaming၊ အာမခံ၊ ကိုယ်ရေးလုံခြုံမှုနှင့် သတိပေးချက် မူဝါဒအားလုံးကို အမျိုးအစားအလိုက် စုစည်းထားပါသည်။',
-              'All DEVSPARK LINK store policies, warranty terms, billing schedules, reseller terms, and consumer notices organized by topic.'
-            )}
-          </p>
+
+          {/* 6 Quick-Access Policy Option Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {[
+              { label: 'Shipping', href: '/Legal/shipping-policy', icon: Truck },
+              { label: 'Returns', href: '/Legal/return-policy', icon: RotateCcw },
+              { label: 'Refunds', href: '/Legal/return-policy', icon: CreditCard },
+              { label: 'Cancellation', href: '/Legal/cancellation-policy', icon: XCircle },
+              { label: 'Warranty', href: '/warranty', icon: FileCheck },
+              { label: 'Rental Terms', href: '/Legal/rental-policy', icon: MapPin },
+            ].map((item) => {
+              const Icon = item.icon;
+              const target = buildLocalePath(item.href, language);
+              return (
+                <a
+                  key={item.label}
+                  href={target}
+                  onClick={(e) => navigateTo(e, target)}
+                  className="min-h-[60px] rounded-xl border border-slate-800 bg-[#0b0f17] hover:border-cyan-400/60 hover:bg-slate-900/60 p-3 flex items-center gap-2.5 transition-colors"
+                >
+                  <Icon className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-white truncate">{item.label}</span>
+                </a>
+              );
+            })}
+          </div>
 
           <LegalPolicySearchBar
             value={searchQuery}

@@ -1,10 +1,9 @@
 import React from 'react';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, ChevronDown } from 'lucide-react';
 import { ProductImageFrame } from './ProductImageFrame';
 import { CHRISTMAS_OFFER_2026 } from '../lib/christmasOffer2026';
 import { formatBdt, formatBdtBn } from '../lib/pricingConfig';
 import { useGeoLanguage } from '../lib/geoLanguage';
-import { useViewMode } from '../lib/viewMode';
 import { buildLocalePath } from '../lib/localeRouting';
 
 interface ChristmasOfferBannerProps {
@@ -12,13 +11,11 @@ interface ChristmasOfferBannerProps {
 }
 
 /**
- * Native DSLink storefront promotional card for Christmas Special Offer 2026.
- * - Uses the original verified Starlink Standard 4X catalog photo via ProductImageFrame (no generated imagery).
- * - Matches DSLink's native dark slate + cyan card surface and PWA touch ergonomics.
+ * Compact option-first DSLink promotional card for Christmas Special Offer 2026.
+ * Shows only visual kit photo, title, 3 price metrics, Order Now CTA, and collapsible Info toggle.
  */
 export const ChristmasOfferBanner: React.FC<ChristmasOfferBannerProps> = ({ onNavigate }) => {
   const { language } = useGeoLanguage();
-  const { isForcedMobileOnDesktop } = useViewMode();
   const isBn = language === 'bn';
   const offerHref = buildLocalePath('/christmas-offer', language);
 
@@ -36,92 +33,46 @@ export const ChristmasOfferBanner: React.FC<ChristmasOfferBannerProps> = ({ onNa
     <section
       aria-labelledby="christmas-2026-heading"
       data-testid="christmas-offer-2026-banner"
-      className="rounded-lg sm:rounded-xl border border-slate-800 bg-[#0b0f17] hover:border-cyan-400/50 transition-colors overflow-hidden"
+      className="rounded-xl border border-slate-800 bg-[#0b0f17] hover:border-cyan-400/50 transition-colors overflow-hidden"
     >
-      <div
-        className={`grid items-stretch ${
-          isForcedMobileOnDesktop
-            ? 'grid-cols-1 gap-3.5 p-3'
-            : 'grid-cols-1 md:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 p-3 sm:p-5 lg:p-6'
-        }`}
-      >
+      <div className="grid items-center grid-cols-1 md:grid-cols-12 gap-4 sm:gap-6 p-3.5 sm:p-5">
         {/* Original Verified Starlink Standard 4X Hardware Photo */}
-        <div className={isForcedMobileOnDesktop ? '' : 'md:col-span-5 lg:col-span-4 flex'}>
+        <div className="md:col-span-4 flex">
           <a
             href={offerHref}
             onClick={handleOrderClick}
-            aria-label={
-              isBn
-                ? 'ফ্রি Starlink Standard 4X কিট অফার দেখুন'
-                : 'View Free Starlink Standard 4X Kit offer'
-            }
-            className="block w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-md sm:rounded-lg"
+            aria-label={isBn ? 'ফ্রি Starlink Standard 4X কিট অফার' : 'Free Starlink Standard 4X Kit offer'}
+            className="block w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-lg"
           >
             <ProductImageFrame
               productId="starlink-standard-4x-bd-residential"
               productName="Starlink Standard 4X Kit"
               lang={language}
-              alt={
-                isBn
-                  ? 'Starlink Standard 4X বাংলাদেশ রেসিডেন্সিয়াল অরিজিনাল হার্ডওয়্যার কিট'
-                  : 'Original Starlink Standard 4X Bangladesh Residential hardware kit'
-              }
-              aspectClass={isForcedMobileOnDesktop ? 'aspect-[16/10]' : 'aspect-[16/10] md:aspect-square'}
-              paddingClass="p-2.5 sm:p-4"
-              sizes="(max-width: 768px) 92vw, 380px"
+              alt="Starlink Standard 4X hardware kit"
+              aspectClass="aspect-[16/10] md:aspect-[4/3]"
+              paddingClass="p-2 sm:p-3"
+              sizes="(max-width: 768px) 92vw, 340px"
               eager
-              className="rounded-md sm:rounded-lg h-full"
+              className="rounded-lg h-full"
             />
           </a>
         </div>
 
-        {/* Native DSLink Copy, Tabular Pricing & Thumb-Friendly CTA */}
-        <div
-          className={`${
-            isForcedMobileOnDesktop ? '' : 'md:col-span-7 lg:col-span-8'
-          } min-w-0 flex flex-col justify-center gap-4`}
-        >
-          <div className="space-y-1.5 sm:space-y-2">
-            <p className="text-[11px] sm:text-xs font-medium text-cyan-300 tracking-wide">
-              {isBn ? 'ক্রিসমাস স্পেশাল অফার ২০২৬' : CHRISTMAS_OFFER_2026.title}
-              <span className="mx-1.5 text-slate-600" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-slate-400">{CHRISTMAS_OFFER_2026.brandLine}</span>
-            </p>
+        {/* Minimal Heading + 3 Price Metrics + Action & Details Toggle */}
+        <div className="md:col-span-8 min-w-0 flex flex-col justify-center gap-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2
               id="christmas-2026-heading"
-              className={`font-bold text-white tracking-tight leading-tight text-balance ${
-                isForcedMobileOnDesktop ? 'text-xl' : 'text-xl sm:text-2xl lg:text-3xl'
-              }`}
+              className="text-lg sm:text-2xl font-bold text-white tracking-tight"
             >
-              {isBn
-                ? 'ফ্রি Starlink Standard 4X কিট'
-                : 'Free Starlink Standard 4X Kit'}
+              {isBn ? 'ফ্রি Starlink Standard 4X কিট' : 'Free Starlink Standard 4X Kit'}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
-              {isBn ? (
-                <>
-                  <strong className="text-white">Residential Lite</strong> অথবা{' '}
-                  <strong className="text-white">Residential</strong> প্ল্যানের ৩ মাসের বিল অগ্রিম
-                  পরিশোধ করলে অরিজিনাল Standard 4X কিট পাবেন{' '}
-                  <strong className="font-mono tabular-nums text-cyan-300">৳০</strong> মূল্যে। কোনো
-                  কুপন কোডের প্রয়োজন নেই।
-                </>
-              ) : (
-                <>
-                  Pay 3 months of <strong className="text-white">Residential Lite</strong> or{' '}
-                  <strong className="text-white">Residential</strong> service in advance and receive
-                  the original Standard 4X kit at{' '}
-                  <strong className="font-mono tabular-nums text-cyan-300">৳0</strong>. No coupon
-                  code required.
-                </>
-              )}
-            </p>
+            <span className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
+              {isBn ? 'ক্রিসমাস ২০২৬' : 'Christmas 2026'}
+            </span>
           </div>
 
-          {/* Clean Unboxed Tabular Pricing Strip */}
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-5 border-y border-slate-800 py-3 sm:py-3.5 text-left">
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-4 border-y border-slate-800 py-2.5 text-left">
             <div className="min-w-0">
               <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">
                 {isBn ? 'হার্ডওয়্যার কিট' : 'Hardware Kit'}
@@ -155,34 +106,28 @@ export const ChristmasOfferBanner: React.FC<ChristmasOfferBannerProps> = ({ onNa
             </div>
           </div>
 
-          {/* Thumb-Friendly PWA Primary CTA + Unboxed Terms */}
-          <div
-            className={`flex gap-3 ${
-              isForcedMobileOnDesktop
-                ? 'flex-col items-stretch'
-                : 'flex-col sm:flex-row sm:items-center sm:justify-between'
-            }`}
-          >
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <a
               href={offerHref}
               onClick={handleOrderClick}
               data-testid="christmas-banner-order-now"
-              className="min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 active:scale-[0.99] text-[#04131a] font-bold text-sm transition-[background-color,transform] whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-sm transition-colors whitespace-nowrap"
             >
               <span>{isBn ? 'অর্ডার করুন' : 'Order Now'}</span>
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </a>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] sm:text-xs text-slate-400">
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
-                {isBn ? '৩ মাসের কমিটমেন্ট' : '3-month commitment'}
-              </span>
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
-                {isBn ? 'শুধু অগ্রিম · COD নেই' : 'Advance only · No COD'}
-              </span>
-            </div>
+            <details className="group text-xs text-slate-400">
+              <summary className="inline-flex items-center gap-1 min-h-[36px] px-2 cursor-pointer list-none hover:text-cyan-300 select-none">
+                <span>{isBn ? 'শর্তাবলি' : 'Offer Info'}</span>
+                <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="mt-1.5 text-[11px] text-slate-300">
+                {isBn
+                  ? 'Residential / Residential Lite ৩ মাসের অগ্রিম বিল · COD প্রযোজ্য নয় · কোনো কুপন কোড ছাড়াই।'
+                  : 'Requires 3-month advance on Residential or Residential Lite · Advance only (No COD) · Auto-validated.'}
+              </div>
+            </details>
           </div>
         </div>
       </div>

@@ -317,9 +317,9 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-black text-neutral-100 font-sans selection:bg-white selection:text-black">
+    <div className="min-h-screen bg-[#04070c] text-neutral-100 font-sans selection:bg-white selection:text-black">
       {/* 3-Zone Top Bar */}
-      <header className="sticky top-0 z-40 h-16 bg-black/95 backdrop-blur-md border-b border-white/15">
+      <header className="sticky top-0 z-40 h-16 bg-black/95 backdrop-blur-md border-b border-slate-800">
         <div className="max-w-[1280px] mx-auto h-full px-6 flex items-center justify-between gap-8">
           {/* Zone 1: Brand Identity */}
           <a
@@ -341,13 +341,13 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
 
           {/* Zone 2: Center Primary Navigation (5 items) */}
           <nav
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-neutral-300"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300"
             aria-label="Main Navigation"
           >
             <a href="#starlink-kits" className="hover:text-white transition-colors whitespace-nowrap">
               {lang === 'bn' ? 'স্টারলিংক কিট' : 'Starlink Kits'}
             </a>
-            <a href="/rental" className="text-white hover:text-neutral-200 transition-colors whitespace-nowrap font-semibold">
+            <a href="/rental" className="text-white hover:text-slate-200 transition-colors whitespace-nowrap font-semibold">
               {lang === 'bn' ? `রেন্টাল কিট (${formatBdtBn(rentalKitPrice)})` : `Rental Kit (${formatBdt(rentalKitPrice)})`}
             </a>
             <a href="#internet-plans" className="hover:text-white transition-colors whitespace-nowrap">
@@ -366,7 +366,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
             <button
               type="button"
               onClick={() => setLang(lang === 'bn' ? 'en' : 'bn')}
-              className="px-3 py-1.5 text-xs font-mono text-neutral-200 hover:text-white border border-white/25 hover:border-white/50 rounded-[4px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-mono text-slate-200 hover:text-white border border-white/25 hover:border-white/50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {lang === 'bn' ? 'English' : 'বাংলা'}
             </button>
@@ -374,7 +374,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
               href="https://wa.me/8801326370218?text=Hello%20DSLink%2C%20I%20want%20to%20order%20a%20Starlink%20Kit%20in%20Bangladesh."
               target="_blank"
               rel="noreferrer"
-              className="px-4 py-2 text-xs font-bold text-black bg-white hover:bg-neutral-200 rounded-[4px] transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
+              className="px-4 py-2 text-xs font-bold text-black bg-white hover:bg-neutral-200 rounded-xl transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
             >
               <MessageCircle className="w-3.5 h-3.5" />
               <span>{lang === 'bn' ? 'হোয়াটসঅ্যাপে অর্ডার' : 'WhatsApp Order'}</span>
@@ -385,7 +385,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 text-neutral-200 hover:text-white rounded-[4px] border border-white/20"
+            className="md:hidden p-2 text-slate-200 hover:text-white rounded-xl border border-slate-700"
             aria-label="Toggle Menu"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -394,8 +394,8 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
 
         {/* Mobile Menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-[#0a0a0a] border-b border-white/15 px-6 py-5 space-y-4">
-            <div className="flex flex-col space-y-3 text-sm font-medium text-neutral-200">
+          <div className="md:hidden bg-[#0a0a0a] border-b border-slate-800 px-6 py-5 space-y-4">
+            <div className="flex flex-col space-y-3 text-sm font-medium text-slate-200">
               <a href="#starlink-kits" onClick={() => setMobileMenuOpen(false)}>
                 Starlink Kits &amp; Pricing (স্টারলিংক কিট)
               </a>
@@ -415,11 +415,11 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                 FAQ (সচরাচর জিজ্ঞাসা)
               </a>
             </div>
-            <div className="pt-3 border-t border-white/15 flex items-center gap-3">
+            <div className="pt-3 border-t border-slate-800 flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setLang(lang === 'bn' ? 'en' : 'bn')}
-                className="px-3 py-2 text-xs font-mono text-neutral-200 border border-white/25 rounded-[4px]"
+                className="px-3 py-2 text-xs font-mono text-slate-200 border border-white/25 rounded-xl"
               >
                 {lang === 'bn' ? 'English' : 'বাংলা'}
               </button>
@@ -427,7 +427,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                 href="https://wa.me/8801326370218"
                 target="_blank"
                 rel="noreferrer"
-                className="flex-1 text-center py-2 text-xs font-bold text-black bg-white rounded-[4px]"
+                className="flex-1 text-center py-2 text-xs font-bold text-black bg-white rounded-xl"
               >
                 Order on WhatsApp
               </a>
@@ -438,12 +438,12 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
 
       <main>
         {/* Hero Section */}
-        <section className="relative overflow-hidden border-b border-white/15 py-14 lg:py-22 bg-black">
+        <section className="relative overflow-hidden border-b border-slate-800 py-14 lg:py-22 bg-[#04070c]">
           <div className="max-w-[1280px] mx-auto px-6 relative z-10">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
               {/* Left Column: Primary Headline & Conversion CTAs */}
               <div className="lg:col-span-7 space-y-6">
-                <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+                <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                   01 · DSLINK BANGLADESH · OFFICIAL STARLINK HARDWARE &amp; BROADBAND
                 </p>
 
@@ -451,7 +451,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                   {lang === 'bn' ? config.h1Bn : config.h1En}
                 </h1>
 
-                <p className="text-base sm:text-lg text-neutral-300 leading-relaxed max-w-[62ch]">
+                <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-[62ch]">
                   {lang === 'bn'
                     ? `বাংলাদেশসহ বিশ্বব্যাপী Starlink Kit ডেলিভারি সুবিধা! Starlink Standard Kit 4X মাত্র ${formatBdtBn(standard4xPrice)}, Starlink Mini Kit মাত্র ${formatBdtBn(miniKitPrice)} এবং Starlink Rental Kit মাত্র ${formatBdtBn(rentalKitPrice)} (এককালীন চার্জ)। ${GLOBAL_DELIVERY_COPY.subscriptionSeparateBn} প্রযোজ্য এলাকায় Cash on Delivery (COD) সুবিধা রয়েছে।`
                     : `${GLOBAL_DELIVERY_COPY.headlineEn}. Starlink Standard Kit 4X (Purchase) ${formatBdt(standard4xPrice)}, Starlink Mini Kit (Purchase) ${formatBdt(miniKitPrice)}, and Starlink Rental Kit ${formatBdt(rentalKitPrice)} (One-Time Charge). ${GLOBAL_DELIVERY_COPY.subscriptionSeparateEn}`}
@@ -462,7 +462,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                   <button
                     type="button"
                     onClick={() => handleOpenQuickOrder(liveProducts[0])}
-                    className="px-6 py-3.5 text-sm font-bold text-black bg-white hover:bg-neutral-200 rounded-[4px] transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="px-6 py-3.5 text-sm font-bold text-black bg-white hover:bg-neutral-200 rounded-xl transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <ShoppingBag className="w-4 h-4" />
                     <span>
@@ -474,7 +474,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
 
                   <a
                     href="/rental"
-                    className="px-5 py-3.5 text-sm font-semibold text-white border border-white/35 hover:bg-white/10 rounded-[4px] transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+                    className="px-5 py-3.5 text-sm font-semibold text-white border border-white/35 hover:bg-white/10 rounded-xl transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
                   >
                     <span>
                       {lang === 'bn'
@@ -486,51 +486,51 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                   <button
                     type="button"
                     onClick={onNavigateToPromos}
-                    className="px-4 py-3.5 text-xs font-mono font-semibold text-neutral-300 hover:text-white border border-white/20 bg-white/5 hover:bg-white/10 rounded-[4px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="px-4 py-3.5 text-xs font-mono font-semibold text-slate-300 hover:text-white border border-slate-700 bg-white/5 hover:bg-white/10 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     Direct Kit Checkout
                   </button>
                 </div>
 
                 {/* Hardware & Service Specs Strip */}
-                <div className="pt-8 border-t border-white/15 grid grid-cols-2 sm:grid-cols-4 gap-6">
+                <div className="pt-8 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-6">
                   <div>
                     <div className="text-2xl font-bold font-mono tabular-nums text-white">
                       300+ Mbps
                     </div>
-                    <div className="text-xs text-neutral-400 mt-1">LEO Download Speed</div>
+                    <div className="text-xs text-slate-400 mt-1">LEO Download Speed</div>
                   </div>
                   <div>
                     <div className="text-2xl font-bold font-mono tabular-nums text-white">25 ms</div>
-                    <div className="text-xs text-neutral-400 mt-1">Ultra-Low Latency</div>
+                    <div className="text-xs text-slate-400 mt-1">Ultra-Low Latency</div>
                   </div>
                   <div>
                     <div className="text-2xl font-bold font-mono tabular-nums text-white">
                       24 Months
                     </div>
-                    <div className="text-xs text-neutral-400 mt-1">Official Replacement Warranty</div>
+                    <div className="text-xs text-slate-400 mt-1">Official Replacement Warranty</div>
                   </div>
                   <div>
                     <div className="text-2xl font-bold font-mono tabular-nums text-white">
                       64 Districts
                     </div>
-                    <div className="text-xs text-neutral-400 mt-1">Express COD Delivery</div>
+                    <div className="text-xs text-slate-400 mt-1">Express COD Delivery</div>
                   </div>
                 </div>
               </div>
 
               {/* Right Column: Featured Starlink Standard 4X Kit Showcase Card */}
               <div className="lg:col-span-5">
-                <div className="bg-[#0a0a0a] border border-white/20 rounded-md overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-white/15 flex items-center justify-between bg-[#111113]">
-                    <span className="text-[11px] font-mono uppercase tracking-wider font-semibold text-neutral-300">
+                <div className="bg-[#0a0a0a] border border-slate-700 rounded-md overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-[#111113]">
+                    <span className="text-[11px] font-mono uppercase tracking-wider font-semibold text-slate-300">
                       FLAGSHIP HARDWARE · GEN 3 Wi-Fi 6
                     </span>
                     <span className="text-[11px] font-mono text-white font-semibold">IN STOCK</span>
                   </div>
 
                   <div className="p-6 space-y-5">
-                    <div className="relative rounded-[4px] overflow-hidden bg-[#04070c] border border-white/15 aspect-[16/10] flex items-center justify-center p-2">
+                    <div className="relative rounded-xl overflow-hidden bg-[#04070c] border border-slate-800 aspect-[16/10] flex items-center justify-center p-2">
                       <img
                         src="/assets/aistudio/image_1a66081b.png"
                         alt="SpaceX Starlink Standard 4X Kit Gen 3 Bangladesh"
@@ -539,12 +539,12 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                       />
                     </div>
 
-                    <div className="flex items-baseline justify-between gap-4 border-b border-white/15 pb-4">
+                    <div className="flex items-baseline justify-between gap-4 border-b border-slate-800 pb-4">
                       <div>
                         <h2 className="text-lg font-bold text-white">
                           Starlink Standard 4X Kit (Gen 3)
                         </h2>
-                        <p className="text-xs text-neutral-400 mt-0.5">
+                        <p className="text-xs text-slate-400 mt-0.5">
                           Complete Dish + Wi-Fi 6 Router + 15m Cable
                         </p>
                       </div>
@@ -552,7 +552,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                         <div className="text-2xl font-mono font-bold tabular-nums text-white">
                           {formatBdt(standard4xPrice)}
                         </div>
-                        <div className="text-[11px] font-mono text-neutral-400">
+                        <div className="text-[11px] font-mono text-slate-400">
                           Purchase · Global Delivery
                         </div>
                       </div>
@@ -562,7 +562,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenQuickOrder(liveProducts[0])}
-                        className="py-2.5 px-4 font-bold text-black bg-white hover:bg-neutral-200 rounded-[4px] transition-colors text-center cursor-pointer"
+                        className="py-2.5 px-4 font-bold text-black bg-white hover:bg-neutral-200 rounded-xl transition-colors text-center cursor-pointer"
                       >
                         Quick Order Now
                       </button>
@@ -570,7 +570,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                         href="https://wa.me/8801326370218?text=I%20want%20to%20buy%20Starlink%20Standard%204X%20Kit%20from%20dslink.cyou"
                         target="_blank"
                         rel="noreferrer"
-                        className="py-2.5 px-4 font-semibold text-white bg-transparent hover:bg-white/10 border border-white/30 rounded-[4px] transition-colors text-center"
+                        className="py-2.5 px-4 font-semibold text-white bg-transparent hover:bg-white/10 border border-white/30 rounded-xl transition-colors text-center"
                       >
                         Chat on WhatsApp
                       </a>
@@ -583,11 +583,11 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
         </section>
 
         {/* Starlink Hardware Catalog Section */}
-        <section id="starlink-kits" className="py-20 border-b border-white/15 bg-black">
+        <section id="starlink-kits" className="py-20 border-b border-slate-800 bg-[#04070c]">
           <div className="max-w-[1280px] mx-auto px-6 space-y-12">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
               <div className="space-y-3 max-w-2xl">
-                <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+                <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                   02 · AUTHENTIC SPACEX STARLINK HARDWARE CATALOG
                 </p>
                 <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
@@ -596,7 +596,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                     : 'Starlink Satellite Kits & Official Pricing in Bangladesh'}
                 </h2>
               </div>
-              <div className="text-xs font-mono text-neutral-400">
+              <div className="text-xs font-mono text-slate-400">
                 All prices in BDT (৳) · Includes 24-Month Official Warranty
               </div>
             </div>
@@ -605,15 +605,15 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
               {liveProducts.map((product) => (
                 <article
                   key={product.id}
-                  className="rounded-md bg-[#0a0a0a] border border-white/15 hover:border-white/35 transition-colors flex flex-col justify-between overflow-hidden"
+                  className="rounded-md bg-[#0a0a0a] border border-slate-800 hover:border-white/35 transition-colors flex flex-col justify-between overflow-hidden"
                 >
                   <div>
-                    <div className="px-5 py-3 border-b border-white/15 bg-[#111113] flex items-center justify-between text-[11px] font-mono">
+                    <div className="px-5 py-3 border-b border-slate-800 bg-[#111113] flex items-center justify-between text-[11px] font-mono">
                       <span className="text-white font-semibold">{product.tag}</span>
-                      <span className="text-neutral-400">SKU: {product.sku}</span>
+                      <span className="text-slate-400">SKU: {product.sku}</span>
                     </div>
 
-                    <div className="aspect-[16/10] bg-[#04070c] border-b border-white/15 overflow-hidden p-2 flex items-center justify-center">
+                    <div className="aspect-[16/10] bg-[#04070c] border-b border-slate-800 overflow-hidden p-2 flex items-center justify-center">
                       <img
                         src={product.image}
                         alt={product.nameEn}
@@ -627,31 +627,31 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                         {lang === 'bn' ? product.nameBn : product.nameEn}
                       </h3>
 
-                      <div className="flex items-baseline justify-between pt-1 border-b border-white/15 pb-4">
+                      <div className="flex items-baseline justify-between pt-1 border-b border-slate-800 pb-4">
                         <div>
                           <div className="text-2xl font-mono font-bold tabular-nums text-white">
                             {formatBdt(product.priceBdt)} BDT
                           </div>
-                          <div className="text-xs font-mono text-neutral-400 mt-0.5">
+                          <div className="text-xs font-mono text-slate-400 mt-0.5">
                             Monthly subscription separate
                           </div>
                         </div>
-                        <div className="text-right text-xs font-mono text-neutral-300">
+                        <div className="text-right text-xs font-mono text-slate-300">
                           <div>{product.speedSpec}</div>
-                          <div className="text-neutral-400">{product.latencySpec}</div>
+                          <div className="text-slate-400">{product.latencySpec}</div>
                         </div>
                       </div>
 
-                      <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
+                      <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
                         {lang === 'bn' ? product.descriptionBn : product.descriptionEn}
                       </p>
 
                       <div className="space-y-1.5 pt-2">
-                        <div className="text-xs font-mono text-neutral-400 uppercase">
+                        <div className="text-xs font-mono text-slate-400 uppercase">
                           Included in the Box:
                         </div>
                         {product.inBox.map((item) => (
-                          <div key={item} className="text-xs text-neutral-300 flex items-center gap-2">
+                          <div key={item} className="text-xs text-slate-300 flex items-center gap-2">
                             <CheckCircle2 className="w-3.5 h-3.5 text-white shrink-0" />
                             <span>{item}</span>
                           </div>
@@ -664,7 +664,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                     <button
                       type="button"
                       onClick={() => handleOpenQuickOrder(product)}
-                      className="w-full py-3 px-4 text-xs font-bold text-black bg-white hover:bg-neutral-200 rounded-[4px] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full py-3 px-4 text-xs font-bold text-black bg-white hover:bg-neutral-200 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <ShoppingBag className="w-4 h-4" />
                       <span>
@@ -680,7 +680,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                       )}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="w-full py-2.5 px-4 text-xs font-semibold text-white hover:bg-white/10 border border-white/30 rounded-[4px] transition-colors flex items-center justify-center gap-2"
+                      className="w-full py-2.5 px-4 text-xs font-semibold text-white hover:bg-white/10 border border-white/30 rounded-xl transition-colors flex items-center justify-center gap-2"
                     >
                       <MessageCircle className="w-4 h-4" />
                       <span>Order via WhatsApp (+880 1326-370218)</span>
@@ -693,10 +693,10 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
         </section>
 
         {/* Monthly Internet Packages Section */}
-        <section id="internet-plans" className="py-20 border-b border-white/15 bg-[#050505]">
+        <section id="internet-plans" className="py-20 border-b border-slate-800 bg-[#050505]">
           <div className="max-w-[1280px] mx-auto px-6 space-y-12">
             <div className="max-w-3xl space-y-3">
-              <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+              <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                 03 · MONTHLY SATELLITE INTERNET PLANS IN BDT
               </p>
               <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
@@ -704,7 +704,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                   ? 'স্টারলিংক মাসিক ইন্টারনেট সাবস্ক্রিপশন প্যাকেজ (BDT বিলিং)'
                   : 'Flexible Monthly Starlink Subscription Plans with Local BDT Billing'}
               </h2>
-              <p className="text-sm sm:text-base text-neutral-300">
+              <p className="text-sm sm:text-base text-slate-300">
                 No international credit card needed. Pay your monthly Starlink subscription in Bangladeshi Taka via bKash, Nagad, or bank transfer through DSLink.
               </p>
             </div>
@@ -713,10 +713,10 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
               {MONTHLY_PLANS.map((plan) => (
                 <div
                   key={plan.code}
-                  className="p-7 rounded-md bg-[#0a0a0a] border border-white/15 flex flex-col justify-between space-y-6"
+                  className="p-7 rounded-md bg-[#0a0a0a] border border-slate-800 flex flex-col justify-between space-y-6"
                 >
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between text-xs font-mono text-neutral-400 border-b border-white/15 pb-3">
+                    <div className="flex items-center justify-between text-xs font-mono text-slate-400 border-b border-slate-800 pb-3">
                       <span className="text-white font-semibold">{plan.code}</span>
                       <span>NO CONTRACT</span>
                     </div>
@@ -727,13 +727,13 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                       <span className="text-3xl font-mono font-bold tabular-nums text-white">
                         ৳{plan.priceBdt}
                       </span>
-                      <span className="text-xs font-mono text-neutral-400">/ month (BDT)</span>
+                      <span className="text-xs font-mono text-slate-400">/ month (BDT)</span>
                     </div>
-                    <div className="space-y-1.5 text-xs font-mono text-neutral-300">
+                    <div className="space-y-1.5 text-xs font-mono text-slate-300">
                       <div>Speed: {plan.speed}</div>
                       <div>Allocation: {plan.usage}</div>
                     </div>
-                    <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
                       {lang === 'bn' ? plan.idealForBn : plan.idealForEn}
                     </p>
                   </div>
@@ -744,7 +744,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                     )}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="py-2.5 px-4 text-xs font-bold text-center text-black bg-white hover:bg-neutral-200 rounded-[4px] transition-colors"
+                    className="py-2.5 px-4 text-xs font-bold text-center text-black bg-white hover:bg-neutral-200 rounded-xl transition-colors"
                   >
                     Activate Plan on WhatsApp
                   </a>
@@ -755,10 +755,10 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
         </section>
 
         {/* 64-District Installation & Engineering Support */}
-        <section id="installation" className="py-20 border-b border-white/15 bg-black">
+        <section id="installation" className="py-20 border-b border-slate-800 bg-[#04070c]">
           <div className="max-w-[1280px] mx-auto px-6 space-y-12">
             <div className="max-w-3xl space-y-3">
-              <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+              <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                 04 · NATIONWIDE DEPLOYMENT &amp; AFTER-SALES SERVICE
               </p>
               <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
@@ -769,31 +769,31 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              <div className="p-6 rounded-md bg-[#0a0a0a] border border-white/15 space-y-3">
+              <div className="p-6 rounded-md bg-[#0a0a0a] border border-slate-800 space-y-3">
                 <Truck className="w-6 h-6 text-white" />
                 <h3 className="text-base font-bold text-white">01. 64-District Express COD</h3>
-                <p className="text-xs text-neutral-400 leading-relaxed">
+                <p className="text-xs text-slate-400 leading-relaxed">
                   Same-day dispatch in Dhaka and 24–48 hour insured courier delivery to all 64 districts with Cash on Delivery inspection.
                 </p>
               </div>
-              <div className="p-6 rounded-md bg-[#0a0a0a] border border-white/15 space-y-3">
+              <div className="p-6 rounded-md bg-[#0a0a0a] border border-slate-800 space-y-3">
                 <Wrench className="w-6 h-6 text-white" />
                 <h3 className="text-base font-bold text-white">02. Rooftop Dish Alignment</h3>
-                <p className="text-xs text-neutral-400 leading-relaxed">
+                <p className="text-xs text-slate-400 leading-relaxed">
                   Obstruction-free sky mapping, galvanized pole mounting, lightning arrestor grounding, and concealed CAT6 cabling.
                 </p>
               </div>
-              <div className="p-6 rounded-md bg-[#0a0a0a] border border-white/15 space-y-3">
+              <div className="p-6 rounded-md bg-[#0a0a0a] border border-slate-800 space-y-3">
                 <Router className="w-6 h-6 text-white" />
                 <h3 className="text-base font-bold text-white">03. Multi-WAN &amp; Mesh Wi-Fi</h3>
-                <p className="text-xs text-neutral-400 leading-relaxed">
+                <p className="text-xs text-slate-400 leading-relaxed">
                   Seamless Starlink Ethernet bypass into enterprise routers for multi-WAN fiber + satellite automatic failover.
                 </p>
               </div>
-              <div className="p-6 rounded-md bg-[#0a0a0a] border border-white/15 space-y-3">
+              <div className="p-6 rounded-md bg-[#0a0a0a] border border-slate-800 space-y-3">
                 <ShieldCheck className="w-6 h-6 text-white" />
                 <h3 className="text-base font-bold text-white">04. 24-Month Replacement</h3>
-                <p className="text-xs text-neutral-400 leading-relaxed">
+                <p className="text-xs text-slate-400 leading-relaxed">
                   Official 2-year hardware warranty backed by DSLink Bangladesh service center in Gulshan, Dhaka.
                 </p>
               </div>
@@ -802,35 +802,35 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
         </section>
 
         {/* Bilingual SEO Content Block */}
-        <section className="py-20 border-b border-white/15 bg-[#050505]">
+        <section className="py-20 border-b border-slate-800 bg-[#050505]">
           <div className="max-w-[1280px] mx-auto px-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
               <div className="lg:col-span-6 space-y-4">
-                <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+                <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                   05 · STARLINK BANGLADESH GUIDE (ENGLISH)
                 </p>
                 <h2 className="text-2xl font-bold text-white">
                   Why Order Starlink Hardware from DSLink (dslink.cyou)?
                 </h2>
-                <p className="text-sm text-neutral-300 leading-relaxed">
+                <p className="text-sm text-slate-300 leading-relaxed">
                   <strong className="text-white">DSLink (https://dslink.cyou/)</strong> is Bangladesh’s dedicated Starlink satellite internet hardware and broadband solutions portal. Whether you are connecting an industrial factory in Gazipur, a tea estate in Sylhet, a resort in Cox’s Bazar, or a corporate headquarters in Dhaka, Starlink delivers fiber-grade speeds from Low Earth Orbit (LEO) without relying on underground cables.
                 </p>
-                <p className="text-sm text-neutral-300 leading-relaxed">
+                <p className="text-sm text-slate-300 leading-relaxed">
                   Every Starlink Standard Kit 4X ({formatBdt(standard4xPrice)} BDT) and Starlink Mini Kit ({formatBdt(miniKitPrice)} BDT) includes genuine factory-sealed SpaceX hardware, Global Delivery options, and instant WhatsApp support at <strong className="text-white">+880 1326-370218</strong>. {GLOBAL_DELIVERY_COPY.disclaimerEn}
                 </p>
               </div>
 
               <div className="lg:col-span-6 space-y-4">
-                <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+                <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                   ০৫ · বাংলাদেশে ও বিশ্বব্যাপী স্টারলিংক (বাংলা)
                 </p>
                 <h2 className="text-2xl font-bold text-white">
                   ডিএসলিংক (dslink.cyou) — স্টারলিংক কিট প্রাইস ও গ্লোবাল ডেলিভারি
                 </h2>
-                <p className="text-sm text-neutral-300 leading-relaxed">
+                <p className="text-sm text-slate-300 leading-relaxed">
                   {GLOBAL_DELIVERY_COPY.headlineBn} শহর থেকে শুরু করে দুর্গম চর, পাহাড়ি অঞ্চল কিংবা বিদেশে—<strong className="text-white">ডিএসলিংক (dslink.cyou)</strong> পৌঁছে দিচ্ছে অরিজিনাল স্টারলিংক স্যাটেলাইট কিট।
                 </p>
-                <p className="text-sm text-neutral-300 leading-relaxed">
+                <p className="text-sm text-slate-300 leading-relaxed">
                   আমাদের কাছে পাচ্ছেন <strong className="text-white">Starlink Standard Kit 4X ({formatBdtBn(standard4xPrice)})</strong>, <strong className="text-white">Starlink Mini Kit ({formatBdtBn(miniKitPrice)})</strong> এবং <strong className="text-white">Starlink Rental Kit ({formatBdtBn(rentalKitPrice)} এককালীন চার্জ)</strong>। {GLOBAL_DELIVERY_COPY.rentalOwnershipNoteBn} {GLOBAL_DELIVERY_COPY.subscriptionSeparateBn} {GLOBAL_DELIVERY_COPY.disclaimerBn}
                 </p>
               </div>
@@ -839,10 +839,10 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
         </section>
 
         {/* FAQ Section */}
-        <section id="faq" className="py-20 border-b border-white/15 bg-black">
+        <section id="faq" className="py-20 border-b border-slate-800 bg-[#04070c]">
           <div className="max-w-[1280px] mx-auto px-6 space-y-10">
             <div className="space-y-3 max-w-2xl">
-              <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+              <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                 06 · FREQUENTLY ASKED QUESTIONS
               </p>
               <h2 className="text-3xl font-bold text-white">
@@ -856,7 +856,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                 return (
                   <div
                     key={faq.qEn}
-                    className="rounded-md bg-[#0a0a0a] border border-white/15 overflow-hidden"
+                    className="rounded-md bg-[#0a0a0a] border border-slate-800 overflow-hidden"
                   >
                     <button
                       type="button"
@@ -873,9 +873,9 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                       />
                     </button>
                     {isOpen && (
-                      <div className="px-6 pb-5 pt-2 text-xs sm:text-sm text-neutral-300 leading-relaxed border-t border-white/10 space-y-2">
+                      <div className="px-6 pb-5 pt-2 text-xs sm:text-sm text-slate-300 leading-relaxed border-t border-slate-800/70 space-y-2">
                         <p>{faq.aBn}</p>
-                        <p className="text-neutral-400">{faq.aEn}</p>
+                        <p className="text-slate-400">{faq.aEn}</p>
                       </div>
                     )}
                   </div>
@@ -894,19 +894,19 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
           aria-modal="true"
         >
           <div className="w-full max-w-xl bg-[#0a0a0a] border border-white/25 rounded-md overflow-hidden my-8">
-            <div className="px-6 py-4 border-b border-white/15 flex items-center justify-between bg-[#111113]">
+            <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-[#111113]">
               <div>
                 <h3 className="text-base font-bold text-white">
                   Direct Order — {selectedProduct.nameEn}
                 </h3>
-                <p className="text-xs font-mono text-neutral-400">
+                <p className="text-xs font-mono text-slate-400">
                   dslink.cyou · 24-Month Official Replacement Warranty
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedProduct(null)}
-                className="p-1.5 text-neutral-400 hover:text-white rounded-[4px]"
+                className="p-1.5 text-slate-400 hover:text-white rounded-xl"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -914,7 +914,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
 
             <form onSubmit={handlePlaceOrder} noValidate className="p-6 space-y-4 text-xs sm:text-sm">
               <div>
-                <label htmlFor="quick-full-name" className="block text-xs text-neutral-200 font-semibold mb-1.5">
+                <label htmlFor="quick-full-name" className="block text-xs text-slate-200 font-semibold mb-1.5">
                   কাস্টমারের নাম *
                 </label>
                 <input
@@ -936,7 +936,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                   className={`w-full min-h-[46px] px-3.5 py-2.5 bg-[#111113] border rounded-[6px] text-white outline-none ${
                     fieldErrors.fullName
                       ? 'border-red-400 focus:border-red-400'
-                      : 'border-white/20 focus:border-cyan-400'
+                      : 'border-slate-700 focus:border-cyan-400'
                   }`}
                 />
                 {fieldErrors.fullName && (
@@ -947,7 +947,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
               </div>
 
               <div>
-                <label htmlFor="quick-phone" className="block text-xs text-neutral-200 font-semibold mb-1.5">
+                <label htmlFor="quick-phone" className="block text-xs text-slate-200 font-semibold mb-1.5">
                   মোবাইল নম্বর *
                 </label>
                 <input
@@ -970,7 +970,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                   className={`w-full min-h-[46px] px-3.5 py-2.5 bg-[#111113] border rounded-[6px] text-white font-mono outline-none ${
                     fieldErrors.phone
                       ? 'border-red-400 focus:border-red-400'
-                      : 'border-white/20 focus:border-cyan-400'
+                      : 'border-slate-700 focus:border-cyan-400'
                   }`}
                 />
                 {fieldErrors.phone && (
@@ -981,7 +981,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
               </div>
 
               <div>
-                <label htmlFor="quick-address" className="block text-xs text-neutral-200 font-semibold mb-1.5">
+                <label htmlFor="quick-address" className="block text-xs text-slate-200 font-semibold mb-1.5">
                   সম্পূর্ণ ডেলিভারি ঠিকানা *
                 </label>
                 <textarea
@@ -1003,7 +1003,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                   className={`w-full px-3.5 py-2.5 bg-[#111113] border rounded-[6px] text-white outline-none resize-y ${
                     fieldErrors.address
                       ? 'border-red-400 focus:border-red-400'
-                      : 'border-white/20 focus:border-cyan-400'
+                      : 'border-slate-700 focus:border-cyan-400'
                   }`}
                 />
                 {fieldErrors.address && (
@@ -1013,14 +1013,14 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                 )}
               </div>
 
-              <div className="p-3.5 rounded-[6px] border border-white/20 bg-[#111113] text-white space-y-1">
+              <div className="p-3.5 rounded-[6px] border border-slate-700 bg-[#111113] text-white space-y-1">
                 <div className="flex items-center justify-between text-xs font-bold gap-2">
                   <span className="truncate">{selectedProduct.nameEn}</span>
                   <span className="font-mono tabular-nums text-white shrink-0">
                     {formatBdt(getPrice(selectedProduct.id, selectedProduct.priceBdt))} BDT
                   </span>
                 </div>
-                <p className="text-[11px] text-neutral-400">
+                <p className="text-[11px] text-slate-400">
                   {GLOBAL_DELIVERY_COPY.subscriptionSeparateBn}
                 </p>
               </div>
@@ -1031,11 +1031,11 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                 </p>
               )}
 
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/15">
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
                 <button
                   type="button"
                   onClick={() => setSelectedProduct(null)}
-                  className="px-4 py-2 text-xs text-neutral-400 hover:text-white cursor-pointer"
+                  className="px-4 py-2 text-xs text-slate-400 hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1059,9 +1059,9 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
       )}
 
       {/* Footer */}
-      <footer className="bg-black py-12 text-xs text-neutral-400">
+      <footer className="bg-[#04070c] py-12 text-xs text-slate-400">
         <div className="max-w-[1280px] mx-auto px-6 space-y-8">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-8 border-b border-white/15">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-8 border-b border-slate-800">
             <div className="space-y-3">
               <img
                 src="/assets/brand/devspark-logo.png?v=20261201"
@@ -1070,10 +1070,10 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                 height={56}
                 className="w-[156px] sm:w-[184px] md:w-[192px] max-w-full h-auto object-contain object-left block"
               />
-              <p className="text-neutral-400 leading-relaxed">
+              <p className="text-slate-400 leading-relaxed">
                 Dedicated SpaceX Starlink kit distribution, local BDT subscription billing, and 64-district rooftop installation across Bangladesh.
               </p>
-              <div className="font-mono text-[11px] text-neutral-300">
+              <div className="font-mono text-[11px] text-slate-300">
                 Canonical: https://dslink.cyou/
               </div>
             </div>
@@ -1146,7 +1146,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenSeoInspector('gsc')}
-                    className="text-neutral-300 hover:text-white hover:underline text-left font-mono cursor-pointer"
+                    className="text-slate-300 hover:text-white hover:underline text-left font-mono cursor-pointer"
                   >
                     Google Search Console Verification
                   </button>
@@ -1155,7 +1155,7 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenSeoInspector('orders')}
-                    className="text-neutral-300 hover:text-white hover:underline text-left font-mono cursor-pointer"
+                    className="text-slate-300 hover:text-white hover:underline text-left font-mono cursor-pointer"
                   >
                     Live Orders &amp; Email Check
                   </button>
@@ -1165,9 +1165,9 @@ export const DSLinkLanding: React.FC<DSLinkLandingProps> = ({
 
             <div className="space-y-2">
               <div className="font-semibold text-white">24/7 Ordering &amp; Support</div>
-              <p className="text-neutral-300 font-mono">{config.phone}</p>
-              <p className="text-neutral-400">{config.address}</p>
-              <p className="text-neutral-400 pt-1">
+              <p className="text-slate-300 font-mono">{config.phone}</p>
+              <p className="text-slate-400">{config.address}</p>
+              <p className="text-slate-400 pt-1">
                 DEVSPARK LINK BY{' '}
                 <a
                   href="https://devsparksoft.com.bd/"

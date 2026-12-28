@@ -1,22 +1,22 @@
-import React, { useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, Calendar, CreditCard, FileText } from 'lucide-react';
 import {
   PUBLIC_BILLING_POLICY_PARAGRAPHS_BN,
   PUBLIC_BILLING_POLICY_PARAGRAPHS_EN,
   DSLinkPayTenPercentConfig,
   DEFAULT_DSLINK_PAY_TEN_PERCENT_CONFIG,
-} from "../lib/subscriberBillingTypes";
-import { Footer } from "../components/Footer";
+} from '../lib/subscriberBillingTypes';
+import { SiteHeader } from '../components/SiteHeader';
+import { Footer } from '../components/Footer';
 
 export default function BillingPolicyPage() {
   const [tenPercentConfig, setTenPercentConfig] =
     useState<DSLinkPayTenPercentConfig>(DEFAULT_DSLINK_PAY_TEN_PERCENT_CONFIG);
-  const [lang, setLang] = useState<"en" | "bn">("en");
+  const [lang, setLang] = useState<'en' | 'bn'>('en');
 
   useEffect(() => {
-    document.title =
-      "Public Billing Policy — DevSpark Link (DEV SPARK SOFT LIMITED)";
-    fetch("/api/billing/public-policy")
+    document.title = 'Public Billing Policy — DevSpark Link (DEV SPARK SOFT LIMITED)';
+    fetch('/api/billing/public-policy')
       .then((r) => r.json())
       .then((data) => {
         if (data?.tenPercentConfig) {
@@ -26,258 +26,173 @@ export default function BillingPolicyPage() {
       .catch(() => {});
   }, []);
 
+  const paragraphs =
+    lang === 'bn' ? PUBLIC_BILLING_POLICY_PARAGRAPHS_BN : PUBLIC_BILLING_POLICY_PARAGRAPHS_EN;
+
+  const tenPercentLabel =
+    tenPercentConfig.mode === 'inactive'
+      ? 'Standard 100% Balance'
+      : tenPercentConfig.mode === 'surcharge'
+      ? '10% DSLink Pay Surcharge Active'
+      : tenPercentConfig.mode === 'discount'
+      ? '10% DSLink Pay Discount Active'
+      : '10% Initial Installment Active';
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Institutional Header */}
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <a href="/" className="flex items-center gap-3 min-w-0 shrink">
-            <img
-              src="/assets/brand/devspark-logo.png?v=20261201"
-              alt="DevSpark Link"
-              width={292}
-              height={56}
-              className="w-[144px] min-[375px]:w-[156px] sm:w-[184px] md:w-[192px] max-w-full h-auto rounded-md border border-slate-200 object-contain bg-black px-1.5 py-1 block"
-            />
-          </a>
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col overflow-x-clip">
+      <SiteHeader sectionLabel={lang === 'bn' ? 'বিলিং নীতিমালা' : 'Billing Policy'} />
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setLang("en")}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                lang === "en"
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              English
-            </button>
-            <button
-              type="button"
-              onClick={() => setLang("bn")}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                lang === "bn"
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              বাংলা
-            </button>
-            <a
-              href="/Legal"
-              className="ml-2 inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{lang === "bn" ? "আইনগত তথ্য ও নীতিমালা" : "Legal & Policies"}</span>
-            </a>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Policy Document */}
-      <main className="mx-auto max-w-4xl px-6 py-8">
-        <nav aria-label="Breadcrumb" className="mb-5 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-slate-600">
-          <ol className="flex flex-wrap items-center gap-2">
-            <li>
-              <a href="/" className="hover:text-slate-900 hover:underline underline-offset-4">
-                {lang === "bn" ? "হোম" : "Home"}
-              </a>
-            </li>
-            <li aria-hidden="true" className="text-slate-400">/</li>
-            <li>
-              <a href="/Legal" className="hover:text-slate-900 hover:underline underline-offset-4">
-                {lang === "bn" ? "আইনগত তথ্য ও নীতিমালা" : "Legal & Policies"}
-              </a>
-            </li>
-            <li aria-hidden="true" className="text-slate-400">/</li>
-            <li>
-              <a href="/Legal#orders-payments" className="hover:text-slate-900 hover:underline underline-offset-4">
-                {lang === "bn" ? "অর্ডার ও পেমেন্ট" : "Orders & Payments"}
-              </a>
-            </li>
-            <li aria-hidden="true" className="text-slate-400">/</li>
-            <li aria-current="page" className="font-semibold text-slate-900">
-              {lang === "bn" ? "সাবস্ক্রাইবার বিলিং নীতিমালা" : "Subscriber Billing Policy"}
-            </li>
-          </ol>
-          <a
-            href="/Legal"
-            className="inline-flex items-center gap-1.5 font-semibold text-slate-800 hover:text-slate-950 hover:underline underline-offset-4"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{lang === "bn" ? "আইনগত তথ্য ও নীতিমালায় ফিরুন" : "Back to Legal & Policies"}</span>
-          </a>
-        </nav>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-8 shadow-xs">
-          <div className="border-b border-slate-200 pb-6">
-            <div className="text-xs font-bold tracking-wider text-slate-500 uppercase">
-              SUBSCRIBER BILLING & PAYMENT TERMS · ASIA/DHAKA
+      <main className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-5 min-w-0">
+        {/* Top Header + Segmented Language Toggle */}
+        <section className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">
+                ASIA/DHAKA BILLING TERMS
+              </p>
+              <h1 className="text-xl sm:text-2xl font-bold text-white mt-0.5">
+                {lang === 'bn' ? 'সাবস্ক্রাইবার বিলিং নীতিমালা' : 'Public Billing Policy'}
+              </h1>
             </div>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900 sm:text-3xl">
-              Public Billing Policy
-            </h1>
-            <p className="mt-2 text-sm text-slate-600">
-              Official subscriber billing, activation charge, monthly 29th
-              cycle, and 4-day payment notice policy for{" "}
-              <strong className="font-semibold text-slate-900">
-                DevSpark Link
-              </strong>{" "}
-              (operated by{" "}
-              <strong className="font-semibold text-slate-900">
-                DEV SPARK SOFT LIMITED
-              </strong>
-              ).
-            </p>
+
+            <div className="flex items-center gap-2">
+              <div className="inline-flex rounded-xl border border-slate-800 bg-[#04070c] p-1">
+                <button
+                  type="button"
+                  onClick={() => setLang('en')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    lang === 'en' ? 'bg-cyan-400 text-[#04131a]' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLang('bn')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    lang === 'bn' ? 'bg-cyan-400 text-[#04131a]' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  বাংলা
+                </button>
+              </div>
+              <a
+                href="/Legal"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 hover:border-cyan-400/60 px-3 py-2 text-xs font-semibold text-slate-200"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{lang === 'bn' ? 'আইনগত' : 'Legal'}</span>
+              </a>
+            </div>
           </div>
 
-          {/* Verbatim Required Policy Paragraphs (Always rendered in canonical English + optional Bangla toggle) */}
-          <div className="mt-6 space-y-4">
-            {PUBLIC_BILLING_POLICY_PARAGRAPHS_EN.map((paragraph, index) => (
+          {/* 3 Compact Key Facts */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div className="rounded-xl border border-slate-800 bg-[#04070c] p-3">
+              <div className="text-[11px] font-mono text-slate-400 uppercase">Due Date</div>
+              <div className="text-white font-bold mt-0.5">29th of Every Month</div>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-[#04070c] p-3">
+              <div className="text-[11px] font-mono text-slate-400 uppercase">Notice Window</div>
+              <div className="text-white font-bold mt-0.5">4-Day Reminder Cycle</div>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-[#04070c] p-3">
+              <div className="text-[11px] font-mono text-slate-400 uppercase">DSLink Pay Status</div>
+              <div className="text-cyan-300 font-bold mt-0.5">{tenPercentLabel}</div>
+            </div>
+          </div>
+        </section>
+
+        {/* Verbatim Policy Clauses (Accordion) */}
+        <details open className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-5 text-xs sm:text-sm">
+          <summary className="cursor-pointer font-bold text-white select-none flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2">
+              <FileText className="w-4 h-4 text-cyan-400 shrink-0" />
+              <span>
+                {lang === 'bn'
+                  ? `বিলিং নীতিমালা (${paragraphs.length} ধারা)`
+                  : `Billing Policy Clauses (${paragraphs.length})`}
+              </span>
+            </span>
+            <span className="text-[11px] font-mono text-cyan-300">Toggle</span>
+          </summary>
+          <div className="mt-4 pt-4 border-t border-slate-800 space-y-2.5">
+            {paragraphs.map((paragraph, index) => (
               <div
                 key={index}
-                className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-800"
+                className="rounded-xl border border-slate-800 bg-[#04070c] p-3.5 text-xs sm:text-sm leading-relaxed text-slate-300"
               >
-                <span className="mr-2 inline-block font-mono text-xs font-bold text-slate-500">
+                <span className="mr-2 inline-block font-mono text-xs font-bold text-cyan-300">
                   0{index + 1}.
                 </span>
                 {paragraph}
               </div>
             ))}
           </div>
+        </details>
 
-          {lang === "bn" && (
-            <div className="mt-8 border-t border-slate-200 pt-6">
-              <h2 className="text-base font-bold text-slate-900">
-                বিলিং নীতিমালা (বাংলা অনুবাদ)
-              </h2>
-              <div className="mt-4 space-y-3">
-                {PUBLIC_BILLING_POLICY_PARAGRAPHS_BN.map((paragraph, index) => (
-                  <div
-                    key={index}
-                    className="rounded-lg border border-slate-200 bg-white p-4 text-sm leading-relaxed text-slate-800"
-                  >
-                    {paragraph}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+        {/* Schedule & Accepted Payment Channels (Accordions) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <details className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-4 text-xs">
+            <summary className="cursor-pointer font-bold text-white select-none flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>4-Day Notice Schedule (Asia/Dhaka)</span>
+              </span>
+              <span className="text-[11px] font-mono text-slate-400">View</span>
+            </summary>
+            <ul className="mt-3 pt-3 border-t border-slate-800 space-y-2 text-slate-300">
+              <li>
+                <strong className="text-white">Day 1 (29th / Feb 28-29):</strong> Monthly invoice due.
+              </li>
+              <li>
+                <strong className="text-white">Day 2 (+1 Day):</strong> Overdue reminder sent.
+              </li>
+              <li>
+                <strong className="text-white">Day 3 (+2 Days):</strong> Service suspension alert sent.
+              </li>
+              <li>
+                <strong className="text-white">Day 4 (+3 Days):</strong> Final reminder &amp; suspension review.
+              </li>
+            </ul>
+          </details>
 
-          {/* Schedule & Payment Methods Reference Grid */}
-          <div className="mt-8 grid gap-4 border-t border-slate-200 pt-6 sm:grid-cols-2">
-            <div className="rounded-lg border border-slate-200 p-4">
-              <h2 className="text-sm font-bold text-slate-900">
-                Monthly Billing & 4-Day Notice Schedule (Asia/Dhaka)
-              </h2>
-              <ul className="mt-3 space-y-2 text-xs text-slate-700">
-                <li>
-                  <strong className="text-slate-900">
-                    Day 1 (29th / Due Date):
-                  </strong>{" "}
-                  Monthly invoice issued and due on the 29th of each month (or
-                  Feb 28 in a non-leap year; Feb 29 in a leap year).
-                </li>
-                <li>
-                  <strong className="text-slate-900">
-                    Day 2 (+1 Calendar Day):
-                  </strong>{" "}
-                  Payment overdue reminder sent if balance remains unpaid.
-                </li>
-                <li>
-                  <strong className="text-slate-900">
-                    Day 3 (+2 Calendar Days):
-                  </strong>{" "}
-                  Service suspension alert sent for unpaid balances.
-                </li>
-                <li>
-                  <strong className="text-slate-900">
-                    Day 4 (+3 Calendar Days):
-                  </strong>{" "}
-                  Final payment reminder sent and subscription flagged for
-                  administrative suspension review.
-                </li>
-              </ul>
-            </div>
-
-            <div className="rounded-lg border border-slate-200 p-4">
-              <h2 className="text-sm font-bold text-slate-900">
-                Accepted Payment Channels & DSLink Pay 10% Rule
-              </h2>
-              <ul className="mt-3 space-y-2 text-xs text-slate-700">
-                <li>
-                  <strong className="text-slate-900">
-                    Pay with DSLink Pay:
-                  </strong>{" "}
-                  Pay via approved Bangla QR (bKash, Nagad, Rocket, Upay), Bank
-                  Transfer, or Stripe-hosted Card checkout using your invoice’s
-                  unique <code className="text-slate-900">/pay/&lt;token&gt;</code>{" "}
-                  link.
-                </li>
-                <li>
-                  <strong className="text-slate-900">Pay with Starlink:</strong>{" "}
-                  For eligible monthly subscription invoices, customers may pay
-                  directly at{" "}
-                  <a
-                    href="https://www.starlink.com/billing"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold text-blue-700 underline"
-                  >
-                    starlink.com/billing
-                  </a>{" "}
-                  and submit payment confirmation on their DevSpark Link invoice
-                  page for verification.
-                </li>
-                <li>
-                  <strong className="text-slate-900">
-                    DSLink Pay 10% Rule Status:
-                  </strong>{" "}
-                  {tenPercentConfig.mode === "inactive"
-                    ? "Currently inactive (standard invoice balance applies)."
-                    : tenPercentConfig.mode === "surcharge"
-                    ? "Active: 10% DSLink Pay processing surcharge applies and is itemized separately."
-                    : tenPercentConfig.mode === "discount"
-                    ? "Active: 10% DSLink Pay promotional discount credit applies and reduces the amount payable now."
-                    : "Active: 10% DSLink Pay initial installment applies now; the remaining 90% balance stays open on the invoice."}
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          {/* Contact & Legal Footer */}
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50 px-5 py-4 text-xs text-slate-600">
-            <div>
-              <strong className="text-slate-900">
-                DEV SPARK SOFT LIMITED (DevSpark Link)
-              </strong>{" "}
-              · Billing & Support:{" "}
-              <a
-                href="mailto:sales@devsparksoft.com.bd"
-                className="font-semibold text-slate-900 underline"
-              >
-                sales@devsparksoft.com.bd
-              </a>
-            </div>
-            <div className="flex flex-wrap items-center gap-4">
-              <a
-                href="/Legal"
-                className="font-semibold text-slate-900 underline"
-              >
-                {lang === "bn" ? "আইনগত তথ্য ও নীতিমালায় ফিরুন" : "Back to Legal & Policies"}
-              </a>
-              <a
-                href="/support"
-                className="font-semibold text-slate-900 underline"
-              >
-                Billing Support Desk
-              </a>
-              <a href="/" className="font-semibold text-slate-900 underline">
-                Return to Storefront
-              </a>
-            </div>
-          </div>
+          <details className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-4 text-xs">
+            <summary className="cursor-pointer font-bold text-white select-none flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>Payment Channels &amp; Links</span>
+              </span>
+              <span className="text-[11px] font-mono text-slate-400">View</span>
+            </summary>
+            <ul className="mt-3 pt-3 border-t border-slate-800 space-y-2 text-slate-300">
+              <li>
+                <strong className="text-white">DSLink Pay:</strong> Bangla QR (bKash/Nagad/Rocket/Upay), Bank Transfer, or Card via <code>/pay/&lt;token&gt;</code>.
+              </li>
+              <li>
+                <strong className="text-white">Starlink Billing:</strong>{' '}
+                <a
+                  href="https://www.starlink.com/billing"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-cyan-300 underline"
+                >
+                  starlink.com/billing
+                </a>{' '}
+                + submit confirmation on invoice page.
+              </li>
+              <li>
+                <strong className="text-white">Support:</strong>{' '}
+                <a href="mailto:sales@devsparksoft.com.bd" className="text-cyan-300 underline">
+                  sales@devsparksoft.com.bd
+                </a>{' '}
+                ·{' '}
+                <a href="/support" className="text-cyan-300 underline">
+                  Support Desk
+                </a>
+              </li>
+            </ul>
+          </details>
         </div>
       </main>
 

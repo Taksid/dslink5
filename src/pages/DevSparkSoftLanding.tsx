@@ -206,9 +206,9 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-black text-neutral-100 font-sans selection:bg-white selection:text-black">
+    <div className="min-h-screen bg-[#04070c] text-neutral-100 font-sans selection:bg-white selection:text-black">
       {/* 3-Zone Top Navigation Bar */}
-      <header className="sticky top-0 z-40 h-16 bg-black/95 backdrop-blur-md border-b border-white/15">
+      <header className="sticky top-0 z-40 h-16 bg-black/95 backdrop-blur-md border-b border-slate-800">
         <div className="max-w-[1280px] mx-auto h-full px-6 flex items-center justify-between gap-8">
           {/* Zone 1: Brand Identity */}
           <a
@@ -219,14 +219,14 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
             }}
             className="flex items-center gap-3 whitespace-nowrap shrink-0 group"
           >
-            <div className="w-9 h-9 rounded-[4px] bg-white/5 border border-white/25 flex items-center justify-center text-white font-mono font-bold text-sm group-hover:border-white transition-colors">
+            <div className="w-9 h-9 rounded-xl bg-white/5 border border-white/25 flex items-center justify-center text-white font-mono font-bold text-sm group-hover:border-white transition-colors">
               DS
             </div>
             <div>
               <span className="text-base font-bold tracking-tight text-white block leading-none">
                 Dev Spark Soft
               </span>
-              <span className="text-[11px] font-mono text-neutral-400 block mt-0.5">
+              <span className="text-[11px] font-mono text-slate-400 block mt-0.5">
                 devsparksoft.com.bd
               </span>
             </div>
@@ -234,7 +234,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
 
           {/* Zone 2: Center Navigation (Max 5 items) */}
           <nav
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-neutral-300"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300"
             aria-label="Primary Navigation"
           >
             <a href="#services" className="hover:text-white transition-colors whitespace-nowrap">
@@ -259,14 +259,14 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
             <button
               type="button"
               onClick={() => setLang(lang === 'en' ? 'bn' : 'en')}
-              className="px-3 py-1.5 text-xs font-mono text-neutral-200 hover:text-white border border-white/25 hover:border-white/50 rounded-[4px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-mono text-slate-200 hover:text-white border border-white/25 hover:border-white/50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               aria-label="Toggle Bengali or English language"
             >
               {lang === 'en' ? 'বাংলা সংস্করণ' : 'English View'}
             </button>
             <a
               href="#contact"
-              className="px-4 py-2 text-xs font-bold text-black bg-white hover:bg-neutral-200 rounded-[4px] transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
+              className="px-4 py-2 text-xs font-bold text-black bg-white hover:bg-neutral-200 rounded-xl transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
             >
               <span>{lang === 'en' ? 'Schedule Consultation' : 'পরামর্শ নিন'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -277,7 +277,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 text-neutral-200 hover:text-white rounded-[4px] border border-white/20"
+            className="md:hidden p-2 text-slate-200 hover:text-white rounded-xl border border-slate-700"
             aria-label="Toggle Menu"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -286,8 +286,8 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-[#0a0a0a] border-b border-white/15 px-6 py-5 space-y-4">
-            <div className="flex flex-col space-y-3 text-sm font-medium text-neutral-200">
+          <div className="md:hidden bg-[#0a0a0a] border-b border-slate-800 px-6 py-5 space-y-4">
+            <div className="flex flex-col space-y-3 text-sm font-medium text-slate-200">
               <a href="#services" onClick={() => setMobileMenuOpen(false)}>
                 Services (সেবাসমূহ)
               </a>
@@ -304,18 +304,18 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                 Contact Us (যোগাযোগ)
               </a>
             </div>
-            <div className="pt-3 border-t border-white/15 flex items-center gap-3">
+            <div className="pt-3 border-t border-slate-800 flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setLang(lang === 'en' ? 'bn' : 'en')}
-                className="px-3 py-2 text-xs font-mono text-neutral-200 border border-white/25 rounded-[4px]"
+                className="px-3 py-2 text-xs font-mono text-slate-200 border border-white/25 rounded-xl"
               >
                 {lang === 'en' ? 'বাংলা' : 'English'}
               </button>
               <a
                 href="#contact"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex-1 text-center py-2 text-xs font-bold text-black bg-white rounded-[4px]"
+                className="flex-1 text-center py-2 text-xs font-bold text-black bg-white rounded-xl"
               >
                 Schedule Consultation
               </a>
@@ -326,12 +326,12 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
 
       <main>
         {/* Hero Section */}
-        <section className="relative overflow-hidden border-b border-white/15 py-16 lg:py-24 bg-black">
+        <section className="relative overflow-hidden border-b border-slate-800 py-16 lg:py-24 bg-[#04070c]">
           <div className="max-w-[1280px] mx-auto px-6 relative z-10">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
               {/* Left Column: Primary Value Proposition & H1 */}
               <div className="lg:col-span-7 space-y-6">
-                <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+                <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                   01 · DEV SPARK SOFT LIMITED · CORPORATE SOFTWARE &amp; TELECOM ENGINEERING
                 </p>
 
@@ -339,7 +339,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                   {lang === 'en' ? config.h1En : config.h1Bn}
                 </h1>
 
-                <p className="text-base sm:text-lg text-neutral-300 leading-relaxed max-w-[62ch]">
+                <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-[62ch]">
                   {lang === 'en'
                     ? 'DEV SPARK SOFT LIMITED (devsparksoft.com.bd · Trade License DNCC/037306 · USA Alaska Entity #10237739) operates DEVSPARK LINK & DSLINK, engineering resilient enterprise software, verified Starlink satellite kits & rental programs, FinTech payment gateways, and hybrid cloud infrastructure.'
                     : 'ডেভ স্পার্ক সফট লিমিটেড (devsparksoft.com.bd · ট্রেড লাইসেন্স DNCC/037306 · USA Alaska Entity #10237739) ডেভস্পার্ক লিংক (DEVSPARK LINK) ও DSLINK-এর মাধ্যমে এন্টারপ্রাইজ সফটওয়্যার, ভেরিফায়েড স্টারলিংক স্যাটেলাইট কিট ও রেন্টাল সার্ভিস, ফিনটেক পেমেন্ট সিস্টেম এবং ক্লাউড ইনফ্রাস্ট্রাকচার পরিচালনা করে।'}
@@ -349,7 +349,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                 <div className="pt-2 flex flex-wrap items-center gap-4">
                   <a
                     href="#contact"
-                    className="px-6 py-3.5 text-sm font-bold text-black bg-white hover:bg-neutral-200 rounded-[4px] transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+                    className="px-6 py-3.5 text-sm font-bold text-black bg-white hover:bg-neutral-200 rounded-xl transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
                   >
                     <span>
                       {lang === 'en'
@@ -363,7 +363,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                     href="https://wa.me/8801326370218?text=Hello%20Dev%20Spark%20Soft%20Limited%2C%20I%20would%20like%20to%20discuss%20a%20software%20or%20Starlink%20project."
                     target="_blank"
                     rel="noreferrer"
-                    className="px-5 py-3.5 text-sm font-semibold text-white hover:bg-white/10 border border-white/30 rounded-[4px] transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+                    className="px-5 py-3.5 text-sm font-semibold text-white hover:bg-white/10 border border-white/30 rounded-xl transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
                   >
                     <MessageSquare className="w-4 h-4 text-white" />
                     <span>WhatsApp Engineering Desk</span>
@@ -371,76 +371,76 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                 </div>
 
                 {/* Key Quantified Corporate Metrics */}
-                <div className="pt-8 border-t border-white/15 grid grid-cols-2 sm:grid-cols-4 gap-6">
+                <div className="pt-8 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-6">
                   <div>
                     <div className="text-2xl font-bold font-mono tabular-nums text-white">99.98%</div>
-                    <div className="text-xs text-neutral-400 mt-1">Production SLA Uptime</div>
+                    <div className="text-xs text-slate-400 mt-1">Production SLA Uptime</div>
                   </div>
                   <div>
                     <div className="text-2xl font-bold font-mono tabular-nums text-white">3,000+</div>
-                    <div className="text-xs text-neutral-400 mt-1">Starlink Kits Deployed</div>
+                    <div className="text-xs text-slate-400 mt-1">Starlink Kits Deployed</div>
                   </div>
                   <div>
                     <div className="text-2xl font-bold font-mono tabular-nums text-white">64</div>
-                    <div className="text-xs text-neutral-400 mt-1">Districts Covered in BD</div>
+                    <div className="text-xs text-slate-400 mt-1">Districts Covered in BD</div>
                   </div>
                   <div>
                     <div className="text-2xl font-bold font-mono tabular-nums text-white">24/7</div>
-                    <div className="text-xs text-neutral-400 mt-1">Dhaka NOC &amp; DevOps</div>
+                    <div className="text-xs text-slate-400 mt-1">Dhaka NOC &amp; DevOps</div>
                   </div>
                 </div>
               </div>
 
               {/* Right Column: Interactive Systems Architecture & Telemetry Panel */}
               <div className="lg:col-span-5">
-                <div className="bg-[#0a0a0a] border border-white/20 rounded-md overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-white/15 flex items-center justify-between bg-[#111113]">
+                <div className="bg-[#0a0a0a] border border-slate-700 rounded-md overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-[#111113]">
                     <div className="flex items-center gap-2">
                       <Terminal className="w-4 h-4 text-white" />
                       <span className="text-xs font-mono font-semibold text-white">
                         DEVSPARK-CORE-STACK · DHAKA-DC1
                       </span>
                     </div>
-                    <span className="text-[11px] font-mono text-neutral-300">OPERATIONAL</span>
+                    <span className="text-[11px] font-mono text-slate-300">OPERATIONAL</span>
                   </div>
 
                   <div className="p-6 space-y-5">
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="p-3.5 rounded-[4px] bg-[#111113] border border-white/15">
-                        <div className="text-[11px] font-mono text-neutral-400">CLOUD &amp; API LATENCY</div>
+                      <div className="p-3.5 rounded-xl bg-[#111113] border border-slate-800">
+                        <div className="text-[11px] font-mono text-slate-400">CLOUD &amp; API LATENCY</div>
                         <div className="text-lg font-mono font-bold tabular-nums text-white mt-1">
                           18.4 ms
                         </div>
-                        <div className="text-[11px] text-neutral-400 mt-0.5">
+                        <div className="text-[11px] text-slate-400 mt-0.5">
                           BDIX &amp; Singapore Edge
                         </div>
                       </div>
-                      <div className="p-3.5 rounded-[4px] bg-[#111113] border border-white/15">
-                        <div className="text-[11px] font-mono text-neutral-400">REGISTRATION</div>
+                      <div className="p-3.5 rounded-xl bg-[#111113] border border-slate-800">
+                        <div className="text-[11px] font-mono text-slate-400">REGISTRATION</div>
                         <div className="text-lg font-mono font-bold tabular-nums text-white mt-1">
                           DNCC/037306
                         </div>
-                        <div className="text-[11px] text-neutral-400 mt-0.5">
+                        <div className="text-[11px] text-slate-400 mt-0.5">
                           Alaska Entity #10237739
                         </div>
                       </div>
                     </div>
 
                     <div className="space-y-2.5 text-xs font-mono">
-                      <div className="p-3 rounded-[4px] bg-[#111113] border border-white/10 flex items-center justify-between">
-                        <span className="text-neutral-200">01. Enterprise ERP &amp; SaaS Core</span>
-                        <span className="text-neutral-400">TypeScript · Node · SQL</span>
+                      <div className="p-3 rounded-xl bg-[#111113] border border-slate-800/70 flex items-center justify-between">
+                        <span className="text-slate-200">01. Enterprise ERP &amp; SaaS Core</span>
+                        <span className="text-slate-400">TypeScript · Node · SQL</span>
                       </div>
-                      <div className="p-3 rounded-[4px] bg-[#111113] border border-white/10 flex items-center justify-between">
-                        <span className="text-neutral-200">02. DEVSPARK LINK Starlink Hardware</span>
-                        <span className="text-neutral-400">Standard 4X · Mini · 64 Dist.</span>
+                      <div className="p-3 rounded-xl bg-[#111113] border border-slate-800/70 flex items-center justify-between">
+                        <span className="text-slate-200">02. DEVSPARK LINK Starlink Hardware</span>
+                        <span className="text-slate-400">Standard 4X · Mini · 64 Dist.</span>
                       </div>
-                      <div className="p-3 rounded-[4px] bg-[#111113] border border-white/10 flex items-center justify-between">
-                        <span className="text-neutral-200">03. FinTech &amp; Payment Gateway</span>
-                        <span className="text-neutral-400">ISO-20022 · Instant Webhook</span>
+                      <div className="p-3 rounded-xl bg-[#111113] border border-slate-800/70 flex items-center justify-between">
+                        <span className="text-slate-200">03. FinTech &amp; Payment Gateway</span>
+                        <span className="text-slate-400">ISO-20022 · Instant Webhook</span>
                       </div>
-                      <div className="p-3 rounded-[4px] bg-[#111113] border border-white/10 flex items-center justify-between">
-                        <span className="text-neutral-200">04. Satellite Division Portal</span>
+                      <div className="p-3 rounded-xl bg-[#111113] border border-slate-800/70 flex items-center justify-between">
+                        <span className="text-slate-200">04. Satellite Division Portal</span>
                         <a
                           href="https://dslink.cyou/"
                           target="_blank"
@@ -452,7 +452,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-white/15 flex items-center justify-between text-xs text-neutral-400">
+                    <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
                       <span>Canonical Domain: https://devsparksoft.com.bd/</span>
                       <button
                         type="button"
@@ -470,11 +470,11 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
         </section>
 
         {/* Core Engineering Capabilities Section */}
-        <section id="services" className="py-20 border-b border-white/15 bg-black">
+        <section id="services" className="py-20 border-b border-slate-800 bg-[#04070c]">
           <div className="max-w-[1280px] mx-auto px-6 space-y-12">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
               <div className="space-y-3 max-w-2xl">
-                <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+                <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                   02 · CORE SOFTWARE &amp; INFRASTRUCTURE CAPABILITIES
                 </p>
                 <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
@@ -496,10 +496,10 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveCapabilitiesTab(tab.id)}
-                    className={`px-3 py-1.5 text-xs font-mono rounded-[4px] border transition-colors cursor-pointer ${
+                    className={`px-3 py-1.5 text-xs font-mono rounded-xl border transition-colors cursor-pointer ${
                       activeCapabilitiesTab === tab.id
                         ? 'bg-white border-white text-black font-bold'
-                        : 'bg-[#0a0a0a] border-white/20 text-neutral-300 hover:text-white'
+                        : 'bg-[#0a0a0a] border-slate-700 text-slate-300 hover:text-white'
                     }`}
                   >
                     {tab.label}
@@ -516,11 +516,11 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                 return (
                   <article
                     key={cap.number}
-                    className="p-7 rounded-md bg-[#0a0a0a] border border-white/15 hover:border-white/30 transition-colors flex flex-col justify-between space-y-6"
+                    className="p-7 rounded-md bg-[#0a0a0a] border border-slate-800 hover:border-white/30 transition-colors flex flex-col justify-between space-y-6"
                   >
                     <div className="space-y-4">
-                      <div className="flex items-center justify-between border-b border-white/15 pb-4">
-                        <span className="text-xs font-mono font-bold text-neutral-300 tracking-wider">
+                      <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+                        <span className="text-xs font-mono font-bold text-slate-300 tracking-wider">
                           {cap.number} · CAPABILITY
                         </span>
                         <IconComponent className="w-5 h-5 text-white" />
@@ -530,7 +530,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                         {lang === 'en' ? cap.titleEn : cap.titleBn}
                       </h3>
 
-                      <p className="text-sm text-neutral-300 leading-relaxed">
+                      <p className="text-sm text-slate-300 leading-relaxed">
                         {lang === 'en' ? cap.summaryEn : cap.summaryBn}
                       </p>
 
@@ -538,7 +538,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                         {cap.deliverables.map((deliv) => (
                           <li
                             key={deliv}
-                            className="text-xs text-neutral-300 flex items-center gap-2"
+                            className="text-xs text-slate-300 flex items-center gap-2"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 text-white shrink-0" />
                             <span>{deliv}</span>
@@ -547,8 +547,8 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                       </ul>
                     </div>
 
-                    <div className="pt-4 border-t border-white/15 flex items-center justify-between text-xs font-mono">
-                      <span className="text-neutral-300">{cap.metrics}</span>
+                    <div className="pt-4 border-t border-slate-800 flex items-center justify-between text-xs font-mono">
+                      <span className="text-slate-300">{cap.metrics}</span>
                       <a
                         href="#contact"
                         className="text-white hover:underline flex items-center gap-1"
@@ -564,16 +564,16 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
         </section>
 
         {/* Architecture & Technology Matrix Section */}
-        <section id="architecture" className="py-20 border-b border-white/15 bg-[#050505]">
+        <section id="architecture" className="py-20 border-b border-slate-800 bg-[#050505]">
           <div className="max-w-[1280px] mx-auto px-6 space-y-12">
             <div className="max-w-3xl space-y-3">
-              <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+              <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                 03 · PRODUCTION STACK &amp; TELECOM STANDARDS
               </p>
               <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
                 Built on Audited Open Standards, BDIX Peering &amp; Cloud-Native Security
               </h2>
-              <p className="text-sm sm:text-base text-neutral-300 leading-relaxed">
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
                 Every system delivered by Dev Spark Soft Limited is engineered with strict schema validation, automated backups, role-based access control, and high-throughput local peering across Bangladesh.
               </p>
             </div>
@@ -582,13 +582,13 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
               {TECH_STACK_SPECS.map((spec, idx) => (
                 <div
                   key={spec.category}
-                  className="p-6 rounded-md bg-[#0a0a0a] border border-white/15 space-y-2"
+                  className="p-6 rounded-md bg-[#0a0a0a] border border-slate-800 space-y-2"
                 >
-                  <div className="text-xs font-mono text-neutral-400">
+                  <div className="text-xs font-mono text-slate-400">
                     0{idx + 1} · {spec.category.toUpperCase()}
                   </div>
                   <div className="text-base font-semibold text-white">{spec.category}</div>
-                  <p className="text-xs text-neutral-300 font-mono leading-relaxed">{spec.items}</p>
+                  <p className="text-xs text-slate-300 font-mono leading-relaxed">{spec.items}</p>
                 </div>
               ))}
             </div>
@@ -596,10 +596,10 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
         </section>
 
         {/* Quantified Case Studies */}
-        <section id="case-studies" className="py-20 border-b border-white/15 bg-black">
+        <section id="case-studies" className="py-20 border-b border-slate-800 bg-[#04070c]">
           <div className="max-w-[1280px] mx-auto px-6 space-y-12">
             <div className="space-y-3 max-w-2xl">
-              <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+              <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                 04 · DEPLOYED PRODUCTION CASE STUDIES
               </p>
               <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
@@ -611,26 +611,26 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
               {CASE_STUDIES.map((cs) => (
                 <article
                   key={cs.code}
-                  className="p-7 rounded-md bg-[#0a0a0a] border border-white/15 flex flex-col justify-between space-y-6"
+                  className="p-7 rounded-md bg-[#0a0a0a] border border-slate-800 flex flex-col justify-between space-y-6"
                 >
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between text-xs font-mono text-neutral-400 border-b border-white/15 pb-3">
+                    <div className="flex items-center justify-between text-xs font-mono text-slate-400 border-b border-slate-800 pb-3">
                       <span className="text-white">{cs.code}</span>
                       <span>{cs.sector}</span>
                     </div>
                     <h3 className="text-lg font-bold text-white">
                       {lang === 'en' ? cs.titleEn : cs.titleBn}
                     </h3>
-                    <p className="text-xs text-neutral-400">Client: {cs.client}</p>
-                    <div className="p-4 rounded-[4px] bg-[#111113] border border-white/10">
+                    <p className="text-xs text-slate-400">Client: {cs.client}</p>
+                    <div className="p-4 rounded-xl bg-[#111113] border border-slate-800/70">
                       <div className="text-2xl font-mono font-bold tabular-nums text-white">
                         {cs.metricValue}
                       </div>
-                      <div className="text-xs text-neutral-300 mt-0.5">{cs.metricLabel}</div>
-                      <div className="text-[11px] text-neutral-400 mt-2">{cs.impact}</div>
+                      <div className="text-xs text-slate-300 mt-0.5">{cs.metricLabel}</div>
+                      <div className="text-[11px] text-slate-400 mt-2">{cs.impact}</div>
                     </div>
                   </div>
-                  <div className="pt-3 border-t border-white/15 text-[11px] font-mono text-neutral-400">
+                  <div className="pt-3 border-t border-slate-800 text-[11px] font-mono text-slate-400">
                     Stack: {cs.stack}
                   </div>
                 </article>
@@ -640,43 +640,43 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
         </section>
 
         {/* Bilingual Corporate Profile & SEO Authority Section */}
-        <section id="bilingual-seo" className="py-20 border-b border-white/15 bg-[#050505]">
+        <section id="bilingual-seo" className="py-20 border-b border-slate-800 bg-[#050505]">
           <div className="max-w-[1280px] mx-auto px-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
               <div className="lg:col-span-6 space-y-4">
-                <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+                <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                   05 · CORPORATE PROFILE (ENGLISH)
                 </p>
                 <h2 className="text-2xl font-bold text-white">
                   About Dev Spark Soft Limited (devsparksoft.com.bd)
                 </h2>
-                <p className="text-sm text-neutral-300 leading-relaxed">
+                <p className="text-sm text-slate-300 leading-relaxed">
                   Headquartered in Gulshan-1, Dhaka, <strong className="text-white">Dev Spark Soft Limited</strong> is an independent Bangladeshi software development and telecommunications engineering company. Our official corporate domain is{' '}
                   <a href="https://devsparksoft.com.bd/" className="text-white underline">
                     https://devsparksoft.com.bd/
                   </a>
                   .
                 </p>
-                <p className="text-sm text-neutral-300 leading-relaxed">
+                <p className="text-sm text-slate-300 leading-relaxed">
                   We partner with commercial enterprises, financial institutions, and logistics operators to modernize workflows through custom full-stack web applications, DEVSPARK LINK satellite connectivity, digital payment systems, and resilient cloud architecture. Registered under Trade License DNCC/037306 &amp; USA Alaska Entity #10237739.
                 </p>
               </div>
 
               <div className="lg:col-span-6 space-y-4">
-                <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+                <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                   ০৫ · প্রাতিষ্ঠানিক পরিচিতি (বাংলা)
                 </p>
                 <h2 className="text-2xl font-bold text-white">
                   ডেভ স্পার্ক সফট লিমিটেড — সফটওয়্যার ও স্টারলিংক ইনফ্রাস্ট্রাকচার সলিউশন
                 </h2>
-                <p className="text-sm text-neutral-300 leading-relaxed">
+                <p className="text-sm text-slate-300 leading-relaxed">
                   <strong className="text-white">ডেভ স্পার্ক সফট লিমিটেড (DEV SPARK SOFT LIMITED)</strong> বাংলাদেশের একটি শীর্ষস্থানীয় সফটওয়্যার ডেভেলপমেন্ট, ক্লাউড ইনফ্রাস্ট্রাকচার এবং ডেভস্পার্ক লিংক (DEVSPARK LINK) স্যাটেলাইট হার্ডওয়্যার প্রতিষ্ঠান। আমাদের অফিশিয়াল কর্পোরেট ওয়েবসাইট{' '}
                   <a href="https://devsparksoft.com.bd/" className="text-white underline">
                     devsparksoft.com.bd
                   </a>
                   । বাংলাদেশ ট্রেড লাইসেন্স: <strong className="text-white">DNCC/037306</strong> এবং USA রেজিস্ট্রেশন: <strong className="text-white">Alaska Entity #10237739</strong>।
                 </p>
-                <p className="text-sm text-neutral-300 leading-relaxed">
+                <p className="text-sm text-slate-300 leading-relaxed">
                   আমরা কাস্টম ওয়েব অ্যাপ্লিকেশন, ইআরপি (ERP) সফটওয়্যার, ভেরিফায়েড স্টারলিংক কিট ও কর্পোরেট সাপোর্ট, ডিজিটাল ও মোবাইল ব্যাংকিং পেমেন্ট ইন্টিগ্রেশন এবং ক্লাউড সার্ভার সিকিউরিটি সেবা প্রদান করি। আমাদের দক্ষ ইঞ্জিনিয়ারিং টিম বাংলাদেশের ৬৪টি জেলায় নিরবচ্ছিন্ন কারিগরি সহায়তা দিয়ে আসছে।
                 </p>
               </div>
@@ -685,18 +685,18 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
         </section>
 
         {/* Contact & Enterprise Inquiry Section */}
-        <section id="contact" className="py-20 border-b border-white/15 bg-black">
+        <section id="contact" className="py-20 border-b border-slate-800 bg-[#04070c]">
           <div className="max-w-[1280px] mx-auto px-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
               {/* Contact Information */}
               <div className="lg:col-span-5 space-y-6">
-                <p className="text-xs font-mono uppercase tracking-[0.2em] text-neutral-400">
+                <p className="text-xs font-mono uppercase tracking-[0.2em] text-slate-400">
                   06 · ENTERPRISE CONSULTATION &amp; HEADQUARTERS
                 </p>
                 <h2 className="text-3xl font-bold text-white tracking-tight">
                   Start Your Software or Starlink Deployment Project
                 </h2>
-                <p className="text-sm text-neutral-300 leading-relaxed">
+                <p className="text-sm text-slate-300 leading-relaxed">
                   Speak directly with our solutions architects in Dhaka for ERP development, DEVSPARK LINK satellite deployments, or enterprise cloud engineering.
                 </p>
 
@@ -705,7 +705,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                     <MapPin className="w-5 h-5 text-white shrink-0 mt-0.5" />
                     <div>
                       <div className="font-semibold text-white">Corporate Headquarters</div>
-                      <div className="text-neutral-300 text-xs mt-0.5">{config.address}</div>
+                      <div className="text-slate-300 text-xs mt-0.5">{config.address}</div>
                     </div>
                   </div>
 
@@ -715,7 +715,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                       <div className="font-semibold text-white">Direct Engineering &amp; Sales Line</div>
                       <a
                         href="tel:+8801326370218"
-                        className="text-neutral-300 hover:text-white font-mono text-xs mt-0.5 block"
+                        className="text-slate-300 hover:text-white font-mono text-xs mt-0.5 block"
                       >
                         {config.phone} (WhatsApp &amp; Voice)
                       </a>
@@ -728,7 +728,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                       <div className="font-semibold text-white">Corporate Email</div>
                       <a
                         href="mailto:info@devsparksoft.com.bd"
-                        className="text-neutral-300 hover:text-white font-mono text-xs mt-0.5 block"
+                        className="text-slate-300 hover:text-white font-mono text-xs mt-0.5 block"
                       >
                         info@devsparksoft.com.bd · sales@devsparksoft.com.bd
                       </a>
@@ -741,7 +741,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
               <div className="lg:col-span-7">
                 <form
                   onSubmit={handleConsultationSubmit}
-                  className="p-8 rounded-md bg-[#0a0a0a] border border-white/15 space-y-5"
+                  className="p-8 rounded-md bg-[#0a0a0a] border border-slate-800 space-y-5"
                 >
                   <h3 className="text-lg font-bold text-white">
                     Request Technical Proposal / Consultation
@@ -749,7 +749,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
                         Full Name (আপনার নাম) *
                       </label>
                       <input
@@ -758,11 +758,11 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                         placeholder="Engr. Tariqul Islam"
-                        className="w-full px-3.5 py-2.5 text-sm bg-[#111113] border border-white/20 rounded-[4px] text-white focus:outline-none focus:border-white"
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#111113] border border-slate-700 rounded-xl text-white focus:outline-none focus:border-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
                         Organization / ISP Name
                       </label>
                       <input
@@ -770,14 +770,14 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                         value={formData.company}
                         onChange={(e) => setFormData({ ...formData, company: e.target.value })}
                         placeholder="Company or ISP Name"
-                        className="w-full px-3.5 py-2.5 text-sm bg-[#111113] border border-white/20 rounded-[4px] text-white focus:outline-none focus:border-white"
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#111113] border border-slate-700 rounded-xl text-white focus:outline-none focus:border-white"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
                         Phone / WhatsApp Number *
                       </label>
                       <input
@@ -786,11 +786,11 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                         value={formData.phone}
                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                         placeholder="01XXXXXXXXX"
-                        className="w-full px-3.5 py-2.5 text-sm bg-[#111113] border border-white/20 rounded-[4px] text-white focus:outline-none focus:border-white"
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#111113] border border-slate-700 rounded-xl text-white focus:outline-none focus:border-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
                         Work Email
                       </label>
                       <input
@@ -798,19 +798,19 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                         value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                         placeholder="name@company.com.bd"
-                        className="w-full px-3.5 py-2.5 text-sm bg-[#111113] border border-white/20 rounded-[4px] text-white focus:outline-none focus:border-white"
+                        className="w-full px-3.5 py-2.5 text-sm bg-[#111113] border border-slate-700 rounded-xl text-white focus:outline-none focus:border-white"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
                       Primary Solution Area
                     </label>
                     <select
                       value={formData.service}
                       onChange={(e) => setFormData({ ...formData, service: e.target.value })}
-                      className="w-full px-3.5 py-2.5 text-sm bg-[#111113] border border-white/20 rounded-[4px] text-white focus:outline-none focus:border-white"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#111113] border border-slate-700 rounded-xl text-white focus:outline-none focus:border-white"
                     >
                       <option value="Enterprise Software / ERP">
                         01. Enterprise Web / ERP Software Development
@@ -828,7 +828,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
                       Project Scope / Technical Requirements
                     </label>
                     <textarea
@@ -836,18 +836,18 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                       value={formData.message}
                       onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                       placeholder="Describe your target architecture, timeline, or subscriber scale..."
-                      className="w-full px-3.5 py-2.5 text-sm bg-[#111113] border border-white/20 rounded-[4px] text-white focus:outline-none focus:border-white"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#111113] border border-slate-700 rounded-xl text-white focus:outline-none focus:border-white"
                     />
                   </div>
 
                   {submitError && (
-                    <div className="p-3 rounded-[4px] bg-red-950/50 border border-red-800 text-xs text-red-300">
+                    <div className="p-3 rounded-xl bg-red-950/50 border border-red-800 text-xs text-red-300">
                       {submitError}
                     </div>
                   )}
 
                   {submitSuccess && (
-                    <div className="p-3 rounded-[4px] bg-[#111113] border border-white/30 text-xs text-white">
+                    <div className="p-3 rounded-xl bg-[#111113] border border-white/30 text-xs text-white">
                       {submitSuccess}
                     </div>
                   )}
@@ -856,12 +856,12 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="px-6 py-3 text-sm font-bold text-black bg-white hover:bg-neutral-200 rounded-[4px] transition-colors disabled:opacity-50 cursor-pointer"
+                      className="px-6 py-3 text-sm font-bold text-black bg-white hover:bg-neutral-200 rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
                     >
                       {submitting ? 'Submitting Proposal Request...' : 'Submit Engineering Inquiry'}
                     </button>
 
-                    <span className="text-xs font-mono text-neutral-400">
+                    <span className="text-xs font-mono text-slate-400">
                       Response SLA: &lt; 2 Business Hours
                     </span>
                   </div>
@@ -873,15 +873,15 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
       </main>
 
       {/* Corporate Footer */}
-      <footer className="bg-black py-12 text-xs text-neutral-400">
+      <footer className="bg-[#04070c] py-12 text-xs text-slate-400">
         <div className="max-w-[1280px] mx-auto px-6 space-y-8">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-8 border-b border-white/15">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-8 border-b border-slate-800">
             <div className="space-y-2.5">
               <div className="text-base font-bold text-white">DEV SPARK SOFT LIMITED</div>
-              <p className="text-neutral-400 leading-relaxed">
+              <p className="text-slate-400 leading-relaxed">
                 Enterprise software engineering, DEVSPARK LINK satellite hardware, FinTech integration, and cloud infrastructure in Bangladesh.
               </p>
-              <div className="font-mono text-[11px] text-neutral-300">
+              <div className="font-mono text-[11px] text-slate-300">
                 Trade License: DNCC/037306 · USA Alaska Entity #10237739
               </div>
             </div>
@@ -949,7 +949,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenSeoInspector('gsc')}
-                    className="text-neutral-300 hover:text-white hover:underline text-left cursor-pointer"
+                    className="text-slate-300 hover:text-white hover:underline text-left cursor-pointer"
                   >
                     Google Search Console Setup
                   </button>
@@ -958,7 +958,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenSeoInspector('orders')}
-                    className="text-neutral-300 hover:text-white hover:underline text-left cursor-pointer"
+                    className="text-slate-300 hover:text-white hover:underline text-left cursor-pointer"
                   >
                     Check Live Orders &amp; Email Status
                   </button>
@@ -968,7 +968,7 @@ export const DevSparkSoftLanding: React.FC<DevSparkSoftLandingProps> = ({
 
             <div className="space-y-2">
               <div className="font-semibold text-white">DEVSPARK LINK Portal</div>
-              <p className="text-neutral-400 leading-relaxed">
+              <p className="text-slate-400 leading-relaxed">
                 Looking for verified SpaceX Starlink hardware kits and satellite broadband plans in Bangladesh?
               </p>
               <a

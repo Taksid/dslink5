@@ -290,11 +290,11 @@ export const WifiBillPageBuilderTab: React.FC<WifiBillPageBuilderTabProps> = ({
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <span
-                        className="w-4 h-4 rounded-full border border-white/20"
+                        className="w-4 h-4 rounded-full border border-slate-700"
                         style={{ backgroundColor: tpl.backgroundColor }}
                       />
                       <span
-                        className="w-4 h-4 rounded-full border border-white/20"
+                        className="w-4 h-4 rounded-full border border-slate-700"
                         style={{ backgroundColor: tpl.primaryColor }}
                       />
                     </div>

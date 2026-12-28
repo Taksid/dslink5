@@ -218,63 +218,65 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-black text-neutral-200 font-sans flex flex-col">
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col overflow-x-clip">
       <SiteHeader
         sectionLabel="24-Month Replacement Warranty"
         onNavigate={onNavigate}
         onBackToMainSite={onBackToMainSite}
       />
 
-      <main className="flex-1 w-full max-w-[1100px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
-        <div className="space-y-4">
-          <PromotionalCoverHero
-            mediaKey="coastal-community-support"
-            overlayZone="top-left-narrow"
-            testId="warranty-hero-section"
-            heading={t('warranty.title', '24-Month DSLink Replacement Warranty — Purchase & Rental Kits')}
-            description={t3(
-              'DSLink থেকে ক্রয়কৃত Starlink Standard Kit 4X, Starlink Mini Kit এবং সক্রিয় রেন্টাল চুক্তির আওতাধীন Starlink Rental Kit-এ ২৪ মাসের DSLink রিপ্লেসমেন্ট ওয়ারেন্টি প্রযোজ্য।',
-              'DSLink မှ ဝယ်ယူထားသော Standard 4X၊ Mini နှင့် ငှားရမ်းစက် (Active Rental Agreement) များအတွက် ၂၄ လ အစားထိုးအာမခံ ရရှိနိုင်ပါသည်။',
-              'Applies to purchased Starlink Standard Kit 4X, purchased Starlink Mini Kit, and Starlink Rental Kits maintained under an active DSLink rental agreement.'
-            )}
-          />
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-3.5 text-xs text-neutral-300 leading-relaxed">
-            <strong className="text-white">Independent DSLink Warranty Disclosure:</strong>{' '}
-            {t(
-              'warranty.disclaimer',
-              'Provided directly by DSLink (DEV SPARK SOFT LIMITED) under DSLink warranty terms — separate from official SpaceX/Starlink manufacturer warranty.'
-            )}
-          </div>
-        </div>
+      <main
+        id="main-content"
+        className="flex-1 w-full max-w-[1060px] mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-5 min-w-0"
+      >
+        <PromotionalCoverHero
+          mediaKey="coastal-community-support"
+          overlayZone="top-left-narrow"
+          testId="warranty-hero-section"
+          heading={t('warranty.title', '24-Month DSLink Replacement Warranty')}
+          description={t3(
+            'Purchase ও Active Rental Kit-এ ২৪ মাসের DSLink রিপ্লেসমেন্ট কভারেজ।',
+            'ဝယ်ယူစက်နှင့် Active Rental စက်များအတွက် ၂၄ လ အစားထိုးအာမခံ။',
+            '24-month hardware replacement coverage for Purchase & Active Rental kits.'
+          )}
+        />
 
-        {/* Coverage Summary Grid */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 space-y-2">
-            <ShieldCheck className="w-5 h-5 text-white" />
-            <h2 className="text-sm font-bold text-white">Starlink Standard Kit 4X (Purchase)</h2>
-            <p className="text-xs text-neutral-400 leading-relaxed">
-              Full 24-month DSLink hardware replacement coverage from invoice date upon KIT serial verification.
+        <details className="rounded-xl border border-slate-800 bg-[#0b0f17] p-3.5 text-xs">
+          <summary className="cursor-pointer font-semibold text-cyan-300 select-none flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>Coverage Summary &amp; Warranty Disclosure</span>
+            </span>
+            <span className="text-[11px] font-mono text-slate-400">Details</span>
+          </summary>
+          <div className="mt-3 pt-3 border-t border-slate-800 space-y-3 text-slate-300">
+            <p className="leading-relaxed">
+              <strong className="text-white">Independent DSLink Warranty Disclosure:</strong>{' '}
+              {t(
+                'warranty.disclaimer',
+                'Provided directly by DSLink (DEV SPARK SOFT LIMITED) under DSLink warranty terms — separate from official SpaceX/Starlink manufacturer warranty.'
+              )}
             </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
+              <div className="rounded-lg border border-slate-800 bg-[#04070c] p-3">
+                <div className="font-semibold text-white">Standard Kit 4X (Purchase)</div>
+                <div className="text-slate-400 mt-0.5">24 months from invoice date upon KIT serial verification.</div>
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-[#04070c] p-3">
+                <div className="font-semibold text-white">Mini Kit (Purchase)</div>
+                <div className="text-slate-400 mt-0.5">24 months for non-physical manufacturing &amp; hardware defects.</div>
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-[#04070c] p-3">
+                <div className="font-semibold text-white">Rental Kit (Active)</div>
+                <div className="text-slate-400 mt-0.5">24 months while DSLink rental agreement &amp; billing remain active.</div>
+              </div>
+            </div>
           </div>
-          <div className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 space-y-2">
-            <ShieldCheck className="w-5 h-5 text-white" />
-            <h2 className="text-sm font-bold text-white">Starlink Mini Kit (Purchase)</h2>
-            <p className="text-xs text-neutral-400 leading-relaxed">
-              Full 24-month DSLink hardware replacement coverage for non-physical manufacturing &amp; hardware defects.
-            </p>
-          </div>
-          <div className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 space-y-2">
-            <FileCheck className="w-5 h-5 text-white" />
-            <h2 className="text-sm font-bold text-white">Starlink Rental Kit (Active Agreement)</h2>
-            <p className="text-xs text-neutral-400 leading-relaxed">
-              Covered for 24 months while the DSLink rental agreement and monthly account remain in active good standing.
-            </p>
-          </div>
-        </section>
+        </details>
 
         {/* Action Tabs */}
         <section className="space-y-5">
-          <div className="flex flex-wrap gap-2 border-b border-white/15 pb-3">
+          <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
             {[
               { id: 'verify', label: '1. Verify KIT Serial', icon: Search },
               { id: 'register', label: '2. Register Kit', icon: FileCheck },
@@ -288,10 +290,10 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id as any)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[4px] text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                     active
-                      ? 'bg-white text-black'
-                      : 'border border-white/15 bg-[#0b0b0e] text-neutral-300 hover:text-white hover:border-white/35'
+                      ? 'bg-cyan-400 text-[#04131a]'
+                      : 'border border-slate-800 bg-[#0b0f17] text-slate-300 hover:text-white hover:border-cyan-400/50'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -303,33 +305,28 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
 
           {/* Tab 1: Verify Serial */}
           {activeTab === 'verify' && (
-            <div className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 sm:p-6 space-y-5">
-              <div className="space-y-1">
-                <h2 className="text-base font-bold text-white">Verify KIT Serial &amp; 24-Month Eligibility</h2>
-                <p className="text-xs text-neutral-400">
-                  Enter your Starlink KIT serial number (printed on the shipping label or Starlink app) to check DSLink warranty status.
-                </p>
-              </div>
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
+              <h2 className="text-base font-bold text-white">Verify KIT Serial</h2>
               <form onSubmit={handleVerify} className="flex flex-col sm:flex-row gap-3">
                 <input
                   type="text"
                   required
                   value={verifySerial}
                   onChange={(e) => setVerifySerial(e.target.value)}
-                  placeholder="e.g., KIT00123456"
-                  className="flex-1 bg-black border border-white/20 focus:border-white rounded-[4px] px-3.5 py-2.5 text-sm text-white font-mono outline-none"
+                  placeholder="KIT Serial (e.g. KIT00123456)"
+                  className="flex-1 bg-[#04070c] border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono outline-none"
                 />
                 <button
                   type="submit"
                   disabled={verifyLoading}
-                  className="px-5 py-2.5 rounded-[4px] bg-white hover:bg-neutral-200 text-black font-bold text-xs cursor-pointer disabled:opacity-60"
+                  className="px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs cursor-pointer disabled:opacity-60"
                 >
                   {verifyLoading ? 'Checking...' : 'Check Eligibility'}
                 </button>
               </form>
 
               {verifyError && (
-                <div className="rounded-[4px] border border-amber-500/35 bg-amber-950/20 p-4 text-xs text-amber-200 flex items-start gap-2.5">
+                <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-4 text-xs text-amber-200 flex items-start gap-2.5">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div className="space-y-2">
                     <p>{verifyError}</p>
@@ -348,7 +345,7 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
               )}
 
               {verifyResult && (
-                <div className="rounded-[4px] border border-emerald-500/35 bg-emerald-950/15 p-4 sm:p-5 space-y-3 text-xs">
+                <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/15 p-4 sm:p-5 space-y-3 text-xs">
                   <div className="flex items-center gap-2 text-emerald-300 font-bold text-sm">
                     <CheckCircle2 className="w-4 h-4" />
                     <span>
@@ -389,9 +386,9 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
                         setClaimKitModel(verifyResult.registration.kitModel);
                         setActiveTab('claim');
                       }}
-                      className="inline-flex items-center px-4 py-2 rounded-[4px] bg-white text-black font-bold text-xs hover:bg-neutral-200 cursor-pointer"
+                      className="inline-flex items-center px-4 py-2 rounded-xl bg-cyan-400 text-[#04131a] font-bold text-xs hover:bg-cyan-300 cursor-pointer"
                     >
-                      Submit Replacement Claim for this Kit
+                      Submit Replacement Claim
                     </button>
                   )}
                 </div>
@@ -403,49 +400,49 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
           {activeTab === 'register' && (
             <form
               onSubmit={handleRegister}
-              className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 sm:p-6 space-y-4 text-xs"
+              className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 sm:p-6 space-y-4 text-xs"
             >
               <h2 className="text-base font-bold text-white">Register Starlink Kit for 24-Month DSLink Warranty</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">KIT Serial Number *</span>
+                  <span className="text-slate-300 block">KIT Serial Number *</span>
                   <input
                     type="text"
                     required
                     value={regSerial}
                     onChange={(e) => setRegSerial(e.target.value)}
                     placeholder="KIT00123456"
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
                   />
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">DSLink Order / Invoice ID *</span>
+                  <span className="text-slate-300 block">DSLink Order / Invoice ID *</span>
                   <input
                     type="text"
                     required
                     value={regOrderId}
                     onChange={(e) => setRegOrderId(e.target.value)}
                     placeholder="DS-123456"
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
                   />
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">Ownership Type *</span>
+                  <span className="text-slate-300 block">Ownership Type *</span>
                   <select
                     value={regKitType}
                     onChange={(e) => setRegKitType(e.target.value as 'purchase' | 'rental')}
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-white"
                   >
                     <option value="purchase">Purchased Kit (Outright Ownership)</option>
                     <option value="rental">Rental Kit (Active DSLink Rental Agreement)</option>
                   </select>
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">Hardware Model *</span>
+                  <span className="text-slate-300 block">Hardware Model *</span>
                   <select
                     value={regKitModel}
                     onChange={(e) => setRegKitModel(e.target.value)}
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-white"
                   >
                     <option value="Starlink Standard Kit 4X">Starlink Standard Kit 4X</option>
                     <option value="Starlink Mini Kit">Starlink Mini Kit</option>
@@ -454,49 +451,49 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
                   </select>
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">Customer Full Name *</span>
+                  <span className="text-slate-300 block">Customer Full Name *</span>
                   <input
                     type="text"
                     required
                     value={regName}
                     onChange={(e) => setRegName(e.target.value)}
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-white"
                   />
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">Phone / WhatsApp *</span>
+                  <span className="text-slate-300 block">Phone / WhatsApp *</span>
                   <input
                     type="tel"
                     required
                     value={regPhone}
                     onChange={(e) => setRegPhone(e.target.value)}
                     placeholder="+880 1XXX-XXXXXX"
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
                   />
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">Email Address</span>
+                  <span className="text-slate-300 block">Email Address</span>
                   <input
                     type="email"
                     value={regEmail}
                     onChange={(e) => setRegEmail(e.target.value)}
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-white"
                   />
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">Purchase / Activation Date *</span>
+                  <span className="text-slate-300 block">Purchase / Activation Date *</span>
                   <input
                     type="date"
                     required
                     value={regDate}
                     onChange={(e) => setRegDate(e.target.value)}
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
                   />
                 </label>
               </div>
 
               {regKitType === 'rental' && (
-                <label className="flex items-start gap-2.5 text-neutral-300 cursor-pointer pt-1">
+                <label className="flex items-start gap-2.5 text-slate-300 cursor-pointer pt-1">
                   <input
                     type="checkbox"
                     checked={regActiveRental}
@@ -510,12 +507,12 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
               )}
 
               {regError && (
-                <div className="rounded-[4px] border border-red-500/40 bg-red-950/30 p-3 text-red-200">
+                <div className="rounded-xl border border-red-500/40 bg-red-950/30 p-3 text-red-200">
                   {regError}
                 </div>
               )}
               {regSuccess && (
-                <div className="rounded-[4px] border border-emerald-500/40 bg-emerald-950/20 p-4 text-emerald-200 space-y-1">
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-4 text-emerald-200 space-y-1">
                   <div className="font-bold text-white">
                     Warranty Registered — ID #{regSuccess.id}
                   </div>
@@ -529,7 +526,7 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
               <button
                 type="submit"
                 disabled={regSubmitting}
-                className="px-5 py-2.5 rounded-[4px] bg-white hover:bg-neutral-200 text-black font-bold text-xs cursor-pointer disabled:opacity-60"
+                className="px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs cursor-pointer disabled:opacity-60"
               >
                 {regSubmitting ? 'Registering...' : 'Register 24-Month Warranty'}
               </button>
@@ -540,48 +537,48 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
           {activeTab === 'claim' && (
             <form
               onSubmit={handleSubmitClaim}
-              className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 sm:p-6 space-y-4 text-xs"
+              className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 sm:p-6 space-y-4 text-xs"
             >
               <h2 className="text-base font-bold text-white">Submit Replacement Warranty Claim</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">KIT Serial Number *</span>
+                  <span className="text-slate-300 block">KIT Serial Number *</span>
                   <input
                     type="text"
                     required
                     value={claimSerial}
                     onChange={(e) => setClaimSerial(e.target.value)}
                     placeholder="KIT00123456"
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
                   />
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">Order / Invoice ID</span>
+                  <span className="text-slate-300 block">Order / Invoice ID</span>
                   <input
                     type="text"
                     value={claimOrderId}
                     onChange={(e) => setClaimOrderId(e.target.value)}
                     placeholder="DS-123456"
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
                   />
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">Kit Type *</span>
+                  <span className="text-slate-300 block">Kit Type *</span>
                   <select
                     value={claimKitType}
                     onChange={(e) => setClaimKitType(e.target.value as 'purchase' | 'rental')}
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-white"
                   >
                     <option value="purchase">Purchased Kit</option>
                     <option value="rental">Rental Kit (Active Agreement)</option>
                   </select>
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">Issue Category *</span>
+                  <span className="text-slate-300 block">Issue Category *</span>
                   <select
                     value={claimIssue}
                     onChange={(e) => setClaimIssue(e.target.value)}
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-white"
                   >
                     <option value="Dish / Terminal Hardware Failure">Dish / Terminal Hardware Failure</option>
                     <option value="Router / Wi-Fi Malfunction">Router / Wi-Fi Malfunction</option>
@@ -591,50 +588,50 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
                   </select>
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">Customer Full Name *</span>
+                  <span className="text-slate-300 block">Customer Full Name *</span>
                   <input
                     type="text"
                     required
                     value={claimName}
                     onChange={(e) => setClaimName(e.target.value)}
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-white"
                   />
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-neutral-300 block">Phone / WhatsApp *</span>
+                  <span className="text-slate-300 block">Phone / WhatsApp *</span>
                   <input
                     type="tel"
                     required
                     value={claimPhone}
                     onChange={(e) => setClaimPhone(e.target.value)}
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white font-mono text-sm outline-none focus:border-white"
                   />
                 </label>
                 <label className="space-y-1.5 sm:col-span-2">
-                  <span className="text-neutral-300 block">Email Address (for Status Updates)</span>
+                  <span className="text-slate-300 block">Email Address (for Status Updates)</span>
                   <input
                     type="email"
                     value={claimEmail}
                     onChange={(e) => setClaimEmail(e.target.value)}
-                    className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none focus:border-white"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-white"
                   />
                 </label>
               </div>
 
               <label className="space-y-1.5 block">
-                <span className="text-neutral-300 block">Diagnostic Information &amp; Debug Details *</span>
+                <span className="text-slate-300 block">Diagnostic Information &amp; Debug Details *</span>
                 <textarea
                   required
                   rows={3}
                   value={claimDiagnostics}
                   onChange={(e) => setClaimDiagnostics(e.target.value)}
                   placeholder="Describe Starlink app debug status, power LED state, obstruction/cable checks, and when the hardware issue started."
-                  className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none focus:border-white"
+                  className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-white"
                 />
               </label>
 
               <div className="space-y-2">
-                <label className="block text-neutral-300">
+                <label className="block text-slate-300">
                   Photo / Video Evidence Upload (JPG, PNG, WEBP, MP4, WEBM, PDF — max 5 MB each, up to 5 files)
                 </label>
                 <input
@@ -642,11 +639,11 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
                   multiple
                   accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,application/pdf"
                   onChange={handleEvidenceSelect}
-                  className="block w-full text-xs text-neutral-300 file:mr-3 file:py-2 file:px-3 file:rounded-[4px] file:border file:border-white/20 file:bg-white/10 file:text-white hover:file:bg-white/20"
+                  className="block w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border file:border-slate-700 file:bg-white/10 file:text-white hover:file:bg-white/20"
                 />
                 {evidenceError && <p className="text-amber-300 text-[11px]">{evidenceError}</p>}
                 {evidenceFiles.length > 0 && (
-                  <ul className="space-y-1 text-[11px] font-mono text-neutral-300">
+                  <ul className="space-y-1 text-[11px] font-mono text-slate-300">
                     {evidenceFiles.map((f, i) => (
                       <li key={i}>
                         • {f.name} ({Math.max(1, Math.round(f.sizeBytes / 1024))} KB · {f.mimeType})
@@ -657,12 +654,12 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
               </div>
 
               {claimError && (
-                <div className="rounded-[4px] border border-red-500/40 bg-red-950/30 p-3 text-red-200">
+                <div className="rounded-xl border border-red-500/40 bg-red-950/30 p-3 text-red-200">
                   {claimError}
                 </div>
               )}
               {claimSuccess && (
-                <div className="rounded-[4px] border border-emerald-500/40 bg-emerald-950/20 p-4 text-emerald-200 space-y-1">
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-4 text-emerald-200 space-y-1">
                   <div className="font-bold text-white">
                     Replacement Request Submitted — Claim #{claimSuccess.id}
                   </div>
@@ -675,7 +672,7 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
               <button
                 type="submit"
                 disabled={claimSubmitting}
-                className="px-5 py-2.5 rounded-[4px] bg-white hover:bg-neutral-200 text-black font-bold text-xs cursor-pointer disabled:opacity-60"
+                className="px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs cursor-pointer disabled:opacity-60"
               >
                 {claimSubmitting ? 'Submitting Claim...' : 'Submit Replacement Request'}
               </button>
@@ -684,7 +681,7 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
 
           {/* Tab 4: Track Claim */}
           {activeTab === 'track' && (
-            <div className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 sm:p-6 space-y-4">
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 sm:p-6 space-y-4">
               <h2 className="text-base font-bold text-white">Track Replacement Claim &amp; Shipment</h2>
               <form onSubmit={handleTrackClaims} className="flex flex-col sm:flex-row gap-3">
                 <input
@@ -692,20 +689,20 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
                   required
                   value={trackQuery}
                   onChange={(e) => setTrackQuery(e.target.value)}
-                  placeholder="Enter KIT Serial, Order ID, or Email"
-                  className="flex-1 bg-black border border-white/20 focus:border-white rounded-[4px] px-3.5 py-2.5 text-sm text-white font-mono outline-none"
+                  placeholder="KIT Serial, Order ID, or Email"
+                  className="flex-1 bg-[#04070c] border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono outline-none"
                 />
                 <button
                   type="submit"
                   disabled={trackLoading}
-                  className="px-5 py-2.5 rounded-[4px] bg-white hover:bg-neutral-200 text-black font-bold text-xs cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs cursor-pointer"
                 >
                   {trackLoading ? 'Searching...' : 'Track Claim'}
                 </button>
               </form>
 
               {trackSearched && trackResults.length === 0 && (
-                <p className="text-xs text-neutral-400">No warranty claims matched that lookup.</p>
+                <p className="text-xs text-slate-400">No warranty claims matched that lookup.</p>
               )}
 
               {trackResults.length > 0 && (
@@ -713,18 +710,18 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
                   {trackResults.map((c) => (
                     <div
                       key={c.id}
-                      className="rounded-[4px] border border-white/15 bg-black p-4 text-xs space-y-2"
+                      className="rounded-xl border border-slate-800 bg-[#04070c] p-4 text-xs space-y-2"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono font-bold text-white">
                           #{c.id} · {c.kitSerial}
                         </span>
-                        <span className="inline-flex items-center gap-1 font-mono text-white border border-white/20 px-2 py-0.5 rounded-[4px]">
+                        <span className="inline-flex items-center gap-1 font-mono text-white border border-slate-700 px-2 py-0.5 rounded-xl">
                           <Clock className="w-3 h-3" />
                           {c.status}
                         </span>
                       </div>
-                      <p className="text-neutral-300">
+                      <p className="text-slate-300">
                         {c.kitModel} ({c.kitType}) · Issue: {c.issueCategory}
                       </p>
                       {c.replacementTrackingNumber && (
@@ -732,7 +729,7 @@ export const WarrantyPortalPage: React.FC<WarrantyPortalProps> = ({
                           Replacement Shipment: {c.replacementCourier || 'Courier'} · Tracking #{c.replacementTrackingNumber}
                         </p>
                       )}
-                      {c.adminNotes && <p className="text-neutral-400">Admin Note: {c.adminNotes}</p>}
+                      {c.adminNotes && <p className="text-slate-400">Admin Note: {c.adminNotes}</p>}
                     </div>
                   ))}
                 </div>

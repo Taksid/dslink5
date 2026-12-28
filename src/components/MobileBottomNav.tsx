@@ -3,7 +3,6 @@ import { Home, Package, RefreshCw, Search, ShoppingBag } from 'lucide-react';
 import { useCart } from '../lib/cartStore';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import { buildLocalePath, parseLocalePath } from '../lib/localeRouting';
-import { useViewMode } from '../lib/viewMode';
 
 export interface MobileBottomNavProps {
   currentPath?: string;
@@ -22,15 +21,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 }) => {
   const { itemCount } = useCart();
   const { language, t } = useGeoLanguage();
-  const { mode, isForcedMobileOnDesktop } = useViewMode();
   const isBn = language === 'bn';
   const isAr = language === 'ar';
   const isZh = language === 'zh-CN' || language === 'zh-TW';
-
-  // Never show mobile bottom bar when user explicitly switched to PC Mode
-  if (mode === 'pc') {
-    return null;
-  }
 
   const activeBasePath = (
     currentPath ||
@@ -107,13 +100,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     <nav
       aria-label="Mobile App Navigation"
       data-testid="mobile-bottom-nav"
-      className={`${
-        isForcedMobileOnDesktop
-          ? 'block left-1/2 -translate-x-1/2 w-full max-w-[430px] border-x border-slate-800/90'
-          : 'md:hidden inset-x-0'
-      } fixed bottom-0 z-40 border-t border-slate-800/90 bg-[#04070c]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom,0px)] print:hidden`}
+      className="md:hidden inset-x-0 fixed bottom-0 z-40 border-t border-slate-800/90 bg-[#04070c]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom,0px)] print:hidden"
     >
-      <div className="grid grid-cols-5 items-center h-[56px] max-w-lg mx-auto px-0.5">
+      <div className="grid grid-cols-5 items-center h-[52px] max-w-lg mx-auto px-0.5">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           return (
@@ -122,7 +111,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               href={hrefFor(tab.path)}
               onClick={(e) => handleNavClick(e, tab.path)}
               aria-current={tab.isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center min-h-[44px] min-w-0 py-1 px-0.5 rounded-lg transition-colors active:scale-[0.96] select-none ${
+              className={`relative flex flex-col items-center justify-center min-h-[44px] min-w-0 py-0.5 px-0.5 rounded-lg transition-colors active:scale-[0.96] select-none ${
                 tab.isActive
                   ? 'text-cyan-300'
                   : 'text-slate-400 hover:text-slate-200'
@@ -136,7 +125,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               )}
               <span className="relative inline-flex items-center justify-center">
                 <Icon
-                  className={`w-[19px] h-[19px] shrink-0 ${
+                  className={`w-[18px] h-[18px] shrink-0 ${
                     tab.isActive ? 'stroke-[2.25]' : 'stroke-[1.75]'
                   }`}
                   aria-hidden="true"
@@ -144,13 +133,13 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 {typeof tab.badgeCount === 'number' && tab.badgeCount > 0 && (
                   <span
                     aria-label={`${tab.badgeCount} items in cart`}
-                    className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-cyan-400 text-[#04131a] text-[10px] font-mono font-bold tabular-nums leading-none flex items-center justify-center"
+                    className="absolute -top-1.5 -right-2.5 min-w-[15px] h-[15px] px-1 rounded-full bg-cyan-400 text-[#04131a] text-[9px] font-mono font-bold tabular-nums leading-none flex items-center justify-center"
                   >
                     {tab.badgeCount > 99 ? '99+' : tab.badgeCount}
                   </span>
                 )}
               </span>
-              <span className="mt-1 max-w-full truncate text-[10px] font-medium tracking-tight leading-none whitespace-nowrap">
+              <span className="mt-0.5 max-w-full truncate text-[10px] font-medium tracking-tight leading-none whitespace-nowrap">
                 {tab.label}
               </span>
             </a>

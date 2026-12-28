@@ -213,7 +213,7 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
           <button
             type="button"
             onClick={loadAnalytics}
-            className="px-3 py-1.5 rounded-lg bg-[#0b0b0e] border border-white/15 text-xs font-bold text-neutral-200 inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/10"
+            className="px-3 py-1.5 rounded-lg bg-[#0b0f17] border border-slate-800 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer hover:bg-white/10"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -222,8 +222,8 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
 
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
           {cards.map((c) => (
-            <div key={c.label} className="rounded-xl border border-white/15 bg-[#0b0b0e] p-3">
-              <div className="text-[11px] text-neutral-400">{c.label}</div>
+            <div key={c.label} className="rounded-xl border border-slate-800 bg-[#0b0f17] p-3">
+              <div className="text-[11px] text-slate-400">{c.label}</div>
               <div className={`text-lg font-mono font-bold mt-1 tabular-nums ${c.accent}`}>
                 {c.value}
               </div>
@@ -232,11 +232,11 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
         </div>
 
         {analytics?.agentPerformance?.length > 0 && (
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4 space-y-2">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 space-y-2">
             <div className="text-xs font-bold text-white">Human Agent Performance</div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="text-neutral-400 border-b border-white/10">
+                <thead className="text-slate-400 border-b border-slate-800/70">
                   <tr>
                     <th className="py-2 pr-3">Agent</th>
                     <th className="py-2 pr-3">Assigned</th>
@@ -246,7 +246,7 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
                 </thead>
                 <tbody>
                   {analytics.agentPerformance.map((row: any) => (
-                    <tr key={row.name} className="border-b border-white/5 text-neutral-200">
+                    <tr key={row.name} className="border-b border-white/5 text-slate-200">
                       <td className="py-2 pr-3 font-semibold">{row.name}</td>
                       <td className="py-2 pr-3 font-mono">{row.assigned}</td>
                       <td className="py-2 pr-3 font-mono text-amber-300">{row.active}</td>
@@ -259,25 +259,25 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
           </div>
         )}
 
-        <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4 space-y-2">
+        <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 space-y-2">
           <div className="text-xs font-bold text-white">Recent Live Website Conversations</div>
           <div className="space-y-2 max-h-72 overflow-y-auto">
             {liveThreads.map((t) => (
               <div
                 key={t.conversationId}
-                className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-black/40 border border-white/10 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-black/40 border border-slate-800/70 text-xs"
               >
                 <div className="min-w-0">
                   <div className="font-bold text-white">
                     {t.customerName}{' '}
-                    <span className="font-mono text-[10px] text-neutral-400">
+                    <span className="font-mono text-[10px] text-slate-400">
                       ({t.conversationId})
                     </span>
                   </div>
-                  <div className="text-neutral-400 truncate max-w-md">{t.lastMessage || 'No messages yet'}</div>
+                  <div className="text-slate-400 truncate max-w-md">{t.lastMessage || 'No messages yet'}</div>
                 </div>
                 <div className="flex items-center gap-2 text-[11px]">
-                  <span className="text-neutral-400">{t.messageCount} msgs</span>
+                  <span className="text-slate-400">{t.messageCount} msgs</span>
                   {t.staffTakeoverActive ? (
                     <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">
                       Human Active
@@ -311,7 +311,7 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
             <select
               value={leadStatusFilter}
               onChange={(e) => setLeadStatusFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg bg-[#0b0b0e] border border-white/15 text-xs text-white"
+              className="px-3 py-1.5 rounded-lg bg-[#0b0f17] border border-slate-800 text-xs text-white"
             >
               <option value="ALL">All Statuses</option>
               {LEAD_STATUSES.map((s) => (
@@ -338,9 +338,9 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
           </div>
         )}
 
-        <div className="rounded-xl border border-white/15 bg-[#0b0b0e] overflow-x-auto">
+        <div className="rounded-xl border border-slate-800 bg-[#0b0f17] overflow-x-auto">
           <table className="w-full text-xs text-left">
-            <thead className="text-neutral-400 border-b border-white/15 bg-black/40">
+            <thead className="text-slate-400 border-b border-slate-800 bg-black/40">
               <tr>
                 <th className="py-2.5 px-3">Lead</th>
                 <th className="py-2.5 px-3">Contact</th>
@@ -352,7 +352,7 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
             </thead>
             <tbody>
               {leads.map((l) => (
-                <tr key={l.id} className="border-b border-white/5 text-neutral-200">
+                <tr key={l.id} className="border-b border-white/5 text-slate-200">
                   <td className="py-2.5 px-3">
                     <div className="font-bold text-white flex items-center gap-1.5">
                       {l.name}
@@ -366,13 +366,13 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
                   </td>
                   <td className="py-2.5 px-3 text-[11px]">
                     <div>{l.phone || '—'}</div>
-                    <div className="text-neutral-400">{l.email || '—'}</div>
+                    <div className="text-slate-400">{l.email || '—'}</div>
                   </td>
                   <td className="py-2.5 px-3 text-[11px]">
                     <div className="font-semibold text-cyan-300">
                       {l.interestedProduct} × {l.quantity}
                     </div>
-                    <div className="text-neutral-400">
+                    <div className="text-slate-400">
                       {l.deliveryLocation || 'Location TBD'} {l.budget ? `· Budget: ${l.budget}` : ''}
                     </div>
                   </td>
@@ -383,7 +383,7 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
                           ? 'text-amber-300'
                           : l.purchaseIntent === 'medium'
                           ? 'text-cyan-300'
-                          : 'text-neutral-400'
+                          : 'text-slate-400'
                       }
                     >
                       {l.purchaseIntent}
@@ -393,7 +393,7 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
                     <select
                       value={l.status}
                       onChange={(e) => handleUpdateLeadStatus(l.id, e.target.value)}
-                      className="px-2 py-1 rounded bg-black border border-white/15 text-[11px] text-white"
+                      className="px-2 py-1 rounded bg-[#04070c] border border-slate-800 text-[11px] text-white"
                     >
                       {LEAD_STATUSES.map((s) => (
                         <option key={s} value={s}>
@@ -436,14 +436,14 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
             <Sparkles className="w-4 h-4 text-amber-400" />
             <span>AI Learning &amp; Knowledge Base Gaps</span>
           </h3>
-          <p className="text-[11px] text-neutral-400 mt-0.5">
+          <p className="text-[11px] text-slate-400 mt-0.5">
             Unanswered questions are queued here for admin review. Nothing enters the Knowledge Base without explicit approval.
           </p>
         </div>
         <button
           type="button"
           onClick={loadGaps}
-          className="px-3 py-1.5 rounded-lg bg-[#0b0b0e] border border-white/15 text-xs font-bold text-neutral-200 inline-flex items-center gap-1.5 cursor-pointer"
+          className="px-3 py-1.5 rounded-lg bg-[#0b0f17] border border-slate-800 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
@@ -460,12 +460,12 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
         {gaps.map((g) => (
           <div
             key={g.id}
-            className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4 space-y-2.5"
+            className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 space-y-2.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-bold text-white">{g.query}</div>
-                <div className="text-[11px] text-neutral-400">
+                <div className="text-[11px] text-slate-400">
                   {g.category} · Asked {g.occurrences}× · Status:{' '}
                   <span className="font-semibold text-amber-300">{g.status}</span>
                 </div>
@@ -481,13 +481,13 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
                     setGapDrafts((prev) => ({ ...prev, [g.id]: e.target.value }))
                   }
                   placeholder="Write verified answer to promote into Knowledge Base..."
-                  className="w-full px-3 py-2 rounded-lg bg-black border border-white/15 text-xs text-white"
+                  className="w-full px-3 py-2 rounded-lg bg-[#04070c] border border-slate-800 text-xs text-white"
                 />
                 <div className="flex items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => handleDismissGap(g.id)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-neutral-200 text-xs font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-bold cursor-pointer"
                   >
                     <XCircle className="w-3.5 h-3.5" />
                     <span>Dismiss</span>
@@ -506,7 +506,7 @@ export const AdminAiIntelligenceTabs: React.FC<AdminAiIntelligenceTabsProps> = (
           </div>
         ))}
         {gaps.length === 0 && (
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] py-10 text-center text-xs text-neutral-500">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] py-10 text-center text-xs text-neutral-500">
             No knowledge gaps flagged yet. Queries with low RAG confidence appear here automatically.
           </div>
         )}

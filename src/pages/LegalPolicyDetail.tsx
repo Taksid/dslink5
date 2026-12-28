@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  ChevronDown,
   Clock,
   ShieldCheck,
 } from 'lucide-react';
@@ -86,14 +87,17 @@ export const LegalPolicyDetailPage: React.FC<LegalPolicyDetailPageProps> = ({
       : p.conditionsEn;
 
   return (
-    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col overflow-x-clip">
       <SiteHeader
         sectionLabel={t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
         onNavigate={onNavigate}
         onBackToMainSite={onBackToMainSite}
       />
 
-      <main id="main-content" className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <main
+        id="main-content"
+        className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-6 py-5 sm:py-10 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-12 min-w-0"
+      >
         {!policy ? (
           <div className="rounded-xl border border-slate-700 bg-[#0b0f17] p-8 text-center space-y-4">
             <AlertCircle className="w-8 h-8 text-amber-300 mx-auto" aria-hidden="true" />
@@ -212,8 +216,39 @@ export const LegalPolicyDetailPage: React.FC<LegalPolicyDetailPageProps> = ({
               </p>
             </header>
 
-            {/* Detailed Policy Sections */}
-            <div className="space-y-6">
+            {/* Quick Policy Topic Switcher */}
+            <nav aria-label="Quick policy topics" className="w-full overflow-x-auto no-scrollbar pb-1">
+              <div className="flex items-center gap-2 min-w-max">
+                {[
+                  { label: 'Shipping', path: '/Legal/shipping-policy', key: 'shipping-policy' },
+                  { label: 'Returns & Refunds', path: '/Legal/return-policy', key: 'return-policy' },
+                  { label: 'Cancellation', path: '/Legal/cancellation-policy', key: 'cancellation-policy' },
+                  { label: 'Warranty', path: '/warranty', key: 'warranty' },
+                  { label: 'Rental Terms', path: '/Legal/rental-policy', key: 'rental-policy' },
+                  { label: 'Payment', path: '/Legal/payment-policy', key: 'payment-policy' },
+                ].map((topic) => {
+                  const active = policy.slug === topic.key;
+                  const target = buildLocalePath(topic.path, language);
+                  return (
+                    <a
+                      key={topic.key}
+                      href={target}
+                      onClick={(e) => navigateTo(e, target)}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center whitespace-nowrap transition-colors ${
+                        active
+                          ? 'bg-cyan-400 text-[#04131a]'
+                          : 'bg-[#0b0f17] border border-slate-800 text-slate-300 hover:border-cyan-400/50 hover:text-white'
+                      }`}
+                    >
+                      {topic.label}
+                    </a>
+                  );
+                })}
+              </div>
+            </nav>
+
+            {/* Collapsible Policy Sections (Preserves 100% approved legal text) */}
+            <div className="space-y-2.5">
               {policy.sections.map((section, idx) => {
                 const heading =
                   language === 'my'
@@ -235,59 +270,75 @@ export const LegalPolicyDetailPage: React.FC<LegalPolicyDetailPageProps> = ({
                     : section.bulletsEn;
 
                 return (
-                  <section
+                  <details
                     key={idx}
-                    className="rounded-[4px] border border-white/12 bg-[#0b0b0e] p-5 sm:p-6 space-y-3"
+                    className="group rounded-xl border border-slate-800/80 bg-[#0b0f17] overflow-hidden"
                   >
-                    <h2 className="text-base sm:text-lg font-semibold text-white leading-snug">
-                      {heading}
-                    </h2>
+                    <summary className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4 cursor-pointer list-none hover:bg-slate-900/50 transition-colors">
+                      <h2 className="text-sm sm:text-base font-semibold text-white leading-snug">
+                        {heading}
+                      </h2>
+                      <ChevronDown
+                        className="w-4 h-4 text-slate-400 group-open:rotate-180 group-open:text-cyan-300 transition-transform shrink-0"
+                        aria-hidden="true"
+                      />
+                    </summary>
 
-                    {paragraphs && paragraphs.length > 0 && (
-                      <div className="space-y-2.5 text-sm text-neutral-300 leading-relaxed">
-                        {paragraphs.map((para, pIdx) => (
-                          <p key={pIdx}>{para}</p>
-                        ))}
-                      </div>
-                    )}
+                    <div className="px-4 pb-4 pt-2 sm:px-5 sm:pb-5 border-t border-slate-800/70 space-y-2.5">
+                      {paragraphs && paragraphs.length > 0 && (
+                        <div className="space-y-2.5 text-sm text-slate-300 leading-relaxed">
+                          {paragraphs.map((para, pIdx) => (
+                            <p key={pIdx}>{para}</p>
+                          ))}
+                        </div>
+                      )}
 
-                    {bullets && bullets.length > 0 && (
-                      <ul className="space-y-2 text-sm text-neutral-300 leading-relaxed list-disc pl-5">
-                        {bullets.map((bullet, bIdx) => (
-                          <li key={bIdx}>{bullet}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
+                      {bullets && bullets.length > 0 && (
+                        <ul className="space-y-2 text-sm text-slate-300 leading-relaxed list-disc pl-5">
+                          {bullets.map((bullet, bIdx) => (
+                            <li key={bIdx}>{bullet}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </details>
                 );
               })}
-            </div>
 
-            {/* Applicable Conditions, Limitations & Exceptions */}
-            <section className="rounded-[4px] border border-white/20 bg-[#101015] p-5 sm:p-6 space-y-3">
-              <div className="flex items-center gap-2 text-white">
-                <ShieldCheck className="w-5 h-5 shrink-0" />
-                <h2 className="text-base font-semibold">
-                  {t3(
-                    'প্রযোজ্য শর্তাবলি, সীমাবদ্ধতা ও ব্যতিক্রমসমূহ',
-                    'အကျုံးဝင်သော စည်းကမ်းချက်များ၊ ကန့်သတ်ချက်များနှင့် ခြွင်းချက်များ',
-                    'Applicable Conditions, Limitations & Exceptions'
-                  )}
-                </h2>
-              </div>
-              <ul className="space-y-2 text-sm text-neutral-300 leading-relaxed list-disc pl-5">
-                {getConditions(policy).map((cond, cIdx) => (
-                  <li key={cIdx}>{cond}</li>
-                ))}
-              </ul>
-              <p className="text-xs text-neutral-400 pt-2 border-t border-white/10 leading-relaxed">
-                {t3(
-                  'দ্রষ্টব্য: এই নীতিমালা DEV SPARK SOFT LIMITED (DEVSPARK LINK / DSLINK · Trade License: DNCC/037306)-এর নিজস্ব স্টোর নীতিমালা। এটি SpaceX বা Starlink-এর অফিসিয়াল কর্পোরেট রুলস হিসেবে গণ্য নয়।',
-                  'မှတ်ချက်: ဤမူဝါဒသည် DEV SPARK SOFT LIMITED (DEVSPARK LINK / DSLINK) ၏ ကိုယ်ပိုင်စတိုးမူဝါဒဖြစ်ပြီး SpaceX သို့မဟုတ် Starlink ၏ တရားဝင်စည်းကမ်းမဟုတ်ပါ။',
-                  'Note: These terms represent DEV SPARK SOFT LIMITED (DEVSPARK LINK / DSLINK · Trade License: DNCC/037306) store policies and are not presented as official SpaceX or Starlink corporate rules.'
-                )}
-              </p>
-            </section>
+              {/* Collapsible Applicable Conditions, Limitations & Exceptions */}
+              <details className="group rounded-xl border border-slate-700 bg-[#0f1623] overflow-hidden">
+                <summary className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4 cursor-pointer list-none hover:bg-slate-800/40 transition-colors">
+                  <div className="flex items-center gap-2 text-white">
+                    <ShieldCheck className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
+                    <h2 className="text-sm sm:text-base font-semibold">
+                      {t3(
+                        'প্রযোজ্য শর্তাবলি, সীমাবদ্ধতা ও ব্যতিক্রমসমূহ',
+                        'အကျုံးဝင်သော စည်းကမ်းချက်များ၊ ကန့်သတ်ချက်များနှင့် ခြွင်းချက်များ',
+                        'Conditions, Limitations & Exceptions'
+                      )}
+                    </h2>
+                  </div>
+                  <ChevronDown
+                    className="w-4 h-4 text-slate-400 group-open:rotate-180 group-open:text-cyan-300 transition-transform shrink-0"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div className="px-4 pb-4 pt-2 sm:px-5 sm:pb-5 border-t border-slate-800/70 space-y-3">
+                  <ul className="space-y-2 text-sm text-slate-300 leading-relaxed list-disc pl-5">
+                    {getConditions(policy).map((cond, cIdx) => (
+                      <li key={cIdx}>{cond}</li>
+                    ))}
+                  </ul>
+                  <p className="text-xs text-slate-400 pt-2 border-t border-slate-800/70 leading-relaxed">
+                    {t3(
+                      'দ্রষ্টব্য: এই নীতিমালা DEV SPARK SOFT LIMITED (DEVSPARK LINK / DSLINK · Trade License: DNCC/037306)-এর নিজস্ব স্টোর নীতিমালা। এটি SpaceX বা Starlink-এর অফিসিয়াল কর্পোরেট রুলস হিসেবে গণ্য নয়।',
+                      'မှတ်ချက်: ဤမူဝါဒသည် DEV SPARK SOFT LIMITED (DEVSPARK LINK / DSLINK) ၏ ကိုယ်ပိုင်စတိုးမူဝါဒဖြစ်ပြီး SpaceX သို့မဟုတ် Starlink ၏ တရားဝင်စည်းကမ်းမဟုတ်ပါ။',
+                      'Note: These terms represent DEV SPARK SOFT LIMITED (DEVSPARK LINK / DSLINK · Trade License: DNCC/037306) store policies and are not presented as official SpaceX or Starlink corporate rules.'
+                    )}
+                  </p>
+                </div>
+              </details>
+            </div>
 
             {/* Related Policies */}
             {policy.relatedSlugs.length > 0 && (
@@ -304,20 +355,20 @@ export const LegalPolicyDetailPage: React.FC<LegalPolicyDetailPageProps> = ({
                         key={rel.slug}
                         href={rel.path}
                         onClick={(e) => navigateTo(e, rel.path)}
-                        className="group min-w-0 flex flex-col justify-between rounded-[4px] border border-white/15 bg-[#0b0b0e] hover:border-white/35 hover:bg-[#111116] p-4 transition-colors"
+                        className="group min-w-0 flex flex-col justify-between rounded-xl border border-slate-800 bg-[#0b0f17] hover:border-white/35 hover:bg-[#111827] p-4 transition-colors"
                       >
                         <div className="space-y-2">
-                          <div className="text-neutral-300">
+                          <div className="text-slate-300">
                             {renderLegalPolicyIcon(rel.icon, 'w-4 h-4')}
                           </div>
                           <h3 className="text-sm font-semibold text-white leading-snug">
                             {getTitle(rel)}
                           </h3>
-                          <p className="text-xs text-neutral-400 leading-relaxed">
+                          <p className="text-xs text-slate-400 leading-relaxed">
                             {getShortDesc(rel)}
                           </p>
                         </div>
-                        <div className="pt-3 mt-3 border-t border-white/10 flex items-center justify-between text-xs text-neutral-300 group-hover:text-white">
+                        <div className="pt-3 mt-3 border-t border-slate-800/70 flex items-center justify-between text-xs text-slate-300 group-hover:text-white">
                           <span>{t3('বিস্তারিত পড়ুন', 'အသေးစိတ်ဖတ်ရန်', 'Read policy')}</span>
                           <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                         </div>
@@ -338,14 +389,25 @@ export const LegalPolicyDetailPage: React.FC<LegalPolicyDetailPageProps> = ({
                 <span>{t3('আইনগত তথ্য ও নীতিমালায় ফিরুন', 'ဥပဒေနှင့် မူဝါဒများသို့ ပြန်သွားရန်', 'Back to Legal & Policies')}</span>
               </a>
 
-              <a
-                href={buildLocalePath('/rental', language)}
-                onClick={(e) => navigateTo(e, buildLocalePath('/rental', language))}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 text-[#04131a] hover:bg-cyan-300 text-xs sm:text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 focus-visible:outline-offset-2"
-              >
-                <span>{t3('রেন্টাল চেকআউটে যান', 'ငှားရမ်းခြင်းသို့ သွားရန်', 'Go to Rental Checkout')}</span>
-                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-              </a>
+              {policy.slug.toLowerCase().includes('rental') ? (
+                <a
+                  href={buildLocalePath('/rental', language)}
+                  onClick={(e) => navigateTo(e, buildLocalePath('/rental', language))}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 text-[#04131a] hover:bg-cyan-300 text-xs sm:text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 focus-visible:outline-offset-2"
+                >
+                  <span>{t3('রেন্টাল চেকআউটে যান', 'ငှားရမ်းခြင်းသို့ သွားရန်', 'Go to Rental Checkout')}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </a>
+              ) : (
+                <a
+                  href={buildLocalePath('/kits', language)}
+                  onClick={(e) => navigateTo(e, buildLocalePath('/kits', language))}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 text-[#04131a] hover:bg-cyan-300 text-xs sm:text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-cyan-300 focus-visible:outline-offset-2"
+                >
+                  <span>{t3('Starlink কিট দেখুন', 'Starlink Kit များ ကြည့်ရန်', 'Browse Starlink Kits')}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </a>
+              )}
             </div>
           </article>
         )}

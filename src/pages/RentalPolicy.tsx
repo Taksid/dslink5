@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  ChevronDown,
   Database,
   Globe,
   MapPin,
@@ -11,8 +12,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { Footer } from '../components/Footer';
+import { SiteHeader } from '../components/SiteHeader';
 import { RentalFaqSection } from '../components/RentalFaqSection';
-import { OFFICIAL_HEADER_LOGO_URL } from '../lib/domainConfig';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import { formatBdt, formatBdtBn, useCentralPricing } from '../lib/pricingConfig';
 
@@ -223,44 +224,10 @@ export const RentalPolicyPage: React.FC<RentalPolicyPageProps> = ({ onBackToMain
   };
 
   return (
-    <div className="min-h-[100dvh] bg-black text-neutral-200 font-sans selection:bg-white selection:text-black">
-      <header className="sticky top-0 z-40 border-b border-white/15 bg-black/95 backdrop-blur-md safe-top">
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 min-h-14 sm:min-h-16 py-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <a href="/" onClick={handleGoHome} className="flex items-center shrink min-w-0">
-              <img
-                src={OFFICIAL_HEADER_LOGO_URL}
-                alt="DEVSPARK LINK — DEV SPARK SOFT LIMITED"
-                width={292}
-                height={56}
-                className="w-[144px] min-[375px]:w-[156px] sm:w-[176px] md:w-[192px] max-w-full h-auto object-contain object-left block"
-              />
-            </a>
-            <span className="hidden md:inline-block text-xs font-mono uppercase tracking-widest text-neutral-400 border-l border-white/15 pl-3 truncate">
-              Rental Policy & Restrictions
-            </span>
-          </div>
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans overflow-x-clip">
+      <SiteHeader sectionLabel="Rental Policy" onBackToMainSite={onBackToMainSite} />
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <a
-              href="/Legal"
-              className="hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-[4px] text-xs font-medium text-neutral-200 bg-white/5 hover:bg-white/10 border border-white/15 transition-colors whitespace-nowrap"
-            >
-              {t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
-            </a>
-
-            <a
-              href="/rental"
-              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-[4px] text-xs font-bold text-black bg-white hover:bg-neutral-200 transition-colors whitespace-nowrap"
-            >
-              <span>{t3('রেন্টাল', 'ငှားရမ်းရန်', 'Rent')}</span>
-              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-            </a>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-10">
+      <main id="main-content" className="max-w-4xl mx-auto px-3 sm:px-6 py-6 sm:py-12 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-14 space-y-8 min-w-0">
         {/* Breadcrumb & Back to Legal & Policies */}
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
           <ol className="flex flex-wrap items-center gap-2 text-slate-300">
@@ -295,34 +262,41 @@ export const RentalPolicyPage: React.FC<RentalPolicyPageProps> = ({ onBackToMain
           </a>
         </nav>
 
-        {/* Title & Context */}
-        <header className="space-y-4 pb-8 border-b border-white/15">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-widest text-neutral-400">
-            <span>DEV SPARK SOFT LIMITED · OFFICIAL RENTAL COMPLIANCE DOCUMENT</span>
-            <span>LAST UPDATED: 2026</span>
+        {/* Title & Compact Summary Chips */}
+        <header className="space-y-4 pb-6 border-b border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-widest text-slate-400">
+            <span>DEV SPARK SOFT LIMITED · RENTAL POLICY</span>
+            <span>2026</span>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white leading-tight font-display">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight font-display">
             {t3(
-              'Starlink Rental Kit – Full Restriction & Usage Policy',
-              'Starlink ငှားရမ်းခြင်း – အပြည့်အစုံ ကန့်သတ်ချက်နှင့် အသုံးပြုမှု မူဝါဒ',
-              'Starlink Rental Kit – Full Restriction & Usage Policy'
+              'Starlink Rental Kit – নীতিমালা ও শর্তাবলি',
+              'Starlink ငှားရမ်းခြင်း – မူဝါဒနှင့် စည်းကမ်းများ',
+              'Starlink Rental Kit – Policy & Rules'
             )}
           </h1>
 
-          <p className="text-sm sm:text-base text-neutral-300 leading-relaxed max-w-3xl">
-            {t3(
-              `Starlink Rental Kit (${formatBdtBn(rentalKitPrice)} এককালীন চার্জ — কিটের মালিকানা হস্তান্তর হয় না, মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য; Bangla QR-এ প্রদেয়, COD নেই) অর্ডারের পূর্বে ৫ টিবি লিমিট, প্রথম নিবন্ধিত লোকেশনের বাইরে ব্যবহারে Restricted নীতি, ১ বার অ্যাড্রেস পরিবর্তন এবং কেবল Residential ও Lite প্যাকেজের শর্তসমূহ পড়ে নিন।`,
-              `Starlink Rental Kit (${formatBdt(rentalKitPrice)} တစ်ကြိမ်သာ ပေးဆောင်ရမည် — ပိုင်ဆိုင်မှု မလွှဲပြောင်းပါ၊ လစဉ် Starlink Subscription ကြေး သီးခြားပေးဆောင်ရမည်) မှာယူမီ 5 TB ကန့်သတ်ချက်၊ ပထမမှတ်ပုံတင်လိပ်စာပြင်ပသုံးလျှင် Restricted ဖြစ်ခြင်းနှင့် Residential/Lite မူဝါဒများကို ဖတ်ရှုပါ။`,
-              `Review Starlink Rental Kit rules: ${formatBdt(rentalKitPrice)} One-Time Charge (hardware ownership does not transfer; paid via Bangla QR only, no COD), monthly Starlink subscription fees are separate (Residential & Lite only, no Roaming/other plans), max 5 TB/mo, restricted outside first registered location, and 1-time address change only.`
-            )}
-          </p>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <span className="rounded-lg border border-slate-800 bg-[#0b0f17] px-3 py-1.5 font-semibold text-cyan-300">
+              {language === 'en' ? `${formatBdt(rentalKitPrice)} Advance · No COD` : `${formatBdtBn(rentalKitPrice)} অগ্রিম · COD নেই`}
+            </span>
+            <span className="rounded-lg border border-slate-800 bg-[#0b0f17] px-3 py-1.5 text-slate-200">
+              {language === 'en' ? '5 TB/mo Limit' : '৫ TB/মাস লিমিট'}
+            </span>
+            <span className="rounded-lg border border-slate-800 bg-[#0b0f17] px-3 py-1.5 text-slate-200">
+              {language === 'en' ? '1-Time Address Change' : '১ বার ঠিকানা পরিবর্তন'}
+            </span>
+            <span className="rounded-lg border border-slate-800 bg-[#0b0f17] px-3 py-1.5 text-slate-200">
+              {language === 'en' ? 'Residential / Lite Only' : 'শুধুমাত্র Residential ও Lite'}
+            </span>
+          </div>
         </header>
 
         {/* Part 1: Full Restriction & Usage Policy (1–6) */}
         <section className="space-y-6">
           <div className="space-y-1">
-            <div className="text-[11px] font-mono uppercase tracking-widest text-neutral-400">
+            <div className="text-[11px] font-mono uppercase tracking-widest text-slate-400">
               Part 01 · Restriction &amp; Compliance Rules
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-white">
@@ -334,79 +308,105 @@ export const RentalPolicyPage: React.FC<RentalPolicyPageProps> = ({ onBackToMain
             </h2>
           </div>
 
-          <div className="bg-[#0a0a0a] border border-white/15 rounded-md divide-y divide-white/10">
+          <div className="space-y-2.5">
             {RENTAL_RESTRICTIONS_POLICY.map((section) => {
               const IconComp = section.icon;
               return (
-                <div key={section.num} className="p-6 sm:p-8 space-y-3">
-                  <div className="flex items-center gap-3">
-                    <IconComp className="w-5 h-5 text-white shrink-0" />
-                    <h3 className="text-base sm:text-lg font-bold text-white">
-                      {language === 'en' ? section.titleEn : section.titleBn}
-                    </h3>
+                <details
+                  key={section.num}
+                  className="group bg-[#0b0f17] border border-slate-800 rounded-xl overflow-hidden"
+                >
+                  <summary className="flex items-center justify-between gap-3 p-4 sm:p-5 cursor-pointer list-none hover:bg-slate-900/50 transition-colors">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <IconComp className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
+                      <h3 className="text-sm sm:text-base font-bold text-white truncate">
+                        {language === 'en' ? section.titleEn : section.titleBn}
+                      </h3>
+                    </div>
+                    <ChevronDown
+                      className="w-4 h-4 text-slate-400 group-open:rotate-180 group-open:text-cyan-300 transition-transform shrink-0"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <div className="px-4 pb-4 pt-2 sm:px-5 sm:pb-5 border-t border-slate-800/70">
+                    {'bodyBn' in section && section.bodyBn && (
+                      <p className="text-sm text-slate-300 leading-relaxed">
+                        {language === 'en' ? section.bodyEn : section.bodyBn}
+                      </p>
+                    )}
+
+                    {'listBn' in section && section.listBn && (
+                      <ul className="space-y-2 text-sm text-slate-300 leading-relaxed">
+                        {(language === 'en' ? section.listEn! : section.listBn).map((item, idx) => (
+                          <li key={idx}>{item}</li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
-
-                  {'bodyBn' in section && section.bodyBn && (
-                    <p className="text-sm text-neutral-300 leading-relaxed pl-8">
-                      {language === 'en' ? section.bodyEn : section.bodyBn}
-                    </p>
-                  )}
-
-                  {'listBn' in section && section.listBn && (
-                    <ul className="space-y-2 text-sm text-neutral-300 leading-relaxed pl-8">
-                      {(language === 'en' ? section.listEn! : section.listBn).map((item, idx) => (
-                        <li key={idx}>{item}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+                </details>
               );
             })}
 
             {/* 6. Checkout Warning */}
-            <div className="p-6 sm:p-8 bg-[#111113] space-y-3">
-              <div className="flex items-center gap-3">
-                <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0" />
-                <h3 className="text-base sm:text-lg font-bold text-amber-300">
-                  6. Checkout Warning (গুরুত্বপূর্ণ সতর্কতা)
-                </h3>
+            <details className="group bg-[#0f1623] border border-amber-500/30 rounded-xl overflow-hidden">
+              <summary className="flex items-center justify-between gap-3 p-4 sm:p-5 cursor-pointer list-none">
+                <div className="flex items-center gap-3 min-w-0">
+                  <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+                  <h3 className="text-sm sm:text-base font-bold text-amber-300 truncate">
+                    6. Checkout Warning (গুরুত্বপূর্ণ সতর্কতা)
+                  </h3>
+                </div>
+                <ChevronDown
+                  className="w-4 h-4 text-amber-300/80 group-open:rotate-180 transition-transform shrink-0"
+                  aria-hidden="true"
+                />
+              </summary>
+              <div className="px-4 pb-4 pt-2 sm:px-5 sm:pb-5 border-t border-slate-800/70">
+                <p className="text-sm text-slate-200 leading-relaxed">
+                  {language === 'en'
+                    ? `Starlink Rental Kits (Standard 4X & Starlink Mini) require a ${formatBdt(rentalKitPrice)} One-Time Charge paid via Bangla QR (COD is unavailable). Hardware ownership is not transferred, and monthly Starlink subscription fees are separate. Strict limits: 5 TB/month max, only works at the first registered location (outside use triggers Restricted status), no Roaming or other packages, and address change allowed once (1x) only.`
+                    : `গুরুত্বপূর্ণ সতর্কতা: Starlink Rental Kit-এর এককালীন চার্জ ${formatBdtBn(rentalKitPrice)} টাকা (শুধুমাত্র Bangla QR-এ প্রদেয়; COD প্রযোজ্য নয়)। কিটের মালিকানা ক্রেতার কাছে হস্তান্তর হয় না এবং মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য। শর্ত: মাসে ৫ টিবি-এর বেশি ব্যবহার করা যাবে না, প্রথম নিবন্ধিত লোকেশনের বাইরে ব্যবহার করলে সার্ভিস Restricted হবে, রোমিংসহ অন্য কোনো প্যাকেজ ব্যবহার করা যাবে না (কেবল Residential ও Lite), এবং অ্যাড্রেস সর্বোচ্চ ১ বার পরিবর্তন করা যাবে।`}
+                </p>
               </div>
-              <p className="text-sm text-neutral-200 leading-relaxed pl-8">
-                {language === 'en'
-                  ? `Starlink Rental Kits (Standard 4X & Starlink Mini) require a ${formatBdt(rentalKitPrice)} One-Time Charge paid via Bangla QR (COD is unavailable). Hardware ownership is not transferred, and monthly Starlink subscription fees are separate. Strict limits: 5 TB/month max, only works at the first registered location (outside use triggers Restricted status), no Roaming or other packages, and address change allowed once (1x) only.`
-                  : `গুরুত্বপূর্ণ সতর্কতা: Starlink Rental Kit-এর এককালীন চার্জ ${formatBdtBn(rentalKitPrice)} টাকা (শুধুমাত্র Bangla QR-এ প্রদেয়; COD প্রযোজ্য নয়)। কিটের মালিকানা ক্রেতার কাছে হস্তান্তর হয় না এবং মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য। শর্ত: মাসে ৫ টিবি-এর বেশি ব্যবহার করা যাবে না, প্রথম নিবন্ধিত লোকেশনের বাইরে ব্যবহার করলে সার্ভিস Restricted হবে, রোমিংসহ অন্য কোনো প্যাকেজ ব্যবহার করা যাবে না (কেবল Residential ও Lite), এবং অ্যাড্রেস সর্বোচ্চ ১ বার পরিবর্তন করা যাবে।`}
-              </p>
-            </div>
+            </details>
           </div>
         </section>
 
         {/* Part 2: Full Rental Terms and Conditions (A–F) */}
-        <section className="space-y-6 pt-4">
+        <section className="space-y-4 pt-2">
           <div className="space-y-1">
-            <div className="text-[11px] font-mono uppercase tracking-widest text-neutral-400">
-              Part 02 · Standard Rental Terms &amp; Conditions
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-white">
+            <h2 className="text-lg sm:text-xl font-bold text-white">
               {t3(
-                'পূর্ণাঙ্গ রেন্টাল শর্তাবলি (Sections A–F)',
+                'পূর্ণাঙ্গ রেন্টাল শর্তাবলি (A–F)',
                 'အပြည့်အစုံ ငှားရမ်းခြင်း စည်းကမ်းချက်များ (A–F)',
-                'Full Rental Terms and Conditions (Sections A–F)'
+                'Full Rental Terms (A–F)'
               )}
             </h2>
           </div>
 
-          <div className="bg-[#0a0a0a] border border-white/15 rounded-md divide-y divide-white/10">
+          <div className="space-y-2.5">
             {RENTAL_TERMS_SECTIONS.map((sec) => (
-              <div key={sec.code} className="p-6 sm:p-8 space-y-3">
-                <h3 className="text-base sm:text-lg font-bold text-white">
-                  {language === 'en' ? sec.titleEn : sec.titleBn}
-                </h3>
-                <ul className="space-y-2 text-sm text-neutral-300 leading-relaxed">
-                  {(language === 'en' ? sec.itemsEn : sec.itemsBn).map((line, i) => (
-                    <li key={i}>{line}</li>
-                  ))}
-                </ul>
-              </div>
+              <details
+                key={sec.code}
+                className="group bg-[#0b0f17] border border-slate-800 rounded-xl overflow-hidden"
+              >
+                <summary className="flex items-center justify-between gap-3 p-4 sm:p-5 cursor-pointer list-none hover:bg-slate-900/50 transition-colors">
+                  <h3 className="text-sm sm:text-base font-bold text-white truncate">
+                    {language === 'en' ? sec.titleEn : sec.titleBn}
+                  </h3>
+                  <ChevronDown
+                    className="w-4 h-4 text-slate-400 group-open:rotate-180 group-open:text-cyan-300 transition-transform shrink-0"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div className="px-4 pb-4 pt-2 sm:px-5 sm:pb-5 border-t border-slate-800/70">
+                  <ul className="space-y-2 text-sm text-slate-300 leading-relaxed">
+                    {(language === 'en' ? sec.itemsEn : sec.itemsBn).map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              </details>
             ))}
           </div>
         </section>
@@ -414,7 +414,7 @@ export const RentalPolicyPage: React.FC<RentalPolicyPageProps> = ({ onBackToMain
         <RentalFaqSection id="policy-rental-faq" showSearch={false} />
 
         {/* Bottom Actions */}
-        <div className="p-6 sm:p-8 rounded-md bg-[#0a0a0a] border border-white/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="p-5 sm:p-6 rounded-xl bg-[#0b0f17] border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h3 className="text-base font-bold text-white">
               {t3(
@@ -423,7 +423,7 @@ export const RentalPolicyPage: React.FC<RentalPolicyPageProps> = ({ onBackToMain
                 `Ready to Order a Starlink Rental Kit (${formatBdt(rentalKitPrice)} One-Time Charge)?`
               )}
             </h3>
-            <p className="text-xs sm:text-sm text-neutral-400">
+            <p className="text-xs sm:text-sm text-slate-400">
               {t3(
                 `Starlink Rental Kit — ${formatBdtBn(rentalKitPrice)} এককালীন চার্জ (Bangla QR, COD নেই) · মালিকানা হস্তান্তর হয় না · মাসিক সাবস্ক্রিপশন ফি আলাদা · 5 TB লিমিট · ১ বার অ্যাড্রেস পরিবর্তন।`,
                 `Starlink Rental Kit — ${formatBdt(rentalKitPrice)} (Bangla QR) · ပိုင်ဆိုင်မှု မလွှဲပြောင်းပါ · လစဉ် Subscription သီးခြား · 5 TB ကန့်သတ်။`,
@@ -434,14 +434,14 @@ export const RentalPolicyPage: React.FC<RentalPolicyPageProps> = ({ onBackToMain
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <a
               href="/rental"
-              className="px-5 py-2.5 rounded-[4px] bg-white hover:bg-neutral-200 text-black font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition-colors"
+              className="min-h-[44px] px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition-colors"
             >
               <span>{t3('রেন্টাল চেকআউট ও প্রাপ্যতা যাচাই', 'ရရှိနိုင်မှု စစ်ဆေးရန်', 'Check Availability & Rent')}</span>
               <ArrowRight className="w-4 h-4" />
             </a>
             <a
               href="/kits"
-              className="px-4 py-2.5 rounded-[4px] bg-transparent hover:bg-white/10 border border-white/30 text-white font-medium text-xs sm:text-sm inline-flex items-center gap-2 transition-colors"
+              className="min-h-[44px] px-4 py-2.5 rounded-lg bg-transparent hover:bg-slate-800 border border-slate-700 text-white font-medium text-xs sm:text-sm inline-flex items-center gap-2 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{t3('কেনার কিটসমূহ দেখুন', 'ဝယ်ယူရန် ကြည့်ရှုမည်', 'Browse Purchase Kits')}</span>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Banknote,
@@ -43,7 +43,11 @@ import { RENTAL_SHIPPING_EXCLUSION_NOTICE_BN } from '../lib/dslinkPayRules';
 import { StripeInlineCardForm } from '../components/StripeInlineCardForm';
 import { DSLinkLogo } from '../components/DSLinkLogo';
 import { BrandLogo, BrandId } from '../components/BrandLogo';
-import { ManualPayAdminPortal } from '../components/ManualPayAdminPortal';
+const ManualPayAdminPortal = lazy(() =>
+  import('../components/ManualPayAdminPortal').then((m) => ({
+    default: m.ManualPayAdminPortal,
+  }))
+);
 import {
   buildTopUpWhatsAppSupportUrl,
   getStarlinkFulfillmentStatusMeta,
@@ -107,7 +111,17 @@ const ProviderLogoFrame: React.FC<{ provider: DSLinkPayProvider; compact?: boole
 
 export const DSLinkPayPage: React.FC<DSLinkPayPageProps> = ({ token, onNavigate }) => {
   if (!token || !token.trim()) {
-    return <ManualPayAdminPortal onNavigate={onNavigate} />;
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-[100dvh] bg-[#04070c] flex items-center justify-center text-xs font-mono text-slate-400">
+            Loading DSLink Pay Admin...
+          </div>
+        }
+      >
+        <ManualPayAdminPortal onNavigate={onNavigate} />
+      </Suspense>
+    );
   }
   return <DSLinkPayTokenView token={token} onNavigate={onNavigate} />;
 };

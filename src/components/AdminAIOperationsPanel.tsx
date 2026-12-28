@@ -1360,7 +1360,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
   return (
     <div className="space-y-5 text-xs">
       {/* Top Bar */}
-      <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <Bot className="w-5 h-5 text-cyan-400" />
@@ -1368,7 +1368,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               Owner AI Operations Control Center (devsparksoft.com.bd)
             </h2>
           </div>
-          <p className="text-neutral-400 mt-1">
+          <p className="text-slate-400 mt-1">
             FreeModel Claude (`claude-haiku-5.5`) · 7 Role-Scoped AI Agents · Omnichannel
             (Website, Facebook, WhatsApp) · 9-Stage Order &amp; Courier Pipeline · Owner
             Approvals
@@ -1387,7 +1387,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
           <button
             type="button"
             onClick={handleSweepInactiveTickets}
-            className="px-3.5 py-2 rounded-lg border border-white/20 hover:bg-white/10 text-neutral-200 font-semibold cursor-pointer"
+            className="px-3.5 py-2 rounded-lg border border-slate-700 hover:bg-white/10 text-slate-200 font-semibold cursor-pointer"
           >
             Run 7-Day Ticket Auto-Close
           </button>
@@ -1423,8 +1423,8 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
       {/* Daily Totals KPI Strip */}
       {snapshot && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4">
-            <div className="text-neutral-400">Confirmed Orders Today</div>
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4">
+            <div className="text-slate-400">Confirmed Orders Today</div>
             <div className="text-xl font-mono font-bold text-white mt-1 tabular-nums">
               {snapshot.dailyTotals.confirmedOrdersCount}
             </div>
@@ -1432,8 +1432,8 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               ৳{snapshot.dailyTotals.confirmedOrdersRevenueBdt.toLocaleString()}
             </div>
           </div>
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4">
-            <div className="text-neutral-400">Verified Payments</div>
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4">
+            <div className="text-slate-400">Verified Payments</div>
             <div className="text-xl font-mono font-bold text-emerald-400 mt-1 tabular-nums">
               {snapshot.dailyTotals.verifiedPaymentsCount}
             </div>
@@ -1441,39 +1441,39 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               ৳{snapshot.dailyTotals.verifiedPaymentsTotalBdt.toLocaleString()}
             </div>
           </div>
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4">
-            <div className="text-neutral-400">Pending Payment Reviews</div>
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4">
+            <div className="text-slate-400">Pending Payment Reviews</div>
             <div className="text-xl font-mono font-bold text-amber-300 mt-1 tabular-nums">
               {snapshot.dailyTotals.pendingPaymentReviewsCount}
             </div>
-            <div className="text-[11px] text-neutral-400 mt-0.5">Screenshot / TrxID Queue</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Screenshot / TrxID Queue</div>
           </div>
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4">
-            <div className="text-neutral-400">Pickups &amp; Deliveries</div>
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4">
+            <div className="text-slate-400">Pickups &amp; Deliveries</div>
             <div className="text-xl font-mono font-bold text-white mt-1 tabular-nums">
               {snapshot.dailyTotals.pickupsRequestedCount} / {snapshot.dailyTotals.deliveredCount}
             </div>
-            <div className="text-[11px] text-neutral-400 mt-0.5">Requested / Delivered</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Requested / Delivered</div>
           </div>
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4">
-            <div className="text-neutral-400">Pickup Exceptions</div>
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4">
+            <div className="text-slate-400">Pickup Exceptions</div>
             <div className="text-xl font-mono font-bold text-rose-400 mt-1 tabular-nums">
               {snapshot.dailyTotals.unresolvedExceptionsCount}
             </div>
-            <div className="text-[11px] text-neutral-400 mt-0.5">Staff tasks open</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Staff tasks open</div>
           </div>
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4">
-            <div className="text-neutral-400">Pending Owner Approvals</div>
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4">
+            <div className="text-slate-400">Pending Owner Approvals</div>
             <div className="text-xl font-mono font-bold text-amber-400 mt-1 tabular-nums">
               {snapshot.dailyTotals.pendingOwnerApprovalsCount}
             </div>
-            <div className="text-[11px] text-neutral-400 mt-0.5">Refunds / Overrides</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Refunds / Overrides</div>
           </div>
         </div>
       )}
 
       {/* Sub-navigation tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-white/15 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
         {(
           [
             { id: 'overview', label: '1. Providers & 7 Role Agents' },
@@ -1495,7 +1495,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
             className={`px-3.5 py-2 rounded-lg font-bold transition-colors cursor-pointer ${
               activeSubTab === tab.id
                 ? 'bg-white text-black'
-                : 'bg-[#0b0b0e] text-neutral-300 border border-white/15 hover:bg-white/10'
+                : 'bg-[#0b0f17] text-slate-300 border border-slate-800 hover:bg-white/10'
             }`}
           >
             {tab.label}
@@ -1509,8 +1509,8 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
           {/* ==========================================================================
               DIRECT WHATSAPP LOGIN & MULTI-ACCOUNT MANAGER (NO API CREDENTIALS REQUIRED)
              ========================================================================== */}
-          <div className="rounded-xl border border-emerald-500/30 bg-[#0b0b0e] p-5 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+          <div className="rounded-xl border border-emerald-500/30 bg-[#0b0f17] p-5 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/70 pb-4">
               <div>
                 <div className="flex items-center gap-2">
                   <Smartphone className="w-5 h-5 text-emerald-400" />
@@ -1519,7 +1519,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                     {snapshot.whatsappWeb?.connectedAccountsCount ?? 0} CONNECTED
                   </span>
                 </div>
-                <p className="text-[11px] text-neutral-400 mt-1">
+                <p className="text-[11px] text-slate-400 mt-1">
                   Direct WhatsApp Web linked-device login — scan a QR code from your phone. No API
                   tokens, Meta App ID, or webhook setup required.
                 </p>
@@ -1563,7 +1563,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               if (!isQrPanelVisible) return null;
 
               return (
-                <div className="p-5 rounded-xl border border-cyan-500/30 bg-black space-y-4">
+                <div className="p-5 rounded-xl border border-cyan-500/30 bg-[#04070c] space-y-4">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                       <QrCode className="w-4 h-4 text-cyan-400" />
@@ -1579,7 +1579,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                         setShowConnectWaPanel(false);
                         setActiveQrAccountId(null);
                       }}
-                      className="p-1 rounded hover:bg-white/10 text-neutral-400 hover:text-white cursor-pointer"
+                      className="p-1 rounded hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer"
                       title="Close QR Panel"
                     >
                       <X className="w-4 h-4" />
@@ -1600,7 +1600,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                         value={newWaAccountName}
                         onChange={(e) => setNewWaAccountName(e.target.value)}
                         placeholder="Account Name (optional, e.g. DSLink Support or Sales)"
-                        className="flex-1 bg-[#0b0b0e] border border-white/20 rounded-lg px-3 py-2 text-white text-xs"
+                        className="flex-1 bg-[#0b0f17] border border-slate-700 rounded-lg px-3 py-2 text-white text-xs"
                       />
                       <button
                         type="submit"
@@ -1626,7 +1626,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/30 font-mono text-[10px] font-bold">
                           LIVE WHATSAPP WEB QR · AUTO-DETECTING SCAN
                         </div>
-                        <ol className="space-y-1.5 text-xs text-neutral-200 list-decimal list-inside">
+                        <ol className="space-y-1.5 text-xs text-slate-200 list-decimal list-inside">
                           <li>
                             Open <strong className="text-white">WhatsApp</strong> on your phone.
                           </li>
@@ -1642,7 +1642,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                             <strong className="text-white">Connected Accounts</strong> automatically.
                           </li>
                         </ol>
-                        <div className="text-[11px] text-neutral-400">
+                        <div className="text-[11px] text-slate-400">
                           Uses direct WhatsApp Web linked-device authentication (not the official
                           WhatsApp Business Cloud API).
                         </div>
@@ -1665,7 +1665,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                             onClick={() =>
                               handleDisconnectWhatsAppAccount(pendingQrAccount.accountId, true)
                             }
-                            className="px-3 py-1.5 rounded-lg border border-white/15 hover:bg-white/10 text-neutral-300 text-xs font-semibold cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg border border-slate-800 hover:bg-white/10 text-slate-300 text-xs font-semibold cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -1687,7 +1687,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
             {/* Connected Accounts List */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Connected Accounts ({snapshot.whatsappWeb?.accounts?.length ?? 0})
                 </h4>
                 <button
@@ -1702,10 +1702,10 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
 
               {(!snapshot.whatsappWeb?.accounts ||
                 snapshot.whatsappWeb.accounts.length === 0) && (
-                <div className="p-8 rounded-xl border border-dashed border-white/15 bg-black text-center space-y-3">
+                <div className="p-8 rounded-xl border border-dashed border-slate-800 bg-[#04070c] text-center space-y-3">
                   <Smartphone className="w-8 h-8 text-neutral-500 mx-auto" />
                   <div className="text-sm font-bold text-white">No WhatsApp accounts connected</div>
-                  <p className="text-xs text-neutral-400 max-w-md mx-auto">
+                  <p className="text-xs text-slate-400 max-w-md mx-auto">
                     Click <strong className="text-white">+ Connect WhatsApp</strong> to generate a
                     live QR code and link your WhatsApp number directly. You can link multiple
                     WhatsApp accounts separately.
@@ -1733,7 +1733,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 return (
                   <div
                     key={acc.accountId}
-                    className="rounded-xl border border-white/15 bg-black overflow-hidden"
+                    className="rounded-xl border border-slate-800 bg-[#04070c] overflow-hidden"
                   >
                     <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="space-y-1 min-w-0">
@@ -1749,7 +1749,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                                 ? 'bg-amber-950 text-amber-300 border border-amber-500/40'
                                 : acc.connectionStatus === 'Failed'
                                 ? 'bg-rose-950 text-rose-300 border border-rose-500/40'
-                                : 'bg-white/10 text-neutral-300 border border-white/15'
+                                : 'bg-white/10 text-slate-300 border border-slate-800'
                             }`}
                           >
                             {acc.connectionStatus}
@@ -1758,7 +1758,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                             className={`px-2 py-0.5 rounded font-mono text-[10px] ${
                               acc.aiAutoReplyEnabled
                                 ? 'bg-cyan-950/60 text-cyan-300 border border-cyan-500/30'
-                                : 'bg-white/5 text-neutral-400 border border-white/10'
+                                : 'bg-white/5 text-slate-400 border border-slate-800/70'
                             }`}
                           >
                             {acc.aiAutoReplyEnabled ? 'AI Support: Active' : 'AI Support: Off'}
@@ -1771,13 +1771,13 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                                 ? 'Waiting for QR scan...'
                                 : 'Not linked yet')}
                           </span>
-                          <span className="text-neutral-400 text-[11px]">
+                          <span className="text-slate-400 text-[11px]">
                             Last connected:{' '}
                             {acc.lastConnectedAt
                               ? new Date(acc.lastConnectedAt).toLocaleString()
                               : 'Never'}
                           </span>
-                          <span className="text-neutral-400 text-[11px]">
+                          <span className="text-slate-400 text-[11px]">
                             Chats: {acc.chatCount}
                           </span>
                         </div>
@@ -1839,7 +1839,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                             type="button"
                             disabled={isBusy}
                             onClick={() => handleDisconnectWhatsAppAccount(acc.accountId, true)}
-                            className="p-1.5 rounded-lg border border-white/15 hover:bg-rose-950/40 text-neutral-400 hover:text-rose-300 cursor-pointer disabled:opacity-50"
+                            className="p-1.5 rounded-lg border border-slate-800 hover:bg-rose-950/40 text-slate-400 hover:text-rose-300 cursor-pointer disabled:opacity-50"
                             title="Remove account"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1850,15 +1850,15 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
 
                     {/* Inline Manage Workspace: Rename, AI Support Toggle, Live Chats & Send Message */}
                     {isManaged && (
-                      <div className="border-t border-white/10 bg-[#0b0b0e] p-4 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
+                      <div className="border-t border-slate-800/70 bg-[#0b0f17] p-4 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800/70">
                           <div className="flex flex-wrap items-center gap-2">
                             <input
                               type="text"
                               value={waRenameInput}
                               onChange={(e) => setWaRenameInput(e.target.value)}
                               placeholder="Account name"
-                              className="bg-black border border-white/20 rounded-lg px-2.5 py-1.5 text-white text-xs w-52"
+                              className="bg-[#04070c] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs w-52"
                             />
                             <button
                               type="button"
@@ -1884,7 +1884,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                               className={`px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1.5 cursor-pointer ${
                                 acc.aiAutoReplyEnabled
                                   ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/40'
-                                  : 'bg-white/10 text-neutral-300 border border-white/15'
+                                  : 'bg-white/10 text-slate-300 border border-slate-800'
                               }`}
                             >
                               <Bot className="w-3.5 h-3.5" />
@@ -1895,7 +1895,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                             <button
                               type="button"
                               onClick={() => loadAccountChats(acc.accountId)}
-                              className="px-2.5 py-1.5 rounded-lg border border-white/15 hover:bg-white/10 text-neutral-300 text-xs flex items-center gap-1 cursor-pointer"
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-800 hover:bg-white/10 text-slate-300 text-xs flex items-center gap-1 cursor-pointer"
                             >
                               <RefreshCw
                                 className={`w-3 h-3 ${managedWaChatsLoading ? 'animate-spin' : ''}`}
@@ -1907,8 +1907,8 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
 
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                           {/* Conversation History List */}
-                          <div className="rounded-xl border border-white/10 bg-black p-3 space-y-2 max-h-72 overflow-y-auto">
-                            <div className="text-[11px] font-bold text-neutral-400 uppercase flex items-center gap-1.5">
+                          <div className="rounded-xl border border-slate-800/70 bg-[#04070c] p-3 space-y-2 max-h-72 overflow-y-auto">
+                            <div className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
                               <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
                               Conversations ({managedWaChats.length})
                             </div>
@@ -1929,14 +1929,14 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                                   className={`w-full text-left p-2.5 rounded-lg border transition-colors cursor-pointer ${
                                     activeChat?.chatId === chat.chatId
                                       ? 'border-emerald-500/50 bg-emerald-950/20'
-                                      : 'border-white/10 hover:bg-white/5'
+                                      : 'border-slate-800/70 hover:bg-white/5'
                                   }`}
                                 >
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="font-bold text-white text-xs truncate">
                                       {chat.customerName}
                                     </span>
-                                    <span className="text-[10px] font-mono text-neutral-400 shrink-0">
+                                    <span className="text-[10px] font-mono text-slate-400 shrink-0">
                                       {new Date(chat.lastMessageAt).toLocaleTimeString([], {
                                         hour: '2-digit',
                                         minute: '2-digit',
@@ -1946,7 +1946,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                                   <div className="text-[10px] font-mono text-cyan-300">
                                     +{chat.customerPhone}
                                   </div>
-                                  <div className="text-[11px] text-neutral-400 truncate mt-0.5">
+                                  <div className="text-[11px] text-slate-400 truncate mt-0.5">
                                     {chat.lastMessageText}
                                   </div>
                                 </button>
@@ -1955,7 +1955,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                           </div>
 
                           {/* Selected Chat Messages + Send Outgoing Message */}
-                          <div className="lg:col-span-2 rounded-xl border border-white/10 bg-black p-3.5 flex flex-col justify-between gap-3">
+                          <div className="lg:col-span-2 rounded-xl border border-slate-800/70 bg-[#04070c] p-3.5 flex flex-col justify-between gap-3">
                             <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                               {activeChat ? (
                                 activeChat.messages.map((m) => (
@@ -1969,10 +1969,10 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                                       className={`max-w-[82%] rounded-xl px-3 py-2 text-xs ${
                                         m.direction === 'outbound'
                                           ? 'bg-emerald-950/70 border border-emerald-500/30 text-emerald-50'
-                                          : 'bg-[#121218] border border-white/10 text-neutral-100'
+                                          : 'bg-[#121218] border border-slate-800/70 text-neutral-100'
                                       }`}
                                     >
-                                      <div className="text-[10px] font-mono text-neutral-400 mb-0.5">
+                                      <div className="text-[10px] font-mono text-slate-400 mb-0.5">
                                         {m.direction === 'inbound'
                                           ? activeChat.customerName
                                           : m.senderType === 'ai_agent'
@@ -1992,14 +1992,14 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                                 <div className="text-xs text-neutral-500 py-8 text-center">
                                   Select a conversation on the left or enter a WhatsApp phone number
                                   below to send a real-time message from{' '}
-                                  <strong className="text-neutral-300">{acc.accountName}</strong>.
+                                  <strong className="text-slate-300">{acc.accountName}</strong>.
                                 </div>
                               )}
                             </div>
 
                             <form
                               onSubmit={(e) => handleSendAccountMessage(e, acc.accountId)}
-                              className="pt-2 border-t border-white/10 space-y-2"
+                              className="pt-2 border-t border-slate-800/70 space-y-2"
                             >
                               <div className="flex flex-col sm:flex-row gap-2">
                                 <input
@@ -2007,7 +2007,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                                   value={waComposePhone}
                                   onChange={(e) => setWaComposePhone(e.target.value)}
                                   placeholder="Recipient number (e.g. 88017...)"
-                                  className="sm:w-48 bg-[#0b0b0e] border border-white/20 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs"
+                                  className="sm:w-48 bg-[#0b0f17] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs"
                                 />
                                 <input
                                   type="text"
@@ -2019,7 +2019,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                                       : 'Connect this account to send messages'
                                   }
                                   disabled={acc.connectionStatus !== 'Connected'}
-                                  className="flex-1 bg-[#0b0b0e] border border-white/20 rounded-lg px-3 py-1.5 text-white text-xs disabled:opacity-50"
+                                  className="flex-1 bg-[#0b0f17] border border-slate-700 rounded-lg px-3 py-1.5 text-white text-xs disabled:opacity-50"
                                 />
                                 <button
                                   type="submit"
@@ -2046,17 +2046,17 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
           {/* ==========================================================================
               OFFICIAL META LOGIN / FACEBOOK OAUTH & PAGE MESSENGER INTEGRATION
              ========================================================================== */}
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/70 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-white">
                   Official Meta Login / Facebook OAuth &amp; Page Messenger Integration
                 </h3>
-                <p className="text-[11px] text-neutral-400">
+                <p className="text-[11px] text-slate-400">
                   Authorizes Facebook account via official Meta Login · Retrieves eligible Facebook
-                  Pages (<span className="font-mono text-neutral-300">/me/accounts</span>) ·
+                  Pages (<span className="font-mono text-slate-300">/me/accounts</span>) ·
                   Subscribes Messenger webhooks (
-                  <span className="font-mono text-neutral-300">/subscribed_apps</span>)
+                  <span className="font-mono text-slate-300">/subscribed_apps</span>)
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -2098,20 +2098,20 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
             {/* Eligible Facebook Pages Retrieved from Meta Graph API */}
             {snapshot.providers.facebookMeta.connectedPages &&
               snapshot.providers.facebookMeta.connectedPages.length > 0 && (
-                <div className="p-4 rounded-xl bg-black border border-emerald-500/30 space-y-3">
+                <div className="p-4 rounded-xl bg-[#04070c] border border-emerald-500/30 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="text-[11px] text-emerald-400 font-mono font-bold">
                         ELIGIBLE FACEBOOK PAGES RETRIEVED VIA META GRAPH API
                       </div>
-                      <div className="text-xs text-neutral-300 mt-0.5">
+                      <div className="text-xs text-slate-300 mt-0.5">
                         Select a Facebook Page below to connect Messenger and subscribe Page webhook
                         events (`messages`, `messaging_postbacks`, `feed`).
                       </div>
                     </div>
-                    <div className="text-[11px] text-neutral-400 font-mono">
+                    <div className="text-[11px] text-slate-400 font-mono">
                       Webhook:{' '}
-                      <span className="text-neutral-200">
+                      <span className="text-slate-200">
                         {typeof window !== 'undefined'
                           ? `${window.location.origin}/api/webhooks/facebook`
                           : '/api/webhooks/facebook'}
@@ -2130,7 +2130,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                           className={`p-3 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
                             isActivePage
                               ? 'bg-emerald-950/20 border-emerald-500/40'
-                              : 'bg-[#0b0b0e] border-white/15'
+                              : 'bg-[#0b0f17] border-slate-800'
                           }`}
                         >
                           <div>
@@ -2138,7 +2138,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                             <div className="font-mono text-[11px] text-cyan-300">
                               Account / Page ID: {pg.pageId}
                             </div>
-                            <div className="text-[10px] text-neutral-400 mt-0.5">
+                            <div className="text-[10px] text-slate-400 mt-0.5">
                               Status: {isActivePage ? 'Connected (Active)' : 'Authorized'} ·
                               Messenger Webhook:{' '}
                               {pg.messengerSubscribed ? 'Subscribed' : 'Ready to Subscribe'}
@@ -2175,7 +2175,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               {/* Method 1: Official Meta Facebook OAuth 2.0 Popup Login */}
               <form
                 onSubmit={handleSaveFacebookOAuthConfig}
-                className="p-4 rounded-xl bg-black border border-white/10 space-y-3"
+                className="p-4 rounded-xl bg-[#04070c] border border-slate-800/70 space-y-3"
               >
                 <div className="flex items-center justify-between">
                   <div className="font-bold text-white text-xs">
@@ -2185,7 +2185,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                     OAUTH 2.0
                   </span>
                 </div>
-                <p className="text-[11px] text-neutral-400">
+                <p className="text-[11px] text-slate-400">
                   Save your Meta App ID &amp; App Secret on the server and launch official Facebook
                   OAuth (`pages_show_list`, `pages_messaging`, `pages_read_engagement`,
                   `pages_manage_metadata`).
@@ -2196,17 +2196,17 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                     value={fbAppIdInput}
                     onChange={(e) => setFbAppIdInput(e.target.value)}
                     placeholder="Meta App ID (FB_APP_ID)"
-                    className="w-full bg-[#0b0b0e] border border-white/20 rounded px-2.5 py-1.5 text-white font-mono text-xs"
+                    className="w-full bg-[#0b0f17] border border-slate-700 rounded px-2.5 py-1.5 text-white font-mono text-xs"
                   />
                   <input
                     type="password"
                     value={fbAppSecretInput}
                     onChange={(e) => setFbAppSecretInput(e.target.value)}
                     placeholder="Meta App Secret (FB_APP_SECRET)"
-                    className="w-full bg-[#0b0b0e] border border-white/20 rounded px-2.5 py-1.5 text-white font-mono text-xs"
+                    className="w-full bg-[#0b0f17] border border-slate-700 rounded px-2.5 py-1.5 text-white font-mono text-xs"
                   />
                 </div>
-                <div className="text-[10px] text-neutral-400 font-mono break-all">
+                <div className="text-[10px] text-slate-400 font-mono break-all">
                   Redirect URI:{' '}
                   <span className="text-cyan-300">
                     {typeof window !== 'undefined'
@@ -2218,7 +2218,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                   <button
                     type="submit"
                     disabled={fbBusy}
-                    className="px-3 py-1.5 rounded-lg border border-white/20 hover:bg-white/10 text-neutral-200 font-semibold cursor-pointer disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-white/10 text-slate-200 font-semibold cursor-pointer disabled:opacity-50"
                   >
                     Save App Config
                   </button>
@@ -2236,7 +2236,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               {/* Method 2: Direct Page Access Token Live Verification against Meta Graph API */}
               <form
                 onSubmit={handleConnectFacebookPageToken}
-                className="p-4 rounded-xl bg-black border border-white/10 space-y-3"
+                className="p-4 rounded-xl bg-[#04070c] border border-slate-800/70 space-y-3"
               >
                 <div className="flex items-center justify-between">
                   <div className="font-bold text-white text-xs">
@@ -2246,9 +2246,9 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                     GRAPH API v21.0
                   </span>
                 </div>
-                <p className="text-[11px] text-neutral-400">
+                <p className="text-[11px] text-slate-400">
                   Provide a Facebook User or Page Access Token. Server verifies live with{' '}
-                  <span className="font-mono text-neutral-200">graph.facebook.com/v21.0</span>,
+                  <span className="font-mono text-slate-200">graph.facebook.com/v21.0</span>,
                   retrieves eligible Pages, and subscribes Messenger webhooks.
                 </p>
                 <div className="space-y-2">
@@ -2257,14 +2257,14 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                     value={fbPageAccessTokenInput}
                     onChange={(e) => setFbPageAccessTokenInput(e.target.value)}
                     placeholder="EAAG... (Meta Access Token — Stored on Server)"
-                    className="w-full bg-[#0b0b0e] border border-white/20 rounded px-2.5 py-1.5 text-white font-mono text-xs"
+                    className="w-full bg-[#0b0f17] border border-slate-700 rounded px-2.5 py-1.5 text-white font-mono text-xs"
                   />
                   <input
                     type="text"
                     value={fbPageIdInput}
                     onChange={(e) => setFbPageIdInput(e.target.value)}
                     placeholder="Target Page ID (optional)"
-                    className="w-full bg-[#0b0b0e] border border-white/20 rounded px-2.5 py-1.5 text-white font-mono text-xs"
+                    className="w-full bg-[#0b0f17] border border-slate-700 rounded px-2.5 py-1.5 text-white font-mono text-xs"
                   />
                 </div>
                 <button
@@ -2279,15 +2279,15 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               {/* Live Facebook Messenger Send Verification */}
               <form
                 onSubmit={handleSendLiveFacebookTestMessage}
-                className="p-4 rounded-xl bg-black border border-white/10 space-y-3 flex flex-col justify-between"
+                className="p-4 rounded-xl bg-[#04070c] border border-slate-800/70 space-y-3 flex flex-col justify-between"
               >
                 <div>
                   <div className="font-bold text-white text-xs">
                     Live Facebook Messenger Outbound Send Test
                   </div>
-                  <p className="text-[11px] text-neutral-400 mt-0.5">
+                  <p className="text-[11px] text-slate-400 mt-0.5">
                     Dispatches a real Messenger reply via{' '}
-                    <span className="font-mono text-neutral-300">
+                    <span className="font-mono text-slate-300">
                       POST /v21.0/&#123;PAGE_ID&#125;/messages
                     </span>{' '}
                     and verifies receipt from Meta Graph API.
@@ -2299,14 +2299,14 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                     value={fbDirectTestPsidInput}
                     onChange={(e) => setFbDirectTestPsidInput(e.target.value)}
                     placeholder="Recipient Page-Scoped User ID (PSID)"
-                    className="w-full bg-[#0b0b0e] border border-white/20 rounded px-2.5 py-1.5 text-white font-mono text-xs"
+                    className="w-full bg-[#0b0f17] border border-slate-700 rounded px-2.5 py-1.5 text-white font-mono text-xs"
                   />
                   <input
                     type="text"
                     value={fbDirectTestTextInput}
                     onChange={(e) => setFbDirectTestTextInput(e.target.value)}
                     placeholder="Messenger test message..."
-                    className="w-full bg-[#0b0b0e] border border-white/20 rounded px-2.5 py-1.5 text-white text-xs"
+                    className="w-full bg-[#0b0f17] border border-slate-700 rounded px-2.5 py-1.5 text-white text-xs"
                   />
                   <button
                     type="submit"
@@ -2327,13 +2327,13 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
       {activeSubTab === 'overview' && snapshot && (
         <div className="space-y-5">
           {/* Provider Setup Status */}
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-white">
                   Independent Provider Setup &amp; Real Channel Connectivity Status
                 </h3>
-                <p className="text-[11px] text-neutral-400 mt-0.5">
+                <p className="text-[11px] text-slate-400 mt-0.5">
                   WhatsApp and Facebook never report Connected before backend verification.
                   Missing optional credentials never block Preview, Vercel, checkout, or the
                   website AI agent.
@@ -2351,7 +2351,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              <div className="p-3.5 rounded-lg border border-white/10 bg-black space-y-1">
+              <div className="p-3.5 rounded-lg border border-slate-800/70 bg-[#04070c] space-y-1">
                 <div className="font-bold text-white flex items-center justify-between">
                   <span>FreeModel Claude (Website AI)</span>
                   <span
@@ -2366,16 +2366,16 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                       : 'CATALOG AI FALLBACK READY'}
                   </span>
                 </div>
-                <div className="text-[11px] font-mono text-neutral-400">
+                <div className="text-[11px] font-mono text-slate-400">
                   Base: {snapshot.providers.freemodelClaude.baseUrl} · Model:{' '}
                   {snapshot.providers.freemodelClaude.model}
                 </div>
-                <div className="text-[10px] text-neutral-400">
+                <div className="text-[10px] text-slate-400">
                   {snapshot.providers.freemodelClaude.lastCheckNote}
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg border border-white/10 bg-black space-y-1.5">
+              <div className="p-3.5 rounded-lg border border-slate-800/70 bg-[#04070c] space-y-1.5">
                 <div className="font-bold text-white flex items-center justify-between">
                   <span>WhatsApp (Direct QR Login)</span>
                   <span
@@ -2386,13 +2386,13 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                         ? 'bg-amber-950 text-amber-300 border border-amber-500/30'
                         : snapshot.providers.whatsapp.connectionState === 'Failed'
                         ? 'bg-rose-950 text-rose-300 border border-rose-500/30'
-                        : 'bg-white/10 text-neutral-300'
+                        : 'bg-white/10 text-slate-300'
                     }`}
                   >
                     {(snapshot.providers.whatsapp.connectionState || 'Disconnected').toUpperCase()}
                   </span>
                 </div>
-                <div className="text-[11px] text-neutral-300">
+                <div className="text-[11px] text-slate-300">
                   {snapshot.whatsappWeb?.connectedAccountsCount
                     ? `${snapshot.whatsappWeb.connectedAccountsCount} connected account${
                         snapshot.whatsappWeb.connectedAccountsCount > 1 ? 's' : ''
@@ -2421,7 +2421,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg border border-white/10 bg-black space-y-1.5">
+              <div className="p-3.5 rounded-lg border border-slate-800/70 bg-[#04070c] space-y-1.5">
                 <div className="font-bold text-white flex items-center justify-between">
                   <span>Facebook Page &amp; Messenger</span>
                   <span
@@ -2432,13 +2432,13 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                         ? 'bg-amber-950 text-amber-300 border border-amber-500/30'
                         : snapshot.providers.facebookMeta.connectionState === 'Failed'
                         ? 'bg-rose-950 text-rose-300 border border-rose-500/30'
-                        : 'bg-white/10 text-neutral-300'
+                        : 'bg-white/10 text-slate-300'
                     }`}
                   >
                     {(snapshot.providers.facebookMeta.connectionState || 'Disconnected').toUpperCase()}
                   </span>
                 </div>
-                <div className="text-[11px] text-neutral-400">
+                <div className="text-[11px] text-slate-400">
                   {snapshot.providers.facebookMeta.connectionState === 'Connected'
                     ? `${snapshot.providers.facebookMeta.activePageName} (ID: ${snapshot.providers.facebookMeta.activePageId})`
                     : snapshot.providers.facebookMeta.setupStatusLabel}
@@ -2461,14 +2461,14 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg border border-white/10 bg-black space-y-1">
+              <div className="p-3.5 rounded-lg border border-slate-800/70 bg-[#04070c] space-y-1">
                 <div className="font-bold text-white flex items-center justify-between">
                   <span>Redis Session &amp; Queue (Optional)</span>
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-mono ${
                       snapshot.providers.redisQueue?.configured
                         ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/30'
-                        : 'bg-white/10 text-neutral-300'
+                        : 'bg-white/10 text-slate-300'
                     }`}
                   >
                     {snapshot.providers.redisQueue?.configured
@@ -2476,32 +2476,32 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                       : 'OPTIONAL · DISK FALLBACK'}
                   </span>
                 </div>
-                <div className="text-[11px] text-neutral-400">
+                <div className="text-[11px] text-slate-400">
                   {snapshot.providers.redisQueue?.setupStatusLabel ||
                     'Persists WhatsApp Web session across worker restarts when configured'}
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg border border-white/10 bg-black space-y-1">
+              <div className="p-3.5 rounded-lg border border-slate-800/70 bg-[#04070c] space-y-1">
                 <div className="font-bold text-white flex items-center justify-between">
                   <span>Steadfast Courier</span>
                   <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-950 text-emerald-300 border border-emerald-500/30">
                     {snapshot.providers.steadfastCourier.configured ? 'LIVE API' : 'ADAPTER ACTIVE'}
                   </span>
                 </div>
-                <div className="text-[11px] text-neutral-400">
+                <div className="text-[11px] text-slate-400">
                   Auto-book &amp; Pickup Request on Packed · Invoice Deduplication Active
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-lg border border-white/10 bg-black space-y-1">
+              <div className="p-3.5 rounded-lg border border-slate-800/70 bg-[#04070c] space-y-1">
                 <div className="font-bold text-white flex items-center justify-between">
                   <span>Supabase Database</span>
                   <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-950 text-emerald-300 border border-emerald-500/30">
                     {snapshot.providers.supabaseDatabase.configured ? 'CONNECTED' : 'LOCAL FALLBACK'}
                   </span>
                 </div>
-                <div className="text-[11px] text-neutral-400">
+                <div className="text-[11px] text-slate-400">
                   Catalog, Orders, Reservations &amp; Tickets
                 </div>
               </div>
@@ -2509,13 +2509,13 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
           </div>
 
           {/* 24/7 Named AI Team & Configurable Specialist WhatsApp Handoff */}
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/70 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-white">
                   24/7 Named AI Team &amp; Configurable Specialist WhatsApp Handoff
                 </h3>
-                <p className="text-[11px] text-neutral-400 mt-0.5">
+                <p className="text-[11px] text-slate-400 mt-0.5">
                   Nadia (AI Live Support) · Sami (AI Sales) · Rafi (AI Technical Expert) · Tania (AI
                   Supervisor) · Arif (AI Developer) · Farah (AI CEO) · AI Operations
                 </p>
@@ -2524,7 +2524,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 onSubmit={handleSaveSpecialistWhatsappNumber}
                 className="flex flex-wrap items-center gap-2"
               >
-                <span className="text-[11px] text-neutral-400">Specialist WhatsApp:</span>
+                <span className="text-[11px] text-slate-400">Specialist WhatsApp:</span>
                 <input
                   type="text"
                   value={specialistWhatsappInput}
@@ -2532,7 +2532,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                   placeholder={
                     snapshot.teamSettings?.specialistWhatsappDisplay || '+880 1326-370218'
                   }
-                  className="bg-black border border-white/20 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs w-44"
+                  className="bg-[#04070c] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs w-44"
                 />
                 <button
                   type="submit"
@@ -2547,7 +2547,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               {(snapshot.namedTeam || []).map((member) => (
                 <div
                   key={member.agentId}
-                  className="p-4 rounded-xl border border-white/10 bg-black flex flex-col justify-between space-y-2.5"
+                  className="p-4 rounded-xl border border-slate-800/70 bg-[#04070c] flex flex-col justify-between space-y-2.5"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
@@ -2567,7 +2567,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                     <div className="text-[11px] text-cyan-400 font-semibold mt-0.5">
                       {member.roleTitleBn}
                     </div>
-                    <p className="text-neutral-400 text-[11px] mt-1">{member.responsibilityEn}</p>
+                    <p className="text-slate-400 text-[11px] mt-1">{member.responsibilityEn}</p>
                   </div>
                   <div>
                     <div className="text-[10px] uppercase tracking-wider text-neutral-500 mb-1">
@@ -2577,7 +2577,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                       {member.permissions.slice(0, 4).map((perm) => (
                         <span
                           key={perm}
-                          className="px-2 py-0.5 rounded bg-white/5 border border-white/10 font-mono text-[10px] text-neutral-300"
+                          className="px-2 py-0.5 rounded bg-white/5 border border-slate-800/70 font-mono text-[10px] text-slate-300"
                         >
                           {perm}
                         </span>
@@ -2590,14 +2590,14 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
           </div>
 
           {/* Specialist Handoffs & Escalated Support Tickets (Staff Takeover) */}
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-white">
                   WhatsApp Specialist Handoffs &amp; Staff Takeover Queue (
                   {snapshot.specialistHandoffs?.length ?? 0})
                 </h3>
-                <p className="text-[11px] text-neutral-400 mt-0.5">
+                <p className="text-[11px] text-slate-400 mt-0.5">
                   Escalated tickets (`DS-1234` format) routed via Tania / Rafi · Taking over pauses
                   AI replies on that ticket while staff control is active.
                 </p>
@@ -2612,14 +2612,14 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               {(snapshot.specialistHandoffs || []).map((tkt) => (
                 <div
                   key={tkt.ticketId}
-                  className="p-4 rounded-xl border border-white/10 bg-black space-y-2.5"
+                  className="p-4 rounded-xl border border-slate-800/70 bg-[#04070c] space-y-2.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono font-bold text-sm text-cyan-400">
                         {tkt.ticketId}
                       </span>
-                      <span className="px-2 py-0.5 rounded bg-white/10 font-mono text-[10px] text-neutral-200">
+                      <span className="px-2 py-0.5 rounded bg-white/10 font-mono text-[10px] text-slate-200">
                         Queue: {tkt.assignedQueue || 'specialist_support'}
                       </span>
                       <span className="px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 font-mono text-[10px]">
@@ -2666,9 +2666,9 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                       </button>
                     </div>
                   </div>
-                  <div className="text-neutral-200 text-xs">{tkt.issueSummary}</div>
+                  <div className="text-slate-200 text-xs">{tkt.issueSummary}</div>
                   {tkt.troubleshootingCompleted && tkt.troubleshootingCompleted.length > 0 && (
-                    <div className="text-[11px] text-neutral-400">
+                    <div className="text-[11px] text-slate-400">
                       <span className="text-neutral-500 font-semibold">
                         Troubleshooting Completed:
                       </span>{' '}
@@ -2686,7 +2686,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                         }))
                       }
                       placeholder="Send written staff reply on this ticket (automatically activates Staff Takeover & pauses AI)..."
-                      className="flex-1 bg-[#0b0b0e] border border-white/15 rounded-lg px-3 py-1.5 text-white text-xs"
+                      className="flex-1 bg-[#0b0f17] border border-slate-800 rounded-lg px-3 py-1.5 text-white text-xs"
                     />
                     <button
                       type="button"
@@ -2705,7 +2705,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 </div>
               ))}
               {(!snapshot.specialistHandoffs || snapshot.specialistHandoffs.length === 0) && (
-                <div className="text-neutral-400 py-5 text-center border border-white/10 rounded-xl bg-black">
+                <div className="text-slate-400 py-5 text-center border border-slate-800/70 rounded-xl bg-[#04070c]">
                   No specialist handoffs queued yet. Escalations from Nadia, Rafi, or Tania appear
                   here with their DS-1234 ticket ID.
                 </div>
@@ -2716,7 +2716,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
           {/* Persistent Background Worker, Farah (AI CEO) & Arif (AI Developer) */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Background Worker & Queue Health */}
-            <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-3">
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-white">
                   24/7 Background Worker &amp; Queue Health
@@ -2725,20 +2725,20 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                   STOREFRONT-INDEPENDENT
                 </span>
               </div>
-              <p className="text-[11px] text-neutral-400">
+              <p className="text-[11px] text-slate-400">
                 Runs AI jobs, messaging webhooks, follow-ups, and 5-minute website chat timeout
                 processing even when the browser is closed or the storefront is offline.
               </p>
               <div className="grid grid-cols-2 gap-2 font-mono text-xs">
-                <div className="p-2.5 rounded bg-black border border-white/10">
-                  <div className="text-[10px] text-neutral-400">Pending / Running</div>
+                <div className="p-2.5 rounded bg-[#04070c] border border-slate-800/70">
+                  <div className="text-[10px] text-slate-400">Pending / Running</div>
                   <div className="text-white font-bold mt-0.5">
                     {snapshot.workerStatus?.pendingJobsCount ?? 0} /{' '}
                     {snapshot.workerStatus?.runningJobsCount ?? 0}
                   </div>
                 </div>
-                <div className="p-2.5 rounded bg-black border border-white/10">
-                  <div className="text-[10px] text-neutral-400">Completed / Failed</div>
+                <div className="p-2.5 rounded bg-[#04070c] border border-slate-800/70">
+                  <div className="text-[10px] text-slate-400">Completed / Failed</div>
                   <div className="text-emerald-400 font-bold mt-0.5">
                     {snapshot.workerStatus?.completedJobsCount ?? 0} /{' '}
                     <span className="text-rose-400">
@@ -2758,7 +2758,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => handleRunBackgroundWorkerTick(true)}
-                  className="px-3 py-1.5 rounded-lg border border-white/20 hover:bg-white/10 text-neutral-200 font-semibold cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-white/10 text-slate-200 font-semibold cursor-pointer"
                 >
                   Test With Storefront Offline
                 </button>
@@ -2766,7 +2766,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
             </div>
 
             {/* Farah, AI CEO Daily Summary */}
-            <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-3">
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-white">Farah, AI CEO — Daily Summary</h3>
                 <button
@@ -2778,17 +2778,17 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 </button>
               </div>
               {snapshot.farahDailySummaries && snapshot.farahDailySummaries.length > 0 ? (
-                <div className="p-3 rounded-lg bg-black border border-white/10 space-y-1.5">
+                <div className="p-3 rounded-lg bg-[#04070c] border border-slate-800/70 space-y-1.5">
                   <div className="flex items-center justify-between font-mono text-[10px] text-cyan-300">
                     <span>{snapshot.farahDailySummaries[0].summaryId}</span>
                     <span>{snapshot.farahDailySummaries[0].dateLabel}</span>
                   </div>
-                  <div className="text-neutral-200 text-[11px] leading-relaxed">
+                  <div className="text-slate-200 text-[11px] leading-relaxed">
                     {snapshot.farahDailySummaries[0].summaryBn}
                   </div>
                 </div>
               ) : (
-                <div className="text-neutral-400 text-[11px]">
+                <div className="text-slate-400 text-[11px]">
                   Click &ldquo;Compile Summary&rdquo; for Farah to coordinate all agents and generate
                   today&apos;s executive report.
                 </div>
@@ -2796,7 +2796,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
             </div>
 
             {/* Arif, AI Developer Error Monitor & Draft Fixes */}
-            <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-3">
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-white">
                   Arif, AI Developer — Draft Fixes ({snapshot.arifDraftFixes?.length ?? 0})
@@ -2809,12 +2809,12 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                   Simulate Error &amp; Draft Fix
                 </button>
               </div>
-              <p className="text-[11px] text-neutral-400">
+              <p className="text-[11px] text-slate-400">
                 Monitors application errors and prepares draft patches. Requires Owner Approval
                 before any production change.
               </p>
               {snapshot.arifDraftFixes && snapshot.arifDraftFixes.length > 0 && (
-                <div className="p-3 rounded-lg bg-black border border-white/10 space-y-1">
+                <div className="p-3 rounded-lg bg-[#04070c] border border-slate-800/70 space-y-1">
                   <div className="flex items-center justify-between font-mono text-[10px]">
                     <span className="text-amber-300">{snapshot.arifDraftFixes[0].fixId}</span>
                     <span className="text-cyan-300">
@@ -2824,7 +2824,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                   <div className="text-white font-mono text-[11px] truncate">
                     {snapshot.arifDraftFixes[0].routeOrModule}
                   </div>
-                  <div className="text-neutral-400 text-[11px] line-clamp-2">
+                  <div className="text-slate-400 text-[11px] line-clamp-2">
                     {snapshot.arifDraftFixes[0].proposedPatchSummary}
                   </div>
                 </div>
@@ -2833,7 +2833,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
           </div>
 
           {/* 7 Specialized Agents Matrix */}
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
             <h3 className="text-sm font-bold text-white">
               7 Role-Scoped AI Agents &amp; Enforced Backend Tool Permissions
             </h3>
@@ -2841,14 +2841,14 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               {snapshot.agents.map((ag) => (
                 <div
                   key={ag.role}
-                  className="p-4 rounded-xl border border-white/10 bg-black flex flex-col justify-between space-y-3"
+                  className="p-4 rounded-xl border border-slate-800/70 bg-[#04070c] flex flex-col justify-between space-y-3"
                 >
                   <div>
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-white text-sm">{ag.labelEn}</span>
                       <span className="text-[11px] text-cyan-400 font-semibold">{ag.labelBn}</span>
                     </div>
-                    <p className="text-neutral-400 text-[11px] mt-1">{ag.responsibility}</p>
+                    <p className="text-slate-400 text-[11px] mt-1">{ag.responsibility}</p>
                   </div>
                   <div>
                     <div className="text-[10px] uppercase tracking-wider text-neutral-500 mb-1">
@@ -2858,7 +2858,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                       {ag.allowedTools.map((tool) => (
                         <span
                           key={tool}
-                          className="px-2 py-0.5 rounded bg-white/5 border border-white/10 font-mono text-[10px] text-neutral-300"
+                          className="px-2 py-0.5 rounded bg-white/5 border border-slate-800/70 font-mono text-[10px] text-slate-300"
                         >
                           {tool}
                         </span>
@@ -2873,18 +2873,18 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
           {/* Interactive Role Agent Simulator */}
           <form
             onSubmit={handleRunAgentChatTest}
-            className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-3"
+            className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-3"
           >
             <h3 className="text-sm font-bold text-white">
               Test Multilingual Role-Scoped AI Agent (Bangla Default · English · Urdu · Hindi)
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-neutral-400 mb-1">Channel</label>
+                <label className="block text-slate-400 mb-1">Channel</label>
                 <select
                   value={simChannel}
                   onChange={(e) => setSimChannel(e.target.value as any)}
-                  className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white"
+                  className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white"
                 >
                   <option value="website_chat">Website Chat</option>
                   <option value="facebook_messenger">Facebook Messenger</option>
@@ -2893,11 +2893,11 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-neutral-400 mb-1">Language</label>
+                <label className="block text-slate-400 mb-1">Language</label>
                 <select
                   value={simLanguage}
                   onChange={(e) => setSimLanguage(e.target.value as any)}
-                  className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white"
+                  className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white"
                 >
                   <option value="bn">Bangla (বাংলা — Default)</option>
                   <option value="en">English</option>
@@ -2920,11 +2920,11 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 value={simMessage}
                 onChange={(e) => setSimMessage(e.target.value)}
                 placeholder="Enter customer message..."
-                className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white"
+                className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white"
               />
             </div>
             {simOutput && (
-              <pre className="p-3.5 rounded-lg bg-black border border-cyan-500/30 text-neutral-200 whitespace-pre-wrap font-sans text-xs">
+              <pre className="p-3.5 rounded-lg bg-[#04070c] border border-cyan-500/30 text-slate-200 whitespace-pre-wrap font-sans text-xs">
                 {simOutput}
               </pre>
             )}
@@ -2935,7 +2935,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
       {/* TAB 2: OMNICHANNEL CONVERSATIONS & STAFF TAKEOVER */}
       {activeSubTab === 'conversations' && snapshot && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4 space-y-3">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 space-y-3">
             <h3 className="text-sm font-bold text-white">
               Omnichannel Conversations ({snapshot.conversations.length})
             </h3>
@@ -2947,7 +2947,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                   className={`p-3 rounded-lg border cursor-pointer transition-colors ${
                     selectedConversationId === conv.conversationId
                       ? 'border-cyan-400 bg-cyan-950/20'
-                      : 'border-white/10 bg-black hover:bg-white/5'
+                      : 'border-slate-800/70 bg-[#04070c] hover:bg-white/5'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -2962,18 +2962,18 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                       {conv.aiPaused ? 'STAFF TAKEOVER' : 'AI ACTIVE'}
                     </span>
                   </div>
-                  <div className="text-neutral-300 mt-1">
+                  <div className="text-slate-300 mt-1">
                     {conv.customerName} ·{' '}
-                    <span className="font-mono text-neutral-400">{conv.channel}</span>
+                    <span className="font-mono text-slate-400">{conv.channel}</span>
                   </div>
-                  <div className="text-[11px] text-neutral-400 mt-0.5 flex items-center justify-between">
+                  <div className="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between">
                     <span>Agent: {ROLE_LABELS[conv.activeAgentRole]}</span>
                     <span>Lang: {conv.preferredLanguage.toUpperCase()}</span>
                   </div>
                 </div>
               ))}
               {snapshot.conversations.length === 0 && (
-                <div className="text-neutral-400 py-6 text-center">
+                <div className="text-slate-400 py-6 text-center">
                   No conversations recorded yet. Use the agent simulator or storefront chat to start
                   one.
                 </div>
@@ -2981,10 +2981,10 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-2 rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
+          <div className="lg:col-span-2 rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
             {activeConversation ? (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/70 pb-3">
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-mono font-bold text-sm text-white">
@@ -2999,7 +2999,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="text-neutral-400 mt-0.5">
+                    <div className="text-slate-400 mt-0.5">
                       Customer: {activeConversation.customerName} (
                       {activeConversation.customerPhone || 'No phone'}) · Ticket:{' '}
                       {activeConversation.linkedTicketId || 'None'}
@@ -3035,19 +3035,19 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                   </div>
                 </div>
 
-                <div className="space-y-2.5 max-h-[380px] overflow-y-auto p-3 rounded-lg bg-black border border-white/10">
+                <div className="space-y-2.5 max-h-[380px] overflow-y-auto p-3 rounded-lg bg-[#04070c] border border-slate-800/70">
                   {activeConversation.messages.map((m) => (
                     <div
                       key={m.id}
                       className={`p-3 rounded-lg border ${
                         m.sender === 'customer'
-                          ? 'border-white/15 bg-white/5'
+                          ? 'border-slate-800 bg-white/5'
                           : m.sender === 'staff'
                           ? 'border-amber-500/40 bg-amber-950/20'
                           : 'border-cyan-500/30 bg-cyan-950/15'
                       }`}
                     >
-                      <div className="flex items-center justify-between text-[11px] text-neutral-400 mb-1">
+                      <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
                         <span className="font-bold uppercase text-white">
                           {m.sender === 'ai_agent'
                             ? `AI (${ROLE_LABELS[m.agentRole || 'customer_support']})`
@@ -3073,7 +3073,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                     value={staffReplyInput}
                     onChange={(e) => setStaffReplyInput(e.target.value)}
                     placeholder="Write a manual staff reply (automatically pauses AI on this thread)..."
-                    className="flex-1 bg-black border border-white/20 rounded-lg px-3 py-2 text-white"
+                    className="flex-1 bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white"
                   />
                   <button
                     type="submit"
@@ -3085,7 +3085,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 </form>
               </>
             ) : (
-              <div className="text-neutral-400 py-12 text-center">
+              <div className="text-slate-400 py-12 text-center">
                 Select a conversation on the left to inspect messages or take over from AI.
               </div>
             )}
@@ -3099,18 +3099,18 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
           {/* Quick Draft -> Confirmed Order Form */}
           <form
             onSubmit={handleCreateConfirmedPipelineOrder}
-            className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4"
+            className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4"
           >
             <h3 className="text-sm font-bold text-white">
               Create &amp; Confirm New Order (Atomic Stock Reservation + 9-Stage Lifecycle)
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               <div>
-                <label className="block text-neutral-400 mb-1">Variant</label>
+                <label className="block text-slate-400 mb-1">Variant</label>
                 <select
                   value={newOrderProductId}
                   onChange={(e) => setNewOrderProductId(e.target.value)}
-                  className="w-full bg-black border border-white/20 rounded-lg px-2.5 py-2 text-white"
+                  className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-2.5 py-2 text-white"
                 >
                   <option value="starlink-mini-bd-residential">
                     Starlink Mini BD (৳15,000)
@@ -3128,40 +3128,40 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-neutral-400 mb-1">Quantity</label>
+                <label className="block text-slate-400 mb-1">Quantity</label>
                 <input
                   type="number"
                   min={1}
                   max={20}
                   value={newOrderQty}
                   onChange={(e) => setNewOrderQty(Number(e.target.value) || 1)}
-                  className="w-full bg-black border border-white/20 rounded-lg px-2.5 py-2 text-white font-mono"
+                  className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono"
                 />
               </div>
               <div>
-                <label className="block text-neutral-400 mb-1">Customer Name</label>
+                <label className="block text-slate-400 mb-1">Customer Name</label>
                 <input
                   type="text"
                   value={newOrderCustomerName}
                   onChange={(e) => setNewOrderCustomerName(e.target.value)}
-                  className="w-full bg-black border border-white/20 rounded-lg px-2.5 py-2 text-white"
+                  className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-2.5 py-2 text-white"
                 />
               </div>
               <div>
-                <label className="block text-neutral-400 mb-1">Phone</label>
+                <label className="block text-slate-400 mb-1">Phone</label>
                 <input
                   type="text"
                   value={newOrderPhone}
                   onChange={(e) => setNewOrderPhone(e.target.value)}
-                  className="w-full bg-black border border-white/20 rounded-lg px-2.5 py-2 text-white font-mono"
+                  className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-2.5 py-2 text-white font-mono"
                 />
               </div>
               <div>
-                <label className="block text-neutral-400 mb-1">Region</label>
+                <label className="block text-slate-400 mb-1">Region</label>
                 <select
                   value={newOrderRegion}
                   onChange={(e) => setNewOrderRegion(e.target.value as any)}
-                  className="w-full bg-black border border-white/20 rounded-lg px-2.5 py-2 text-white"
+                  className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-2.5 py-2 text-white"
                 >
                   <option value="BD_DHAKA">Dhaka (BD)</option>
                   <option value="BD_OUTSIDE_DHAKA">Outside Dhaka (BD)</option>
@@ -3169,11 +3169,11 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-neutral-400 mb-1">Payment Method</label>
+                <label className="block text-slate-400 mb-1">Payment Method</label>
                 <select
                   value={newOrderPaymentMethod}
                   onChange={(e) => setNewOrderPaymentMethod(e.target.value as any)}
-                  className="w-full bg-black border border-white/20 rounded-lg px-2.5 py-2 text-white"
+                  className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-2.5 py-2 text-white"
                 >
                   <option value="bangla_qr">Bangla QR (Prepaid)</option>
                   <option value="dslink_pay">DSLink Pay (Prepaid)</option>
@@ -3188,9 +3188,9 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                   value={newOrderAddress}
                   onChange={(e) => setNewOrderAddress(e.target.value)}
                   placeholder="Full delivery address"
-                  className="w-80 bg-black border border-white/20 rounded-lg px-3 py-2 text-white"
+                  className="w-80 bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white"
                 />
-                <label className="flex items-center gap-2 text-neutral-300 cursor-pointer">
+                <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={newOrderIncludeInstall}
@@ -3209,7 +3209,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
           </form>
 
           {/* Pipeline Orders List */}
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
             <h3 className="text-sm font-bold text-white">
               Active Pipeline Orders ({snapshot.orders.length})
             </h3>
@@ -3219,7 +3219,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 return (
                   <div
                     key={ord.orderId}
-                    className="p-4 rounded-xl border border-white/10 bg-black space-y-3"
+                    className="p-4 rounded-xl border border-slate-800/70 bg-[#04070c] space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -3229,7 +3229,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                         <span className="px-2.5 py-0.5 rounded bg-cyan-950 text-cyan-200 border border-cyan-500/30 font-bold">
                           Stage: {ord.stage}
                         </span>
-                        <span className="px-2 py-0.5 rounded bg-white/10 font-mono text-neutral-200">
+                        <span className="px-2 py-0.5 rounded bg-white/10 font-mono text-slate-200">
                           {ord.paymentMethod.toUpperCase()} ·{' '}
                           {ord.paymentVerified
                             ? 'VERIFIED'
@@ -3241,12 +3241,12 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                           ৳{ord.totalAmountBdt.toLocaleString()}
                         </span>
                       </div>
-                      <div className="text-[11px] font-mono text-neutral-400">
+                      <div className="text-[11px] font-mono text-slate-400">
                         Draft: {ord.draftRef || 'Direct'} · Resv: {ord.stockReservationId || 'N/A'}
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-neutral-300">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-slate-300">
                       <div>
                         <span className="text-neutral-500">Customer:</span> {ord.customerName} (
                         {ord.customerPhone})
@@ -3293,9 +3293,9 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                     )}
 
                     {/* Actions bar */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/70">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-neutral-400 mr-1">Allowed Next Stages:</span>
+                        <span className="text-slate-400 mr-1">Allowed Next Stages:</span>
                         {nextStages.map((st) => (
                           <button
                             key={st}
@@ -3320,7 +3320,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                               }))
                             }
                             placeholder="TrxID (e.g. BKA982341)"
-                            className="bg-black border border-white/20 rounded px-2 py-1 text-white font-mono"
+                            className="bg-[#04070c] border border-slate-700 rounded px-2 py-1 text-white font-mono"
                           />
                           <button
                             type="button"
@@ -3344,7 +3344,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               })}
 
               {snapshot.orders.length === 0 && (
-                <div className="text-neutral-400 py-8 text-center">
+                <div className="text-slate-400 py-8 text-center">
                   No pipeline orders yet. Use the form above or confirm a draft via WhatsApp/Website
                   checkout.
                 </div>
@@ -3358,7 +3358,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
       {activeSubTab === 'payments-approvals' && snapshot && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {/* Payment Reviews Queue */}
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
             <h3 className="text-sm font-bold text-white">
               Payment Proof &amp; TrxID Reviews ({snapshot.paymentReviews.length})
             </h3>
@@ -3366,7 +3366,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               {snapshot.paymentReviews.map((rev) => (
                 <div
                   key={rev.reviewId}
-                  className="p-3.5 rounded-xl border border-white/10 bg-black flex flex-wrap items-center justify-between gap-3"
+                  className="p-3.5 rounded-xl border border-slate-800/70 bg-[#04070c] flex flex-wrap items-center justify-between gap-3"
                 >
                   <div>
                     <div className="flex items-center gap-2">
@@ -3382,7 +3382,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                         {rev.status.toUpperCase()}
                       </span>
                     </div>
-                    <div className="text-neutral-300 mt-1">
+                    <div className="text-slate-300 mt-1">
                       TrxID:{' '}
                       <span className="font-mono font-bold">
                         {rev.transactionId || 'Screenshot'}
@@ -3405,7 +3405,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 </div>
               ))}
               {snapshot.paymentReviews.length === 0 && (
-                <div className="text-neutral-400 py-6 text-center">
+                <div className="text-slate-400 py-6 text-center">
                   No payment reviews queued. Submitting a TrxID or screenshot opens a review item
                   here.
                 </div>
@@ -3414,19 +3414,19 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
           </div>
 
           {/* Owner Approvals Queue */}
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
             <h3 className="text-sm font-bold text-white">
               Owner Approvals (Refunds, Manual Payment Overrides &amp; Price Exceptions)
             </h3>
             <form
               onSubmit={handleCreateOwnerApproval}
-              className="p-3.5 rounded-lg bg-black border border-white/10 space-y-3"
+              className="p-3.5 rounded-lg bg-[#04070c] border border-slate-800/70 space-y-3"
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <select
                   value={approvalType}
                   onChange={(e) => setApprovalType(e.target.value as any)}
-                  className="bg-[#0b0b0e] border border-white/20 rounded px-2.5 py-1.5 text-white"
+                  className="bg-[#0b0f17] border border-slate-700 rounded px-2.5 py-1.5 text-white"
                 >
                   <option value="refund">Refund Request</option>
                   <option value="manual_payment_override">Manual Payment Override</option>
@@ -3437,14 +3437,14 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                   value={approvalOrderId}
                   onChange={(e) => setApprovalOrderId(e.target.value)}
                   placeholder="Order ID (e.g. DSL-ORD-...)"
-                  className="bg-[#0b0b0e] border border-white/20 rounded px-2.5 py-1.5 text-white font-mono"
+                  className="bg-[#0b0f17] border border-slate-700 rounded px-2.5 py-1.5 text-white font-mono"
                 />
                 <input
                   type="number"
                   value={approvalAmountBdt}
                   onChange={(e) => setApprovalAmountBdt(e.target.value)}
                   placeholder="Amount BDT"
-                  className="bg-[#0b0b0e] border border-white/20 rounded px-2.5 py-1.5 text-white font-mono"
+                  className="bg-[#0b0f17] border border-slate-700 rounded px-2.5 py-1.5 text-white font-mono"
                 />
               </div>
               <div className="flex gap-2">
@@ -3453,7 +3453,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                   value={approvalReason}
                   onChange={(e) => setApprovalReason(e.target.value)}
                   placeholder="Reason for Owner Approval"
-                  className="flex-1 bg-[#0b0b0e] border border-white/20 rounded px-2.5 py-1.5 text-white"
+                  className="flex-1 bg-[#0b0f17] border border-slate-700 rounded px-2.5 py-1.5 text-white"
                 />
                 <button
                   type="submit"
@@ -3468,7 +3468,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               {snapshot.ownerApprovals.map((apr) => (
                 <div
                   key={apr.approvalId}
-                  className="p-3.5 rounded-xl border border-white/10 bg-black flex flex-wrap items-center justify-between gap-3"
+                  className="p-3.5 rounded-xl border border-slate-800/70 bg-[#04070c] flex flex-wrap items-center justify-between gap-3"
                 >
                   <div>
                     <div className="flex items-center gap-2">
@@ -3481,7 +3481,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                         ৳{apr.amountBdt.toLocaleString()}
                       </span>
                     </div>
-                    <div className="text-neutral-400 mt-1">{apr.reason}</div>
+                    <div className="text-slate-400 mt-1">{apr.reason}</div>
                   </div>
                   {apr.status === 'pending_owner' ? (
                     <div className="flex items-center gap-1.5">
@@ -3522,14 +3522,14 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
       {activeSubTab === 'inventory-courier' && snapshot && (
         <div className="space-y-5">
           {/* Stock Ledger */}
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
             <h3 className="text-sm font-bold text-white">
               Atomic Inventory Ledger &amp; Reservations
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-white/15 text-neutral-400 uppercase text-[11px]">
+                  <tr className="border-b border-slate-800 text-slate-400 uppercase text-[11px]">
                     <th className="py-2 px-3">SKU</th>
                     <th className="py-2 px-3">Product Name</th>
                     <th className="py-2 px-3 text-right">Unit Price (BDT)</th>
@@ -3552,7 +3552,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                       <td className="py-2.5 px-3 text-right text-amber-300 tabular-nums">
                         {item.reservedStock}
                       </td>
-                      <td className="py-2.5 px-3 text-right text-neutral-300 tabular-nums">
+                      <td className="py-2.5 px-3 text-right text-slate-300 tabular-nums">
                         {item.soldStock}
                       </td>
                     </tr>
@@ -3564,7 +3564,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
 
           {/* Courier Consignments & Pickup Exception Tasks */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-3">
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-3">
               <h3 className="text-sm font-bold text-white">
                 Courier Consignments &amp; Auto-Pickup Requests ({snapshot.consignments.length})
               </h3>
@@ -3572,7 +3572,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                 {snapshot.consignments.map((con) => (
                   <div
                     key={con.consignmentId}
-                    className="p-3.5 rounded-xl border border-white/10 bg-black space-y-1.5"
+                    className="p-3.5 rounded-xl border border-slate-800/70 bg-[#04070c] space-y-1.5"
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono font-bold text-emerald-400">
@@ -3582,7 +3582,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                         {con.status.toUpperCase()}
                       </span>
                     </div>
-                    <div className="text-neutral-300">
+                    <div className="text-slate-300">
                       Order: <span className="font-mono text-white">{con.orderId}</span> · Pickup
                       Ref: <span className="font-mono text-cyan-300">{con.pickupReference}</span> ·
                       COD:{' '}
@@ -3611,7 +3611,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                   </div>
                 ))}
                 {snapshot.consignments.length === 0 && (
-                  <div className="text-neutral-400 py-6 text-center">
+                  <div className="text-slate-400 py-6 text-center">
                     Mark an order as &ldquo;Packed&rdquo; to automatically book the courier
                     consignment and request pickup.
                   </div>
@@ -3619,7 +3619,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-3">
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-3">
               <h3 className="text-sm font-bold text-white">
                 Staff Pickup Exception Tasks ({snapshot.courierTasks.length})
               </h3>
@@ -3633,7 +3633,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                       <div className="flex items-center gap-2">
                         <span className="font-mono font-bold text-rose-300">{task.taskId}</span>
                         <span className="font-mono text-white">{task.orderId}</span>
-                        <span className="px-2 py-0.5 rounded bg-black text-[10px] font-mono text-neutral-300">
+                        <span className="px-2 py-0.5 rounded bg-[#04070c] text-[10px] font-mono text-slate-300">
                           {task.status.toUpperCase()}
                         </span>
                       </div>
@@ -3651,7 +3651,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                   </div>
                 ))}
                 {snapshot.courierTasks.length === 0 && (
-                  <div className="text-neutral-400 py-6 text-center">
+                  <div className="text-slate-400 py-6 text-center">
                     Zero open pickup exceptions. Any courier rejection or timeout automatically
                     creates a staff task here.
                   </div>
@@ -3664,14 +3664,14 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
 
       {/* TAB 6: AUDIT LOG */}
       {activeSubTab === 'audit-log' && snapshot && (
-        <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
+        <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
           <h3 className="text-sm font-bold text-white">
             Immutable AI Agent &amp; Staff Action Log ({snapshot.auditLogs.length})
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-white/15 text-neutral-400 uppercase text-[11px]">
+                <tr className="border-b border-slate-800 text-slate-400 uppercase text-[11px]">
                   <th className="py-2 px-3">Timestamp</th>
                   <th className="py-2 px-3">Actor / Agent</th>
                   <th className="py-2 px-3">Action / Tool</th>
@@ -3683,7 +3683,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
               <tbody className="divide-y divide-white/10">
                 {snapshot.auditLogs.map((log) => (
                   <tr key={log.auditId}>
-                    <td className="py-2.5 px-3 font-mono text-[11px] text-neutral-400">
+                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-400">
                       {new Date(log.timestamp).toLocaleTimeString()}
                     </td>
                     <td className="py-2.5 px-3 font-mono text-white">
@@ -3708,7 +3708,7 @@ export const AdminAIOperationsPanel: React.FC<AdminAIOperationsPanelProps> = ({
                         {log.result.toUpperCase()}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-neutral-300">{log.actionSummary}</td>
+                    <td className="py-2.5 px-3 text-slate-300">{log.actionSummary}</td>
                   </tr>
                 ))}
               </tbody>

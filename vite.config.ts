@@ -35,30 +35,51 @@ export default defineConfig(({ command }) => {
           injectRegister: false,
           manifest: false,
           includeAssets: [
-            'favicon.svg',
             'favicon.ico',
-            'favicon-devspark.jpg',
+            'favicon-16x16.png',
+            'favicon-32x32.png',
             'favicon-192x192.png',
             'favicon-512x512.png',
             'apple-touch-icon.png',
-            'devspark-header-logo.svg',
             'manifest.json',
             'retailer-manifest.json',
             'offline.html',
-            'assets/brand/dslink-mark.png',
             'assets/brand/dslink-mark.webp',
-            'assets/brand/devspark-logo.png',
             'assets/brand/devspark-logo.webp',
             'assets/pwa/retailer-icon-192.png',
             'assets/pwa/retailer-icon-512.png',
-            'assets/pwa/retailer-icon-maskable-512.png',
-            'assets/pwa/retailer-apple-touch-icon.png',
           ],
           workbox: {
-            maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
-            // Precache hashed static assets only (not mutable HTML pages) so new deploys load immediately in installed PWAs
-            globPatterns: ['**/*.{js,css,ico,png,jpg,webp,svg,woff,woff2}'],
-            globIgnores: ['**/assets/aistudio/**', '**/dslink.html', '**/devsparksoft.html'],
+            maximumFileSizeToCacheInBytes: 512 * 1024,
+            // Precache only essential app shell CSS/JS and PWA metadata; media & admin chunks load dynamically
+            globPatterns: [
+              '**/*.css',
+              'assets/*.js',
+              'offline.html',
+              'manifest.json',
+              'retailer-manifest.json',
+            ],
+            globIgnores: [
+              '**/assets/aistudio/**',
+              '**/dslink.html',
+              '**/devsparksoft.html',
+              '**/assets/Admin*.js',
+              '**/assets/ManualPayAdminPortal*.js',
+              '**/assets/WifiBill*.js',
+              '**/assets/DSLinkPayPage*.js',
+              '**/assets/RetailerPortalPage*.js',
+              '**/assets/RetailerLoginPage*.js',
+              '**/assets/firebase-*.js',
+              '**/assets/supabase-*.js',
+              '**/assets/stripe-*.js',
+              '**/assets/QRCodePrint*.js',
+              '**/assets/CustomerDashboard*.js',
+              '**/assets/legalPolicies*.js',
+              '**/assets/knowledgeBaseConfig*.js',
+              '**/assets/DSLinkAIChatWidget*.js',
+              '**/assets/TopUpStarlinkPage*.js',
+              '**/assets/SubscriberInvoiceViewPage*.js',
+            ],
             cleanupOutdatedCaches: true,
             clientsClaim: true,
             skipWaiting: true,
@@ -211,7 +232,32 @@ export default defineConfig(({ command }) => {
       hmr: false,
     },
     build: {
-      minify: false,
+      minify: 'esbuild',
+      cssMinify: true,
+      target: 'es2020',
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) {
+              return 'react-vendor';
+            }
+            if (id.includes('/lucide-react/')) {
+              return 'icons-vendor';
+            }
+            if (id.includes('/@supabase/')) {
+              return 'supabase-vendor';
+            }
+            if (id.includes('/@stripe/')) {
+              return 'stripe-vendor';
+            }
+            if (id.includes('/firebase/') || id.includes('/@firebase/')) {
+              return 'firebase-vendor';
+            }
+            return undefined;
+          },
+        },
+      },
     },
   };
 });

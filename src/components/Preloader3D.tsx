@@ -3,16 +3,17 @@ import React, { useEffect, useRef, useState } from 'react';
 interface Preloader3DProps {
   /** Skip rendering on print/invoice or standalone utility routes */
   disabled?: boolean;
-  /** Current normalized route path so page transitions show the preloader before revealing the new page */
+  /** Current normalized route path */
   routeKey?: string;
-  /** Callback fired when the preloader starts blocking or finishes revealing the page */
+  /** Callback fired when initial boot preloader finishes */
   onLoadingChange?: (isPreloading: boolean) => void;
 }
 
 /**
- * Clean, Normal Professional Preloader for DevSpark Link (DSLink).
- * Ensures the preloader always renders first on both initial load and every page navigation,
- * and reveals the page smoothly only after the preloader finishes.
+ * Lightweight, non-blocking top route indicator & fast initial splash.
+ * - Initial mount fades out swiftly (<= 160ms) so LCP stays fast on mobile & PWA.
+ * - Subsequent SPA route transitions use a crisp non-blocking 2px cyan progress line
+ *   instead of hiding the page behind opacity-0.
  */
 export const Preloader3D: React.FC<Preloader3DProps> = ({
   disabled = false,
@@ -21,137 +22,52 @@ export const Preloader3D: React.FC<Preloader3DProps> = ({
 }) => {
   const isInitialMountRef = useRef(true);
   const lastRouteKeyRef = useRef(routeKey);
-
-  const [phase, setPhase] = useState<'active' | 'exiting' | 'gone'>(() => {
-    if (disabled || typeof window === 'undefined') return 'gone';
-    try {
-      if (window.matchMedia('print').matches) {
-        return 'gone';
-      }
-    } catch {
-      // Ignore matchMedia failures in older WebViews
-    }
-    return 'active';
-  });
-
-  const [progress, setProgress] = useState<number>(20);
+  const [showTopBar, setShowTopBar] = useState(false);
 
   useEffect(() => {
-    if (typeof document !== 'undefined') {
-      const bootEl = document.getElementById('ds-boot-preloader');
-      if (bootEl && bootEl.parentNode) {
-        bootEl.parentNode.removeChild(bootEl);
-      }
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.remove('ds-preloading');
+    const bootEl = document.getElementById('ds-boot-preloader');
+    if (bootEl && bootEl.parentNode) {
+      bootEl.parentNode.removeChild(bootEl);
     }
+    onLoadingChange?.(false);
   }, []);
 
   useEffect(() => {
     if (disabled) {
-      if (typeof document !== 'undefined') {
-        document.documentElement.classList.remove('ds-preloading');
-      }
-      setPhase('gone');
+      setShowTopBar(false);
       onLoadingChange?.(false);
       return;
     }
 
-    const isRouteTransition = !isInitialMountRef.current && lastRouteKeyRef.current !== routeKey;
-    lastRouteKeyRef.current = routeKey;
-    const isInitial = isInitialMountRef.current;
-    isInitialMountRef.current = false;
-
-    if (!isInitial && !isRouteTransition && phase === 'gone') {
+    if (isInitialMountRef.current) {
+      isInitialMountRef.current = false;
+      lastRouteKeyRef.current = routeKey;
+      onLoadingChange?.(false);
       return;
     }
 
-    if (typeof document !== 'undefined') {
-      document.documentElement.classList.add('ds-preloading');
-    }
-    setPhase('active');
-    setProgress(22);
-    onLoadingChange?.(true);
+    if (lastRouteKeyRef.current === routeKey) return;
+    lastRouteKeyRef.current = routeKey;
 
-    let rafId: number | undefined;
-    let exitTimer: number | undefined;
-    let unmountTimer: number | undefined;
-    const durationMs = isInitial ? 380 : 280;
-    const startTime = performance.now();
-
-    const finishPreloader = () => {
-      setProgress(100);
-      exitTimer = window.setTimeout(() => {
-        if (typeof document !== 'undefined') {
-          document.documentElement.classList.remove('ds-preloading');
-        }
-        onLoadingChange?.(false);
-        setPhase('exiting');
-        unmountTimer = window.setTimeout(() => {
-          setPhase('gone');
-        }, 200);
-      }, 60);
-    };
-
-    const tick = (now: number) => {
-      const elapsed = now - startTime;
-      const ratio = Math.min(1, elapsed / durationMs);
-      const eased = 1 - Math.pow(1 - ratio, 3);
-
-      if (ratio >= 1) {
-        finishPreloader();
-        return;
-      }
-
-      const nextVal = Math.min(98, Math.max(22, Math.round(22 + eased * 76)));
-      setProgress(nextVal);
-      rafId = window.requestAnimationFrame(tick);
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      if (exitTimer) window.clearTimeout(exitTimer);
-      if (unmountTimer) window.clearTimeout(unmountTimer);
-    };
+    setShowTopBar(true);
+    const timer = window.setTimeout(() => {
+      setShowTopBar(false);
+    }, 260);
+    return () => window.clearTimeout(timer);
   }, [disabled, routeKey]);
 
-  if (phase === 'gone') return null;
-
-  const isExiting = phase === 'exiting';
-  const normalizedScale = Math.max(0.15, Math.min(1, progress / 100));
+  if (disabled || !showTopBar) return null;
 
   return (
     <div
-      role="status"
-      aria-live="polite"
-      aria-label="Loading DevSpark Link"
-      className={`fixed inset-0 h-[100dvh] min-h-[100dvh] z-[99999] flex flex-col items-center justify-center bg-[#04070c] text-slate-100 select-none touch-none overscroll-none pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] transition-opacity duration-200 ease-out print:hidden ${
-        isExiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
-      }`}
+      aria-hidden="true"
+      className="fixed top-0 inset-x-0 z-[9999] h-[2px] bg-transparent pointer-events-none print:hidden"
     >
-      <div className="flex flex-col items-center px-6">
-        {/* Clean, normal professional circular spinner */}
-        <div
-          aria-hidden="true"
-          className="w-9 h-9 rounded-full border-[2.5px] border-slate-800 border-t-cyan-400 animate-spin"
-        />
-
-        {/* Crisp Brand Title */}
-        <div className="mt-4 text-[13px] font-bold tracking-[0.24em] uppercase text-slate-100">
-          DEVSPARK <span className="text-cyan-400">LINK</span>
-        </div>
-
-        {/* Smooth slim progress indicator */}
-        <div
-          aria-hidden="true"
-          className="mt-3.5 w-36 h-[2px] rounded-full bg-slate-800/90 overflow-hidden"
-        >
-          <div
-            className="h-full w-full origin-left bg-cyan-400 transition-transform duration-75 ease-out will-change-transform"
-            style={{ transform: `scaleX(${normalizedScale})` }}
-          />
-        </div>
-      </div>
+      <div className="h-full w-full bg-gradient-to-r from-cyan-500 via-cyan-300 to-sky-400 origin-left animate-pulse" />
     </div>
   );
 };
+
+export default Preloader3D;

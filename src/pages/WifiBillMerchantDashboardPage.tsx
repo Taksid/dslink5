@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -27,10 +27,26 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import { WifiBillAnalyticsCharts } from '../components/WifiBillCharts';
-import { WifiBillCoverManagerTab } from '../components/WifiBillCoverManagerTab';
-import { WifiBillAnnouncementManagerTab } from '../components/WifiBillAnnouncementManagerTab';
-import { WifiBillPageBuilderTab } from '../components/WifiBillPageBuilderTab';
+const WifiBillAnalyticsCharts = lazy(() =>
+  import('../components/WifiBillCharts').then((m) => ({
+    default: m.WifiBillAnalyticsCharts,
+  }))
+);
+const WifiBillCoverManagerTab = lazy(() =>
+  import('../components/WifiBillCoverManagerTab').then((m) => ({
+    default: m.WifiBillCoverManagerTab,
+  }))
+);
+const WifiBillAnnouncementManagerTab = lazy(() =>
+  import('../components/WifiBillAnnouncementManagerTab').then((m) => ({
+    default: m.WifiBillAnnouncementManagerTab,
+  }))
+);
+const WifiBillPageBuilderTab = lazy(() =>
+  import('../components/WifiBillPageBuilderTab').then((m) => ({
+    default: m.WifiBillPageBuilderTab,
+  }))
+);
 import { WifiPaymentLogo } from '../components/WifiPaymentLogos';
 import {
   getWifiMerchantToken,
@@ -592,37 +608,45 @@ export const WifiBillMerchantDashboardPage: React.FC<WifiBillMerchantDashboardPa
                 ))}
               </div>
 
-              <WifiBillAnalyticsCharts charts={analytics.charts} />
+              <Suspense fallback={null}>
+                <WifiBillAnalyticsCharts charts={analytics.charts} />
+              </Suspense>
             </div>
           )}
 
           {/* COVER MANAGER TAB */}
           {tab === 'covers' && (
-            <WifiBillCoverManagerTab
-              merchant={merchant}
-              onRefresh={loadDashboard}
-              onNotice={(k, t) => setNotice({ kind: k, text: t })}
-            />
+            <Suspense fallback={<div className="p-6 text-xs text-slate-400">Loading cover studio...</div>}>
+              <WifiBillCoverManagerTab
+                merchant={merchant}
+                onRefresh={loadDashboard}
+                onNotice={(k, t) => setNotice({ kind: k, text: t })}
+              />
+            </Suspense>
           )}
 
           {/* ANNOUNCEMENT MANAGER TAB */}
           {tab === 'announcements' && (
-            <WifiBillAnnouncementManagerTab
-              merchant={merchant}
-              onRefresh={loadDashboard}
-              onNotice={(k, t) => setNotice({ kind: k, text: t })}
-            />
+            <Suspense fallback={<div className="p-6 text-xs text-slate-400">Loading announcements...</div>}>
+              <WifiBillAnnouncementManagerTab
+                merchant={merchant}
+                onRefresh={loadDashboard}
+                onNotice={(k, t) => setNotice({ kind: k, text: t })}
+              />
+            </Suspense>
           )}
 
           {/* VISUAL LIVE PAGE BUILDER TAB */}
           {tab === 'builder' && (
-            <WifiBillPageBuilderTab
-              merchant={merchant}
-              packages={packages}
-              onRefresh={loadDashboard}
-              onNotice={(k, t) => setNotice({ kind: k, text: t })}
-              onNavigate={onNavigate}
-            />
+            <Suspense fallback={<div className="p-6 text-xs text-slate-400">Loading page builder...</div>}>
+              <WifiBillPageBuilderTab
+                merchant={merchant}
+                packages={packages}
+                onRefresh={loadDashboard}
+                onNotice={(k, t) => setNotice({ kind: k, text: t })}
+                onNavigate={onNavigate}
+              />
+            </Suspense>
           )}
 
           {/* TAB 2: EASY ROUTER SETUP WIZARD */}

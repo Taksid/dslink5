@@ -1,6 +1,6 @@
 import type { AppLanguage } from './i18n';
 import { DEFAULT_CENTRAL_PRODUCTS } from './pricingShared';
-import { resolveLegalPolicyBySlug } from '../data/legalPolicies';
+import { resolveLegalPolicySeoBySlug } from '../data/legalPolicySeoMeta';
 import { parsePublicRetailerRoute } from '../data/isoCountries';
 
 export type PublishedSeoLanguage = 'en' | 'bn' | 'my' | 'zh-CN';
@@ -293,6 +293,7 @@ export function isPrivateOrNonIndexablePath(pathnameInput?: string | null): bool
     '/promos',
     '/login',
     '/register',
+    '/forgot-password',
     '/delete-data',
     '/data-deletion-request',
     '/unsubscribe',
@@ -391,6 +392,15 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/worldwide-delivery',
   '/delivery',
   '/starlink-bangladesh',
+  '/starlink-india',
+  '/starlink-iran',
+  '/starlink-jordan',
+  '/starlink-yemen',
+  '/starlink-israel',
+  '/starlink-russia',
+  '/starlink-ukraine',
+  '/starlink-uk',
+  '/starlink-united-kingdom',
   '/starlink-myanmar',
   '/warranty',
   '/warranty-policy',
@@ -423,6 +433,7 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/faq',
   '/help',
   '/privacy',
+  '/terms',
   '/billing-policy',
   '/terms/billing-policy',
   '/legal/billing-policy',
@@ -471,7 +482,7 @@ export function isKnownSiteRoute(pathnameInput?: string | null): boolean {
 
   if (lower.startsWith('/legal/')) {
     const slug = lower.slice('/legal/'.length);
-    return Boolean(slug && resolveLegalPolicyBySlug(slug));
+    return Boolean(slug && resolveLegalPolicySeoBySlug(slug));
   }
 
   if (lower.startsWith('/blog/')) {

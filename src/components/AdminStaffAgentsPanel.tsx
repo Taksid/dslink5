@@ -246,7 +246,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
   return (
     <div className="space-y-6 text-xs">
       {/* Admin Supabase Session Verification Card */}
-      <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
+      <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <KeyRound className="w-4 h-4 text-cyan-400" />
@@ -254,7 +254,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
               <h2 className="text-sm font-bold text-white">
                 Admin Session &amp; Supabase Staff Access
               </h2>
-              <p className="text-neutral-400">
+              <p className="text-slate-400">
                 Creating or updating staff accounts is verified on the server using Supabase Auth and role permissions.
               </p>
             </div>
@@ -267,7 +267,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/20 text-neutral-200 hover:bg-white/10 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-white/10 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign Out</span>
@@ -288,7 +288,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
               value={loginEmail}
               onChange={(e) => setLoginEmail(e.target.value)}
               placeholder="Admin email"
-              className="bg-black border border-white/20 rounded-lg px-3 py-2 text-white outline-none focus:border-cyan-400"
+              className="bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white outline-none focus:border-cyan-400"
             />
             <input
               type="password"
@@ -296,7 +296,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
               value={loginPassword}
               onChange={(e) => setLoginPassword(e.target.value)}
               placeholder="Admin password"
-              className="bg-black border border-white/20 rounded-lg px-3 py-2 text-white outline-none focus:border-cyan-400"
+              className="bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white outline-none focus:border-cyan-400"
             />
             <button
               type="submit"
@@ -326,16 +326,16 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
       {/* Create Agent Form */}
       <form
         onSubmit={handleCreateAgent}
-        className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4"
+        className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4"
       >
-        <div className="flex items-center gap-2 border-b border-white/10 pb-3">
+        <div className="flex items-center gap-2 border-b border-slate-800/70 pb-3">
           <UserPlus className="w-4 h-4 text-emerald-400" />
           <h3 className="text-sm font-bold text-white">Create Staff / Agent Account</h3>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
-            <label className="block text-neutral-400 mb-1">Full Name *</label>
+            <label className="block text-slate-400 mb-1">Full Name *</label>
             <input
               type="text"
               required
@@ -344,22 +344,22 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="e.g. Rahim Support"
-              className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white outline-none focus:border-emerald-400"
+              className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white outline-none focus:border-emerald-400"
             />
           </div>
           <div>
-            <label className="block text-neutral-400 mb-1">Work Email *</label>
+            <label className="block text-slate-400 mb-1">Work Email *</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="agent@devsparksoft.com.bd"
-              className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white outline-none focus:border-emerald-400"
+              className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white outline-none focus:border-emerald-400"
             />
           </div>
           <div>
-            <label className="block text-neutral-400 mb-1">Temporary Password (8+ chars) *</label>
+            <label className="block text-slate-400 mb-1">Temporary Password (8+ chars) *</label>
             <input
               type="password"
               required
@@ -368,15 +368,15 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Min 8 characters"
-              className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white outline-none focus:border-emerald-400"
+              className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white outline-none focus:border-emerald-400"
             />
           </div>
           <div>
-            <label className="block text-neutral-400 mb-1">Role *</label>
+            <label className="block text-slate-400 mb-1">Role *</label>
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as any)}
-              className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white outline-none focus:border-emerald-400"
+              className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white outline-none focus:border-emerald-400"
             >
               <option value="agent">Agent (Order &amp; Fulfillment)</option>
               <option value="support_agent">Support Agent (Tickets &amp; Chat)</option>
@@ -388,8 +388,8 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <p className="text-neutral-400">
-            Accounts are created in Supabase Auth and assigned their role in <code className="text-neutral-200">staff_profiles</code>.
+          <p className="text-slate-400">
+            Accounts are created in Supabase Auth and assigned their role in <code className="text-slate-200">staff_profiles</code>.
           </p>
           <button
             type="submit"
@@ -403,7 +403,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
       </form>
 
       {/* Staff Directory Table */}
-      <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4">
+      <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Users className="w-4 h-4 text-cyan-400" />
@@ -415,7 +415,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
             type="button"
             onClick={loadAgents}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/20 text-neutral-200 hover:bg-white/10 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-white/10 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -423,7 +423,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
         </div>
 
         {agents.length === 0 ? (
-          <p className="text-neutral-400 py-6 text-center">
+          <p className="text-slate-400 py-6 text-center">
             {loading
               ? 'Loading staff accounts...'
               : 'No staff or agent accounts found yet.'}
@@ -432,7 +432,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-white/15 text-neutral-400 uppercase">
+                <tr className="border-b border-slate-800 text-slate-400 uppercase">
                   <th className="py-2.5 px-3">Name &amp; Email</th>
                   <th className="py-2.5 px-3">Role</th>
                   <th className="py-2.5 px-3">Status</th>
@@ -445,7 +445,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
                   <tr key={agent.user_id}>
                     <td className="py-3 px-3">
                       <div className="font-bold text-white">{agent.full_name}</div>
-                      <div className="font-mono text-[11px] text-neutral-400">{agent.email}</div>
+                      <div className="font-mono text-[11px] text-slate-400">{agent.email}</div>
                     </td>
                     <td className="py-3 px-3">
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 text-cyan-200 font-mono uppercase">
@@ -464,7 +464,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
                         {agent.status}
                       </span>
                     </td>
-                    <td className="py-3 px-3 font-mono text-neutral-400">
+                    <td className="py-3 px-3 font-mono text-slate-400">
                       {agent.created_at ? new Date(agent.created_at).toLocaleDateString() : '—'}
                     </td>
                     <td className="py-3 px-3 text-right">
@@ -472,7 +472,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
                         type="button"
                         disabled={updatingId === agent.user_id}
                         onClick={() => handleToggleStatus(agent)}
-                        className="px-3 py-1.5 rounded-lg border border-white/20 text-neutral-200 hover:bg-white/10 font-semibold cursor-pointer disabled:opacity-50"
+                        className="px-3 py-1.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-white/10 font-semibold cursor-pointer disabled:opacity-50"
                       >
                         {agent.status === 'active' ? 'Suspend' : 'Reactivate'}
                       </button>

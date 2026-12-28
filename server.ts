@@ -199,6 +199,10 @@ import {
   type RentalActivationCollectionRule,
 } from "./src/lib/dslinkPayRules";
 import {
+  getEligiblePlansForProduct,
+  isAccessoryProductId,
+} from "./src/lib/servicePlans";
+import {
   PUBLIC_BILLING_POLICY_PARAGRAPHS_BN,
   PUBLIC_BILLING_POLICY_PARAGRAPHS_EN,
   computeDSLinkPayTenPercentRule,
@@ -8655,6 +8659,52 @@ async function startServer() {
       .trim()
       .toLowerCase()
       .replace(/_/g, "-");
+    const paymentMethodHint = String(
+      req.body?.paymentMethod ?? req.query?.paymentMethod ?? ""
+    )
+      .trim()
+      .toLowerCase()
+      .replace(/[-\s]+/g, "_");
+
+    const eligiblePlans = getEligiblePlansForProduct(prod.id);
+    let matchedPlan = null;
+    if (rawServicePlanId) {
+      matchedPlan = eligiblePlans.find((p) => p.id === rawServicePlanId) || null;
+      if (!matchedPlan) {
+        return res.status(400).json({
+          success: false,
+          code: "INCOMPATIBLE_SERVICE_PLAN",
+          error: "Selected monthly plan is not compatible with this product.",
+          eligiblePlanIds: eligiblePlans.map((p) => p.id),
+        });
+      }
+    }
+
+    const isRentalProduct = prod.category === "rental";
+    const isAccessoryProduct =
+      prod.category === "accessory" || isAccessoryProductId(prod.id);
+    const isCodSelected = paymentMethodHint === "cod" || paymentMethodHint === "cash_on_delivery";
+    const isBanglaQrOrUnset =
+      !paymentMethodHint ||
+      paymentMethodHint === "bangla_qr" ||
+      paymentMethodHint === "banglaqr";
+
+    let promoEligible = false;
+    let promoReason = "Eligible on qualifying purchase-kit orders paid in advance via Bangla QR.";
+    if (isRentalProduct) {
+      promoReason = "Rental kits are excluded from the 3-Month Service Credit Promo.";
+    } else if (isAccessoryProduct) {
+      promoReason = "Accessories are excluded from the 3-Month Service Credit Promo.";
+    } else if (isCodSelected) {
+      promoReason = "Cash on Delivery (COD) orders are excluded. Advance payment via Bangla QR is required.";
+    } else if (!isBanglaQrOrUnset) {
+      promoReason = "Advance payment via Bangla QR is required to qualify for this promo.";
+    } else {
+      promoEligible = true;
+    }
+
+    const monthlyPlanFeeBdt = matchedPlan ? matchedPlan.monthlyFeeBdt : 0;
+
     return res.json({
       success: true,
       product: {
@@ -8668,9 +8718,27 @@ async function startServer() {
         active: prod.active,
         image: prod.image,
       },
-      servicePlanId: rawServicePlanId || null,
+      servicePlanId: matchedPlan ? matchedPlan.id : null,
+      servicePlan: matchedPlan
+        ? {
+            id: matchedPlan.id,
+            nameEn: matchedPlan.nameEn,
+            nameBn: matchedPlan.nameBn,
+            monthlyFeeBdt: matchedPlan.monthlyFeeBdt,
+          }
+        : null,
+      eligiblePlanIds: eligiblePlans.map((p) => p.id),
       quantity,
       lineTotal: Math.round(prod.price * quantity),
+      firstMonthTotalWithPlan: Math.round(prod.price * quantity) + monthlyPlanFeeBdt,
+      promoEligibility: {
+        id: "three_month_service_credit",
+        eligible: promoEligible,
+        requiresPaymentMethod: "bangla_qr",
+        excludedCategories: ["rental", "accessory"],
+        excludedPaymentMethods: ["cod"],
+        reason: promoReason,
+      },
     });
   };
   app.post("/api/storefront/validate-selection", handleValidateSelection);

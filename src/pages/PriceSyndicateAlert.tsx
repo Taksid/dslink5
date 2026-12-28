@@ -1,18 +1,17 @@
 import React, { useEffect } from 'react';
 import {
   ArrowLeft,
-  Building2,
-  ExternalLink,
+  ChevronDown,
   Info,
   Phone,
 } from 'lucide-react';
 import { Footer } from '../components/Footer';
+import { SiteHeader } from '../components/SiteHeader';
 import {
   OFFICIAL_FAVICON_LOGO_URL,
-  OFFICIAL_HEADER_LOGO_URL,
   SupportedDomain,
   resolveDomainFromRequest,
-} from '../lib/domainConfig';
+} from '../lib/domainShared';
 import { useGeoLanguage } from '../lib/geoLanguage';
 
 interface PriceSyndicateAlertPageProps {
@@ -211,49 +210,11 @@ export const PriceSyndicateAlertPage: React.FC<PriceSyndicateAlertPageProps> = (
   };
 
   return (
-    <div className="min-h-[100dvh] bg-black text-neutral-200 font-sans selection:bg-white selection:text-black">
-      {/* Top Corporate Header Bar */}
-      <header className="sticky top-0 z-40 border-b border-white/15 bg-black/95 backdrop-blur-md safe-top">
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 min-h-14 sm:min-h-16 py-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
-            <a href="/" onClick={handleGoHome} className="shrink min-w-0">
-              <img
-                src={OFFICIAL_HEADER_LOGO_URL}
-                alt="DEVSPARK LINK Official Logo"
-                width={292}
-                height={56}
-                className="w-[144px] min-[375px]:w-[156px] sm:w-[176px] md:w-[192px] max-w-full h-auto object-contain object-left block"
-              />
-            </a>
-            <span className="hidden lg:inline-block text-xs font-mono uppercase tracking-widest text-neutral-400 border-l border-white/15 pl-3 truncate">
-              Advisory Document · DSL-POL-PSA-02
-            </span>
-          </div>
-
-          <nav
-            aria-label="Policy Navigation"
-            className="hidden md:flex items-center gap-4 text-xs font-medium text-neutral-400"
-          >
-            <a href="/" onClick={handleGoHome} className="hover:text-white transition-colors">
-              {t3('হোম', 'ပင်မ', 'Home')}
-            </a>
-            <a href="/Legal" className="hover:text-white transition-colors">
-              {t3('আইনগত তথ্য ও নীতিমালা', 'ဥပဒေနှင့် မူဝါဒများ', 'Legal & Policies')}
-            </a>
-            <a href="/rental" className="hover:text-white transition-colors">
-              {t3('রেন্টাল কিট', 'ငှားရမ်းခြင်း', 'Rental Kit')}
-            </a>
-            <a href="/red-policy-alert" className="hover:text-white transition-colors">
-              {t3('রেড পলিসি অ্যালার্ট', 'Red Policy Alert', 'Red Policy Alert')}
-            </a>
-          </nav>
-
-          <div className="hidden sm:flex items-center gap-1.5 sm:gap-2 shrink-0" />
-        </div>
-      </header>
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans overflow-x-clip">
+      <SiteHeader sectionLabel="Price Syndicate Alert" onBackToMainSite={onBackToMainSite} />
 
       {/* Main Formal Policy Document */}
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-10">
+      <main id="main-content" className="max-w-4xl mx-auto px-3 sm:px-6 py-6 sm:py-12 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-14 space-y-8 min-w-0">
         {/* Breadcrumb & Back to Legal & Policies */}
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
           <ol className="flex flex-wrap items-center gap-2 text-slate-300">
@@ -289,273 +250,148 @@ export const PriceSyndicateAlertPage: React.FC<PriceSyndicateAlertPageProps> = (
         </nav>
 
         {/* Document Masthead */}
-        <header className="space-y-5 pb-8 border-b border-white/15">
-          <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono uppercase tracking-widest text-amber-300">
-            <span>BANGLADESH STARLINK PRICE SYNDICATE ALERT</span>
-            <span className="text-neutral-400">Effective Date: 17 November 2026</span>
+        <header className="space-y-4 pb-6 border-b border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono uppercase tracking-widest text-amber-300">
+            <span>PRICE SYNDICATE ALERT · DSL-POL-PSA-02</span>
+            <span className="text-slate-400">17 Nov 2026</span>
           </div>
 
-          <div className="space-y-4">
-            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white leading-tight font-display">
-              সতর্কতা! নতুন Starlink Kit-এর নামে Rental Kit বিক্রির অভিযোগ!
-            </h1>
-            <p className="text-base sm:text-lg text-neutral-300 leading-relaxed max-w-3xl">
-              বাংলাদেশে কিছু নামিদামি প্রতিষ্ঠানসহ প্রায় ৭টি কোম্পানির বিরুদ্ধে Rental Kit নতুন কিট হিসেবে বিক্রির অভিযোগ উঠেছে।
-            </p>
-            <p className="text-sm sm:text-base text-neutral-400 leading-relaxed max-w-3xl">
-              যেখানে Starlink Standard Kit-এর দাম প্রায়{' '}
-              <span className="font-semibold text-white">৫২,০০০ টাকা</span> এবং Mini Kit-এর দাম প্রায়{' '}
-              <span className="font-semibold text-white">২৫,৫০০ টাকা</span>, সেখানে কিছু বিক্রেতা অস্বাভাবিক কম দামে কিট বিক্রি করছে।
-            </p>
-          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight font-display">
+            নতুন Starlink Kit-এর নামে Rental Kit বিক্রির সতর্কতা!
+          </h1>
 
-          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-white/10 text-xs">
-            <div>
-              <dt className="font-mono text-[10px] uppercase tracking-wider text-neutral-500">
-                Publisher
-              </dt>
-              <dd className="mt-1 font-medium text-neutral-200">
-                DSLink — DEV SPARK SOFT LIMITED
-              </dd>
-            </div>
-            <div>
-              <dt className="font-mono text-[10px] uppercase tracking-wider text-neutral-500">
-                Bangladesh License
-              </dt>
-              <dd className="mt-1 font-mono text-neutral-200">DNCC/037306</dd>
-            </div>
-            <div>
-              <dt className="font-mono text-[10px] uppercase tracking-wider text-neutral-500">
-                USA Registration
-              </dt>
-              <dd className="mt-1 font-mono text-neutral-200">Alaska Entity #10237739</dd>
-            </div>
-            <div>
-              <dt className="font-mono text-[10px] uppercase tracking-wider text-neutral-500">
-                Document Reference
-              </dt>
-              <dd className="mt-1 font-mono text-neutral-200">DSL-POL-PSA-02</dd>
-            </div>
-          </dl>
-        </header>
-
-        {/* Unified Formal Policy Container */}
-        <article className="bg-[#0a0a0a] border border-white/15 rounded-md p-6 sm:p-10 divide-y divide-white/10">
-          {/* Section 1: আসল রহস্য কী? */}
-          <section id="secret" className="pb-9 space-y-5 scroll-mt-24">
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-mono uppercase tracking-widest text-neutral-400">
-                Section 01 · Rental Fee Disclosure
-              </div>
-              <h2 className="text-xl sm:text-2xl font-bold text-white">আসল রহস্য কী?</h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-              <div className="md:col-span-8 space-y-3 text-sm sm:text-base text-neutral-300 leading-relaxed">
-                <p>
-                  কিছু Rental Kit-এর মাসিক ভাড়া প্রায়{' '}
-                  <strong className="font-semibold text-white">২,৮০০ টাকা</strong>। অভিযোগ রয়েছে, বিক্রেতারা এই অতিরিক্ত মাসিক খরচের কথা গোপন করে Rental Kit-কে নতুন কেনা কিট হিসেবে গ্রাহকদের ধরিয়ে দিচ্ছে।
-                </p>
-              </div>
-              <div className="md:col-span-4 p-4 rounded-[4px] bg-[#111113] border border-white/15 space-y-1">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-neutral-400">
-                  অভিযোগকৃত মাসিক ভাড়া
-                </div>
-                <div className="text-2xl font-mono font-bold text-white tabular-nums">
-                  ~৳২,৮০০<span className="text-xs font-normal text-neutral-400">/মাস</span>
-                </div>
-                <p className="text-xs text-neutral-400">
-                  Residential প্ল্যানের বিলের বাইরে অতিরিক্ত Rental Fee
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* Section 2: সম্ভাব্য ঝুঁকি */}
-          <section id="risks" className="py-9 space-y-5 scroll-mt-24">
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-mono uppercase tracking-widest text-neutral-400">
-                Section 02 · Five Consumer Risks
-              </div>
-              <h2 className="text-xl sm:text-2xl font-bold text-white">সম্ভাব্য ঝুঁকি:</h2>
-            </div>
-
-            <div className="divide-y divide-white/10 border border-white/15 rounded-[4px] overflow-hidden">
-              {SYNDICATE_RISKS.map((risk) => (
-                <div
-                  key={risk.code}
-                  className="p-4 sm:p-5 bg-[#111113] flex flex-col sm:flex-row sm:items-start gap-4"
-                >
-                  <div className="sm:w-64 shrink-0 space-y-0.5">
-                    <span className="text-[11px] font-mono text-neutral-500">
-                      Clause {risk.code}
-                    </span>
-                    <h3 className="text-sm font-semibold text-white">{risk.title}</h3>
-                  </div>
-                  <p className="text-sm text-neutral-300 leading-relaxed flex-1">{risk.text}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Section 3: Rental vs Purchased Matrix */}
-          <section id="comparison" className="py-9 space-y-5 scroll-mt-24">
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-mono uppercase tracking-widest text-neutral-400">
-                Section 03 · Ownership &amp; Compliance Comparison
-              </div>
-              <h2 className="text-xl sm:text-2xl font-bold text-white">
-                Rental Kit বনাম সম্পূর্ণ মালিকানাধীন Purchased Kit
-              </h2>
-            </div>
-
-            {/* Mobile Stacked Cards (zero horizontal overflow) */}
-            <div className="space-y-3 md:hidden">
-              {COMPARISON_ROWS.map((row) => (
-                <div
-                  key={row.criteria}
-                  className="rounded-[4px] border border-white/15 bg-[#111113] p-4 space-y-2.5 text-xs"
-                >
-                  <div className="font-semibold text-white text-sm">{row.criteria}</div>
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-mono uppercase text-neutral-400">Rental Kit</div>
-                    <div className="text-neutral-300 leading-relaxed">{row.rental}</div>
-                  </div>
-                  <div className="space-y-1 pt-2 border-t border-white/10">
-                    <div className="text-[11px] font-mono uppercase text-neutral-400">
-                      Purchased Kit (DEVSPARK LINK)
-                    </div>
-                    <div className="text-white font-medium leading-relaxed">{row.purchased}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto rounded-[4px] border border-white/15">
-              <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                <thead>
-                  <tr className="bg-[#111113] border-b border-white/15 text-[11px] font-mono uppercase tracking-wider text-neutral-400">
-                    <th className="py-3 px-4 font-medium">যাচাইয়ের বিষয়</th>
-                    <th className="py-3 px-4 font-medium">Rental Kit</th>
-                    <th className="py-3 px-4 font-medium">Purchased Kit (DEVSPARK LINK)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {COMPARISON_ROWS.map((row) => (
-                    <tr key={row.criteria} className="hover:bg-white/[0.03]">
-                      <td className="py-3.5 px-4 font-medium text-white">{row.criteria}</td>
-                      <td className="py-3.5 px-4 text-neutral-300">{row.rental}</td>
-                      <td className="py-3.5 px-4 text-neutral-200 font-medium">{row.purchased}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          {/* Section 4: গ্রাহকদের প্রতি সতর্কবার্তা ও ডিসক্লেইমার */}
-          <section id="warning" className="pt-9 space-y-6 scroll-mt-24">
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-mono uppercase tracking-widest text-neutral-400">
-                Section 04 · Buyer Advisory &amp; Legal Disclaimer
-              </div>
-              <h2 className="text-xl sm:text-2xl font-bold text-white">
-                গ্রাহকদের প্রতি সতর্কবার্তা
-              </h2>
-            </div>
-
-            <div className="space-y-4 text-sm sm:text-base text-neutral-300 leading-relaxed max-w-3xl">
-              <p className="font-semibold text-white">
-                Rental Kit আর সম্পূর্ণ মালিকানাধীন নতুন Starlink Kit এক জিনিস নয়!
-              </p>
-              <p>
-                শুধু কম দাম দেখে কিট কিনবেন না। কেনার আগে কিটটি Rental নাকি Purchased, মাসিক অতিরিক্ত চার্জ আছে কি না এবং ট্রান্সফার করা যাবে কি না—সবকিছু যাচাই করুন।
-              </p>
-              <p>
-                কিছু অসাধু বিক্রেতার কারণে বাংলাদেশের Starlink বাজারে বিভ্রান্তি তৈরি হচ্ছে। গ্রাহকদের কাছে প্রকৃত তথ্য প্রকাশ করা জরুরি।
-              </p>
-              <p className="font-semibold text-white">
-                প্রতারণা থেকে সতর্ক থাকুন। যাচাই করে Starlink Kit কিনুন।
-              </p>
-            </div>
-
-            {/* Required Verbatim Legal Disclaimer */}
-            <div className="p-4 sm:p-5 rounded-[4px] bg-[#111113] border border-white/15 flex items-start gap-3 text-xs sm:text-sm text-neutral-300 leading-relaxed">
-              <Info className="w-4 h-4 text-neutral-400 shrink-0 mt-0.5" />
-              <div>
-                <strong className="text-white">সতর্কীকরণ:</strong> উল্লিখিত অভিযোগগুলো স্বাধীনভাবে যাচাই করা হয়নি। Rental Fee, প্ল্যান পরিবর্তন ও ঠিকানা পরিবর্তনের নিয়ম দেশ, অফার এবং Starlink-এর বর্তমান নীতিমালা অনুযায়ী ভিন্ন হতে পারে।
-              </div>
-            </div>
-
-            {/* Attribution & Corporate Actions */}
-            <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                  <Building2 className="w-4 h-4 text-neutral-400 shrink-0" />
-                  <span>DSLink — DEV SPARK SOFT LIMITED</span>
-                </div>
-                <div className="text-xs font-mono text-neutral-400">
-                  Website:{' '}
-                  <a
-                    href="https://devsparksoft.com.bd"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-white hover:underline inline-flex items-center gap-1"
-                  >
-                    https://devsparksoft.com.bd <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <a
-                  href="/red-policy-alert"
-                  className="px-4 py-2.5 rounded-[4px] bg-transparent hover:bg-white/10 border border-white/30 text-white font-medium text-xs transition-colors"
-                >
-                  RED POLICY ALERT পড়ুন
-                </a>
-                <a
-                  href="/promos"
-                  className="px-4 py-2.5 rounded-[4px] bg-white text-black hover:bg-neutral-200 font-bold text-xs transition-colors"
-                >
-                  ভেরিফায়েড কিট অর্ডার
-                </a>
-                <a
-                  href="https://wa.me/8801326370218?text=Hello%20DSLink%20%E2%80%94%20DEV%20SPARK%20SOFT%20LIMITED%2C%20I%20read%20the%20Bangladesh%20Starlink%20Price%20Syndicate%20Alert%20and%20want%20to%20verify%20before%20buying."
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-4 py-2.5 rounded-[4px] bg-transparent hover:bg-white/10 border border-white/30 text-white font-medium text-xs inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <Phone className="w-3.5 h-3.5" />
-                  <span>WhatsApp যাচাই: +880 1326-370218</span>
-                </a>
-              </div>
-            </div>
-          </section>
-        </article>
-
-        {/* Frequently Asked Questions */}
-        <section aria-labelledby="syndicate-faq-heading" className="space-y-4">
-          <div className="flex items-center justify-between border-b border-white/15 pb-3">
-            <h2 id="syndicate-faq-heading" className="text-lg sm:text-xl font-bold text-white">
-              সচরাচর জিজ্ঞাসিত প্রশ্ন (FAQ)
-            </h2>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-neutral-500">
-              Advisory Reference
+          <div className="flex flex-wrap gap-2 text-xs">
+            <span className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-3 py-1.5 text-amber-200 font-semibold">
+              গোপন মাসিক Rental Fee ~৳২,৮০০/মাস ঝুঁকি
+            </span>
+            <span className="rounded-lg border border-slate-800 bg-[#0b0f17] px-3 py-1.5 text-cyan-300 font-semibold">
+              Purchased Kit = পূর্ণ মালিকানা · ৳০ ভাড়া
+            </span>
+            <span className="rounded-lg border border-slate-800 bg-[#0b0f17] px-3 py-1.5 text-slate-300">
+              DNCC/037306 · Alaska #10237739
             </span>
           </div>
+        </header>
 
-          <div className="bg-[#0a0a0a] border border-white/15 rounded-md divide-y divide-white/10">
-            {FAQ_ITEMS.map((item) => (
-              <div key={item.q} className="p-5 sm:p-6 space-y-2">
-                <h3 className="text-sm sm:text-base font-semibold text-white leading-snug">
-                  {item.q}
-                </h3>
-                <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">{item.a}</p>
-              </div>
-            ))}
+        {/* Verbatim Legal Disclaimer & Quick CTAs */}
+        <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-5 space-y-4">
+          <div className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <Info className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+            <div>
+              <strong className="text-white">সতর্কীকরণ:</strong> উল্লিখিত অভিযোগগুলো স্বাধীনভাবে যাচাই করা হয়নি। Rental Fee, প্ল্যান পরিবর্তন ও ঠিকানা পরিবর্তনের নিয়ম দেশ, অফার এবং Starlink-এর বর্তমান নীতিমালা অনুযায়ী ভিন্ন হতে পারে।
+            </div>
           </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <a
+              href="/promos"
+              className="min-h-[40px] px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs inline-flex items-center transition-colors"
+            >
+              ভেরিফায়েড কিট অর্ডার
+            </a>
+            <a
+              href="https://wa.me/8801326370218?text=Hello%20DSLink%20%E2%80%94%20DEV%20SPARK%20SOFT%20LIMITED%2C%20I%20read%20the%20Bangladesh%20Starlink%20Price%20Syndicate%20Alert%20and%20want%20to%20verify%20before%20buying."
+              target="_blank"
+              rel="noreferrer"
+              className="min-h-[40px] px-4 py-2 rounded-lg bg-[#04070c] hover:border-cyan-400 border border-slate-700 text-white font-semibold text-xs inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Phone className="w-3.5 h-3.5 text-emerald-400" />
+              <span>WhatsApp যাচাই: +880 1326-370218</span>
+            </a>
+            <a
+              href="/red-policy-alert"
+              className="min-h-[40px] px-4 py-2 rounded-lg bg-[#04070c] hover:border-cyan-400 border border-slate-800 text-slate-300 font-semibold text-xs inline-flex items-center transition-colors"
+            >
+              RED POLICY ALERT পড়ুন →
+            </a>
+          </div>
+        </div>
+
+        {/* Collapsible Matrix & Advisory Details */}
+        <section className="space-y-2.5">
+          {/* Section 1 & 2 */}
+          <details id="secret" open className="group rounded-xl border border-slate-800 bg-[#0b0f17] overflow-hidden scroll-mt-24">
+            <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-sm sm:text-base font-bold text-white hover:bg-slate-900/50">
+              <span>১. Rental Fee তথ্য ও ৫টি গ্রাহক ঝুঁকি</span>
+              <ChevronDown className="w-4 h-4 text-cyan-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="border-t border-slate-800 p-4 sm:p-5 space-y-4">
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                কিছু Rental Kit-এ Residential বিলের পাশাপাশি মাসিক প্রায় <strong className="text-white">~৳২,৮০০</strong> ভাড়া প্রযোজ্য হতে পারে। কেনার আগে মালিকানা ও মাসিক খরচ যাচাই করুন:
+              </p>
+              <div className="divide-y divide-slate-800 border border-slate-800 rounded-lg overflow-hidden bg-[#04070c]">
+                {SYNDICATE_RISKS.map((risk) => (
+                  <div key={risk.code} className="p-3.5 flex flex-col sm:flex-row sm:items-center gap-2">
+                    <div className="sm:w-56 shrink-0 text-xs font-semibold text-cyan-300">
+                      {risk.code} · {risk.title}
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed flex-1">{risk.text}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </details>
+
+          {/* Section 3: Comparison */}
+          <details id="comparison" open className="group rounded-xl border border-slate-800 bg-[#0b0f17] overflow-hidden scroll-mt-24">
+            <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-sm sm:text-base font-bold text-white hover:bg-slate-900/50">
+              <span>২. Rental Kit বনাম Purchased Kit তুলনা</span>
+              <ChevronDown className="w-4 h-4 text-cyan-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="border-t border-slate-800 p-4 sm:p-5">
+              <div className="space-y-2.5 md:hidden">
+                {COMPARISON_ROWS.map((row) => (
+                  <div key={row.criteria} className="rounded-lg border border-slate-800 bg-[#04070c] p-3.5 space-y-1.5 text-xs">
+                    <div className="font-semibold text-white">{row.criteria}</div>
+                    <div>
+                      <span className="text-slate-400">Rental: </span>
+                      <span className="text-slate-300">{row.rental}</span>
+                    </div>
+                    <div>
+                      <span className="text-cyan-300 font-semibold">Purchased: </span>
+                      <span className="text-slate-200">{row.purchased}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-800">
+                <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                  <thead>
+                    <tr className="bg-[#04070c] border-b border-slate-800 text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                      <th className="py-3 px-4 font-medium">যাচাইয়ের বিষয়</th>
+                      <th className="py-3 px-4 font-medium">Rental Kit</th>
+                      <th className="py-3 px-4 font-medium">Purchased Kit (DEVSPARK LINK)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/80">
+                    {COMPARISON_ROWS.map((row) => (
+                      <tr key={row.criteria}>
+                        <td className="py-3 px-4 font-medium text-white">{row.criteria}</td>
+                        <td className="py-3 px-4 text-slate-300">{row.rental}</td>
+                        <td className="py-3 px-4 text-cyan-200 font-medium">{row.purchased}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          {/* Frequently Asked Questions */}
+          <details id="syndicate-faq-heading" className="group rounded-xl border border-slate-800 bg-[#0b0f17] overflow-hidden">
+            <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-sm sm:text-base font-bold text-white hover:bg-slate-900/50">
+              <span>সচরাচর জিজ্ঞাসিত প্রশ্ন (FAQ)</span>
+              <ChevronDown className="w-4 h-4 text-cyan-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="border-t border-slate-800 divide-y divide-slate-800">
+              {FAQ_ITEMS.map((item) => (
+                <div key={item.q} className="p-4 sm:p-5 space-y-1.5">
+                  <h3 className="text-sm font-semibold text-white leading-snug">{item.q}</h3>
+                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{item.a}</p>
+                </div>
+              ))}
+            </div>
+          </details>
         </section>
       </main>
 

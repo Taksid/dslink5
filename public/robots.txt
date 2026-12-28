@@ -7,6 +7,8 @@ Allow: /retailer
 Allow: /BD/
 Allow: /USA/
 Allow: /assets/
+Disallow: /hugli
+Disallow: /hugli/
 Disallow: /admin
 Disallow: /admin/
 Disallow: /api/
@@ -31,8 +33,26 @@ Disallow: /invoices
 Disallow: /invoices/
 Disallow: /pay
 Disallow: /pay/
+Allow: /wifibill
+Disallow: /wifibill/dashboard
+Disallow: /wifibill/routers
+Disallow: /wifibill/customers
+Disallow: /wifibill/vouchers
+Disallow: /wifibill/packages
+Disallow: /wifibill/payments
+Disallow: /wifibill/settings
+Disallow: /wifibill/covers
+Disallow: /wifibill/announcements
+Disallow: /wifibill/builder
+Disallow: /wifibill/admin
+Disallow: /wifibill/portal/
 
 User-agent: Googlebot
 Allow: /
+Disallow: /hugli
+Disallow: /hugli/
+Disallow: /admin
+Disallow: /admin/
+Disallow: /api/
 
 Sitemap: https://devsparksoft.com.bd/sitemap.xml

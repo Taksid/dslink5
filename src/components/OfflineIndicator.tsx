@@ -2,7 +2,6 @@ import React from 'react';
 import { WifiOff } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useGeoLanguage } from '../lib/geoLanguage';
-import { useViewMode } from '../lib/viewMode';
 
 interface OfflineIndicatorProps {
   hasMobileBottomNav?: boolean;
@@ -13,7 +12,6 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
 }) => {
   const isOnline = useOnlineStatus();
   const { t3 } = useGeoLanguage();
-  const { isForcedMobileOnDesktop } = useViewMode();
 
   if (isOnline) return null;
 
@@ -22,9 +20,7 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
       role="status"
       aria-live="polite"
       className={`fixed z-50 max-w-sm rounded-xl border border-amber-400/40 bg-[#12100a]/95 backdrop-blur-md px-3.5 py-2.5 text-xs text-amber-100 shadow-2xl flex items-start gap-2.5 ${
-        isForcedMobileOnDesktop
-          ? 'left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-[400px] bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'
-          : hasMobileBottomNav
+        hasMobileBottomNav
           ? 'left-4 right-4 sm:right-auto bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-4'
           : 'left-4 right-4 sm:right-auto bottom-4 safe-bottom'
       }`}

@@ -323,7 +323,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
 
   return (
     <div className="w-full max-w-md mx-auto py-12 sm:py-20 px-4">
-      <div className="rounded-2xl border border-white/15 bg-[#0b0b0e] p-6 sm:p-8 shadow-2xl space-y-6">
+      <div className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 sm:p-8 shadow-2xl space-y-6">
         <div className="text-center space-y-2.5">
           <div className="w-12 h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mx-auto">
             {mode === 'forgot' || mode === 'recovery' ? (
@@ -344,7 +344,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
               ? 'Set New Admin Password'
               : 'Administrator Sign In'}
           </h1>
-          <p className="text-xs text-neutral-400 leading-relaxed">
+          <p className="text-xs text-slate-400 leading-relaxed">
             {mode === 'setup'
               ? 'No admin password is configured yet. Create your private owner credentials to lock down all admin modules.'
               : mode === 'forgot'
@@ -378,7 +378,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
         {mode === 'login' && (
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="admin-login-email" className="block text-xs font-semibold text-neutral-300">
+              <label htmlFor="admin-login-email" className="block text-xs font-semibold text-slate-300">
                 Admin Username or Email
               </label>
               <div className="relative">
@@ -391,14 +391,14 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter admin username or email"
-                  className="w-full bg-black border border-white/20 focus:border-emerald-400 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white outline-none transition-colors"
+                  className="w-full bg-[#04070c] border border-slate-700 focus:border-emerald-400 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white outline-none transition-colors"
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label htmlFor="admin-login-password" className="block text-xs font-semibold text-neutral-300">
+                <label htmlFor="admin-login-password" className="block text-xs font-semibold text-slate-300">
                   Password
                 </label>
                 <button
@@ -423,13 +423,13 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your admin password"
-                  className="w-full bg-black border border-white/20 focus:border-emerald-400 rounded-xl pl-9 pr-10 py-2.5 text-sm text-white outline-none transition-colors"
+                  className="w-full bg-[#04070c] border border-slate-700 focus:border-emerald-400 rounded-xl pl-9 pr-10 py-2.5 text-sm text-white outline-none transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -459,7 +459,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
         {mode === 'setup' && (
           <form onSubmit={handleSetupSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="admin-setup-email" className="block text-xs font-semibold text-neutral-300">
+              <label htmlFor="admin-setup-email" className="block text-xs font-semibold text-slate-300">
                 Owner Admin Email
               </label>
               <input
@@ -470,12 +470,12 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="owner@devsparksoft.com.bd"
-                className="w-full bg-black border border-white/20 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
+                className="w-full bg-[#04070c] border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="admin-setup-password" className="block text-xs font-semibold text-neutral-300">
+              <label htmlFor="admin-setup-password" className="block text-xs font-semibold text-slate-300">
                 New Admin Password (min 8 characters)
               </label>
               <div className="relative">
@@ -488,13 +488,13 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Choose a strong password"
-                  className="w-full bg-black border border-white/20 focus:border-emerald-400 rounded-xl px-3.5 pr-10 py-2.5 text-sm text-white outline-none"
+                  className="w-full bg-[#04070c] border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 pr-10 py-2.5 text-sm text-white outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -502,7 +502,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="admin-setup-confirm" className="block text-xs font-semibold text-neutral-300">
+              <label htmlFor="admin-setup-confirm" className="block text-xs font-semibold text-slate-300">
                 Confirm Password
               </label>
               <input
@@ -514,7 +514,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter password"
-                className="w-full bg-black border border-white/20 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
+                className="w-full bg-[#04070c] border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
               />
             </div>
 
@@ -541,7 +541,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
         {mode === 'forgot' && (
           <form onSubmit={handleForgotSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="admin-forgot-email" className="block text-xs font-semibold text-neutral-300">
+              <label htmlFor="admin-forgot-email" className="block text-xs font-semibold text-slate-300">
                 Authorized Admin Email
               </label>
               <input
@@ -552,7 +552,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@devsparksoft.com.bd"
-                className="w-full bg-black border border-white/20 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
+                className="w-full bg-[#04070c] border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
               />
             </div>
 
@@ -578,7 +578,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
                 setSuccessMsg(null);
                 setMode('login');
               }}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-xs text-neutral-400 hover:text-white cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-xs text-slate-400 hover:text-white cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Back to sign in</span>
@@ -589,7 +589,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
         {mode === 'recovery' && (
           <form onSubmit={handleRecoverySubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="admin-recovery-password" className="block text-xs font-semibold text-neutral-300">
+              <label htmlFor="admin-recovery-password" className="block text-xs font-semibold text-slate-300">
                 New Password (min 8 characters)
               </label>
               <input
@@ -601,12 +601,12 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter new password"
-                className="w-full bg-black border border-white/20 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
+                className="w-full bg-[#04070c] border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="admin-recovery-confirm" className="block text-xs font-semibold text-neutral-300">
+              <label htmlFor="admin-recovery-confirm" className="block text-xs font-semibold text-slate-300">
                 Confirm New Password
               </label>
               <input
@@ -618,7 +618,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter new password"
-                className="w-full bg-black border border-white/20 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
+                className="w-full bg-[#04070c] border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
               />
             </div>
 
@@ -639,7 +639,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
           </form>
         )}
 
-        <div className="pt-4 border-t border-white/10 text-center text-[11px] text-neutral-500">
+        <div className="pt-4 border-t border-slate-800/70 text-center text-[11px] text-neutral-500">
           {supabaseConfigured
             ? 'Protected by Supabase Auth & server-side role verification.'
             : 'Protected by server-side password verification & expiring Bearer sessions.'}

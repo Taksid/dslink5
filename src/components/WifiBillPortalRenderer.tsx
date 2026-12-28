@@ -418,10 +418,10 @@ export const WifiBillPortalRenderer: React.FC<WifiBillPortalRendererProps> = ({
     backgroundColor: surfaceColor,
   };
 
-  const cardBorderClass = isDark ? 'border-white/10 text-slate-100' : 'border-slate-200 text-slate-900';
+  const cardBorderClass = isDark ? 'border-slate-800/70 text-slate-100' : 'border-slate-200 text-slate-900';
   const mutedTextClass = isDark ? 'text-slate-400' : 'text-slate-600';
   const inputClass = isDark
-    ? 'border-white/15 bg-black/30 text-white placeholder:text-slate-500'
+    ? 'border-slate-800 bg-black/30 text-white placeholder:text-slate-500'
     : 'border-slate-300 bg-slate-50 text-slate-900 placeholder:text-slate-400';
 
   const renderSection = (sectionId: PortalSectionId) => {
@@ -684,7 +684,7 @@ export const WifiBillPortalRenderer: React.FC<WifiBillPortalRendererProps> = ({
                         selected
                           ? 'ring-2'
                           : isDark
-                          ? 'border-white/10 hover:border-white/25'
+                          ? 'border-slate-800/70 hover:border-white/25'
                           : 'border-slate-200 hover:border-slate-300'
                       }`}
                       style={
@@ -735,7 +735,7 @@ export const WifiBillPortalRenderer: React.FC<WifiBillPortalRendererProps> = ({
 
                       <div
                         className={`mt-2.5 pt-2 border-t ${
-                          isDark ? 'border-white/10' : 'border-slate-100'
+                          isDark ? 'border-slate-800/70' : 'border-slate-100'
                         } text-[11px] font-mono ${mutedTextClass} flex items-center justify-between`}
                       >
                         <span>{pkg.dataLimitMb ? `${pkg.dataLimitMb} MB Cap` : 'Unlimited Data'}</span>
@@ -854,7 +854,7 @@ export const WifiBillPortalRenderer: React.FC<WifiBillPortalRendererProps> = ({
                         selected
                           ? 'ring-2'
                           : isDark
-                          ? 'border-white/10 hover:border-white/25'
+                          ? 'border-slate-800/70 hover:border-white/25'
                           : 'border-slate-200 hover:border-slate-300'
                       }`}
                       style={
@@ -1198,7 +1198,7 @@ export const WifiBillPortalRenderer: React.FC<WifiBillPortalRendererProps> = ({
 
             <div
               className={`pt-2.5 border-t ${
-                isDark ? 'border-white/10' : 'border-slate-200'
+                isDark ? 'border-slate-800/70' : 'border-slate-200'
               } flex flex-wrap items-center justify-between gap-2 text-[11px] ${mutedTextClass}`}
             >
               <span>{design.footerText || `${merchant.businessName} WiFi Network`}</span>

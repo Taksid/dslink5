@@ -161,21 +161,15 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-6 py-5 sm:py-10 space-y-5 sm:space-y-8 min-w-0"
+        className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-6 pt-5 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:py-10 space-y-5 sm:space-y-8 min-w-0"
       >
         <section className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-7 space-y-4">
-          <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-cyan-300">
-              <Truck className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>DSLink Order &amp; Courier Tracking</span>
-            </div>
-            <h1 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Track Your Starlink Order
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight inline-flex items-center gap-2">
+              <Truck className="w-5 h-5 text-cyan-400 shrink-0" aria-hidden="true" />
+              <span>Track Order</span>
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
-              Enter your DSLink Order ID and the mobile number or email used at checkout to securely
-              check live payment verification, dispatch progress, and courier status.
-            </p>
+            <span className="text-[11px] font-mono text-slate-400">ID + Phone / Email</span>
           </div>
 
           <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
@@ -363,61 +357,45 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({
           )}
         </section>
 
-        {/* Active Delivery Partners Section */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-3">
-            <div className="text-xs font-mono uppercase tracking-wider text-cyan-300">
-              Bangladesh Domestic Logistics
+        {/* Support & Courier Info Strip */}
+        <section className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 flex flex-wrap items-center justify-between gap-3">
+          <details className="text-xs text-slate-300 flex-1 min-w-[220px]">
+            <summary className="cursor-pointer font-semibold text-white select-none inline-flex items-center gap-2">
+              <Truck className="w-4 h-4 text-cyan-400 shrink-0" />
+              <span>Delivery Partners (BD Free · Worldwide Express)</span>
+            </summary>
+            <div className="mt-3 pt-3 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-mono uppercase text-cyan-300">Bangladesh (Free · 64 Districts)</div>
+                <BrandLogoStrip
+                  brands={['steadfast', 'pathao']}
+                  genericMethods={[{ id: 'cod', label: 'COD Eligible' }]}
+                  size="xs"
+                  surface="dark"
+                  showLabels
+                  ariaLabel="Bangladesh Delivery Couriers"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-mono uppercase text-cyan-300">International (Prepaid Tracked)</div>
+                <BrandLogoStrip
+                  brands={['dhl', 'fedex']}
+                  size="xs"
+                  surface="dark"
+                  showLabels
+                  ariaLabel="International Delivery Couriers"
+                />
+              </div>
             </div>
-            <h2 className="text-base font-bold text-white">All 64 Districts · Free Delivery</h2>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Domestic hardware kits ship free across Bangladesh with live consignment updates and
-              eligible Cash on Delivery.
-            </p>
-            <BrandLogoStrip
-              brands={['steadfast', 'pathao']}
-              genericMethods={[{ id: 'cod', label: 'COD Eligible' }]}
-              size="sm"
-              surface="dark"
-              showLabels
-              ariaLabel="Bangladesh Delivery Couriers"
-            />
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-3">
-            <div className="text-xs font-mono uppercase tracking-wider text-cyan-300">
-              International Air Express
-            </div>
-            <h2 className="text-base font-bold text-white">Worldwide Tracked Courier</h2>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              International orders ship prepaid with end-to-end air waybill tracking from dispatch to
-              customs clearance.
-            </p>
-            <BrandLogoStrip
-              brands={['dhl', 'fedex']}
-              size="sm"
-              surface="dark"
-              showLabels
-              ariaLabel="International Delivery Couriers"
-            />
-          </div>
-        </section>
-
-        <section className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="text-sm font-bold text-white">Need Live Courier Assistance?</h2>
-            <p className="text-xs text-slate-400">
-              Reach our Dhaka dispatch desk directly on WhatsApp with your Order ID.
-            </p>
-          </div>
+          </details>
           <a
             href="https://wa.me/8801326370218"
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold transition-colors"
+            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shrink-0"
           >
             <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>WhatsApp Support (+880 1326-370218)</span>
+            <span>WhatsApp Support</span>
           </a>
         </section>
       </main>

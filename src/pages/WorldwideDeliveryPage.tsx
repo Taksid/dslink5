@@ -28,19 +28,34 @@ import { addItemToCart } from '../lib/cartStore';
 
 interface WorldwideDeliveryPageProps {
   regionMode?: 'global' | 'bangladesh' | 'myanmar';
+  countryCodeProp?: string;
   onNavigate?: (path: string) => void;
   onBackToMainSite?: () => void;
 }
 
+const INTERNATIONAL_LANDING_LINKS = [
+  { code: 'BD', label: 'Bangladesh (BD)', path: '/starlink-bangladesh' },
+  { code: 'IN', label: 'India (IN)', path: '/starlink-india' },
+  { code: 'IR', label: 'Iran (IR)', path: '/starlink-iran' },
+  { code: 'JO', label: 'Jordan (JO)', path: '/starlink-jordan' },
+  { code: 'YE', label: 'Yemen (YE)', path: '/starlink-yemen' },
+  { code: 'IL', label: 'Israel (IL)', path: '/starlink-israel' },
+  { code: 'RU', label: 'Russia (RU)', path: '/starlink-russia' },
+  { code: 'UA', label: 'Ukraine (UA)', path: '/starlink-ukraine' },
+  { code: 'GB', label: 'United Kingdom (UK)', path: '/starlink-uk' },
+] as const;
+
 export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
   regionMode = 'global',
+  countryCodeProp,
   onNavigate,
   onBackToMainSite,
 }) => {
+  const forcedCountry =
+    countryCodeProp ||
+    (regionMode === 'bangladesh' ? 'BD' : regionMode === 'myanmar' ? 'MM' : undefined);
   const { countryCode, setCountryCode, countryConfig, shippingFeeBdt, codAvailable, carrierAvailable } =
-    useSelectedShippingCountry(
-      regionMode === 'bangladesh' ? 'BD' : regionMode === 'myanmar' ? 'MM' : undefined
-    );
+    useSelectedShippingCountry(forcedCountry);
   const { formatPrice } = useGlobalCurrency();
   const {
     standard4xPrice,
@@ -64,12 +79,14 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    if (regionMode === 'bangladesh') {
+    if (countryCodeProp) {
+      setCountryCode(countryCodeProp);
+    } else if (regionMode === 'bangladesh') {
       setCountryCode('BD');
     } else if (regionMode === 'myanmar') {
       setCountryCode('MM');
     }
-  }, [regionMode]);
+  }, [regionMode, countryCodeProp]);
 
   useEffect(() => {
     setInqCountry(countryCode);
@@ -133,19 +150,29 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
     }
   };
 
-  const heading =
-    regionMode === 'bangladesh'
-      ? 'Starlink Kits in Bangladesh — FREE Delivery & Cash on Delivery'
-      : regionMode === 'myanmar'
-      ? 'Starlink Kits for Myanmar — Express DHL / FedEx Worldwide Shipping'
-      : 'Worldwide Starlink Kit Delivery — Bangladesh FREE & Global DHL / FedEx';
+  const [showInquiry, setShowInquiry] = useState(() =>
+    typeof window !== 'undefined' && window.location.hash === '#delivery-inquiry'
+  );
 
-  const subtitle =
-    regionMode === 'bangladesh'
-      ? 'FREE delivery (৳0) across all 64 districts of Bangladesh via Steadfast Courier & Pathao Courier, with Cash on Delivery (COD) for outright kit purchases.'
-      : regionMode === 'myanmar'
-      ? 'Fast international dispatch to Myanmar via DHL Express & FedEx for ৳2,500 (Advance Payment Only). Supported by our 24-month DSLink replacement warranty and roaming plans.'
-      : 'FREE Delivery & COD across Bangladesh (Steadfast / Pathao), plus Worldwide Express Shipping for ৳2,500 via DHL Express / FedEx (Prepaid Only) across Asia, Europe, Americas, Middle East & Oceania.';
+  const heading = countryCodeProp
+    ? carrierAvailable
+      ? `Starlink ${countryConfig.name} — DHL / FedEx`
+      : `Starlink ${countryConfig.name} — Delivery Inquiry`
+    : regionMode === 'bangladesh'
+    ? 'Starlink Bangladesh — Free Delivery'
+    : regionMode === 'myanmar'
+    ? 'Starlink Myanmar — DHL / FedEx'
+    : 'Worldwide Delivery';
+
+  const subtitle = countryCodeProp
+    ? carrierAvailable
+      ? `৳2,500 DHL Express & FedEx (${countryConfig.estimatedDays}) · Prepaid only.`
+      : `Carrier inquiry required for ${countryConfig.name} · Submit delivery inquiry.`
+    : regionMode === 'bangladesh'
+    ? '৳0 shipping across all 64 districts · COD eligible.'
+    : regionMode === 'myanmar'
+    ? '৳2,500 DHL Express & FedEx · Prepaid only.'
+    : 'Bangladesh ৳0 (COD) · Worldwide ৳2,500 (DHL / FedEx).';
 
   const quickOrderProducts = [
     {
@@ -191,10 +218,12 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
   ];
 
   return (
-    <div className="min-h-[100dvh] bg-black text-neutral-200 font-sans flex flex-col">
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col overflow-x-clip">
       <SiteHeader
         sectionLabel={
-          regionMode === 'bangladesh'
+          countryCodeProp
+            ? `Starlink ${countryConfig.name}`
+            : regionMode === 'bangladesh'
             ? 'Starlink Bangladesh'
             : regionMode === 'myanmar'
             ? 'Starlink Myanmar'
@@ -204,19 +233,19 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
         onBackToMainSite={onBackToMainSite}
       />
 
-      <main className="flex-1 w-full max-w-[1150px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-10">
+      <main id="main-content" className="flex-1 w-full max-w-[1150px] mx-auto px-3 sm:px-6 py-5 sm:py-10 space-y-6 sm:space-y-10 min-w-0">
         {/* Full-Frame Uncropped /worldwide-delivery Hero Banner */}
-        <div className="space-y-5 border-b border-white/15 pb-7">
+        <div className="border-b border-slate-800 pb-6">
           <FullFrameArtworkHero
             testId="worldwide-delivery-hero-section"
             imgSrc={WORLDWIDE_DELIVERY_HERO_JPG}
             webpSrcSet={WORLDWIDE_DELIVERY_HERO_WEBP_SRCSET}
             sizes="(max-width: 1150px) 100vw, 1150px"
-            alt="DEVSPARK LINK (DSLink) Worldwide Starlink Kit Delivery — Bangladesh FREE Delivery & Global DHL / FedEx Express Shipping"
+            alt="DEVSPARK LINK (DSLink) Worldwide Starlink Kit Delivery"
             width={1774}
             height={887}
             layoutMode="integrated-dock"
-            eyebrow="DEVSPARK LINK (DSLINK) · BANGLADESH & WORLDWIDE LOGISTICS"
+            eyebrow="BD ৳0 (COD) · WORLDWIDE ৳2,500"
             heading={heading}
             description={subtitle}
             actions={
@@ -226,11 +255,12 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                   onClick={(e) => handleNavClick(e, '/kits')}
                   className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs sm:text-sm font-bold transition-colors"
                 >
-                  <span>View Starlink Kits</span>
+                  <span>Shop Kits</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
                 <a
                   href="#delivery-inquiry"
+                  onClick={() => setShowInquiry(true)}
                   className="min-h-[44px] inline-flex items-center justify-center px-4 py-2.5 rounded-lg border border-white/25 hover:bg-white/10 text-xs sm:text-sm font-semibold text-white transition-colors"
                 >
                   Delivery Inquiry
@@ -238,65 +268,16 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
               </div>
             }
           />
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-            <div className="rounded-[4px] border border-white/20 bg-[#0b0b0e] p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono uppercase text-neutral-400">
-                  Bangladesh (Domestic)
-                </span>
-                <span className="text-sm font-mono font-bold text-emerald-300">৳0 — FREE</span>
-              </div>
-              <div className="text-sm font-bold text-white">
-                FREE Delivery Across Bangladesh | Cash on Delivery Available
-              </div>
-              <p className="text-xs text-neutral-400">
-                Inspection prior to payment where carrier terms allow.
-              </p>
-              <BrandLogoStrip
-                brands={['steadfast', 'pathao']}
-                genericMethods={[{ id: 'cod', label: 'COD Available' }]}
-                size="xs"
-                surface="dark"
-                showLabels
-                ariaLabel="Bangladesh Delivery Partners"
-              />
-            </div>
-            <div className="rounded-[4px] border border-white/20 bg-[#0b0b0e] p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono uppercase text-neutral-400">
-                  International Worldwide
-                </span>
-                <span className="text-sm font-mono font-bold text-white tabular-nums">
-                  {formatPrice(2500)}
-                </span>
-              </div>
-              <div className="text-sm font-bold text-white">
-                Worldwide Delivery — Shipping ৳2,500
-              </div>
-              <p className="text-xs text-neutral-400">
-                Advance Payment Only (COD Not Available). Offered only where destination, carrier,
-                product &amp; laws permit.
-              </p>
-              <BrandLogoStrip
-                brands={['dhl', 'fedex', 'visa', 'mastercard']}
-                size="xs"
-                surface="dark"
-                showLabels
-                ariaLabel="International Delivery and Payment Partners"
-              />
-            </div>
-          </div>
         </div>
 
         {/* Interactive Shipping Checker */}
-        <section className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 sm:p-6 space-y-4">
+        <section className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
               <Truck className="w-5 h-5" />
               <span>Check Shipping Fee, Courier &amp; COD by Destination Country</span>
             </h2>
-            <span className="text-[11px] font-mono text-neutral-400">
+            <span className="text-[11px] font-mono text-slate-400">
               Calculated strictly from shipping country (never IP)
             </span>
           </div>
@@ -304,7 +285,7 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
           <div className="max-w-md">
             <label
               htmlFor="delivery-country-checker"
-              className="block text-xs text-neutral-300 mb-1.5"
+              className="block text-xs text-slate-300 mb-1.5"
             >
               Select Delivery Country
             </label>
@@ -312,7 +293,7 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
               id="delivery-country-checker"
               value={countryCode}
               onChange={(e) => setCountryCode(e.target.value)}
-              className="w-full bg-black border border-white/20 focus:border-white rounded-[4px] px-3.5 py-2.5 text-sm text-white outline-none"
+              className="w-full bg-[#04070c] border border-slate-700 focus:border-white rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
             >
               {SHIPPING_COUNTRIES.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -326,7 +307,7 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs">
-            <div className="rounded-[4px] border border-white/10 bg-black p-3">
+            <div className="rounded-xl border border-slate-800/70 bg-[#04070c] p-3">
               <div className="text-neutral-500">Shipping Fee</div>
               <div className="text-white font-mono font-bold text-sm mt-0.5 tabular-nums">
                 {shippingFeeBdt === 0
@@ -334,23 +315,46 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                   : formatPrice(shippingFeeBdt, { showBdtReference: true })}
               </div>
             </div>
-            <div className="rounded-[4px] border border-white/10 bg-black p-3">
+            <div className="rounded-xl border border-slate-800/70 bg-[#04070c] p-3">
               <div className="text-neutral-500">Cash on Delivery</div>
               <div className="text-white font-semibold mt-0.5">
                 {codAvailable ? 'Available' : 'Not Available (Prepaid)'}
               </div>
             </div>
-            <div className="rounded-[4px] border border-white/10 bg-black p-3">
+            <div className="rounded-xl border border-slate-800/70 bg-[#04070c] p-3">
               <div className="text-neutral-500">Carriers</div>
               <div className="text-white font-semibold mt-0.5">
                 {carrierAvailable ? countryConfig.carriers.join(' / ') : 'Inquiry Required'}
               </div>
             </div>
-            <div className="rounded-[4px] border border-white/10 bg-black p-3">
+            <div className="rounded-xl border border-slate-800/70 bg-[#04070c] p-3">
               <div className="text-neutral-500">Est. Transit</div>
               <div className="text-white font-semibold mt-0.5">{countryConfig.estimatedDays}</div>
             </div>
           </div>
+
+          <nav
+            aria-label="International Starlink destinations"
+            className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80"
+          >
+            {INTERNATIONAL_LANDING_LINKS.map((item) => {
+              const active = countryCode === item.code;
+              return (
+                <a
+                  key={item.code}
+                  href={item.path}
+                  onClick={(e) => handleNavClick(e, item.path)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-cyan-400 text-[#04131a] font-bold'
+                      : 'border border-slate-800 bg-[#04070c] text-slate-300 hover:border-cyan-400/60 hover:text-cyan-200'
+                  }`}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
+          </nav>
         </section>
 
         {/* Quick Order Kits */}
@@ -363,7 +367,7 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
               <div
                 key={item.id}
                 data-testid={`worldwide-quick-card-${item.id}`}
-                className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 flex flex-col justify-between space-y-4"
+                className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 flex flex-col justify-between space-y-4"
               >
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-mono uppercase text-cyan-300">{item.tag}</div>
@@ -379,11 +383,6 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                   <div className="text-2xl font-mono font-bold text-white tabular-nums">
                     {formatBdt(item.price)}
                   </div>
-                  <p className="text-[11px] text-neutral-400">
-                    {item.category === 'rental'
-                      ? 'Available in Bangladesh · Choose Residential Lite or Residential in rental flow.'
-                      : 'Service plan optional · recurring monthly fees billed separately.'}
-                  </p>
                 </div>
                 <div className="space-y-2">
                   {item.category === 'rental' ? (
@@ -391,16 +390,16 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                       <a
                         href="/rental"
                         onClick={(e) => handleNavClick(e, '/rental')}
-                        className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded-[4px] bg-white hover:bg-neutral-200 text-black text-xs font-bold"
+                        className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs font-bold"
                       >
                         Rent Now
                       </a>
                       <a
                         href="/rental"
                         onClick={(e) => handleNavClick(e, '/rental')}
-                        className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded-[4px] border border-white/25 hover:bg-white/10 text-white text-xs font-semibold"
+                        className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded-xl border border-slate-700 hover:border-cyan-400/60 text-white text-xs font-semibold"
                       >
-                        View Details
+                        Details
                       </a>
                     </div>
                   ) : (
@@ -409,10 +408,10 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                         <button
                           type="button"
                           onClick={() => quickAdd(item.id, item.name, item.category, item.price)}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[4px] border border-white/25 hover:bg-white/10 text-white text-xs font-semibold cursor-pointer"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-700 hover:border-cyan-400/60 text-white text-xs font-semibold cursor-pointer"
                         >
                           <ShoppingBag className="w-3.5 h-3.5" />
-                          <span>{addedKey === item.id ? 'Added' : 'Add to Cart'}</span>
+                          <span>{addedKey === item.id ? 'Added' : 'Add'}</span>
                         </button>
                         <a
                           href={item.ctaPath}
@@ -420,7 +419,7 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                             quickAdd(item.id, item.name, item.category, item.price);
                             handleNavClick(e, item.ctaPath);
                           }}
-                          className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded-[4px] bg-white hover:bg-neutral-200 text-black text-xs font-bold"
+                          className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs font-bold"
                         >
                           Buy Now
                         </a>
@@ -428,9 +427,9 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                       <a
                         href={item.detailPath}
                         onClick={(e) => handleNavClick(e, item.detailPath)}
-                        className="w-full inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-[4px] border border-white/15 hover:border-white/35 text-neutral-300 text-xs"
+                        className="w-full inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl border border-slate-800 hover:border-cyan-400/50 text-slate-300 text-xs"
                       >
-                        <span>View Details</span>
+                        <span>Details</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </a>
                     </>
@@ -441,120 +440,133 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
           </div>
         </section>
 
-        {/* Country-Based Shipping Table */}
-        <section className="space-y-3">
-          <h2 className="text-lg font-bold text-white flex items-center gap-2">
-            <Globe className="w-5 h-5" />
-            <span>Country-Based Shipping &amp; COD Matrix</span>
-          </h2>
-          <div className="overflow-x-auto rounded-[4px] border border-white/15">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#111114] text-neutral-300 border-b border-white/15">
-                <tr>
-                  <th className="py-3 px-4 font-semibold">Country</th>
-                  <th className="py-3 px-4 font-semibold">Shipping Fee</th>
-                  <th className="py-3 px-4 font-semibold">COD</th>
-                  <th className="py-3 px-4 font-semibold">Carriers</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/10 bg-[#0b0b0e]">
-                {SHIPPING_COUNTRIES.slice(0, 22).map((c) => (
-                  <tr key={c.code} className="hover:bg-white/[0.03]">
-                    <td className="py-2.5 px-4 text-white font-medium">
-                      {c.name} <span className="text-neutral-500 font-mono">({c.code})</span>
-                    </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-neutral-200">
-                      {c.code === 'BD' ? (
-                        <span className="text-emerald-300 font-bold">FREE (৳0)</span>
-                      ) : c.carrierAvailable ? (
-                        formatPrice(c.shippingFeeBdt)
-                      ) : (
-                        <span className="text-amber-300">Delivery Inquiry</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-4">
-                      {c.codAvailable ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> YES
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-neutral-400">
-                          <XCircle className="w-3.5 h-3.5" /> NO (Prepaid)
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-4 text-neutral-300">
-                      {c.carrierAvailable ? c.carriers.join(', ') : 'Carrier Inquiry Required'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-[11px] text-neutral-400 leading-relaxed flex items-start gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            <span>
-              International hardware delivery availability does not guarantee official Starlink
-              activation or roaming support in every country. Local regulations, customs clearance,
-              and official Starlink terms always apply.
+        {/* Country-Based Shipping Table (Collapsible) */}
+        <details className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 space-y-3">
+          <summary className="cursor-pointer font-bold text-white text-sm select-none flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2">
+              <Globe className="w-4 h-4 text-cyan-400" />
+              <span>Country Shipping &amp; COD Matrix ({SHIPPING_COUNTRIES.slice(0, 22).length} Destinations)</span>
             </span>
-          </p>
-        </section>
-
-        {/* Delivery Inquiry Form */}
-        <section
-          id="delivery-inquiry"
-          className="rounded-[4px] border border-white/15 bg-[#0b0b0e] p-5 sm:p-6 space-y-4"
-        >
-          <div className="space-y-1">
-            <h2 className="text-base sm:text-lg font-bold text-white">
-              International Delivery Inquiry Form
-            </h2>
-            <p className="text-xs text-neutral-400">
-              Need delivery to a destination where standard DHL Express / FedEx checkout is
-              unavailable, or require customs/bulk shipping coordination? Submit your inquiry below.
+            <span className="text-[11px] font-mono text-cyan-300">View Table</span>
+          </summary>
+          <div className="pt-3 border-t border-slate-800 space-y-3">
+            <div className="flex flex-wrap gap-3">
+              <BrandLogoStrip
+                brands={['steadfast', 'pathao', 'dhl', 'fedex']}
+                genericMethods={[{ id: 'cod', label: 'BD COD' }]}
+                size="xs"
+                surface="dark"
+                showLabels
+                ariaLabel="Supported Delivery Couriers"
+              />
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#04070c] text-slate-300 border-b border-slate-800">
+                  <tr>
+                    <th className="py-2.5 px-4 font-semibold">Country</th>
+                    <th className="py-2.5 px-4 font-semibold">Shipping</th>
+                    <th className="py-2.5 px-4 font-semibold">COD</th>
+                    <th className="py-2.5 px-4 font-semibold">Carriers</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10 bg-[#04070c]/40">
+                  {SHIPPING_COUNTRIES.slice(0, 22).map((c) => (
+                    <tr key={c.code} className="hover:bg-white/[0.03]">
+                      <td className="py-2.5 px-4 text-white font-medium">
+                        {c.name} <span className="text-neutral-500 font-mono">({c.code})</span>
+                      </td>
+                      <td className="py-2.5 px-4 font-mono tabular-nums text-slate-200">
+                        {c.code === 'BD' ? (
+                          <span className="text-emerald-300 font-bold">FREE (৳0)</span>
+                        ) : c.carrierAvailable ? (
+                          formatPrice(c.shippingFeeBdt)
+                        ) : (
+                          <span className="text-amber-300">Inquiry</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-4">
+                        {c.codAvailable ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> YES
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-slate-400">
+                            <XCircle className="w-3.5 h-3.5" /> Prepaid
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-4 text-slate-300">
+                        {c.carrierAvailable ? c.carriers.join(', ') : 'Inquiry Required'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[11px] text-slate-400 flex items-start gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>
+                Hardware shipping does not guarantee official Starlink activation in unsupported countries; local regulations apply.
+              </span>
             </p>
           </div>
+        </details>
+
+        {/* Delivery Inquiry Form (Collapsible) */}
+        <details
+          id="delivery-inquiry"
+          open={showInquiry}
+          onToggle={(e) => setShowInquiry((e.target as HTMLDetailsElement).open)}
+          className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-5 space-y-4"
+        >
+          <summary className="cursor-pointer font-bold text-white text-sm select-none flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2">
+              <Send className="w-4 h-4 text-cyan-400" />
+              <span>International Delivery Inquiry Form</span>
+            </span>
+            <span className="text-[11px] font-mono text-cyan-300">Open Form</span>
+          </summary>
 
           <form
             onSubmit={handleInquirySubmit}
-            className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs"
+            className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-3 border-t border-slate-800"
           >
             <label className="space-y-1.5">
-              <span className="text-neutral-300 block">Full Name *</span>
+              <span className="text-slate-300 block">Full Name *</span>
               <input
                 type="text"
                 required
                 value={inqName}
                 onChange={(e) => setInqName(e.target.value)}
-                className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none"
+                className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none"
               />
             </label>
             <label className="space-y-1.5">
-              <span className="text-neutral-300 block">Phone / WhatsApp *</span>
+              <span className="text-slate-300 block">Phone / WhatsApp *</span>
               <input
                 type="tel"
                 required
                 value={inqPhone}
                 onChange={(e) => setInqPhone(e.target.value)}
-                className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white font-mono text-sm outline-none"
+                className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white font-mono text-sm outline-none"
               />
             </label>
             <label className="space-y-1.5">
-              <span className="text-neutral-300 block">Email Address</span>
+              <span className="text-slate-300 block">Email Address</span>
               <input
                 type="email"
                 value={inqEmail}
                 onChange={(e) => setInqEmail(e.target.value)}
-                className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none"
+                className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none"
               />
             </label>
             <label className="space-y-1.5">
-              <span className="text-neutral-300 block">Destination Country *</span>
+              <span className="text-slate-300 block">Destination Country *</span>
               <select
                 value={inqCountry}
                 onChange={(e) => setInqCountry(e.target.value)}
-                className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none"
+                className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none"
               >
                 {SHIPPING_COUNTRIES.map((c) => (
                   <option key={c.code} value={c.code}>
@@ -564,20 +576,20 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
               </select>
             </label>
             <label className="space-y-1.5">
-              <span className="text-neutral-300 block">City / Postal Code</span>
+              <span className="text-slate-300 block">City / Postal Code</span>
               <input
                 type="text"
                 value={inqCity}
                 onChange={(e) => setInqCity(e.target.value)}
-                className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none"
+                className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none"
               />
             </label>
             <label className="space-y-1.5">
-              <span className="text-neutral-300 block">Requested Hardware</span>
+              <span className="text-slate-300 block">Requested Hardware</span>
               <select
                 value={inqProduct}
                 onChange={(e) => setInqProduct(e.target.value)}
-                className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none"
+                className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none"
               >
                 <option value="starlink-mini-kit">
                   Starlink Mini Global — Global Roaming (৳21,500)
@@ -592,22 +604,22 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
               </select>
             </label>
             <label className="space-y-1.5 sm:col-span-2">
-              <span className="text-neutral-300 block">Shipping / Customs Notes</span>
+              <span className="text-slate-300 block">Shipping / Customs Notes</span>
               <textarea
                 rows={2}
                 value={inqNotes}
                 onChange={(e) => setInqNotes(e.target.value)}
-                className="w-full bg-black border border-white/20 rounded-[4px] px-3 py-2.5 text-white text-sm outline-none"
+                className="w-full bg-[#04070c] border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm outline-none"
               />
             </label>
 
             {inqError && (
-              <div className="sm:col-span-2 rounded-[4px] border border-red-500/40 bg-red-950/30 p-3 text-red-200">
+              <div className="sm:col-span-2 rounded-xl border border-red-500/40 bg-red-950/30 p-3 text-red-200">
                 {inqError}
               </div>
             )}
             {inqResult && (
-              <div className="sm:col-span-2 rounded-[4px] border border-emerald-500/40 bg-emerald-950/20 p-3 text-emerald-200">
+              <div className="sm:col-span-2 rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-3 text-emerald-200">
                 Delivery Inquiry <strong>#{inqResult}</strong> submitted. Our international
                 logistics desk will review carrier eligibility and contact you.
               </div>
@@ -617,14 +629,14 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
               <button
                 type="submit"
                 disabled={inqSubmitting}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[4px] bg-white hover:bg-neutral-200 text-black font-bold text-xs cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs cursor-pointer disabled:opacity-60"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>{inqSubmitting ? 'Submitting...' : 'Submit Delivery Inquiry'}</span>
               </button>
             </div>
           </form>
-        </section>
+        </details>
       </main>
 
       <Footer />

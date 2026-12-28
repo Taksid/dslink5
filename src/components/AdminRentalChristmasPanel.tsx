@@ -215,14 +215,14 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
             <span>Rental Kits & Christmas Special Offer 2026</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Rental advance: ৳7,000 (৳4,200 activation + ৳2,800 shipping, no COD). Christmas 2026: Free Standard 4X kit with 3-month advance on Residential Lite / Residential.
+            ৳7,000 Rental Advance (No COD) · Christmas 2026: ৳0 Standard 4X on Residential/Lite
           </p>
         </div>
         <button
           type="button"
           onClick={fetchOverview}
           disabled={loading}
-          className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-white/20 bg-white/5 hover:bg-white/10 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+          className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 bg-white/5 hover:bg-white/10 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           <span>Refresh</span>
@@ -239,7 +239,7 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
             { label: 'Active Commitments', value: summary.activeCommitmentsCount, sub: '3-month tracking' },
             { label: 'Cancellations / Refunds', value: `${summary.pendingCancellationsCount} / ${summary.pendingRefundsCount}`, sub: 'Pending review' },
           ].map((stat) => (
-            <div key={stat.label} className="rounded-xl border border-white/15 bg-[#0b0f17] p-4">
+            <div key={stat.label} className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4">
               <div className="text-[11px] text-slate-400 uppercase tracking-wider">{stat.label}</div>
               <div className="text-2xl font-bold font-mono tabular-nums text-white mt-1">
                 {stat.value}
@@ -265,7 +265,7 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
       )}
 
       {/* Sub-navigation + Search */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/70 pb-3">
         <div className="flex flex-wrap gap-1.5">
           {(
             [
@@ -284,7 +284,7 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
               onClick={() => setSubTab(t.id)}
               className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                 subTab === t.id
-                  ? 'bg-[#e6c982] text-[#09100e]'
+                  ? 'bg-cyan-400 text-[#04131a] font-bold'
                   : 'bg-white/5 text-slate-300 hover:bg-white/10'
               }`}
             >
@@ -307,9 +307,9 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
 
       {/* ================= CHRISTMAS OFFERS & ALLOCATION ================= */}
       {subTab === 'christmas' && (
-        <div className="rounded-xl border border-white/15 bg-[#0b0f17] overflow-x-auto">
+        <div className="rounded-xl border border-slate-800 bg-[#0b0f17] overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[920px]">
-            <thead className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+            <thead className="border-b border-slate-800/70 text-slate-400 uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="p-3.5">Claim / Order</th>
                 <th className="p-3.5">Customer</th>
@@ -482,9 +482,9 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
 
       {/* ================= RENTAL KIT ORDERS ================= */}
       {subTab === 'rental' && (
-        <div className="rounded-xl border border-white/15 bg-[#0b0f17] overflow-x-auto">
+        <div className="rounded-xl border border-slate-800 bg-[#0b0f17] overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[820px]">
-            <thead className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+            <thead className="border-b border-slate-800/70 text-slate-400 uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="p-3.5">Order ID</th>
                 <th className="p-3.5">Customer</th>
@@ -610,7 +610,7 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
       {/* ================= KIT SERIAL INVENTORY ================= */}
       {subTab === 'inventory' && (
         <div className="space-y-4">
-          <form onSubmit={handleAddInventory} className="rounded-xl border border-white/15 bg-[#0b0f17] p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <form onSubmit={handleAddInventory} className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
             <div className="sm:col-span-3">
               <label className="block text-[11px] text-slate-400 mb-1">Serial Number *</label>
               <input
@@ -664,9 +664,9 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
             </div>
           </form>
 
-          <div className="rounded-xl border border-white/15 bg-[#0b0f17] overflow-x-auto">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] overflow-x-auto">
             <table className="w-full text-left text-xs min-w-[680px]">
-              <thead className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+              <thead className="border-b border-slate-800/70 text-slate-400 uppercase tracking-wider text-[11px]">
                 <tr>
                   <th className="p-3.5">Serial</th>
                   <th className="p-3.5">Model / Pool</th>
@@ -708,9 +708,9 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
 
       {/* ================= 3-MONTH COMMITMENTS ================= */}
       {subTab === 'commitments' && (
-        <div className="rounded-xl border border-white/15 bg-[#0b0f17] overflow-x-auto">
+        <div className="rounded-xl border border-slate-800 bg-[#0b0f17] overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[760px]">
-            <thead className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+            <thead className="border-b border-slate-800/70 text-slate-400 uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="p-3.5">Order / Type</th>
                 <th className="p-3.5">Customer</th>
@@ -758,9 +758,9 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
 
       {/* ================= CANCELLATION REQUESTS ================= */}
       {subTab === 'cancellations' && (
-        <div className="rounded-xl border border-white/15 bg-[#0b0f17] overflow-x-auto">
+        <div className="rounded-xl border border-slate-800 bg-[#0b0f17] overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[760px]">
-            <thead className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+            <thead className="border-b border-slate-800/70 text-slate-400 uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="p-3.5">Order / Type</th>
                 <th className="p-3.5">Customer & Reason</th>
@@ -842,7 +842,7 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
       {/* ================= REFUNDS ================= */}
       {subTab === 'refunds' && (
         <div className="space-y-4">
-          <form onSubmit={handleCreateRefund} className="rounded-xl border border-white/15 bg-[#0b0f17] p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <form onSubmit={handleCreateRefund} className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
             <div className="sm:col-span-3">
               <label className="block text-[11px] text-slate-400 mb-1">Order ID *</label>
               <input
@@ -895,9 +895,9 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
             </div>
           </form>
 
-          <div className="rounded-xl border border-white/15 bg-[#0b0f17] overflow-x-auto">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] overflow-x-auto">
             <table className="w-full text-left text-xs min-w-[740px]">
-              <thead className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+              <thead className="border-b border-slate-800/70 text-slate-400 uppercase tracking-wider text-[11px]">
                 <tr>
                   <th className="p-3.5">Refund / Order</th>
                   <th className="p-3.5">Customer</th>
@@ -974,9 +974,9 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
 
       {/* ================= AUDIT LOGS ================= */}
       {subTab === 'audit' && (
-        <div className="rounded-xl border border-white/15 bg-[#0b0f17] overflow-x-auto">
+        <div className="rounded-xl border border-slate-800 bg-[#0b0f17] overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[680px]">
-            <thead className="border-b border-white/10 text-slate-400 uppercase tracking-wider text-[11px]">
+            <thead className="border-b border-slate-800/70 text-slate-400 uppercase tracking-wider text-[11px]">
               <tr>
                 <th className="p-3.5">Timestamp</th>
                 <th className="p-3.5">Action</th>

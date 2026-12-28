@@ -33,7 +33,7 @@ export const CompactShippingNotice: React.FC<CompactShippingNoticeProps> = ({
     return (
       <div
         role="status"
-        className={`mt-2 rounded-[4px] border border-amber-500/35 bg-amber-950/20 px-3 py-2 text-xs text-amber-200 leading-relaxed break-words ${className}`}
+        className={`mt-2 rounded-xl border border-amber-500/35 bg-amber-950/20 px-3 py-2 text-xs text-amber-200 leading-relaxed break-words ${className}`}
       >
         <div className="flex items-start gap-2">
           <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
@@ -65,10 +65,10 @@ export const CompactShippingNotice: React.FC<CompactShippingNoticeProps> = ({
     <div
       role="status"
       data-testid="compact-shipping-notice"
-      className={`mt-2 rounded-[4px] border border-white/15 bg-[#111114] px-3 py-2 text-xs text-neutral-200 leading-relaxed break-words ${className}`}
+      className={`mt-2 rounded-xl border border-slate-800 bg-[#111114] px-3 py-2 text-xs text-slate-200 leading-relaxed break-words ${className}`}
     >
       <div className="flex items-start gap-2">
-        <Truck className="w-3.5 h-3.5 text-neutral-300 shrink-0 mt-0.5" aria-hidden="true" />
+        <Truck className="w-3.5 h-3.5 text-slate-300 shrink-0 mt-0.5" aria-hidden="true" />
         <div className="min-w-0 space-y-1.5">
           <span className="font-medium text-white block">
             {isRental && notice.mode === 'bangladesh'
@@ -90,7 +90,7 @@ export const CompactShippingNotice: React.FC<CompactShippingNoticeProps> = ({
             ariaLabel={notice.mode === 'bangladesh' ? 'Bangladesh Couriers' : 'International Couriers'}
           />
           {notice.mode === 'international' && (
-            <span className="block text-[11px] text-neutral-400">
+            <span className="block text-[11px] text-slate-400">
               Subject to carrier, customs, local laws &amp; Starlink regional eligibility.
             </span>
           )}

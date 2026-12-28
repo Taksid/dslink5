@@ -1,6 +1,11 @@
 import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { StorefrontHomePage } from './pages/StorefrontHomePage';
-import { DSLinkAIChatWidget } from './components/DSLinkAIChatWidget';
+const DSLinkAIChatWidget = lazy(() =>
+  import('./components/DSLinkAIChatWidget').then((m) => ({ default: m.DSLinkAIChatWidget }))
+);
+const CustomerAccountPage = lazy(() =>
+  import('./pages/CustomerAccountPage').then((m) => ({ default: m.CustomerAccountPage }))
+);
 import {
   buildCountryRetailerPath,
   getRetailerLanguageMeta,
@@ -12,8 +17,6 @@ import { Preloader3D } from './components/Preloader3D';
 import { SiteHeader } from './components/SiteHeader';
 import { Footer } from './components/Footer';
 import { MobileBottomNav } from './components/MobileBottomNav';
-import { ViewModeBar } from './components/ViewModeBar';
-import { useViewMode } from './lib/viewMode';
 import { useIpGeolocationLanguage } from './hooks/useIpGeolocationLanguage';
 import {
   GSC_VERIFICATION_CODE,
@@ -21,7 +24,7 @@ import {
   OFFICIAL_HEADER_LOGO_URL,
   SupportedDomain,
   resolveDomainFromRequest,
-} from './lib/domainConfig';
+} from './lib/domainShared';
 import { getLocalizedRouteSeo } from './lib/multilingualSeo';
 import { buildLocalePath, isKnownSiteRoute, parseLocalePath } from './lib/localeRouting';
 import { isAdminGlobalPathname } from './lib/adminAccessMode';
@@ -146,63 +149,25 @@ function RouteLoadingFallback() {
  */
 function BrandingFixer() {
   useEffect(() => {
-    let isMutating = false;
-
-    const fixBranding = () => {
-      if (isMutating) return;
-      isMutating = true;
-      try {
-        // 0. Preserve PNG/ICO favicons defined in index.html; only repair legacy broken favicon paths
-        const iconLinks = document.querySelectorAll('link[rel*="icon"]');
-        iconLinks.forEach((link) => {
-          const href = link.getAttribute('href') || '';
-          if (href.includes('wvr3yrds') || href.includes('favicon-devspark')) {
-            link.setAttribute('href', OFFICIAL_FAVICON_LOGO_URL);
-            link.setAttribute('type', 'image/png');
-          }
-        });
-
-        // 1. Replace any legacy WhatsApp/old favicon URLs in images dynamically without overwriting wordmark logos
-        const images = document.querySelectorAll('img');
-        images.forEach((img) => {
-          const currentSrc = img.getAttribute('src') || '';
-          const lowerSrc = currentSrc.toLowerCase();
-
-          if (lowerSrc.includes('wvr3yrds')) {
-            img.src = OFFICIAL_HEADER_LOGO_URL;
-            img.alt = 'DEVSPARK LINK — DSLINK | DEV SPARK SOFT LIMITED';
-            img.removeAttribute('srcset');
-          }
-        });
-
-        // 2. Ensure Mobile & Standalone PWA vertical touch scrolling is never locked (without masking overflow)
-        if (document.documentElement) {
-          document.documentElement.style.overflowY = 'auto';
-          document.documentElement.style.height = 'auto';
-          document.documentElement.style.touchAction = 'pan-y pinch-zoom';
-        }
-        if (document.body) {
-          document.body.style.overflowY = 'visible';
-          document.body.style.height = 'auto';
-          document.body.style.position = 'relative';
-          document.body.style.touchAction = 'pan-y pinch-zoom';
-        }
-      } finally {
-        isMutating = false;
+    // One-time lightweight check on mount (no expensive subtree MutationObserver)
+    const iconLinks = document.querySelectorAll('link[rel*="icon"]');
+    iconLinks.forEach((link) => {
+      const href = link.getAttribute('href') || '';
+      if (href.includes('wvr3yrds') || href.includes('favicon-devspark')) {
+        link.setAttribute('href', OFFICIAL_FAVICON_LOGO_URL);
+        link.setAttribute('type', 'image/png');
       }
-    };
-
-    fixBranding();
-
-    const observer = new MutationObserver(fixBranding);
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['src', 'alt'],
     });
 
-    return () => observer.disconnect();
+    const images = document.querySelectorAll('img');
+    images.forEach((img) => {
+      const lowerSrc = (img.getAttribute('src') || '').toLowerCase();
+      if (lowerSrc.includes('wvr3yrds')) {
+        img.src = OFFICIAL_HEADER_LOGO_URL;
+        img.alt = 'DEVSPARK LINK — DSLINK | DEV SPARK SOFT LIMITED';
+        img.removeAttribute('srcset');
+      }
+    });
   }, []);
 
   return null;
@@ -210,18 +175,13 @@ function BrandingFixer() {
 
 export default function App() {
   const { language } = useIpGeolocationLanguage();
-  const { mode: viewMode, isForcedMobileOnDesktop } = useViewMode();
   const [currentPath, setCurrentPath] = useState(
     typeof window !== 'undefined' ? window.location.pathname : '/'
   );
   const [, setCurrentSearch] = useState(
     typeof window !== 'undefined' ? window.location.search : ''
   );
-  const [isPreloadingPage, setIsPreloadingPage] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const p = window.location.pathname || '/';
-    return !/^\/(pay|invoice)(\/|$)/i.test(p);
-  });
+  const [, setIsPreloadingPage] = useState<boolean>(false);
 
   const retailerPublicRoute = parsePublicRetailerRoute(currentPath);
   const parsedRoute = parseLocalePath(currentPath);
@@ -274,15 +234,7 @@ export default function App() {
         ? targetUrl.slice(queryPartIndex, hashPartIndex >= 0 && hashPartIndex > queryPartIndex ? hashPartIndex : undefined)
         : '';
 
-    if (
-      cleanPathname !== currentPath &&
-      !/^\/(pay|invoice)(\/|$)/i.test(cleanPathname)
-    ) {
-      if (typeof document !== 'undefined') {
-        document.documentElement.classList.add('ds-preloading');
-      }
-      setIsPreloadingPage(true);
-    }
+    // Non-blocking route switch for instant mobile/PWA navigation
 
     window.history.pushState({}, '', targetUrl);
     setCurrentPath(cleanPathname);
@@ -318,10 +270,6 @@ export default function App() {
         const pathChanged = path !== lastPath;
         lastPath = path;
         lastSearch = search;
-        if (pathChanged && !/^\/(pay|invoice)(\/|$)/i.test(path)) {
-          document.documentElement.classList.add('ds-preloading');
-          setIsPreloadingPage(true);
-        }
         setCurrentPath(path);
         setCurrentSearch(search);
         if (pathChanged) {
@@ -379,13 +327,6 @@ export default function App() {
           return;
         }
         e.preventDefault();
-        if (
-          url.pathname !== window.location.pathname &&
-          !/^\/(pay|invoice)(\/|$)/i.test(url.pathname)
-        ) {
-          document.documentElement.classList.add('ds-preloading');
-          setIsPreloadingPage(true);
-        }
         window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
         handleLocationChange();
       } catch {
@@ -409,14 +350,11 @@ export default function App() {
       setTimeout(handleLocationChange, 0);
     };
 
-    const interval = setInterval(handleLocationChange, 300);
-
     return () => {
       window.removeEventListener('popstate', handleLocationChange);
       document.removeEventListener('click', handleDocumentLinkClick);
       history.pushState = originalPushState;
       history.replaceState = originalReplaceState;
-      clearInterval(interval);
     };
   }, []);
 
@@ -628,6 +566,18 @@ export default function App() {
     normalizedPath === '/worldwide-delivery' || normalizedPath === '/delivery';
   const isBangladeshRoute = normalizedPath === '/starlink-bangladesh';
   const isMyanmarRoute = normalizedPath === '/starlink-myanmar';
+  const internationalCountryRouteMap: Record<string, string> = {
+    '/starlink-india': 'IN',
+    '/starlink-iran': 'IR',
+    '/starlink-jordan': 'JO',
+    '/starlink-yemen': 'YE',
+    '/starlink-israel': 'IL',
+    '/starlink-russia': 'RU',
+    '/starlink-ukraine': 'UA',
+    '/starlink-uk': 'GB',
+    '/starlink-united-kingdom': 'GB',
+  };
+  const targetedInternationalCountry = internationalCountryRouteMap[normalizedPath] || null;
   const isCartRoute = normalizedPath === '/cart' || normalizedPath === '/checkout';
   const rawPayPath = parsedRoute.basePath.replace(/\/+$/, '');
   const payToken = rawPayPath.toLowerCase().startsWith('/pay/')
@@ -658,6 +608,28 @@ export default function App() {
     normalizedPath === '/corporate-profile' ||
     normalizedPath === '/ds-softbank' ||
     normalizedPath === '/about';
+  const isPrivacyShortcutRoute = normalizedPath === '/privacy';
+  const isTermsShortcutRoute = normalizedPath === '/terms';
+  const isCustomerAccountRoute =
+    normalizedPath === '/account' ||
+    normalizedPath === '/account/' ||
+    normalizedPath === '/profile' ||
+    normalizedPath === '/login' ||
+    normalizedPath === '/register' ||
+    normalizedPath === '/forgot-password';
+  const customerAccountInitialMode: 'login' | 'register' | 'forgot' | 'account' =
+    normalizedPath === '/register'
+      ? 'register'
+      : normalizedPath === '/forgot-password'
+      ? 'forgot'
+      : normalizedPath === '/login'
+      ? 'login'
+      : 'account';
+  const isOrderSuccessRoute =
+    normalizedPath === '/order-success' || normalizedPath.startsWith('/order-success/');
+  const isOffersShortcutRoute = normalizedPath === '/offers';
+  const isPackagesShortcutRoute =
+    normalizedPath === '/packages' || normalizedPath === '/services';
   const subscriberInvoiceId = normalizedPath.startsWith('/invoice/')
     ? parsedRoute.basePath.replace(/\/+$/, '').slice('/invoice/'.length).split('/')[0] || null
     : null;
@@ -780,7 +752,6 @@ export default function App() {
     isKnownSiteRoute(currentPath);
 
   const showMobileBottomNav =
-    viewMode !== 'pc' &&
     !isWifiBillWorkspaceOrPortal &&
     !Boolean(payToken) &&
     !isPayRootRoute &&
@@ -799,32 +770,25 @@ export default function App() {
         onLoadingChange={setIsPreloadingPage}
       />
       <BrandingFixer />
-      <ViewModeBar />
       <OfflineIndicator hasMobileBottomNav={showMobileBottomNav} />
       <div
-        className={`transition-opacity duration-200 ease-out ${
-          isPreloadingPage ? 'opacity-0 pointer-events-none' : 'opacity-100'
-        } ${
-          isForcedMobileOnDesktop
-            ? 'max-w-[430px] mx-auto min-h-[100dvh] border-x border-slate-800/90 shadow-2xl shadow-black/70 bg-[#04070c] relative overflow-x-clip'
-            : ''
-        } ${
+        className={
           showMobileBottomNav
-            ? isForcedMobileOnDesktop
-              ? 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'
-              : 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0'
+            ? 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0'
             : ''
-        }`}
+        }
       >
         {!payToken && !isPayRootRoute && !isAdminGlobalRoute && !isUnifiedSupportRoute && !isAnyWifiBillRoute && (
           <OrderConfirmedPopup onNavigate={navigateTo} />
         )}
         {!payToken && !isPayRootRoute && !subscriberInvoiceId && !isAdminGlobalRoute && !isUnifiedSupportRoute && !isAnyWifiBillRoute && (
-          <DSLinkAIChatWidget
-            mode="widget"
-            onNavigate={navigateTo}
-            hasMobileBottomNav={showMobileBottomNav}
-          />
+          <Suspense fallback={null}>
+            <DSLinkAIChatWidget
+              mode="widget"
+              onNavigate={navigateTo}
+              hasMobileBottomNav={showMobileBottomNav}
+            />
+          </Suspense>
         )}
         <Suspense fallback={<RouteLoadingFallback />}>
         {!isKnownCurrentRoute ? (
@@ -881,10 +845,21 @@ export default function App() {
             initialView={retailerPortalInitialView}
             onNavigate={navigateTo}
           />
-        ) : isLegalCenterRoute ? (
+        ) : isLegalCenterRoute || isTermsShortcutRoute ? (
           <LegalCenterPage
             onNavigate={navigateTo}
             onBackToMainSite={() => navigateTo('/')}
+          />
+        ) : isPrivacyShortcutRoute ? (
+          <LegalPolicyDetailPage
+            slug="privacy-policy"
+            onNavigate={navigateTo}
+            onBackToMainSite={() => navigateTo('/')}
+          />
+        ) : isCustomerAccountRoute ? (
+          <CustomerAccountPage
+            initialMode={customerAccountInitialMode}
+            onNavigate={navigateTo}
           />
         ) : isCompanyProfileRoute ? (
           <CompanyProfilePage
@@ -909,11 +884,17 @@ export default function App() {
           <WorldwideDeliveryPage regionMode="bangladesh" onNavigate={navigateTo} />
         ) : isMyanmarRoute ? (
           <WorldwideDeliveryPage regionMode="myanmar" onNavigate={navigateTo} />
+        ) : targetedInternationalCountry ? (
+          <WorldwideDeliveryPage
+            regionMode="global"
+            countryCodeProp={targetedInternationalCountry}
+            onNavigate={navigateTo}
+          />
         ) : isCartRoute ? (
           <CartCheckoutPage onNavigate={navigateTo} />
         ) : payToken !== null || isPayRootRoute ? (
           <DSLinkPayPage token={payToken || ''} onNavigate={navigateTo} />
-        ) : isKitsCatalogRoute ? (
+        ) : isKitsCatalogRoute || isPackagesShortcutRoute ? (
           <KitsCatalogPage
             onNavigate={navigateTo}
             onBackToMainSite={() => navigateTo('/')}
@@ -939,7 +920,7 @@ export default function App() {
             onNavigate={navigateTo}
             onBackToMainSite={() => navigateTo('/')}
           />
-        ) : isChristmasOfferRoute ? (
+        ) : isChristmasOfferRoute || isOffersShortcutRoute ? (
           <ChristmasOfferPage onNavigate={navigateTo} />
         ) : isPriceSyndicateRoute ? (
           <PriceSyndicateAlertPage
@@ -953,7 +934,7 @@ export default function App() {
           <TopUpStarlinkPage />
         ) : isOrderCanceledRoute ? (
           <OrderCanceledPage onNavigate={navigateTo} />
-        ) : isTrackOrderRoute ? (
+        ) : isTrackOrderRoute || isOrderSuccessRoute ? (
           <TrackOrderPage onNavigate={navigateTo} onBackToMainSite={() => navigateTo('/')} />
         ) : isBillingPolicyRoute ? (
           <BillingPolicyPage />

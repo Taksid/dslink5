@@ -164,7 +164,7 @@ export const HeroWorldwideNote: React.FC<HeroGeoContentProps> = ({ language: pro
   return (
     <p
       data-testid="hero-worldwide-note"
-      className={`text-xs text-neutral-200 max-w-3xl mx-auto leading-relaxed pt-2 relative z-50 ${
+      className={`text-xs text-slate-200 max-w-3xl mx-auto leading-relaxed pt-2 relative z-50 ${
         isBangla ? 'font-bengali' : ''
       }`}
     >
@@ -172,7 +172,7 @@ export const HeroWorldwideNote: React.FC<HeroGeoContentProps> = ({ language: pro
       <a
         href={legalHref}
         onClick={(e) => handleLinkClick(e, legalHref)}
-        className="text-white underline underline-offset-4 hover:text-neutral-200"
+        className="text-white underline underline-offset-4 hover:text-slate-200"
       >
         {copy.legalLabel}
       </a>
@@ -180,7 +180,7 @@ export const HeroWorldwideNote: React.FC<HeroGeoContentProps> = ({ language: pro
       <a
         href={supportHref}
         onClick={(e) => handleLinkClick(e, supportHref)}
-        className="text-white underline underline-offset-4 hover:text-neutral-200"
+        className="text-white underline underline-offset-4 hover:text-slate-200"
       >
         {copy.supportLabel}
       </a>

@@ -105,7 +105,7 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
     <section
       id={id}
       aria-labelledby={`${id}-heading`}
-      className={`py-16 md:py-20 bg-black border-t border-white/10 text-white ${className}`}
+      className={`py-16 md:py-20 bg-[#04070c] border-t border-slate-800/70 text-white ${className}`}
     >
       <FaqJsonLd
         scriptId={`${id}-jsonld`}
@@ -114,9 +114,9 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
       />
       <div className="max-w-5xl mx-auto px-4 md:px-8 space-y-8">
         {/* Editorial Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-800/70 pb-6">
           <div className="space-y-2 max-w-2xl">
-            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-neutral-400">
+            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-slate-400">
               {t3(
                 'রেন্টাল ও ব্যবহার নীতিমালা · সচরাচর জিজ্ঞাসিত প্রশ্ন',
                 'ငှားရမ်းခြင်းနှင့် အသုံးပြုမှု မေးခွန်းများ',
@@ -133,7 +133,7 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
                 '5TB Usage Limit, Registration Address & Subscription Payment FAQ'
               )}
             </h2>
-            <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
               {t3(
                 `Starlink Rental Kit (${formatBdtBn(rentalKitPrice)} এককালীন চার্জ)-এর মাসিক 5 TB সীমা, প্রথম নিবন্ধিত লোকেশন, একবার অ্যাড্রেস পরিবর্তন এবং QR পেমেন্ট ও আলাদা মাসিক সাবস্ক্রিপশন প্রক্রিয়ার সব উত্তর।`,
                 `Starlink Rental Kit (${formatBdt(rentalKitPrice)} One-Time Charge) ၏ 5 TB ကန့်သတ်ချက်၊ မှတ်ပုံတင်လိပ်စာ စည်းကမ်းများနှင့် QR ငွေပေးချေမှုအတွက် အသေးစိတ်အဖြေများ။`,
@@ -145,7 +145,7 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <a
               href="/rental"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[4px] bg-white text-black hover:bg-neutral-200 font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-black hover:bg-neutral-200 font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
             >
               <span>
                 {t3(
@@ -158,7 +158,7 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
             </a>
             <a
               href="/rental-policy"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[4px] border border-white/25 hover:bg-white/10 text-white font-medium text-xs transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-white/25 hover:bg-white/10 text-white font-medium text-xs transition-colors whitespace-nowrap shrink-0"
             >
               <span>{t3('রেন্টাল পলিসি', 'ငှားရမ်းခြင်း မူဝါဒ', 'Full Policy')}</span>
             </a>
@@ -180,7 +180,7 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
           <div
             role="tablist"
             aria-label={t3('FAQ ক্যাটাগরি ফিল্টার', 'FAQ အမျိုးအစား', 'FAQ Category Filter')}
-            className="flex flex-wrap items-center gap-1.5 p-1 bg-[#111113] border border-white/15 rounded-[4px]"
+            className="flex flex-wrap items-center gap-1.5 p-1 bg-[#111113] border border-slate-800 rounded-xl"
           >
             {categories.map((cat) => {
               const active = selectedCategory === cat.id;
@@ -194,7 +194,7 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
                   className={`px-3 py-2 text-xs font-medium rounded-[3px] transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[36px] ${
                     active
                       ? 'bg-white text-black font-semibold'
-                      : 'text-neutral-300 hover:text-white hover:bg-white/5'
+                      : 'text-slate-300 hover:text-white hover:bg-white/5'
                   }`}
                 >
                   {cat.label}
@@ -206,8 +206,8 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
 
         {/* Accordion List */}
         {filteredItems.length === 0 ? (
-          <div className="p-8 rounded-[4px] bg-[#0a0a0a] border border-white/15 text-center space-y-3">
-            <p className="text-sm text-neutral-300">
+          <div className="p-8 rounded-xl bg-[#0a0a0a] border border-slate-800 text-center space-y-3">
+            <p className="text-sm text-slate-300">
               {t3(
                 'আপনার সার্চের সাথে মিল রেখে কোনো প্রশ্ন পাওয়া যায়নি।',
                 'သင့်ရှာဖွေမှုနှင့် ကိုက်ညီသော မေးခွန်း မတွေ့ပါ။',
@@ -220,13 +220,13 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
                 setSelectedCategory('all');
                 setSearchQuery('');
               }}
-              className="px-4 py-2 rounded-[4px] bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors cursor-pointer"
             >
               {t3('সব প্রশ্ন দেখান', 'အားလုံးပြန်ပြပါ', 'Reset Filter')}
             </button>
           </div>
         ) : (
-          <div className="divide-y divide-white/10 border border-white/15 rounded-[4px] bg-[#0a0a0a] overflow-hidden">
+          <div className="divide-y divide-white/10 border border-slate-800 rounded-xl bg-[#0a0a0a] overflow-hidden">
             {filteredItems.map((item, idx) => {
               const { categoryLabel, question, answer } = getLocalizedItem(item);
               const hasSearch = searchQuery.trim().length > 0;
@@ -250,7 +250,7 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
                     className="w-full px-5 sm:px-6 py-4 sm:py-5 text-left flex items-start justify-between gap-4 hover:bg-[#111113] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/80 transition-colors cursor-pointer min-h-[52px]"
                   >
                     <div className="space-y-1.5 min-w-0">
-                      <div className="flex items-center gap-2 text-[11px] font-mono text-neutral-400 uppercase tracking-wider tabular-nums">
+                      <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 uppercase tracking-wider tabular-nums">
                         <span>{numLabel}</span>
                         <span aria-hidden="true">·</span>
                         <span>{categoryLabel}</span>
@@ -262,7 +262,7 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
 
                     <ChevronDown
                       aria-hidden="true"
-                      className={`w-4 h-4 text-neutral-300 shrink-0 mt-1 transition-transform duration-200 ${
+                      className={`w-4 h-4 text-slate-300 shrink-0 mt-1 transition-transform duration-200 ${
                         isOpen ? 'rotate-180 text-white' : ''
                       }`}
                     />
@@ -273,7 +273,7 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
                       id={panelId}
                       role="region"
                       aria-labelledby={btnId}
-                      className="px-5 sm:px-6 pb-5 pt-1 bg-[#111113] border-t border-white/10 text-xs sm:text-sm text-neutral-300 leading-relaxed"
+                      className="px-5 sm:px-6 pb-5 pt-1 bg-[#111113] border-t border-slate-800/70 text-xs sm:text-sm text-slate-300 leading-relaxed"
                     >
                       <p className="pt-2.5 max-w-4xl">{highlightFaqText(answer, searchQuery)}</p>
                     </div>
@@ -285,7 +285,7 @@ export const RentalFaqSection: React.FC<RentalFaqSectionProps> = ({
         )}
 
         {/* Quiet Bottom Help Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 text-xs text-neutral-400">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 text-xs text-slate-400">
           <span>
             {t3(
               'আরও বিস্তারিত জানতে আমাদের সাপোর্ট টিমে সরাসরি যোগাযোগ করুন — ০১৩২৬-৩৭০২১৮',

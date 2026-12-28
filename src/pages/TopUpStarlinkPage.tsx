@@ -165,7 +165,8 @@ export const TopUpStarlinkPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [createdOrder, setCreatedOrder] = useState<CreatedTopUpOrder | null>(null);
-  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
+  const [paymentDetailsOpen, setPaymentDetailsOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
 
   const idempotencyRef = useMemo(
@@ -347,7 +348,7 @@ export const TopUpStarlinkPage: React.FC = () => {
   const activeHeroHeight = tenPercentOfferEnabled ? 941 : 900;
 
   return (
-    <div className="min-h-screen bg-[#06090f] text-slate-100 flex flex-col pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-100 flex flex-col pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-0">
       <SiteHeader sectionLabel={isBangla ? 'Starlink টপ-আপ' : 'Top Up Starlink'} />
 
       <main
@@ -412,47 +413,33 @@ export const TopUpStarlinkPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Below-Hero Section: 3 Informational Notes followed directly by Live Price Summary */}
+        {/* Compact Notes Strip & Live Price Summary */}
         <section
           aria-label={isBangla ? 'টপ-আপ তথ্য ও তাৎক্ষণিক মূল্য হিসাব' : 'Top-Up Notes & Live Price Summary'}
-          className="border-b border-slate-800/80 bg-[#070b13]"
+          className="border-b border-slate-800/80 bg-[#04070c]"
         >
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 sm:py-8 space-y-5">
-            {/* Three Informational Notes directly below the hero image */}
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-4 sm:py-6 space-y-4">
             <div
               data-testid="topup-info-notes"
-              className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm text-slate-200"
+              className="flex flex-wrap items-center gap-2 text-xs text-slate-300"
             >
-              <div className="flex items-start gap-2.5 rounded-xl border border-slate-800/90 bg-[#0b111c] p-3.5">
-                <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  {isBangla
-                    ? 'DSLink বা অন্য যেকোনো জায়গা থেকে কেনা যোগ্য কিটে প্রযোজ্য'
-                    : 'Works with kits bought via DSLink or elsewhere'}
-                </span>
-              </div>
-              <div className="flex items-start gap-2.5 rounded-xl border border-slate-800/90 bg-[#0b111c] p-3.5">
-                <ShieldCheck className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  {isBangla
-                    ? 'Starlink পাসওয়ার্ড কখনোই চাওয়া হয় না'
-                    : 'Never share your Starlink password'}
-                </span>
-              </div>
-              <div className="flex items-start gap-2.5 rounded-xl border border-slate-800/90 bg-[#0b111c] p-3.5">
-                <CalendarClock className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  {isBangla
-                    ? 'এককালীন টপ-আপ অথবা মাসিক ২৯ তারিখের ইনভয়েস'
-                    : 'One-time top-up or 29th monthly invoice'}
-                </span>
-              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0b0f17] px-2.5 py-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
+                <span>{isBangla ? 'যেকোনো যোগ্য কিটে প্রযোজ্য' : 'DSLink & external kits'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0b0f17] px-2.5 py-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
+                <span>{isBangla ? 'পাসওয়ার্ড ছাড়াই টপ-আপ' : 'No password needed'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0b0f17] px-2.5 py-1.5">
+                <CalendarClock className="h-3.5 w-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
+                <span>{isBangla ? 'এককালীন বা মাসিক ২৯ তারিখ' : 'One-time or 29th monthly'}</span>
+              </span>
             </div>
 
-            {/* Live Price Summary placed directly after the three notes */}
             <div
               data-testid="topup-hero-price-summary"
-              className="rounded-2xl border border-slate-800 bg-[#0b111c] p-5 sm:p-6 shadow-xl"
+              className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
                 <div>
@@ -471,7 +458,7 @@ export const TopUpStarlinkPage: React.FC = () => {
               </div>
 
               <div className="mt-4 grid gap-4 lg:grid-cols-12 lg:items-center">
-                <div className="lg:col-span-8 space-y-2.5 text-sm tabular-nums">
+                <div className="lg:col-span-8 space-y-2 text-sm tabular-nums">
                   <div className="flex items-center justify-between text-slate-300">
                     <span>{isBangla ? 'মূল প্যাকেজ মূল্য' : 'Original Package Price'}</span>
                     <span className="font-mono font-medium">
@@ -494,7 +481,7 @@ export const TopUpStarlinkPage: React.FC = () => {
                       </span>
                     </div>
                   )}
-                  <div className="flex items-center justify-between border-t border-slate-800 pt-3 text-base font-bold text-white">
+                  <div className="flex items-center justify-between border-t border-slate-800 pt-2.5 text-base font-bold text-white">
                     <span>{isBangla ? 'সর্বমোট প্রদেয়' : 'Total Payable'}</span>
                     <span className="font-mono text-xl text-cyan-300">
                       {formatMoney(displayPayable, activeCurrency)}
@@ -509,7 +496,7 @@ export const TopUpStarlinkPage: React.FC = () => {
                       e.preventDefault();
                       scrollToSection('top-up-order');
                     }}
-                    className="inline-flex w-full min-h-[46px] items-center justify-center rounded-lg bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-white cursor-pointer"
+                    className="inline-flex w-full min-h-[44px] items-center justify-center rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-bold text-[#04131a] transition hover:bg-cyan-300 cursor-pointer"
                   >
                     {isBangla ? 'এই প্যাকেজে অর্ডার করুন' : 'Continue to Top-Up Order'}
                   </a>
@@ -520,17 +507,12 @@ export const TopUpStarlinkPage: React.FC = () => {
         </section>
 
         {/* Live Package List Section */}
-        <section id="packages" className="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-12">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+        <section id="packages" className="mx-auto max-w-6xl px-4 sm:px-6 py-7 sm:py-9">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-bold text-white">
-                {isBangla ? 'যোগ্য Starlink প্যাকেজ ও মূল্য তালিকা' : 'Eligible Starlink Packages & Live Pricing'}
+              <h2 className="text-xl sm:text-2xl font-bold text-white">
+                {isBangla ? 'যোগ্য Starlink প্যাকেজ' : 'Select Starlink Package'}
               </h2>
-              <p className="mt-1 text-sm text-slate-300">
-                {isBangla
-                  ? 'আপনার দেশ বেছে নিলে শুধুমাত্র সেই দেশের জন্য যোগ্য প্যাকেজ ও ১০% ছাড়ের সঠিক মূল্য দেখা যাবে।'
-                  : 'Select your operating country to view eligible Starlink plans and server-verified pricing.'}
-              </p>
             </div>
 
             <div className="w-full sm:w-64">
@@ -540,7 +522,7 @@ export const TopUpStarlinkPage: React.FC = () => {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Globe className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
-                  {isBangla ? 'দেশ নির্বাচন করুন' : 'Operating Country'}
+                  {isBangla ? 'দেশ' : 'Country'}
                 </span>
               </label>
               <select
@@ -550,7 +532,7 @@ export const TopUpStarlinkPage: React.FC = () => {
                   setCountryCode(e.target.value);
                   setCreatedOrder(null);
                 }}
-                className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-[#0b111c] px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-[#0b0f17] px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
               >
                 {countries.map((c) => (
                   <option key={c.code} value={c.code}>
@@ -564,18 +546,18 @@ export const TopUpStarlinkPage: React.FC = () => {
           {/* Available Payment Methods Strip Near Package Selector */}
           <div
             data-testid="topup-packages-payment-methods"
-            className="mb-5 rounded-xl border border-slate-800/90 bg-[#0b111c] px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
+            className="mb-5 rounded-xl border border-slate-800 bg-[#0b0f17] px-4 py-3 flex flex-wrap items-center justify-between gap-2.5"
           >
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-slate-300">
-                {isBangla ? 'উপলব্ধ পেমেন্ট মাধ্যম:' : 'Available Payment Methods:'}
+                {isBangla ? 'পেমেন্ট মাধ্যম:' : 'Payment Methods:'}
               </span>
               {paymentMethods.length > 0 ? (
                 paymentMethods.map((m) => (
                   <span
                     key={m.id}
                     data-testid={`topup-near-pkg-method-${m.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700/90 bg-slate-900/90 px-2.5 py-1 text-xs font-medium text-slate-100"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#04070c] px-2.5 py-1 text-xs font-medium text-slate-100"
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" aria-hidden="true" />
                     <span>{isBangla ? m.labelBn || m.displayLabel : m.labelEn || m.displayLabel}</span>
@@ -593,11 +575,12 @@ export const TopUpStarlinkPage: React.FC = () => {
               href="#payment-methods"
               onClick={(e) => {
                 e.preventDefault();
+                setPaymentDetailsOpen(true);
                 scrollToSection('payment-methods');
               }}
               className="text-xs font-semibold text-cyan-300 hover:text-cyan-200 underline"
             >
-              {isBangla ? 'পেমেন্ট বিবরণ দেখুন' : 'Payment details'}
+              {isBangla ? 'বিবরণ দেখুন' : 'Details'}
             </a>
           </div>
 
@@ -710,97 +693,23 @@ export const TopUpStarlinkPage: React.FC = () => {
           )}
         </section>
 
-        {/* Live Payment Methods Overview */}
-        <section
-          id="payment-methods"
-          className="border-y border-slate-800/80 bg-[#080d16]"
-        >
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-12">
-            <h2 className="text-2xl font-bold text-white">
-              {isBangla ? 'DSLink Pay — অনুমোদিত পেমেন্ট মাধ্যম' : 'DSLink Pay — Available Payment Methods'}
-            </h2>
-            <p className="mt-1 text-sm text-slate-300">
-              {isBangla
-                ? 'নির্বাচিত দেশের জন্য বর্তমানে সক্রিয় ও কনফিগার করা পেমেন্ট মাধ্যমগুলো নিচে দেখানো হয়েছে। ম্যানুয়াল পেমেন্টে TrxID/রেফারেন্স জমা দেওয়ার পর আমাদের টিম যাচাই করে নিশ্চিত করে।'
-                : 'Only currently configured and destination-eligible payment methods are shown below. Manual channels verify your TrxID/reference before fulfillment begins.'}
-            </p>
-
-            {paymentMethods.length === 0 ? (
-              <div className="mt-5 rounded-xl border border-amber-500/40 bg-amber-950/30 p-5 text-sm text-amber-200">
-                {isBangla
-                  ? 'এই দেশের জন্য বর্তমানে কোনো অনলাইন পেমেন্ট চ্যানেল সক্রিয় নেই। সাহায্য নিতে চ্যাটে মেসেজ দিন।'
-                  : 'No payment method is currently active for the selected country. Please contact DSLink support in chat.'}
-              </div>
-            ) : (
-              <div
-                className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
-                data-testid="topup-payment-methods-list"
-              >
-                {paymentMethods.map((m) => (
-                  <div
-                    key={m.id}
-                    className="rounded-xl border border-slate-800 bg-[#0b111c] p-4 flex items-start gap-3"
-                  >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-cyan-500/10 border border-cyan-400/25 text-cyan-300">
-                      {m.kind === 'stripe_card' ? (
-                        <CreditCard className="h-5 w-5" aria-hidden="true" />
-                      ) : m.id === 'bank_transfer' ? (
-                        <Wallet className="h-5 w-5" aria-hidden="true" />
-                      ) : (
-                        <Smartphone className="h-5 w-5" aria-hidden="true" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-white">{m.displayLabel}</div>
-                      <p className="mt-1 text-xs text-slate-300 leading-relaxed">
-                        {isBangla ? m.instructionsBn : m.instructionsEn}
-                      </p>
-                      <div className="mt-1.5 text-[11px] font-medium text-cyan-300/90">
-                        {m.kind === 'stripe_card'
-                          ? isBangla
-                            ? 'তাৎক্ষণিক কার্ড ভেরিফিকেশন'
-                            : 'Instant card verification'
-                          : isBangla
-                          ? 'ম্যানুয়াল TrxID/রেফারেন্স যাচাইকরণ'
-                          : 'Manual TrxID / reference verification'}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-
         {/* Order Form + Live Server-Calculated Breakdown */}
-        <section id="top-up-order" className="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-12">
-          <div className="grid gap-8 lg:grid-cols-12 items-start">
+        <section id="top-up-order" className="mx-auto max-w-6xl px-4 sm:px-6 pb-8 pt-2">
+          <div className="grid gap-6 lg:grid-cols-12 items-start">
             {/* Order Form */}
-            <div className="lg:col-span-7 rounded-2xl border border-slate-800 bg-[#0b111c] p-5 sm:p-7">
-              <h2 className="text-xl sm:text-2xl font-bold text-white">
-                {isBangla ? 'Starlink টপ-আপ অর্ডার ফর্ম' : 'Starlink Top-Up Order Form'}
-              </h2>
-              <p className="mt-1 text-xs sm:text-sm text-slate-300">
-                {isBangla
-                  ? 'অর্ডার জমা দিলে সাথে সাথে আপনার Pending Payment ইনভয়েস ও নিরাপদ DSLink Pay লিংক তৈরি হয়ে যাবে।'
-                  : 'Submitting creates your Pending Payment invoice and secure DSLink Pay link immediately.'}
-              </p>
-
-              {/* Security reminder: Keep Starlink sign-in on starlink.com */}
-              <div className="mt-4 rounded-xl border border-cyan-500/30 bg-cyan-950/25 p-3.5 text-xs text-cyan-100 leading-relaxed">
-                <strong className="text-white">
-                  {isBangla ? 'নিরাপত্তা নির্দেশনা:' : 'Account Safety:'}
-                </strong>{' '}
-                {isBangla
-                  ? 'DSLink কখনোই আপনার Starlink পাসওয়ার্ড চায় না। প্রয়োজনীয় যেকোনো Starlink সাইন-ইন সরাসরি starlink.com-এই করুন।'
-                  : 'DSLink never asks for your Starlink password. Keep any required Starlink sign-in directly on starlink.com.'}{' '}
+            <div className="lg:col-span-7 rounded-2xl border border-slate-800 bg-[#0b0f17] p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                <h2 className="text-lg sm:text-xl font-bold text-white">
+                  {isBangla ? 'অর্ডার তথ্য' : 'Top-Up Order Details'}
+                </h2>
                 <a
                   href="https://www.starlink.com/billing"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 underline font-semibold text-cyan-300 hover:text-cyan-200"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-300 hover:text-cyan-200"
                 >
-                  starlink.com/billing
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{isBangla ? 'পাসওয়ার্ড ছাড়াই · starlink.com' : 'No password needed · starlink.com'}</span>
                   <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 </a>
               </div>
@@ -1125,56 +1034,105 @@ export const TopUpStarlinkPage: React.FC = () => {
           </div>
         </section>
 
-        {/* How It Works */}
-        <section className="border-t border-slate-800/80 bg-[#080d16]">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-12">
-            <h2 className="text-2xl font-bold text-white">
-              {isBangla ? 'কীভাবে কাজ করে' : 'How It Works'}
-            </h2>
-            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Collapsible Details: Payment Methods, How It Works, Billing Rules & FAQ */}
+        <section className="mx-auto max-w-6xl px-4 sm:px-6 pb-10 space-y-3">
+          {/* Payment Methods Details */}
+          <details
+            id="payment-methods"
+            open={paymentDetailsOpen}
+            onToggle={(e) => setPaymentDetailsOpen(e.currentTarget.open)}
+            className="group rounded-xl border border-slate-800 bg-[#0b0f17] overflow-hidden"
+          >
+            <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-sm sm:text-base font-bold text-white hover:bg-slate-900/50">
+              <span>{isBangla ? 'DSLink Pay — পেমেন্ট মাধ্যম ও নির্দেশনা' : 'DSLink Pay — Payment Methods & Details'}</span>
+              <ChevronDown className="h-4 w-4 text-cyan-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="border-t border-slate-800 p-4 sm:p-5">
+              {paymentMethods.length === 0 ? (
+                <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-4 text-sm text-amber-200">
+                  {isBangla
+                    ? 'এই দেশের জন্য কোনো অনলাইন পেমেন্ট চ্যানেল সক্রিয় নেই। চ্যাটে যোগাযোগ করুন।'
+                    : 'No payment method is active for this country. Contact support in chat.'}
+                </div>
+              ) : (
+                <div
+                  className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+                  data-testid="topup-payment-methods-list"
+                >
+                  {paymentMethods.map((m) => (
+                    <div
+                      key={m.id}
+                      className="rounded-xl border border-slate-800 bg-[#04070c] p-3.5 flex items-start gap-3"
+                    >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cyan-500/10 border border-cyan-400/25 text-cyan-300">
+                        {m.kind === 'stripe_card' ? (
+                          <CreditCard className="h-4 w-4" aria-hidden="true" />
+                        ) : m.id === 'bank_transfer' ? (
+                          <Wallet className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Smartphone className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-white">{m.displayLabel}</div>
+                        <p className="mt-1 text-xs text-slate-300 leading-relaxed">
+                          {isBangla ? m.instructionsBn : m.instructionsEn}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </details>
+
+          {/* How It Works Details */}
+          <details className="group rounded-xl border border-slate-800 bg-[#0b0f17] overflow-hidden">
+            <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-sm sm:text-base font-bold text-white hover:bg-slate-900/50">
+              <span>{isBangla ? 'কীভাবে কাজ করে (৪ ধাপ)' : 'How It Works (4 Steps)'}</span>
+              <ChevronDown className="h-4 w-4 text-cyan-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="border-t border-slate-800 p-4 sm:p-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 {
                   step: '01',
                   titleBn: 'প্যাকেজ ও কিট তথ্য দিন',
                   titleEn: 'Select Package & Kit Info',
-                  descBn: 'যোগ্য Starlink প্যাকেজ বেছে আপনার Starlink অ্যাকাউন্ট ইমেইল ও Kit/Service Line ID দিন।',
-                  descEn: 'Choose an eligible Starlink plan and enter your Starlink account email and Kit/Service Line ID.',
+                  descBn: 'যোগ্য Starlink প্যাকেজ বেছে আপনার Starlink অ্যাকাউন্ট ইমেইল ও Kit ID দিন।',
+                  descEn: 'Pick an eligible plan and enter your Starlink email and Kit/Service Line ID.',
                 },
                 {
                   step: '02',
-                  titleBn: '১০% ছাড়সহ ইনভয়েস পান',
-                  titleEn: 'Receive 10% Off Invoice',
-                  descBn: 'সার্ভার থেকে ১০% ছাড় হিসাব হয়ে আপনার ইমেইলে View Invoice ও DSLink Pay লিংক চলে যাবে।',
-                  descEn: 'Server calculates the 10% discount and emails your View Invoice and DSLink Pay links.',
+                  titleBn: 'ইনভয়েস তৈরি',
+                  titleEn: 'Generate Invoice',
+                  descBn: 'সার্ভার থেকে সঠিক মূল্য হিসাব হয়ে আপনার ইনভয়েস ও পেমেন্ট লিংক তৈরি হবে।',
+                  descEn: 'Server verifies pricing and creates your View Invoice and DSLink Pay links.',
                 },
                 {
                   step: '03',
-                  titleBn: 'স্থানীয় মাধ্যমে পেমেন্ট করুন',
-                  titleEn: 'Pay via Local Methods',
-                  descBn: 'বিকাশ, নগদ, উপায়, রকেট, ব্যাংক ট্রান্সফার বা সক্রিয় থাকলে কার্ড দিয়ে পেমেন্ট করুন।',
-                  descEn: 'Pay using bKash, Nagad, Upay, Rocket, Bank Transfer, or Card when enabled.',
+                  titleBn: 'পেমেন্ট সম্পন্ন করুন',
+                  titleEn: 'Complete Payment',
+                  descBn: 'বিকাশ, নগদ, উপায়, রকেট, ব্যাংক ট্রান্সফার বা কার্ডে পেমেন্ট করুন।',
+                  descEn: 'Pay using bKash, Nagad, Upay, Rocket, Bank Transfer, or Card.',
                 },
                 {
                   step: '04',
-                  titleBn: 'ভেরিফিকেশন ও টপ-আপ প্রসেসিং',
-                  titleEn: 'Verification & Fulfillment',
-                  descBn: 'পেমেন্ট যাচাই হওয়া মাত্র রিসিপ্ট ইস্যু হবে এবং আপনার Starlink টপ-আপ ফুলফিলমেন্ট কিউতে যাবে।',
-                  descEn: 'Once verified, your official receipt is issued and your Starlink top-up enters the fulfillment queue.',
+                  titleBn: 'ভেরিফিকেশন ও প্রসেসিং',
+                  titleEn: 'Verify & Fulfill',
+                  descBn: 'পেমেন্ট যাচাই হওয়া মাত্র রিসিপ্ট ইস্যু হবে এবং টপ-আপ প্রসেস হবে।',
+                  descEn: 'Once verified, your receipt issues and your top-up enters fulfillment.',
                 },
               ].map((item) => (
-                <div
-                  key={item.step}
-                  className="rounded-xl border border-slate-800 bg-[#0b111c] p-5"
-                >
+                <div key={item.step} className="rounded-xl border border-slate-800 bg-[#04070c] p-4">
                   <div className="font-mono text-xs font-bold text-cyan-400">{item.step}</div>
-                  <h3 className="mt-2 text-base font-bold text-white">
+                  <h3 className="mt-1.5 text-sm font-bold text-white">
                     {isBangla ? item.titleBn : item.titleEn}
                   </h3>
-                  <p className="mt-1.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  <p className="mt-1 text-xs text-slate-300 leading-relaxed">
                     {isBangla ? item.descBn : item.descEn}
                   </p>
                   {item.step === '03' && (
-                    <div className="mt-3">
+                    <div className="mt-2.5">
                       <BrandLogoStrip
                         brands={['bkash', 'nagad', 'upay', 'rocket']}
                         genericMethods={[{ id: 'bank-transfer', label: 'Bank Transfer' }]}
@@ -1187,79 +1145,73 @@ export const TopUpStarlinkPage: React.FC = () => {
                 </div>
               ))}
             </div>
-          </div>
-        </section>
+          </details>
 
-        {/* Monthly Billing Explanation */}
-        <section className="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-12">
-          <div className="rounded-2xl border border-slate-800 bg-[#0b111c] p-6 sm:p-8">
-            <div className="flex items-start gap-3">
-              <CalendarClock className="h-6 w-6 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="space-y-3">
-                <h2 className="text-xl sm:text-2xl font-bold text-white">
-                  {isBangla
-                    ? 'মাসিক বিলিং কীভাবে চলে (প্রতি মাসের ২৯ তারিখ, বাংলাদেশ সময়)'
-                    : 'How Monthly Billing Works (29th in Asia/Dhaka)'}
-                </h2>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  {isBangla
-                    ? 'আপনি যদি মাসিক বিলিং বেছে নেন, তবে আপনার প্রথম টপ-আপ পেমেন্ট যাচাই হওয়ার পরেই পরবর্তী মাসের রিকারিং বিলিং সক্রিয় হবে। প্রতি মাসের ২৯ তারিখ (ফেব্রুয়ারি মাসে ২৯ তারিখ না থাকলে ২৮ তারিখ), বাংলাদেশ সময় অনুযায়ী নতুন ইনভয়েস ও DSLink Pay লিংক ইমেইল করা হয়। কোনো অটো-ডেবিট করা হয় না—আপনি প্রতি মাসে নিজে পেমেন্ট করবেন।'
-                    : 'When you choose Monthly Billing, future monthly invoicing activates only after your first payment is verified. Fresh invoices and DSLink Pay links are issued on the 29th of each month in Asia/Dhaka (or Feb 28 in non-leap years). You pay manually each cycle — no silent auto-charges.'}
-                </p>
-                <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                  {isBangla
-                    ? applyTenPercentFuture
-                      ? 'বর্তমানে কনফিগারেশন অনুযায়ী পরবর্তী মাসিক ইনভয়েসগুলোতেও ১০% ছাড় প্রযোজ্য রয়েছে। এককালীন টপ-আপ বেছে নিলে কোনো মাসিক ইনভয়েস তৈরি হয় না।'
-                      : 'এককালীন টপ-আপ বেছে নিলে কোনো মাসিক ইনভয়েস তৈরি হয় না। পরবর্তী মাসিক ইনভয়েসে ১০% ছাড় কেবল তখনই প্রযোজ্য হবে যখন তা অ্যাডমিন কনফিগারেশনে চালু থাকবে।'
-                    : applyTenPercentFuture
-                    ? 'Per current admin settings, the 10% offer is also configured to apply to subsequent monthly invoices. One-time top-ups stay completely separate.'
-                    : 'One-time top-ups stay separate and never generate recurring invoices. Subsequent monthly invoices carry the 10% offer only when enabled by admin configuration.'}
-                </p>
-              </div>
+          {/* Monthly Billing Details */}
+          <details className="group rounded-xl border border-slate-800 bg-[#0b0f17] overflow-hidden">
+            <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-sm sm:text-base font-bold text-white hover:bg-slate-900/50">
+              <span>{isBangla ? 'মাসিক বিলিং নিয়ম (প্রতি মাসের ২৯ তারিখ)' : 'Monthly Billing Rules (29th Cycle)'}</span>
+              <ChevronDown className="h-4 w-4 text-cyan-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="border-t border-slate-800 p-4 sm:p-5 space-y-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
+              <p>
+                {isBangla
+                  ? 'মাসিক বিলিং নিলে প্রথম পেমেন্ট যাচাই হওয়ার পর প্রতি মাসের ২৯ তারিখ (ফেব্রুয়ারিতে ২৮ তারিখ) বাংলাদেশ সময় অনুযায়ী নতুন ইনভয়েস ও DSLink Pay লিংক ইমেইল করা হয়। কোনো অটো-ডেবিট হয় না।'
+                  : 'Monthly invoicing activates after your first verified payment. Fresh invoices arrive on the 29th of each month in Asia/Dhaka (Feb 28 in non-leap years) with zero silent auto-charges.'}
+              </p>
+              <p className="text-slate-400">
+                {isBangla
+                  ? applyTenPercentFuture
+                    ? 'বর্তমান সেটিংস অনুযায়ী পরবর্তী মাসিক ইনভয়েসেও ১০% ছাড় প্রযোজ্য।'
+                    : 'এককালীন টপ-আপে কোনো মাসিক ইনভয়েস তৈরি হয় না।'
+                  : applyTenPercentFuture
+                  ? 'Current configuration also applies the 10% offer to subsequent monthly invoices.'
+                  : 'One-time top-ups never generate recurring invoices.'}
+              </p>
             </div>
-          </div>
-        </section>
+          </details>
 
-        {/* FAQ Section */}
-        <section className="mx-auto max-w-6xl px-4 sm:px-6 pb-12">
-          <div className="flex items-center gap-2 mb-5">
-            <HelpCircle className="h-5 w-5 text-cyan-400" aria-hidden="true" />
-            <h2 className="text-2xl font-bold text-white">
-              {isBangla ? 'সাধারণ প্রশ্নোত্তর (FAQ)' : 'Frequently Asked Questions'}
-            </h2>
-          </div>
-
-          <div className="space-y-2.5">
-            {TOP_UP_FAQ_ITEMS.map((item, idx) => {
-              const isOpen = openFaqIdx === idx;
-              return (
-                <div
-                  key={idx}
-                  className="rounded-xl border border-slate-800 bg-[#0b111c] overflow-hidden"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                    aria-expanded={isOpen}
-                    className="flex w-full min-h-[52px] items-center justify-between gap-3 px-5 py-3.5 text-left text-sm sm:text-base font-semibold text-white hover:bg-slate-900/60 cursor-pointer"
+          {/* FAQ Accordion */}
+          <details className="group rounded-xl border border-slate-800 bg-[#0b0f17] overflow-hidden">
+            <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-sm sm:text-base font-bold text-white hover:bg-slate-900/50">
+              <span className="inline-flex items-center gap-2">
+                <HelpCircle className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+                {isBangla ? 'সাধারণ প্রশ্নোত্তর (FAQ)' : 'Frequently Asked Questions'}
+              </span>
+              <ChevronDown className="h-4 w-4 text-cyan-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="border-t border-slate-800 p-4 sm:p-5 space-y-2">
+              {TOP_UP_FAQ_ITEMS.map((item, idx) => {
+                const isOpen = openFaqIdx === idx;
+                return (
+                  <div
+                    key={idx}
+                    className="rounded-xl border border-slate-800 bg-[#04070c] overflow-hidden"
                   >
-                    <span>{isBangla ? item.questionBn : item.questionEn}</span>
-                    <ChevronDown
-                      className={`h-4 w-4 text-cyan-400 shrink-0 transition-transform ${
-                        isOpen ? 'rotate-180' : ''
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                  {isOpen && (
-                    <div className="border-t border-slate-800/80 px-5 py-3.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
-                      {isBangla ? item.answerBn : item.answerEn}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                      aria-expanded={isOpen}
+                      className="flex w-full min-h-[48px] items-center justify-between gap-3 px-4 py-3 text-left text-xs sm:text-sm font-semibold text-white hover:bg-slate-900/60 cursor-pointer"
+                    >
+                      <span>{isBangla ? item.questionBn : item.questionEn}</span>
+                      <ChevronDown
+                        className={`h-4 w-4 text-cyan-400 shrink-0 transition-transform ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="border-t border-slate-800 px-4 py-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                        {isBangla ? item.answerBn : item.answerEn}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </details>
         </section>
       </main>
 

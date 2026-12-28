@@ -386,6 +386,48 @@ export const SHIPPING_COUNTRIES: ShippingCountryConfig[] = [
     estimatedDays: '4–7 Business Days',
   },
   {
+    code: 'JO',
+    name: 'Jordan',
+    nativeName: 'الأردن',
+    currency: 'JOD',
+    defaultLanguage: 'ar',
+    region: 'middle_east',
+    shippingFeeBdt: INTERNATIONAL_SHIPPING_FEE_BDT,
+    codAvailable: false,
+    carrierAvailable: true,
+    carriers: ['DHL Express', 'FedEx'],
+    estimatedDays: '4–7 Business Days',
+    starlinkNote: 'Express hardware shipping via DHL / FedEx (prepaid only). Roam and local activation depend on official Starlink coverage and Jordan telecom compliance.',
+  },
+  {
+    code: 'IL',
+    name: 'Israel',
+    nativeName: 'ישראל',
+    currency: 'ILS',
+    defaultLanguage: 'en',
+    region: 'middle_east',
+    shippingFeeBdt: INTERNATIONAL_SHIPPING_FEE_BDT,
+    codAvailable: false,
+    carrierAvailable: true,
+    carriers: ['DHL Express', 'FedEx'],
+    estimatedDays: '4–7 Business Days',
+    starlinkNote: 'Express hardware shipping via DHL / FedEx (prepaid only). Official Starlink authorization and regional plan terms apply.',
+  },
+  {
+    code: 'YE',
+    name: 'Yemen',
+    nativeName: 'اليمن',
+    currency: 'USD',
+    defaultLanguage: 'ar',
+    region: 'middle_east',
+    shippingFeeBdt: INTERNATIONAL_SHIPPING_FEE_BDT,
+    codAvailable: false,
+    carrierAvailable: false,
+    carriers: [],
+    estimatedDays: 'Carrier Inquiry Required',
+    starlinkNote: 'Direct DHL Express / FedEx checkout is restricted for Yemen. Please submit a Delivery Inquiry to verify customs & carrier eligibility.',
+  },
+  {
     code: 'AU',
     name: 'Australia',
     nativeName: 'Australia',
@@ -523,6 +565,10 @@ export function normalizeCountryCode(input?: string | null): string {
   if (raw === 'AUSTRALIA' || raw === 'AUS') return 'AU';
   if (raw === 'GERMANY' || raw === 'DEU') return 'DE';
   if (raw === 'FRANCE' || raw === 'FRA') return 'FR';
+  if (raw === 'JORDAN' || raw === 'JOR') return 'JO';
+  if (raw === 'YEMEN' || raw === 'YEM') return 'YE';
+  if (raw === 'ISRAEL' || raw === 'ISR') return 'IL';
+  if (raw === 'IRAN' || raw === 'IRN') return 'IR';
   if (raw === 'INTERNATIONAL' || raw === 'WORLDWIDE' || raw === 'GLOBAL') return 'US';
   if (SHIPPING_COUNTRY_MAP[raw]) return raw;
   const byName = SHIPPING_COUNTRIES.find(

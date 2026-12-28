@@ -1,11 +1,11 @@
-import heroNetworkImg from '../assets/images/hero_wifibill_network_1796761030891.jpg';
-import routerGatewayImg from '../assets/images/router_mikrotik_gateway_1796761030951.jpg';
-import coverModernImg from '../assets/images/cover_wifi_modern_1798202945705.jpg';
-import coverHotelImg from '../assets/images/cover_wifi_hotel_1798202944555.jpg';
-import coverCafeImg from '../assets/images/cover_wifi_cafe_1798202944704.jpg';
-import coverGamingImg from '../assets/images/cover_wifi_gaming_1798202946311.jpg';
-import coverCorporateImg from '../assets/images/cover_wifi_corporate_1798202943994.jpg';
-import coverIspImg from '../assets/images/cover_wifi_isp_1798202946348.jpg';
+import heroNetworkImg from '../assets/images/hero_wifibill_network_1796761030891.webp';
+import routerGatewayImg from '../assets/images/router_mikrotik_gateway_1796761030951.webp';
+import coverModernImg from '../assets/images/cover_wifi_modern_1798202945705.webp';
+import coverHotelImg from '../assets/images/cover_wifi_hotel_1798202944555.webp';
+import coverCafeImg from '../assets/images/cover_wifi_cafe_1798202944704.webp';
+import coverGamingImg from '../assets/images/cover_wifi_gaming_1798202946311.webp';
+import coverCorporateImg from '../assets/images/cover_wifi_corporate_1798202943994.webp';
+import coverIspImg from '../assets/images/cover_wifi_isp_1798202946348.webp';
 import type { CoverStyleKey } from './wifiBillingTypes';
 
 export const WIFIBILL_HERO_IMAGE = heroNetworkImg;

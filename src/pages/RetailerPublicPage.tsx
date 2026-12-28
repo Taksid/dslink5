@@ -1506,60 +1506,61 @@ export const RetailerPublicPage: React.FC<RetailerPublicPageProps> = ({
           </div>
         </section>
 
-        {/* Crawlable 249-Country Directory */}
-        <section className="space-y-5 border-t border-slate-800/80 pt-10">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-bold text-white">
-                {pack.navWorldwideDirectory} (ISO 3166-1)
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                Every country &amp; territory has a dedicated crawlable DSLink retailer page with
-                local fulfillment, currency, and language links.
-              </p>
-            </div>
-            <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={directorySearch}
-                onChange={(e) => setDirectorySearch(e.target.value)}
-                placeholder="Filter 249 countries..."
-                className="w-full rounded-lg border border-slate-700 bg-[#0b0f17] pl-9 pr-3 py-2 text-xs text-white placeholder-slate-400 focus:border-cyan-400 focus:outline-none"
-              />
-            </div>
-          </div>
+        {/* Collapsible 249-Country Directory */}
+        <section className="border-t border-slate-800/80 pt-8">
+          <details
+            open={Boolean(directorySearch.trim())}
+            className="group rounded-xl border border-slate-800 bg-[#0b0f17] overflow-hidden"
+          >
+            <summary className="flex min-h-[54px] cursor-pointer list-none items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-sm sm:text-base font-bold text-white hover:bg-slate-900/50">
+              <span>{pack.navWorldwideDirectory} (249 Countries · ISO 3166-1)</span>
+              <ChevronDown className="w-4 h-4 text-cyan-400 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
 
-          <div className="space-y-6">
-            {groupedDirectory.map((group) => (
-              <div key={group.region} className="space-y-2.5">
-                <h3 className="text-xs font-mono uppercase tracking-wider text-cyan-300">
-                  {group.region} ({group.countries.length})
-                </h3>
-                <div className="flex flex-wrap gap-2">
-                  {group.countries.map((c) => {
-                    const href = buildCountryRetailerPath(c.slug, c.defaultLang);
-                    const isCurrent = resolvedCountry?.iso2 === c.iso2;
-                    return (
-                      <a
-                        key={c.iso2}
-                        href={href}
-                        onClick={(e) => navigateLink(e, href)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-colors ${
-                          isCurrent
-                            ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200 font-semibold'
-                            : 'border-slate-800 bg-[#0b0f17] text-slate-300 hover:border-cyan-400/50 hover:text-white'
-                        }`}
-                      >
-                        <span>{c.name}</span>
-                        <span className="font-mono text-[10px] text-slate-500">/{c.slug}/</span>
-                      </a>
-                    );
-                  })}
-                </div>
+            <div className="border-t border-slate-800 p-4 sm:p-5 space-y-5">
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={directorySearch}
+                  onChange={(e) => setDirectorySearch(e.target.value)}
+                  placeholder="Filter 249 countries..."
+                  className="w-full rounded-lg border border-slate-700 bg-[#04070c] pl-9 pr-3 py-2 text-xs text-white placeholder-slate-400 focus:border-cyan-400 focus:outline-none"
+                />
               </div>
-            ))}
-          </div>
+
+              <div className="space-y-5">
+                {groupedDirectory.map((group) => (
+                  <div key={group.region} className="space-y-2">
+                    <h3 className="text-xs font-mono uppercase tracking-wider text-cyan-300">
+                      {group.region} ({group.countries.length})
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                      {group.countries.map((c) => {
+                        const href = buildCountryRetailerPath(c.slug, c.defaultLang);
+                        const isCurrent = resolvedCountry?.iso2 === c.iso2;
+                        return (
+                          <a
+                            key={c.iso2}
+                            href={href}
+                            onClick={(e) => navigateLink(e, href)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs transition-colors ${
+                              isCurrent
+                                ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200 font-semibold'
+                                : 'border-slate-800 bg-[#04070c] text-slate-300 hover:border-cyan-400/50 hover:text-white'
+                            }`}
+                          >
+                            <span>{c.name}</span>
+                            <span className="font-mono text-[10px] text-slate-500">/{c.slug}/</span>
+                          </a>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </details>
         </section>
       </main>
 

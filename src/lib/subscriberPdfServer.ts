@@ -11,15 +11,11 @@ import {
 } from "./subscriberBillingTypes";
 
 function loadPdfKitConstructor(): any {
-  if (typeof require === "function") {
+  if (typeof require === 'function') {
     const mod: any = require("pdfkit");
     return mod.default || mod;
   }
-  const baseUrl =
-    typeof import.meta !== "undefined" && import.meta.url
-      ? import.meta.url
-      : pathToFileURL(path.join(process.cwd(), "package.json")).href;
-  const req = createRequire(baseUrl);
+  const req = createRequire(pathToFileURL(path.join(process.cwd(), "package.json")).href);
   const mod: any = req("pdfkit");
   return mod.default || mod;
 }

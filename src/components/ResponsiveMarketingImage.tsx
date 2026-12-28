@@ -8,25 +8,16 @@ import {
 } from '../lib/marketingMedia';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import { buildLocalePath } from '../lib/localeRouting';
-import { useViewMode } from '../lib/viewMode';
 
 interface ResponsiveMarketingImageProps {
   mediaKey: MarketingImageKey;
-  /** Set true for purely decorative backgrounds so alt="" is emitted */
   decorative?: boolean;
-  /** Override localized alt text if a placement needs custom copy */
   altOverride?: string;
-  /** Responsive sizes attribute for browser image selection */
   sizes?: string;
-  /** Eager load with high fetch priority for above-the-fold images */
   priority?: boolean;
-  /** Fit mode defaults to 'contain' so full artwork, people, text & logos are never cropped */
   fit?: 'contain' | 'cover';
-  /** Additional classes for the <img> element */
   imgClassName?: string;
-  /** Additional classes for the <picture> wrapper */
   className?: string;
-  /** Override object-position classes */
   objectPositionClass?: string;
 }
 
@@ -54,7 +45,7 @@ export const ResponsiveMarketingImage: React.FC<ResponsiveMarketingImageProps> =
       <div
         role={decorative ? undefined : 'img'}
         aria-label={decorative ? undefined : altText}
-        className={`w-full h-full bg-gradient-to-br from-neutral-900 via-neutral-950 to-black flex items-center justify-center ${className}`}
+        className={`w-full h-full bg-[#04070c] flex items-center justify-center ${className}`}
       />
     );
   }
@@ -91,10 +82,6 @@ export const ResponsiveMarketingImage: React.FC<ResponsiveMarketingImageProps> =
   );
 };
 
-/**
- * Dedicated homepage Hero <picture> (kept exported for backwards compatibility).
- * Always renders uncropped at natural 16:9 ratio (width: 100%; height: auto).
- */
 export const HeroMarketingPicture: React.FC = () => {
   const asset = MARKETING_MEDIA['dhaka-rooftop-hero'];
 
@@ -133,14 +120,10 @@ export interface HeroSlideConfig {
   localWebp800: string;
   localWebp1600: string;
   fallbackUrl: string;
-  /** Verified empty-space zone for HTML overlay so faces, kits & logos are never covered */
   overlayZone: HeroOverlayZone;
-  /** Localized subtle gradient behind the overlay text only */
   desktopScrimBackground: string;
-  /** Retained for backwards compatibility */
   mobileObjectPositionClass: string;
   desktopObjectPositionClass: string;
-  /** Localized accessible alt description */
   alt: {
     en: string;
     bn: string;
@@ -148,10 +131,6 @@ export interface HeroSlideConfig {
   };
 }
 
-/**
- * Localized dark scrims placed strictly behind the upper-left empty-space text zone.
- * Fades cleanly to 0 opacity before reaching subjects on the right or Starlink kits along the bottom.
- */
 const OVERLAY_ZONE_CONFIG: Record<
   HeroOverlayZone,
   {
@@ -160,17 +139,17 @@ const OVERLAY_ZONE_CONFIG: Record<
   }
 > = {
   'top-left': {
-    maxWidthClass: 'max-w-[56%] sm:max-w-[50%] lg:max-w-[48%]',
+    maxWidthClass: 'max-w-[56%] sm:max-w-[48%]',
     defaultScrim:
       'radial-gradient(ellipse 68% 76% at 14% 22%, rgba(4,7,12,0.84) 0%, rgba(4,7,12,0.56) 46%, rgba(4,7,12,0.0) 80%)',
   },
   'top-left-narrow': {
-    maxWidthClass: 'max-w-[54%] sm:max-w-[45%] lg:max-w-[43%]',
+    maxWidthClass: 'max-w-[54%] sm:max-w-[43%]',
     defaultScrim:
       'radial-gradient(ellipse 58% 72% at 12% 20%, rgba(4,7,12,0.86) 0%, rgba(4,7,12,0.58) 44%, rgba(4,7,12,0.0) 76%)',
   },
   'top-left-wide': {
-    maxWidthClass: 'max-w-[60%] sm:max-w-[56%] lg:max-w-[54%]',
+    maxWidthClass: 'max-w-[60%] sm:max-w-[52%]',
     defaultScrim:
       'radial-gradient(ellipse 74% 76% at 16% 24%, rgba(4,7,12,0.82) 0%, rgba(4,7,12,0.50) 50%, rgba(4,7,12,0.0) 82%)',
   },
@@ -184,11 +163,6 @@ const MEDIA_DEFAULT_OVERLAY_ZONE: Record<MarketingImageKey, HeroOverlayZone> = {
   'coastal-community-support': 'top-left-narrow',
 };
 
-/**
- * All 6 homepage carousel photographs (16:9 native aspect ratio: 1600×900).
- * Rendered in full with natural 16:9 ratio + object-contain so all 4 edges, faces, kits & logos stay visible.
- * Every slide has verified open sky/horizon negative space in the upper-left quadrant for HTML overlay.
- */
 export const HERO_SLIDE_CONFIGS: readonly HeroSlideConfig[] = [
   {
     id: 'sundarbans-outpost',
@@ -200,9 +174,9 @@ export const HERO_SLIDE_CONFIGS: readonly HeroSlideConfig[] = [
     desktopObjectPositionClass: 'md:object-center',
     desktopScrimBackground: OVERLAY_ZONE_CONFIG['top-left'].defaultScrim,
     alt: {
-      en: 'DevSpark Link engineer reviewing coverage with a forest ranger beside Starlink Mini, Standard 4X, and Flat High Performance kits at a Sundarbans river outpost',
-      bn: 'সুন্দরবনের নদীর পাড়ে Starlink Mini, Standard 4X ও Flat High Performance কিটের পাশে DevSpark Link ইঞ্জিনিয়ার ও ফরেস্ট রেঞ্জার',
-      my: 'ဆွန်ဒါဘန် မြစ်ကမ်းစခန်းတွင် Starlink Mini၊ Standard 4X နှင့် Flat High Performance စက်များဘေး၌ DevSpark Link အင်ဂျင်နီယာ',
+      en: 'DevSpark Link Starlink Mini, Standard 4X, and Flat High Performance kits at Sundarbans outpost',
+      bn: 'সুন্দরবনে DevSpark Link ও Starlink কিট',
+      my: 'ဆွန်ဒါဘန်တွင် Starlink စက်များ',
     },
   },
   {
@@ -215,9 +189,9 @@ export const HERO_SLIDE_CONFIGS: readonly HeroSlideConfig[] = [
     desktopObjectPositionClass: 'md:object-center',
     desktopScrimBackground: OVERLAY_ZONE_CONFIG['top-left-narrow'].defaultScrim,
     alt: {
-      en: 'DevSpark Link technician demonstrating Starlink home internet to a rural Bangladesh family beside three Starlink kits',
-      bn: 'বাংলাদেশের গ্রামীণ বাড়ির উঠোনে তিনটি স্টারলিংক কিটের পাশে পরিবারকে সংযোগ বুঝিয়ে দিচ্ছেন DevSpark Link টেকনিশিয়ান',
-      my: 'ဘင်္ဂလားဒေ့ရှ် ကျေးလက်မိသားစုနှင့်အတူ Starlink စက်သုံးမျိုးဘေးတွင် DevSpark Link ပညာရှင်',
+      en: 'Starlink home internet installation in rural Bangladesh',
+      bn: 'গ্রামীণ বাংলাদেশে স্টারলিংক সংযোগ',
+      my: 'ဘင်္ဂလားဒေ့ရှ် ကျေးလက်မိသားစု Starlink',
     },
   },
   {
@@ -230,9 +204,9 @@ export const HERO_SLIDE_CONFIGS: readonly HeroSlideConfig[] = [
     desktopObjectPositionClass: 'md:object-center',
     desktopScrimBackground: OVERLAY_ZONE_CONFIG['top-left'].defaultScrim,
     alt: {
-      en: 'DevSpark Link specialist speaking with a client on a Dhaka rooftop terrace at dusk beside Starlink Mini, Standard 4X, and Flat High Performance kits',
-      bn: 'ঢাকার সন্ধ্যাকালীন রুফটপে Starlink Mini, Standard 4X ও Flat High Performance কিটের পাশে DevSpark Link ইঞ্জিনিয়ার ও ক্লায়েন্ট',
-      my: 'ဒါကာမြို့ ခေါင်မိုးထပ်တွင် Starlink စက်များဘေး၌ DevSpark Link အင်ဂျင်နီယာနှင့် ဖောက်သည်',
+      en: 'Starlink rooftop setup in Dhaka',
+      bn: 'ঢাকা রুফটপ স্টারলিংক সেটআপ',
+      my: 'ဒါကာမြို့ Starlink စက်များ',
     },
   },
   {
@@ -245,9 +219,9 @@ export const HERO_SLIDE_CONFIGS: readonly HeroSlideConfig[] = [
     desktopObjectPositionClass: 'md:object-center',
     desktopScrimBackground: OVERLAY_ZONE_CONFIG['top-left'].defaultScrim,
     alt: {
-      en: 'Ship captain and DevSpark Link specialist on an ocean vessel deck at sunset beside mounted Starlink terminals',
-      bn: 'সমুদ্রগামী জাহাজের ডেকে ক্যাপ্টেনের সাথে স্টারলিংক কিটের পাশে DevSpark Link স্পেশালিস্ট',
-      my: 'ပင်လယ်ပြင် သင်္ဘောကုန်းပတ်ပေါ်တွင် ကပ္ပတိန်နှင့် DevSpark Link ပညာရှင်',
+      en: 'Maritime Starlink terminal on ocean vessel',
+      bn: 'সমুদ্রগামী জাহাজে স্টারলিংক',
+      my: 'ပင်လယ်ပြင် Starlink စက်',
     },
   },
   {
@@ -260,9 +234,9 @@ export const HERO_SLIDE_CONFIGS: readonly HeroSlideConfig[] = [
     desktopObjectPositionClass: 'md:object-center',
     desktopScrimBackground: OVERLAY_ZONE_CONFIG['top-left-wide'].defaultScrim,
     alt: {
-      en: 'DevSpark Link specialist standing in misty Bangladesh hill tracts beside Starlink Mini, Standard 4X, and Flat High Performance kits',
-      bn: 'পাহাড়ি অঞ্চলে Starlink Mini, Standard 4X ও Flat High Performance কিটের পাশে DevSpark Link স্পেশালিস্ট',
-      my: 'တောင်တန်းဒေသတွင် Starlink စက်သုံးမျိုးဘေး၌ ရပ်နေသော DevSpark Link ပညာရှင်',
+      en: 'Portable Starlink kits in hill tracts',
+      bn: 'পাহাড়ি অঞ্চলে পোর্টেবল স্টারলিংক',
+      my: 'တောင်တန်းဒေသ Starlink စက်များ',
     },
   },
   {
@@ -275,9 +249,9 @@ export const HERO_SLIDE_CONFIGS: readonly HeroSlideConfig[] = [
     desktopObjectPositionClass: 'md:object-center',
     desktopScrimBackground: OVERLAY_ZONE_CONFIG['top-left-narrow'].defaultScrim,
     alt: {
-      en: 'DevSpark Link technician speaking with a coastal Bangladesh family on the beach at dusk beside three Starlink kits',
-      bn: 'উপকূলীয় সৈকতে সন্ধ্যার আলোয় তিনটি স্টারলিংক কিটের পাশে স্থানীয় পরিবারের সাথে DevSpark Link টেকনিশিয়ান',
-      my: 'ကမ်းခြေညနေခင်းတွင် Starlink စက်များဘေး၌ ဒေသခံမိသားစုနှင့် DevSpark Link ပညာရှင်',
+      en: 'Coastal Bangladesh Starlink kit',
+      bn: 'উপকূলীয় বাংলাদেশে স্টারলিংক',
+      my: 'ကမ်းခြေ Starlink စက်',
     },
   },
 ] as const;
@@ -291,18 +265,13 @@ interface StorefrontHeroOverlaySliderProps {
 }
 
 /**
- * Full-frame uncropped DSLink homepage hero slider:
- * - Renders every 16:9 slide in full (aspect-[16/9] + object-contain) so all 4 edges, faces, kits & logos stay visible on PC, mobile & PWA.
- * - Places HTML title, description, and existing CTA buttons INSIDE the banner over each slide's verified upper-left negative space.
- * - Uses a subtle localized dark gradient strictly behind the text zone + separate mobile typography & spacing.
- * - Keeps carousel dots and prev/next buttons in a slim bar directly beneath the image frame so nothing obscures bottom Starlink kits.
+ * Clean Homepage Hero Slider: Headline + 2 Primary Action Buttons (no explanatory paragraph overlay).
  */
 export const StorefrontHeroOverlaySlider: React.FC<StorefrontHeroOverlaySliderProps> = ({
   onNavigate,
   className = '',
 }) => {
   const { language } = useGeoLanguage();
-  const { isForcedMobileOnDesktop } = useViewMode();
   const [activeIndex, setActiveIndex] = useState(0);
   const [loadedIndices, setLoadedIndices] = useState<Record<number, boolean>>({ 0: true });
   const [fallbackSlides, setFallbackSlides] = useState<Record<number, boolean>>({});
@@ -339,13 +308,8 @@ export const StorefrontHeroOverlaySlider: React.FC<StorefrontHeroOverlaySliderPr
     return () => window.clearInterval(timer);
   }, [isPaused, prefersReducedMotion, totalSlides]);
 
-  const goPrev = () => {
-    setActiveIndex((prev) => (prev - 1 + totalSlides) % totalSlides);
-  };
-
-  const goNext = () => {
-    setActiveIndex((prev) => (prev + 1) % totalSlides);
-  };
+  const goPrev = () => setActiveIndex((prev) => (prev - 1 + totalSlides) % totalSlides);
+  const goNext = () => setActiveIndex((prev) => (prev + 1) % totalSlides);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
     touchStartX.current = e.touches[0]?.clientX ?? null;
@@ -374,36 +338,16 @@ export const StorefrontHeroOverlaySlider: React.FC<StorefrontHeroOverlaySliderPr
   const heroCopy =
     language === 'bn'
       ? {
-          headline: 'বাংলাদেশ ও গ্লোবাল ট্র্যাভেলের জন্য স্টারলিংক',
-          description: 'স্টারলিংক মিনি, স্ট্যান্ডার্ড ৪X এবং বাংলাদেশ রেন্টাল কিট অর্ডার করুন।',
+          headline: 'Starlink কিট ও রেন্টাল',
           primaryCta: 'কিট দেখুন',
-          secondaryCta: 'রেন্টাল দেখুন',
+          secondaryCta: 'রেন্টাল',
           prevLabel: 'আগের স্লাইড',
           nextLabel: 'পরের স্লাইড',
         }
-      : language === 'my'
-      ? {
-          headline: 'ဘင်္ဂလားဒေ့ရှ်နှင့် နိုင်ငံတကာအတွက် Starlink',
-          description: 'Starlink Mini၊ Standard 4X နှင့် ဘင်္ဂလားဒေ့ရှ် ငှားရမ်းစက်များ ဝယ်ယူပါ။',
-          primaryCta: 'စက်များကြည့်ရန်',
-          secondaryCta: 'ငှားရမ်းရန်',
-          prevLabel: 'ယခင်ပုံ',
-          nextLabel: 'နောက်ပုံ',
-        }
-      : language === 'zh-CN' || language === 'zh-TW'
-      ? {
-          headline: '孟加拉国与全球出行 Starlink 套件',
-          description: '选购 Starlink Mini、Standard 4X 及孟加拉国租赁套件。',
-          primaryCta: '查看套件',
-          secondaryCta: '了解租赁',
-          prevLabel: '上一张幻灯片',
-          nextLabel: '下一张幻灯片',
-        }
       : {
-          headline: 'Starlink for Bangladesh & Global Travel',
-          description: 'Shop Starlink Mini, Standard 4X, and Bangladesh rental kits.',
+          headline: 'Starlink Kits & Rental',
           primaryCta: 'View Kits',
-          secondaryCta: 'Explore Rental',
+          secondaryCta: 'Rental',
           prevLabel: 'Previous slide',
           nextLabel: 'Next slide',
         };
@@ -417,17 +361,10 @@ export const StorefrontHeroOverlaySlider: React.FC<StorefrontHeroOverlaySliderPr
       data-active-slide={activeIndex}
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      onFocus={() => setIsPaused(true)}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          setIsPaused(false);
-        }
-      }}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className={`w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#04070c] shadow-2xl shadow-black/50 select-none ${className}`}
+      className={`w-full overflow-hidden rounded-xl border border-slate-800 bg-[#04070c] select-none ${className}`}
     >
-      {/* Full-width 16:9 natural aspect ratio stage (all 4 edges 100% visible across PC, mobile & PWA) */}
       <div className="relative w-full aspect-[16/9] overflow-hidden bg-[#04070c]">
         {HERO_SLIDE_CONFIGS.map((slide, idx) => {
           const isCurrent = idx === activeIndex;
@@ -469,77 +406,36 @@ export const StorefrontHeroOverlaySlider: React.FC<StorefrontHeroOverlaySliderPr
           );
         })}
 
-        {/* Localized subtle dark scrim strictly behind the upper-left empty-space text zone */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-20 transition-all duration-500"
+          className="pointer-events-none absolute inset-0 z-20"
           style={{ background: activeSlide.desktopScrimBackground || zoneMeta.defaultScrim }}
         />
 
-        {/* In-Banner HTML Overlay positioned in the verified upper-left negative space */}
-        <div
-          className={`absolute inset-0 z-30 flex items-start justify-start pointer-events-none ${
-            isForcedMobileOnDesktop
-              ? 'p-3'
-              : 'p-2.5 min-[375px]:p-3.5 sm:p-7 md:p-9 lg:p-12'
-          }`}
-        >
-          <div
-            className={`${
-              isForcedMobileOnDesktop ? 'max-w-[58%] space-y-1.5' : `${zoneMeta.maxWidthClass} space-y-1 min-[375px]:space-y-1.5 sm:space-y-3 lg:space-y-4`
-            } pointer-events-auto transition-all duration-300`}
-          >
+        <div className="absolute inset-0 z-30 flex items-start justify-start pointer-events-none p-3 sm:p-8 lg:p-10">
+          <div className={`${zoneMeta.maxWidthClass} space-y-2 sm:space-y-4 pointer-events-auto`}>
             <h1
               id="home-hero-heading"
-              className={`${
-                isForcedMobileOnDesktop
-                  ? 'text-[16px] leading-[1.14]'
-                  : 'text-[13px] min-[360px]:text-[15px] min-[420px]:text-[17px] sm:text-3xl md:text-4xl lg:text-[2.65rem] leading-[1.12] sm:leading-[1.12]'
-              } font-extrabold text-white tracking-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]`}
+              className="text-[15px] min-[390px]:text-lg sm:text-3xl md:text-4xl font-extrabold text-white tracking-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]"
             >
               {heroCopy.headline}
             </h1>
 
-            <p
-              className={`${
-                isForcedMobileOnDesktop
-                  ? 'text-[11px] leading-[1.28] line-clamp-2'
-                  : 'text-[10px] min-[375px]:text-[11px] min-[430px]:text-xs sm:text-sm md:text-base lg:text-[17px] leading-[1.28] sm:leading-relaxed line-clamp-2 sm:line-clamp-none'
-              } text-slate-100/95 max-w-[38ch] drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]`}
-            >
-              {heroCopy.description}
-            </p>
-
-            <div
-              className={`flex flex-wrap items-center ${
-                isForcedMobileOnDesktop ? 'pt-0.5 gap-1.5' : 'pt-0.5 sm:pt-1.5 gap-1.5 sm:gap-3'
-              }`}
-            >
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
               <a
                 href={hrefFor('/kits')}
                 onClick={(e) => handleLinkClick(e, '/kits')}
                 data-testid="hero-cta-kits"
-                className={`inline-flex items-center justify-center rounded-md bg-cyan-400 hover:bg-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#04070c] text-[#04131a] font-bold transition-colors whitespace-nowrap shadow-lg shadow-black/40 ${
-                  isForcedMobileOnDesktop
-                    ? 'gap-1 px-2.5 py-1.5 text-[11px]'
-                    : 'gap-1 sm:gap-2 px-2.5 py-1 min-[390px]:px-3 min-[390px]:py-1.5 sm:min-h-[44px] sm:px-5 sm:py-2.5 sm:rounded-lg text-[10.5px] min-[390px]:text-xs sm:text-sm'
-                }`}
+                className="inline-flex items-center justify-center rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold transition-colors whitespace-nowrap gap-1.5 px-3 py-1.5 sm:min-h-[42px] sm:px-5 text-xs sm:text-sm"
               >
                 <span>{heroCopy.primaryCta}</span>
-                <ArrowRight
-                  className={isForcedMobileOnDesktop ? 'w-3 h-3 shrink-0' : 'w-3 h-3 sm:w-4 sm:h-4 shrink-0'}
-                  aria-hidden="true"
-                />
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               </a>
               <a
                 href={hrefFor('/rental')}
                 onClick={(e) => handleLinkClick(e, '/rental')}
                 data-testid="hero-cta-rental"
-                className={`inline-flex items-center justify-center rounded-md border border-white/35 bg-[#04070c]/75 backdrop-blur-sm hover:bg-[#04070c]/95 hover:border-cyan-300/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 text-white font-semibold transition-colors whitespace-nowrap shadow-lg shadow-black/40 ${
-                  isForcedMobileOnDesktop
-                    ? 'gap-1 px-2.5 py-1.5 text-[11px]'
-                    : 'gap-1 sm:gap-2 px-2.5 py-1 min-[390px]:px-3 min-[390px]:py-1.5 sm:min-h-[44px] sm:px-5 sm:py-2.5 sm:rounded-lg text-[10.5px] min-[390px]:text-xs sm:text-sm'
-                }`}
+                className="inline-flex items-center justify-center rounded-lg border border-white/30 bg-[#04070c]/80 hover:border-cyan-300 text-white font-semibold transition-colors whitespace-nowrap px-3 py-1.5 sm:min-h-[42px] sm:px-5 text-xs sm:text-sm"
               >
                 <span>{heroCopy.secondaryCta}</span>
               </a>
@@ -548,64 +444,53 @@ export const StorefrontHeroOverlaySlider: React.FC<StorefrontHeroOverlaySliderPr
         </div>
       </div>
 
-      {/* Slim Carousel Controls Strip directly below the 16:9 image (never obscures bottom Starlink kits) */}
+      {/* Slim Carousel Bar */}
       <div
         data-testid="hero-carousel-controls"
-        className="px-3.5 py-2 sm:px-5 sm:py-2.5 bg-[#060a12] border-t border-slate-800/80 flex items-center justify-between gap-3"
+        className="px-3.5 py-1.5 bg-[#060a12] border-t border-slate-800/80 flex items-center justify-between gap-3"
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <div
-            role="tablist"
-            aria-label="Hero showcase slides"
-            className="flex items-center gap-1"
-          >
-            {HERO_SLIDE_CONFIGS.map((slide, idx) => {
-              const isCurrent = idx === activeIndex;
-              return (
-                <button
-                  key={slide.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isCurrent}
-                  aria-label={`Slide ${idx + 1} of ${totalSlides}`}
-                  data-testid={`hero-slide-dot-${idx}`}
-                  onClick={() => setActiveIndex(idx)}
-                  className="min-h-[30px] px-1 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 rounded-md"
-                >
-                  <span
-                    className={`block h-1.5 rounded-full transition-all duration-300 ${
-                      isCurrent
-                        ? 'w-6 bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.6)]'
-                        : 'w-2 bg-white/40 hover:bg-white/75'
-                    }`}
-                  />
-                </button>
-              );
-            })}
-          </div>
-          <span className="text-[11px] font-mono text-slate-400 tabular-nums hidden sm:inline">
-            {activeIndex + 1} / {totalSlides}
-          </span>
+        <div role="tablist" aria-label="Hero showcase slides" className="flex items-center gap-1">
+          {HERO_SLIDE_CONFIGS.map((slide, idx) => {
+            const isCurrent = idx === activeIndex;
+            return (
+              <button
+                key={slide.id}
+                type="button"
+                role="tab"
+                aria-selected={isCurrent}
+                aria-label={`Slide ${idx + 1} of ${totalSlides}`}
+                data-testid={`hero-slide-dot-${idx}`}
+                onClick={() => setActiveIndex(idx)}
+                className="min-h-[28px] px-1 flex items-center justify-center cursor-pointer rounded-md"
+              >
+                <span
+                  className={`block h-1.5 rounded-full transition-all duration-300 ${
+                    isCurrent ? 'w-5 bg-cyan-300' : 'w-1.5 bg-white/40 hover:bg-white/75'
+                  }`}
+                />
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={goPrev}
             aria-label={heroCopy.prevLabel}
             data-testid="hero-prev-slide"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#0b0f17] hover:bg-slate-800 border border-slate-700 text-white flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 cursor-pointer"
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0b0f17] hover:bg-slate-800 border border-slate-700 text-white flex items-center justify-center cursor-pointer"
           >
-            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+            <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={goNext}
             aria-label={heroCopy.nextLabel}
             data-testid="hero-next-slide"
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#0b0f17] hover:bg-slate-800 border border-slate-700 text-white flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 cursor-pointer"
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0b0f17] hover:bg-slate-800 border border-slate-700 text-white flex items-center justify-center cursor-pointer"
           >
-            <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -616,8 +501,7 @@ export const StorefrontHeroOverlaySlider: React.FC<StorefrontHeroOverlaySliderPr
 interface PromotionalCoverHeroProps {
   mediaKey: MarketingImageKey;
   heading: React.ReactNode;
-  description: React.ReactNode;
-  /** Empty-space overlay placement tuned for the underlying photograph */
+  description?: React.ReactNode;
   overlayZone?: HeroOverlayZone;
   mobileObjectPositionClass?: string;
   desktopObjectPositionClass?: string;
@@ -628,13 +512,7 @@ interface PromotionalCoverHeroProps {
 }
 
 /**
- * Shared full-frame uncropped promotional cover hero (Roaming Packages, 24-Month Warranty, etc.).
- * - Renders the entire image at its exact natural aspect ratio (width: 100%; height: auto; object-fit: contain)
- *   so all 4 edges, faces, hats/heads, people, and Starlink kits remain 100% visible across PC, mobile & PWA.
- * - Positions the HTML heading, description & actions INSIDE the banner over the verified empty sky/sea zone
- *   with a localized subtle dark gradient behind the text only.
- * - On narrow portrait phones (< 480px), keeps the crisp title inside the banner's open sky so nothing overlaps
- *   bottom Starlink kits, while showing full multi-sentence pricing/policy copy cleanly in the attached mobile strip.
+ * Clean uncropped promotional cover hero (minimal heading + actions, no verbose paragraph walls).
  */
 export const PromotionalCoverHero: React.FC<PromotionalCoverHeroProps> = ({
   mediaKey,
@@ -653,9 +531,8 @@ export const PromotionalCoverHero: React.FC<PromotionalCoverHeroProps> = ({
   return (
     <section
       data-testid={testId || `promotional-hero-${mediaKey}`}
-      className={`w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#04070c] shadow-2xl shadow-black/50 ${className}`}
+      className={`w-full overflow-hidden rounded-xl border border-slate-800 bg-[#04070c] ${className}`}
     >
-      {/* Full-width natural-ratio image container — height matches image naturally, zero cropping */}
       <div className="relative w-full overflow-hidden bg-[#04070c]">
         <ResponsiveMarketingImage
           mediaKey={mediaKey}
@@ -665,60 +542,37 @@ export const PromotionalCoverHero: React.FC<PromotionalCoverHeroProps> = ({
           imgClassName="w-full h-auto block"
         />
 
-        {/* Localized dark scrim strictly behind the upper-left empty-space text zone */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-10"
           style={{ background: scrimStyle }}
         />
 
-        {/* In-Banner HTML Overlay positioned in the verified empty space */}
-        <div className="absolute inset-0 z-20 flex items-start justify-start p-3 min-[375px]:p-4 sm:p-7 md:p-9 lg:p-12 pointer-events-none">
-          <div
-            className={`${zoneMeta.maxWidthClass} pointer-events-auto space-y-1.5 sm:space-y-3 lg:space-y-4`}
-          >
-            <h1 className="text-[13.5px] min-[360px]:text-[15.5px] min-[420px]:text-[17.5px] sm:text-2xl md:text-3xl lg:text-[2.35rem] font-extrabold text-white tracking-tight leading-[1.15] sm:leading-[1.14] text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.7)]">
+        <div className="absolute inset-0 z-20 flex items-start justify-start p-3 sm:p-7 md:p-9 pointer-events-none">
+          <div className={`${zoneMeta.maxWidthClass} pointer-events-auto space-y-2 sm:space-y-3`}>
+            <h1 className="text-sm min-[390px]:text-base sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.7)]">
               {heading}
             </h1>
-
-            <p className="hidden min-[480px]:block text-[11.5px] sm:text-sm md:text-[15px] lg:text-base text-slate-100/95 leading-snug sm:leading-relaxed max-w-[46ch] drop-shadow-[0_1px_6px_rgba(0,0,0,0.75)]">
-              {description}
-            </p>
-
-            {actions && (
-              <div className="hidden min-[480px]:block pt-1">{actions}</div>
+            {description && (
+              <p className="hidden sm:block text-xs sm:text-sm text-slate-200 max-w-[40ch] line-clamp-2 drop-shadow-[0_1px_6px_rgba(0,0,0,0.75)]">
+                {description}
+              </p>
             )}
+            {actions && <div className="pt-0.5">{actions}</div>}
           </div>
         </div>
-      </div>
-
-      {/* Compact portrait-mobile (< 480px) detail strip inside the hero card so long descriptions & actions remain 100% legible without covering bottom Starlink kits */}
-      <div className="min-[480px]:hidden px-3.5 py-3 bg-[#060a12] border-t border-slate-800/80 space-y-2.5">
-        <p className="text-xs text-slate-200 leading-relaxed">{description}</p>
-        {actions && <div>{actions}</div>}
       </div>
     </section>
   );
 };
 
 interface FullFrameArtworkHeroProps {
-  /** Fallback image URL (JPG/PNG) */
   imgSrc: string;
-  /** Optional responsive WebP srcSet */
   webpSrcSet?: string;
-  /** Responsive sizes hint */
   sizes?: string;
-  /** Accessible alt text */
   alt: string;
-  /** Natural image pixel width */
   width: number;
-  /** Natural image pixel height */
   height: number;
-  /**
-   * 'overlay': HTML heading/description/actions sit directly inside the image's verified empty space (for clean photos).
-   * 'integrated-dock': Full uncropped poster sits completely unobstructed above a feathered dark banner band inside the same hero card
-   *                    (for graphic posters where baked-in logos, titles, bullet lists & faces fill all 4 quadrants).
-   */
   layoutMode?: 'overlay' | 'integrated-dock';
   overlayZone?: HeroOverlayZone;
   scrimBackground?: string;
@@ -726,7 +580,7 @@ interface FullFrameArtworkHeroProps {
   topMetaRight?: React.ReactNode;
   heading: React.ReactNode;
   headingId?: string;
-  description: React.ReactNode;
+  description?: React.ReactNode;
   actions?: React.ReactNode;
   footerContent?: React.ReactNode;
   testId?: string;
@@ -735,9 +589,7 @@ interface FullFrameArtworkHeroProps {
 }
 
 /**
- * Unified full-frame uncropped hero banner for custom page artwork (/kits, /rental, /top-up-starlink,
- * /worldwide-delivery, /retailer).
- * Guarantees width: 100%; height: auto; object-fit: contain across PC, mobile & PWA with zero cropped edges.
+ * Slim full-frame hero artwork with clean minimal caption band (no heavy prose strips).
  */
 export const FullFrameArtworkHero: React.FC<FullFrameArtworkHeroProps> = ({
   imgSrc,
@@ -767,7 +619,7 @@ export const FullFrameArtworkHero: React.FC<FullFrameArtworkHeroProps> = ({
       <section
         aria-labelledby={headingId}
         data-testid={testId}
-        className={`w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#04070c] shadow-2xl shadow-black/50 ${className}`}
+        className={`w-full overflow-hidden rounded-xl border border-slate-800 bg-[#04070c] ${className}`}
       >
         <div className="relative w-full overflow-hidden bg-[#04070c]">
           <picture className="block w-full select-none">
@@ -792,36 +644,25 @@ export const FullFrameArtworkHero: React.FC<FullFrameArtworkHeroProps> = ({
             style={{ background: scrimBackground || zoneMeta.defaultScrim }}
           />
 
-          <div className="absolute inset-0 z-20 flex items-start justify-start p-3 min-[375px]:p-4 sm:p-7 md:p-9 lg:p-12 pointer-events-none">
-            <div
-              className={`${zoneMeta.maxWidthClass} pointer-events-auto space-y-1.5 sm:space-y-3 lg:space-y-4`}
-            >
+          <div className="absolute inset-0 z-20 flex items-start justify-start p-3 sm:p-7 md:p-9 pointer-events-none">
+            <div className={`${zoneMeta.maxWidthClass} pointer-events-auto space-y-2`}>
               {eyebrow && (
-                <div className="hidden sm:block text-xs font-mono uppercase tracking-[0.16em] text-cyan-300">
+                <div className="hidden sm:block text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">
                   {eyebrow}
                 </div>
               )}
               <h1
                 id={headingId}
-                className="text-[13.5px] min-[360px]:text-[15.5px] min-[420px]:text-[18px] sm:text-2xl md:text-3xl lg:text-[2.35rem] font-extrabold text-white tracking-tight leading-[1.15] text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.7)]"
+                className="text-sm min-[390px]:text-base sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight leading-tight text-balance drop-shadow-[0_2px_10px_rgba(0,0,0,0.7)]"
               >
                 {heading}
               </h1>
-              <p className="hidden min-[480px]:block text-[11.5px] sm:text-sm md:text-[15px] lg:text-base text-slate-100/95 leading-snug sm:leading-relaxed max-w-[46ch] drop-shadow-[0_1px_6px_rgba(0,0,0,0.75)]">
-                {description}
-              </p>
-              {actions && <div className="hidden min-[480px]:block pt-1">{actions}</div>}
+              {actions && <div className="pt-0.5">{actions}</div>}
             </div>
           </div>
         </div>
-
-        <div className="min-[480px]:hidden px-3.5 py-3 bg-[#060a12] border-t border-slate-800/80 space-y-2.5">
-          <p className="text-xs text-slate-200 leading-relaxed">{description}</p>
-          {actions && <div>{actions}</div>}
-        </div>
-
         {footerContent && (
-          <div className="px-4 sm:px-6 lg:px-8 pb-5 sm:pb-6 bg-[#060a12]">{footerContent}</div>
+          <div className="px-4 py-3 bg-[#060a12] border-t border-slate-800/80">{footerContent}</div>
         )}
       </section>
     );
@@ -831,9 +672,8 @@ export const FullFrameArtworkHero: React.FC<FullFrameArtworkHeroProps> = ({
     <section
       aria-labelledby={headingId}
       data-testid={testId}
-      className={`w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#05080f] shadow-2xl shadow-black/50 ${className}`}
+      className={`w-full overflow-hidden rounded-xl border border-slate-800 bg-[#05080f] ${className}`}
     >
-      {/* Full-width uncropped artwork container — exact natural aspect ratio, all 4 edges visible */}
       <div className="relative w-full overflow-hidden bg-[#05080f]">
         <picture className="block w-full select-none">
           {webpSrcSet && <source type="image/webp" srcSet={webpSrcSet} sizes={sizes} />}
@@ -850,19 +690,17 @@ export const FullFrameArtworkHero: React.FC<FullFrameArtworkHeroProps> = ({
             className="block w-full h-auto object-contain object-center"
           />
         </picture>
-        {/* Subtle bottom feather blending seamlessly into the integrated banner band without covering artwork subjects */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-4 sm:h-7 bg-gradient-to-t from-[#05080f] via-[#05080f]/55 to-transparent"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-[#05080f] to-transparent"
         />
       </div>
 
-      {/* Integrated Hero Caption & CTA Band inside the unified banner frame (0% overlap on faces, logos, kits & baked-in artwork text) */}
-      <div className="relative z-10 bg-gradient-to-b from-[#05080f] via-[#060a12] to-[#080d17] px-4 py-4 sm:px-7 sm:py-6 lg:px-9 lg:py-7 space-y-4">
+      <div className="relative z-10 bg-[#060a12] px-4 py-3.5 sm:px-6 sm:py-4 space-y-2.5">
         {(eyebrow || topMetaRight) && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             {eyebrow && (
-              <div className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.15em] text-cyan-300">
+              <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">
                 {eyebrow}
               </div>
             )}
@@ -870,24 +708,26 @@ export const FullFrameArtworkHero: React.FC<FullFrameArtworkHeroProps> = ({
           </div>
         )}
 
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 sm:gap-5">
-          <div className="space-y-2 sm:space-y-2.5 max-w-3xl min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
             <h1
               id={headingId}
-              className="text-xl min-[375px]:text-2xl sm:text-3xl lg:text-[2.25rem] font-extrabold text-white tracking-tight leading-[1.18] text-balance break-words"
+              className="text-lg sm:text-2xl font-extrabold text-white tracking-tight leading-tight text-balance break-words"
             >
               {heading}
             </h1>
-            <p className="text-xs min-[375px]:text-sm sm:text-base text-slate-200 leading-relaxed max-w-2xl break-words">
-              {description}
-            </p>
+            {description && (
+              <p className="text-xs sm:text-sm text-slate-300 max-w-2xl line-clamp-1">
+                {description}
+              </p>
+            )}
           </div>
 
           {actions && <div className="shrink-0">{actions}</div>}
         </div>
 
         {footerContent && (
-          <div className="pt-3 border-t border-slate-800/80">{footerContent}</div>
+          <div className="pt-2.5 border-t border-slate-800/80">{footerContent}</div>
         )}
       </div>
     </section>
@@ -898,9 +738,6 @@ interface HeroCoverSliderProps {
   className?: string;
 }
 
-/**
- * Standalone uncropped 16:9 cover slider with controls placed cleanly below the image.
- */
 export const HeroCoverSlider: React.FC<HeroCoverSliderProps> = ({ className = '' }) => {
   const { language } = useGeoLanguage();
   const [activeIndex, setActiveIndex] = useState(0);
@@ -935,7 +772,7 @@ export const HeroCoverSlider: React.FC<HeroCoverSliderProps> = ({ className = ''
   return (
     <div
       data-testid="hero-cover-slider"
-      className={`w-full overflow-hidden rounded-xl border border-slate-700/70 bg-[#04070c] shadow-2xl shadow-black/50 select-none ${className}`}
+      className={`w-full overflow-hidden rounded-xl border border-slate-800 bg-[#04070c] select-none ${className}`}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -966,12 +803,8 @@ export const HeroCoverSlider: React.FC<HeroCoverSliderProps> = ({ className = ''
         })}
       </div>
 
-      <div className="px-3 py-2 bg-[#060a12] border-t border-slate-800 flex items-center justify-between gap-2">
-        <div
-          role="tablist"
-          aria-label="Hero showcase slides"
-          className="flex items-center gap-1.5"
-        >
+      <div className="px-3 py-1.5 bg-[#060a12] border-t border-slate-800 flex items-center justify-between gap-2">
+        <div role="tablist" aria-label="Hero showcase slides" className="flex items-center gap-1.5">
           {HERO_SLIDE_CONFIGS.map((slide, idx) => {
             const isCurrent = idx === activeIndex;
             return (
@@ -986,9 +819,7 @@ export const HeroCoverSlider: React.FC<HeroCoverSliderProps> = ({ className = ''
               >
                 <span
                   className={`block h-1.5 rounded-full transition-all duration-300 ${
-                    isCurrent
-                      ? 'w-6 bg-cyan-300'
-                      : 'w-1.5 bg-white/40 hover:bg-white/70'
+                    isCurrent ? 'w-5 bg-cyan-300' : 'w-1.5 bg-white/40 hover:bg-white/70'
                   }`}
                 />
               </button>
@@ -1001,7 +832,7 @@ export const HeroCoverSlider: React.FC<HeroCoverSliderProps> = ({ className = ''
             type="button"
             onClick={goPrev}
             aria-label="Previous slide"
-            className="w-8 h-8 rounded-full bg-[#0b0f17] hover:bg-slate-800 border border-slate-700 text-white flex items-center justify-center cursor-pointer"
+            className="w-7 h-7 rounded-full bg-[#0b0f17] hover:bg-slate-800 border border-slate-700 text-white flex items-center justify-center cursor-pointer"
           >
             <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -1009,7 +840,7 @@ export const HeroCoverSlider: React.FC<HeroCoverSliderProps> = ({ className = ''
             type="button"
             onClick={goNext}
             aria-label="Next slide"
-            className="w-8 h-8 rounded-full bg-[#0b0f17] hover:bg-slate-800 border border-slate-700 text-white flex items-center justify-center cursor-pointer"
+            className="w-7 h-7 rounded-full bg-[#0b0f17] hover:bg-slate-800 border border-slate-700 text-white flex items-center justify-center cursor-pointer"
           >
             <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
           </button>

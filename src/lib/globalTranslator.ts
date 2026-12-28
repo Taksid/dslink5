@@ -15,6 +15,16 @@ const AR_EXACT_DICT: Record<string, string> = {
   'Buy Now': 'اشترِ الآن',
   'Rent Now': 'استأجر الآن',
   'Add to Cart': 'أضف إلى السلة',
+  'Top Up': 'الشحن',
+  'Top Up (10% Off)': 'الشحن (خصم 10%)',
+  'Account': 'الحساب',
+  'Retailer': 'الموزع',
+  'Company Profile': 'ملف الشركة',
+  'Delivery Partners': 'شركاء التوصيل',
+  'Company & Registration': 'الشركة والتسجيل',
+  'Select language': 'اختر اللغة',
+  'Shop Kits': 'تسوق الأجهزة',
+  'Delivery Inquiry': 'استفسار التوصيل',
 };
 
 const ES_EXACT_DICT: Record<string, string> = {
@@ -91,6 +101,16 @@ const ZH_CN_EXACT_DICT: Record<string, string> = {
   'Add to Cart': '加入购物车',
   'Added to Cart': '已加入购物车',
   'Details': '查看详情',
+  'Top Up': '套餐充值',
+  'Top Up (10% Off)': '套餐充值 (9折)',
+  'Account': '我的账户',
+  'Retailer': '经销商',
+  'Company Profile': '公司简介',
+  'Delivery Partners': '物流合作伙伴',
+  'Company & Registration': '公司与注册信息',
+  'Select language': '选择语言',
+  'Shop Kits': '选购套件',
+  'Delivery Inquiry': '配送咨询',
 };
 
 export function translateUiPhrase(

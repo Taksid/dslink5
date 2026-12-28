@@ -470,12 +470,12 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   const chipSurfaceClass =
     surface === 'light'
       ? 'bg-slate-50 border-slate-200 text-slate-800'
-      : 'bg-[#10141c] border-white/15 text-neutral-200';
+      : 'bg-[#10141c] border-slate-800 text-slate-200';
 
   const logoBoxClass =
     surface === 'light'
       ? 'bg-white border border-slate-200/80'
-      : 'bg-white border border-white/15';
+      : 'bg-white border border-slate-800';
 
   if (!showLabel) {
     return (
@@ -551,7 +551,7 @@ export const GenericMethodBadge: React.FC<GenericMethodBadgeProps> = ({
   const surfaceClass =
     surface === 'light'
       ? 'bg-slate-50 border-slate-200 text-slate-800'
-      : 'bg-[#10141c] border-white/15 text-neutral-200';
+      : 'bg-[#10141c] border-slate-800 text-slate-200';
 
   const iconClass =
     size === 'xs'

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { Suspense, lazy, useEffect, useState, useMemo } from 'react';
 import {
   ShieldCheck,
   Truck,
@@ -21,17 +21,53 @@ import {
 } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
-import { AdminDSLinkPayPanel } from '../components/AdminDSLinkPayPanel';
-import { AdminRentalChristmasPanel } from '../components/AdminRentalChristmasPanel';
-import AdminSubscriberBillingPanel from '../components/AdminSubscriberBillingPanel';
-import { AdminTopUpFulfillmentPanel } from '../components/AdminTopUpFulfillmentPanel';
-import { AdminRetailerHubPanel } from '../components/AdminRetailerHubPanel';
-import { AdminThermalPrinterHub } from '../components/AdminThermalPrinterHub';
-import { AdminKnowledgeBasePanel } from '../components/AdminKnowledgeBasePanel';
-import { AdminSupportTicketsPanel } from '../components/AdminSupportTicketsPanel';
-import { AdminStaffAgentsPanel } from '../components/AdminStaffAgentsPanel';
-import { AdminAIOperationsPanel } from '../components/AdminAIOperationsPanel';
 import { AdminLoginScreen, type VerifiedAdminAuthResult } from '../components/AdminLoginScreen';
+const AdminDSLinkPayPanel = lazy(() =>
+  import('../components/AdminDSLinkPayPanel').then((m) => ({ default: m.AdminDSLinkPayPanel }))
+);
+const AdminRentalChristmasPanel = lazy(() =>
+  import('../components/AdminRentalChristmasPanel').then((m) => ({
+    default: m.AdminRentalChristmasPanel,
+  }))
+);
+const AdminSubscriberBillingPanel = lazy(
+  () => import('../components/AdminSubscriberBillingPanel')
+);
+const AdminTopUpFulfillmentPanel = lazy(() =>
+  import('../components/AdminTopUpFulfillmentPanel').then((m) => ({
+    default: m.AdminTopUpFulfillmentPanel,
+  }))
+);
+const AdminRetailerHubPanel = lazy(() =>
+  import('../components/AdminRetailerHubPanel').then((m) => ({
+    default: m.AdminRetailerHubPanel,
+  }))
+);
+const AdminThermalPrinterHub = lazy(() =>
+  import('../components/AdminThermalPrinterHub').then((m) => ({
+    default: m.AdminThermalPrinterHub,
+  }))
+);
+const AdminKnowledgeBasePanel = lazy(() =>
+  import('../components/AdminKnowledgeBasePanel').then((m) => ({
+    default: m.AdminKnowledgeBasePanel,
+  }))
+);
+const AdminSupportTicketsPanel = lazy(() =>
+  import('../components/AdminSupportTicketsPanel').then((m) => ({
+    default: m.AdminSupportTicketsPanel,
+  }))
+);
+const AdminStaffAgentsPanel = lazy(() =>
+  import('../components/AdminStaffAgentsPanel').then((m) => ({
+    default: m.AdminStaffAgentsPanel,
+  }))
+);
+const AdminAIOperationsPanel = lazy(() =>
+  import('../components/AdminAIOperationsPanel').then((m) => ({
+    default: m.AdminAIOperationsPanel,
+  }))
+);
 import { syncAdminProductPriceToServer, useCentralPricing, formatBdt } from '../lib/pricingConfig';
 import {
   supabaseBrowser,
@@ -589,7 +625,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
 
   if (authStatus === 'checking') {
     return (
-      <div className="min-h-[100dvh] bg-black text-neutral-200 font-sans flex flex-col">
+      <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
         <SiteHeader
           sectionLabel="Private Admin Portal"
           onNavigate={onNavigate}
@@ -598,7 +634,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         <main className="flex-1 flex items-center justify-center px-4">
           <div className="text-center space-y-3">
             <Lock className="w-7 h-7 text-emerald-400 mx-auto animate-pulse" />
-            <p className="text-xs font-mono text-neutral-400">Verifying administrator session...</p>
+            <p className="text-xs font-mono text-slate-400">Verifying administrator session...</p>
           </div>
         </main>
         <Footer />
@@ -608,7 +644,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
 
   if (authStatus !== 'authenticated') {
     return (
-      <div className="min-h-[100dvh] bg-black text-neutral-200 font-sans flex flex-col">
+      <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
         <SiteHeader
           sectionLabel="Private Admin Sign In"
           onNavigate={onNavigate}
@@ -628,7 +664,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
   }
 
   return (
-    <div className="min-h-[100dvh] bg-black text-neutral-200 font-sans flex flex-col">
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
       <SiteHeader
         sectionLabel="Admin Global & Reseller Hub"
         onNavigate={onNavigate}
@@ -636,7 +672,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       />
 
       <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/15 pb-5 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5 print:hidden">
           <div>
             <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-emerald-400">
               AUTHENTICATED · PRIVATE DEVSPARKLINK ADMINISTRATION
@@ -656,7 +692,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
               <button
                 type="button"
                 onClick={handleExportBackup}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white text-black text-xs font-bold hover:bg-neutral-200 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs font-bold cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Export JSON Backup</span>
@@ -666,7 +702,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         </div>
 
         {/* Authenticated Admin Session Bar */}
-        <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-3.5 text-xs print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-3.5 text-xs print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-semibold">
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -674,7 +710,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             </span>
             <span className="font-mono text-white">{adminEmail}</span>
             {adminExpiresAt > 0 && (
-              <span className="text-neutral-400">
+              <span className="text-slate-400">
                 Session expires {new Date(adminExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>
             )}
@@ -711,8 +747,11 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           </div>
         )}
 
-        {/* Admin Navigation Tabs */}
-        <div className="flex flex-wrap gap-2 bg-[#0b0b0e] p-2 rounded-xl border border-white/15 print:hidden">
+        {/* Admin Navigation Tabs — swipeable single row on mobile, wrapping grid on desktop */}
+        <nav
+          aria-label="Admin panel sections"
+          className="flex md:flex-wrap gap-1.5 bg-[#0b0f17] p-2 rounded-xl border border-slate-800 overflow-x-auto no-scrollbar snap-x print:hidden"
+        >
           {(
             [
               { id: 'ai-operations', label: 'AI Operations Control Center' },
@@ -739,17 +778,25 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
               key={nav.id}
               type="button"
               onClick={() => handleSelectSection(nav.id)}
-              className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              aria-current={activeSection === nav.id ? 'page' : undefined}
+              className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 snap-start ${
                 activeSection === nav.id
-                  ? 'bg-cyan-400 text-[#04131a]'
-                  : 'text-slate-200 hover:bg-white/10'
+                  ? 'bg-cyan-400 text-[#04131a] font-bold'
+                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
               }`}
             >
               {nav.label}
             </button>
           ))}
-        </div>
+        </nav>
 
+        <Suspense
+          fallback={
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-8 text-center text-xs font-mono text-slate-400">
+              Loading module...
+            </div>
+          }
+        >
         <>
         {/* ================= SECTION: OWNER AI OPERATIONS CONTROL CENTER ================= */}
         {activeSection === 'ai-operations' && (
@@ -834,26 +881,26 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         {activeSection === 'reseller-management' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
-              <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4">
-                <div className="text-neutral-400">Approved Resellers</div>
+              <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4">
+                <div className="text-slate-400">Approved Resellers</div>
                 <div className="text-2xl font-mono font-bold text-emerald-400 mt-1">
                   {resellerAdminData.applications.filter((a) => a.status === 'Approved').length}
                 </div>
               </div>
-              <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4">
-                <div className="text-neutral-400">Hardware Discount Rate</div>
+              <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4">
+                <div className="text-slate-400">Hardware Discount Rate</div>
                 <div className="text-2xl font-mono font-bold text-white mt-1">
                   {resellerAdminData.settings.hardwareDiscountPercent}% (Pay {100 - resellerAdminData.settings.hardwareDiscountPercent}%)
                 </div>
               </div>
-              <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4">
-                <div className="text-neutral-400">Total Reseller Orders</div>
+              <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4">
+                <div className="text-slate-400">Total Reseller Orders</div>
                 <div className="text-2xl font-mono font-bold text-white mt-1">
                   {resellerAdminData.resellerOrders.length}
                 </div>
               </div>
-              <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4">
-                <div className="text-neutral-400">Payout Requests</div>
+              <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4">
+                <div className="text-slate-400">Payout Requests</div>
                 <div className="text-2xl font-mono font-bold text-amber-300 mt-1">
                   {resellerAdminData.withdrawals.length}
                 </div>
@@ -862,14 +909,14 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
 
             <form
               onSubmit={handleSaveResellerSettings}
-              className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4 text-xs"
+              className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4 text-xs"
             >
               <h2 className="text-sm font-bold text-white">
                 Reseller Wholesale Discount, Currencies &amp; Payout Configuration
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-neutral-400 mb-1">
+                  <label className="block text-slate-400 mb-1">
                     Hardware Discount Percentage (Default: 15% → Reseller pays 85%)
                   </label>
                   <input
@@ -878,25 +925,25 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                     max={50}
                     value={discountPercentInput}
                     onChange={(e) => setDiscountPercentInput(e.target.value)}
-                    className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white font-mono"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-neutral-400 mb-1">Enabled Currencies (BDT Accounting Base)</label>
+                  <label className="block text-slate-400 mb-1">Enabled Currencies (BDT Accounting Base)</label>
                   <input
                     type="text"
                     readOnly
                     value={resellerAdminData.settings.enabledCurrencies.join(', ')}
-                    className="w-full bg-black border border-white/15 rounded-lg px-3 py-2 text-neutral-300 font-mono"
+                    className="w-full bg-[#04070c] border border-slate-800 rounded-lg px-3 py-2 text-slate-300 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-neutral-400 mb-1">Enabled Payout Channels</label>
+                  <label className="block text-slate-400 mb-1">Enabled Payout Channels</label>
                   <input
                     type="text"
                     readOnly
                     value={resellerAdminData.settings.enabledPayoutMethods.join(', ')}
-                    className="w-full bg-black border border-white/15 rounded-lg px-3 py-2 text-neutral-300"
+                    className="w-full bg-[#04070c] border border-slate-800 rounded-lg px-3 py-2 text-slate-300"
                   />
                 </div>
               </div>
@@ -909,12 +956,12 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             </form>
 
             {/* Active Resellers Directory */}
-            <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4 text-xs">
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4 text-xs">
               <h2 className="text-sm font-bold text-white">Reseller Accounts &amp; Balances</h2>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-white/15 text-neutral-400 uppercase">
+                    <tr className="border-b border-slate-800 text-slate-400 uppercase">
                       <th className="py-2.5 px-3">Ref / Company</th>
                       <th className="py-2.5 px-3">Type / Country</th>
                       <th className="py-2.5 px-3">Status</th>
@@ -929,12 +976,12 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                       <tr key={acc.id}>
                         <td className="py-3 px-3">
                           <div className="font-bold text-white">{acc.companyName}</div>
-                          <div className="text-[11px] font-mono text-neutral-400">
+                          <div className="text-[11px] font-mono text-slate-400">
                             {acc.referenceNumber} · {acc.businessEmail}
                           </div>
                         </td>
                         <td className="py-3 px-3">
-                          <span className="uppercase font-mono text-neutral-300">
+                          <span className="uppercase font-mono text-slate-300">
                             {acc.applicationType} ({acc.countryCode})
                           </span>
                         </td>
@@ -985,21 +1032,21 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
 
         {/* ================= SECTION 2: APPLICATIONS ================= */}
         {activeSection === 'applications' && (
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4 text-xs">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="text-base font-bold text-white">
                   Reseller, Authorized Retailer &amp; Business Partnership Applications
                 </h2>
-                <p className="text-neutral-400">
-                  Filter applications by type, country, and review status. Approve, reject, or suspend resellers; mark retailer and partnership inquiries as Pending, Under Review, or Responded.
+                <p className="text-slate-400">
+                  Filter and update reseller &amp; partner applications.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <select
                   value={appTypeFilter}
                   onChange={(e) => setAppTypeFilter(e.target.value)}
-                  className="bg-black border border-white/20 rounded-lg px-3 py-1.5 text-white"
+                  className="bg-[#04070c] border border-slate-700 rounded-lg px-3 py-1.5 text-white"
                 >
                   <option value="ALL">All Types</option>
                   <option value="reseller">Reseller</option>
@@ -1009,7 +1056,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                 <select
                   value={appCountryFilter}
                   onChange={(e) => setAppCountryFilter(e.target.value)}
-                  className="bg-black border border-white/20 rounded-lg px-3 py-1.5 text-white"
+                  className="bg-[#04070c] border border-slate-700 rounded-lg px-3 py-1.5 text-white"
                 >
                   <option value="ALL">All Countries</option>
                   <option value="BD">Bangladesh (BD)</option>
@@ -1021,7 +1068,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                 <select
                   value={appStatusFilter}
                   onChange={(e) => setAppStatusFilter(e.target.value)}
-                  className="bg-black border border-white/20 rounded-lg px-3 py-1.5 text-white"
+                  className="bg-[#04070c] border border-slate-700 rounded-lg px-3 py-1.5 text-white"
                 >
                   <option value="ALL">All Statuses</option>
                   <option value="Pending">Pending</option>
@@ -1038,23 +1085,23 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
               {filteredApplications.map((app) => (
                 <div
                   key={app.id}
-                  className="p-4 rounded-xl border border-white/10 bg-black flex flex-wrap items-center justify-between gap-4"
+                  className="p-4 rounded-xl border border-slate-800/70 bg-[#04070c] flex flex-wrap items-center justify-between gap-4"
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono font-bold text-emerald-400">{app.referenceNumber}</span>
                       <span className="font-bold text-white text-sm">{app.companyName}</span>
-                      <span className="px-2 py-0.5 rounded bg-white/10 text-neutral-200 font-mono">
+                      <span className="px-2 py-0.5 rounded bg-white/10 text-slate-200 font-mono">
                         {app.applicationType}
                       </span>
                       <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/30 font-bold">
                         {app.status}
                       </span>
                     </div>
-                    <p className="text-neutral-300">
+                    <p className="text-slate-300">
                       Contact: {app.contactName} · {app.businessEmail} · {app.phone} · Country: {app.countryCode}
                     </p>
-                    <p className="text-neutral-400">
+                    <p className="text-slate-400">
                       Address: {app.businessAddress} | Channels: {app.salesChannels} | Est. Volume:{' '}
                       {app.estimatedMonthlyVolume}
                     </p>
@@ -1071,7 +1118,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                             className={`px-2.5 py-1.5 rounded-lg font-bold cursor-pointer ${
                               app.status === st
                                 ? 'bg-emerald-600 text-white'
-                                : 'bg-white/10 hover:bg-white/20 text-neutral-200'
+                                : 'bg-white/10 hover:bg-white/20 text-slate-200'
                             }`}
                           >
                             {st}
@@ -1088,7 +1135,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                             className={`px-2.5 py-1.5 rounded-lg font-bold cursor-pointer ${
                               app.status === st
                                 ? 'bg-emerald-600 text-white'
-                                : 'bg-white/10 hover:bg-white/20 text-neutral-200'
+                                : 'bg-white/10 hover:bg-white/20 text-slate-200'
                             }`}
                           >
                             {st}
@@ -1105,21 +1152,21 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
 
         {/* ================= SECTION 3: PENDING RESELLER ORDERS ================= */}
         {activeSection === 'pending-reseller-orders' && (
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4 text-xs">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="text-base font-bold text-white">
                   Reseller Customer Orders &amp; Profit Release Control
                 </h2>
-                <p className="text-neutral-400">
-                  Hardware profit is released to the reseller&apos;s available balance strictly when BOTH Fulfillment Status is &ldquo;Delivered&rdquo; and Payment Status is &ldquo;Verified / Paid&rdquo;.
+                <p className="text-slate-400">
+                  Profit unlocks only when Delivered and Verified / Paid.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <select
                   value={orderCountryFilter}
                   onChange={(e) => setOrderCountryFilter(e.target.value)}
-                  className="bg-black border border-white/20 rounded-lg px-2.5 py-1.5 text-white"
+                  className="bg-[#04070c] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
                 >
                   <option value="ALL">All Countries</option>
                   <option value="BD">Bangladesh (BD)</option>
@@ -1129,7 +1176,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                 <select
                   value={orderPaymentFilter}
                   onChange={(e) => setOrderPaymentFilter(e.target.value)}
-                  className="bg-black border border-white/20 rounded-lg px-2.5 py-1.5 text-white"
+                  className="bg-[#04070c] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
                 >
                   <option value="ALL">All Payment Statuses</option>
                   <option value="Pending COD">Pending COD</option>
@@ -1140,7 +1187,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                 <select
                   value={orderFulfillmentFilter}
                   onChange={(e) => setOrderFulfillmentFilter(e.target.value)}
-                  className="bg-black border border-white/20 rounded-lg px-2.5 py-1.5 text-white"
+                  className="bg-[#04070c] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
                 >
                   <option value="ALL">All Fulfillment Statuses</option>
                   <option value="Pending">Pending</option>
@@ -1154,13 +1201,13 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             </div>
 
             {filteredResellerOrders.length === 0 ? (
-              <p className="text-neutral-400 py-8 text-center">No matching reseller orders.</p>
+              <p className="text-slate-400 py-8 text-center">No matching reseller orders.</p>
             ) : (
               <div className="space-y-4">
                 {filteredResellerOrders.map((ord) => (
                   <div
                     key={ord.id}
-                    className="p-4 rounded-xl border border-white/10 bg-black space-y-3"
+                    className="p-4 rounded-xl border border-slate-800/70 bg-[#04070c] space-y-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1178,14 +1225,14 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                           setSelectedOrderIdsForPrint([ord.id]);
                           setActiveSection('print-labels');
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-black font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         Print Branded Shipping Label
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-neutral-300">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-slate-300">
                       <div>
                         <div className="text-neutral-500 font-bold">Customer &amp; 10-Field Shipping Address</div>
                         <div>
@@ -1214,13 +1261,13 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                       </div>
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-neutral-400">Payment:</span>
+                          <span className="text-slate-400">Payment:</span>
                           <select
                             value={ord.paymentStatus}
                             onChange={(e) =>
                               handleResellerOrderUpdate(ord.id, { paymentStatus: e.target.value })
                             }
-                            className="bg-[#0b0b0e] border border-white/20 rounded px-2 py-1 text-white font-bold"
+                            className="bg-[#0b0f17] border border-slate-700 rounded px-2 py-1 text-white font-bold"
                           >
                             <option value="Pending COD">Pending COD</option>
                             <option value="Awaiting Payment">Awaiting Payment</option>
@@ -1230,13 +1277,13 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                           </select>
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-neutral-400">Fulfillment:</span>
+                          <span className="text-slate-400">Fulfillment:</span>
                           <select
                             value={ord.fulfillmentStatus}
                             onChange={(e) =>
                               handleResellerOrderUpdate(ord.id, { fulfillmentStatus: e.target.value })
                             }
-                            className="bg-[#0b0b0e] border border-white/20 rounded px-2 py-1 text-white font-bold"
+                            className="bg-[#0b0f17] border border-slate-700 rounded px-2 py-1 text-white font-bold"
                           >
                             <option value="Pending">Pending</option>
                             <option value="Processing">Processing</option>
@@ -1270,14 +1317,14 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         {/* ================= SECTION 4: PRINT LABELS (INDIVIDUAL & BULK) ================= */}
         {activeSection === 'print-labels' && (
           <div className="space-y-6">
-            <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4 text-xs print:hidden">
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4 text-xs print:hidden">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="text-base font-bold text-white">
                     Reseller-Branded Shipping Labels &amp; Packing Slips (Individual &amp; Bulk Print)
                   </h2>
-                  <p className="text-neutral-400">
-                    Select one or multiple reseller orders below to print reseller-branded shipping labels or packing slips. Reseller wholesale cost and profit margin are strictly omitted from all customer-facing documents.
+                  <p className="text-slate-400">
+                    Print reseller-branded shipping labels or packing slips (wholesale costs omitted).
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1285,7 +1332,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                     type="button"
                     onClick={() => setPrintMode('shipping-label')}
                     className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
-                      printMode === 'shipping-label' ? 'bg-white text-black' : 'bg-white/10 text-white'
+                      printMode === 'shipping-label' ? 'bg-cyan-400 text-[#04131a]' : 'bg-white/10 text-white'
                     }`}
                   >
                     Shipping Labels
@@ -1294,7 +1341,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                     type="button"
                     onClick={() => setPrintMode('packing-slip')}
                     className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
-                      printMode === 'packing-slip' ? 'bg-white text-black' : 'bg-white/10 text-white'
+                      printMode === 'packing-slip' ? 'bg-cyan-400 text-[#04131a]' : 'bg-white/10 text-white'
                     }`}
                   >
                     Packing Slips
@@ -1326,7 +1373,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                     className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border cursor-pointer ${
                       selectedOrderIdsForPrint.includes(ord.id)
                         ? 'border-emerald-500 bg-emerald-950/40 text-white'
-                        : 'border-white/15 bg-black text-neutral-400'
+                        : 'border-slate-800 bg-[#04070c] text-slate-400'
                     }`}
                   >
                     <input
@@ -1443,14 +1490,14 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
 
         {/* ================= SECTION 5 & 6: WITHDRAWALS & PAYOUT HISTORY ================= */}
         {(activeSection === 'withdrawals' || activeSection === 'payout-history') && (
-          <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4 text-xs">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4 text-xs">
             <h2 className="text-base font-bold text-white">
               {activeSection === 'withdrawals'
                 ? 'Active Reseller Withdrawal Requests (bKash, Nagad, Rocket & Bank NPSB)'
                 : 'Completed & Historical Payout Ledger'}
             </h2>
-            <p className="text-neutral-400">
-              Funds are reserved upon withdrawal request. Marking a withdrawal as Failed or Rejected automatically restores the reserved BDT balance to the reseller&apos;s available balance with idempotency protection.
+            <p className="text-slate-400">
+              Failed or Rejected payouts automatically restore reserved balance.
             </p>
             <div className="space-y-3">
               {resellerAdminData.withdrawals
@@ -1462,7 +1509,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                 .map((w) => (
                   <div
                     key={w.id}
-                    className="p-4 rounded-xl border border-white/10 bg-black flex flex-wrap items-center justify-between gap-4"
+                    className="p-4 rounded-xl border border-slate-800/70 bg-[#04070c] flex flex-wrap items-center justify-between gap-4"
                   >
                     <div>
                       <div className="flex items-center gap-2">
@@ -1474,7 +1521,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                           {w.status}
                         </span>
                       </div>
-                      <p className="text-neutral-300 mt-1">
+                      <p className="text-slate-300 mt-1">
                         Account: {w.accountDetails?.accountName} · {w.accountDetails?.accountNumber}{' '}
                         {w.accountDetails?.bankName ? `(${w.accountDetails.bankName})` : ''}
                       </p>
@@ -1524,7 +1571,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <form
                 onSubmit={handleSavePricing}
-                className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4 text-xs"
+                className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4 text-xs"
               >
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <DollarSign className="w-4 h-4" />
@@ -1532,36 +1579,36 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <label className="space-y-1">
-                    <span className="text-neutral-400 block">Standard 4X</span>
+                    <span className="text-slate-400 block">Standard 4X</span>
                     <input
                       type="number"
                       value={stdPriceInput}
                       onChange={(e) => setStdPriceInput(e.target.value)}
-                      className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white font-mono"
+                      className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-neutral-400 block">Mini Kit</span>
+                    <span className="text-slate-400 block">Mini Kit</span>
                     <input
                       type="number"
                       value={miniPriceInput}
                       onChange={(e) => setMiniPriceInput(e.target.value)}
-                      className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white font-mono"
+                      className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-neutral-400 block">Rental Kit</span>
+                    <span className="text-slate-400 block">Rental Kit</span>
                     <input
                       type="number"
                       value={rentalPriceInput}
                       onChange={(e) => setRentalPriceInput(e.target.value)}
-                      className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white font-mono"
+                      className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
                     />
                   </label>
                 </div>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white text-black font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>Save Prices Everywhere</span>
@@ -1570,7 +1617,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
 
               <form
                 onSubmit={handleSaveShipping}
-                className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4 text-xs"
+                className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4 text-xs"
               >
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <Truck className="w-4 h-4" />
@@ -1578,27 +1625,27 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="space-y-1">
-                    <span className="text-neutral-400 block">Intl DHL/FedEx Fee (BDT)</span>
+                    <span className="text-slate-400 block">Intl DHL/FedEx Fee (BDT)</span>
                     <input
                       type="number"
                       value={intlFeeInput}
                       onChange={(e) => setIntlFeeInput(e.target.value)}
-                      className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white font-mono"
+                      className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-neutral-400 block">Inquiry-Only Country Codes</span>
+                    <span className="text-slate-400 block">Inquiry-Only Country Codes</span>
                     <input
                       type="text"
                       value={blockedInput}
                       onChange={(e) => setBlockedInput(e.target.value)}
-                      className="w-full bg-black border border-white/20 rounded-lg px-3 py-2 text-white font-mono"
+                      className="w-full bg-[#04070c] border border-slate-700 rounded-lg px-3 py-2 text-white font-mono"
                     />
                   </label>
                 </div>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white text-black font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>Update Shipping Rules</span>
@@ -1607,7 +1654,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             </div>
 
             {/* Warranty Registrations & Claims Preview */}
-            <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4 text-xs">
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <FileCheck className="w-4 h-4 text-emerald-400" />
@@ -1623,14 +1670,14 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                     value={warrantySearch}
                     onChange={(e) => setWarrantySearch(e.target.value)}
                     placeholder="Search serial, customer, product..."
-                    className="w-full bg-black border border-white/20 rounded-lg pl-8 pr-3 py-1.5 text-white outline-none"
+                    className="w-full bg-[#04070c] border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-white outline-none"
                   />
                 </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-white/15 text-neutral-400 uppercase">
+                    <tr className="border-b border-slate-800 text-slate-400 uppercase">
                       <th className="py-2 px-3">Serial / ID</th>
                       <th className="py-2 px-3">Customer</th>
                       <th className="py-2 px-3">Product</th>
@@ -1654,7 +1701,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                           <td className="py-2.5 px-3 text-white">
                             {w.customerName || '—'}
                           </td>
-                          <td className="py-2.5 px-3 text-neutral-300">
+                          <td className="py-2.5 px-3 text-slate-300">
                             {w.productName || 'Starlink Kit'}
                           </td>
                           <td className="py-2.5 px-3">
@@ -1666,7 +1713,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                       ))}
                     {(overview?.warrantyRegistrations || []).length === 0 && (
                       <tr>
-                        <td colSpan={4} className="py-6 text-center text-neutral-400">
+                        <td colSpan={4} className="py-6 text-center text-slate-400">
                           No warranty registrations recorded yet.
                         </td>
                       </tr>
@@ -1678,6 +1725,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           </div>
         )}
         </>
+        </Suspense>
       </main>
 
       <Footer />

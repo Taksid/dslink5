@@ -5,8 +5,18 @@ import {
   Minus,
   Trash2,
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
+  Check,
+  CreditCard,
+  Landmark,
+  MapPin,
+  QrCode,
   RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  Truck,
+  User,
 } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
@@ -111,6 +121,10 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   // Rental kits: monthly plan choice is REQUIRED ("Choose your monthly plan" -> Residential Lite or Residential), initially unselected ('')
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
 
+  // 5-Step Option-Based Checkout State
+  const [checkoutStep, setCheckoutStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [preferredPayMethod, setPreferredPayMethod] = useState<string>('bangla_qr');
+
   // Return banner state after Stripe redirect (?stripe=success|cancel&orderId=...)
   const [stripeReturnState, setStripeReturnState] = useState<{
     outcome: 'success' | 'cancel';
@@ -186,6 +200,92 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   const hasRental = checkoutEval.hasRental;
   const codAvailable = checkoutEval.codAvailable;
   const carrierAvailable = checkoutEval.carrierSupported;
+
+  // Keep selected payment method valid whenever rental/country changes
+  useEffect(() => {
+    if (!checkoutEval.isBangladesh && carrierAvailable) {
+      setPreferredPayMethod('stripe_card');
+    } else if (hasRental && preferredPayMethod === 'cod') {
+      setPreferredPayMethod('bangla_qr');
+    } else if (checkoutEval.isBangladesh && preferredPayMethod === 'stripe_card') {
+      setPreferredPayMethod('bangla_qr');
+    }
+  }, [checkoutEval.isBangladesh, carrierAvailable, hasRental, preferredPayMethod]);
+
+  const paymentMethodOptions = useMemo(() => {
+    if (!checkoutEval.isBangladesh && carrierAvailable) {
+      return [
+        { id: 'stripe_card', label: 'International Card', sub: 'Visa · Mastercard · Amex · Stripe', icon: CreditCard },
+      ];
+    }
+    const list = [
+      { id: 'bangla_qr', label: 'Bangla QR', sub: 'Instant · Zero fee', icon: QrCode },
+      { id: 'mfs', label: 'bKash / Nagad / Rocket', sub: 'Mobile wallet', icon: Smartphone },
+      { id: 'bank_transfer', label: 'NPSB Bank Transfer', sub: 'Direct bank transfer', icon: Landmark },
+    ];
+    if (codAvailable && !hasRental) {
+      list.push({ id: 'cod', label: 'Cash on Delivery', sub: 'Pay on delivery', icon: Truck });
+    }
+    return list;
+  }, [checkoutEval.isBangladesh, carrierAvailable, codAvailable, hasRental]);
+
+  const selectedPayLabel =
+    paymentMethodOptions.find((m) => m.id === preferredPayMethod)?.label ||
+    (checkoutEval.isBangladesh ? 'Bangla QR' : 'International Card');
+
+  const handleAdvanceStep = (target: 1 | 2 | 3 | 4 | 5) => {
+    setError(null);
+    setPlanError(null);
+    if (target > checkoutStep) {
+      if (checkoutStep === 1) {
+        if (items.length === 0) {
+          setError('Cart is empty. Select a kit first.');
+          return;
+        }
+        const v = validateCustomerOrderFields({
+          fullName,
+          phone,
+          address: fullAddress.trim() || 'Pending address entry',
+          countryCode,
+        });
+        const stepErrors: CustomerOrderFieldErrors = {
+          ...(v.errors.fullName ? { fullName: v.errors.fullName } : {}),
+          ...(v.errors.phone ? { phone: v.errors.phone } : {}),
+        };
+        if (stepErrors.fullName || stepErrors.phone) {
+          setFieldErrors((prev) => ({ ...prev, ...stepErrors }));
+          focusFirstInvalidOrderField(
+            stepErrors.fullName ? 'fullName' : 'phone',
+            { fullName: fullNameRef.current, phone: phoneRef.current, address: addressRef.current }
+          );
+          return;
+        }
+      }
+      if (checkoutStep === 2) {
+        const v = validateCustomerOrderFields({
+          fullName: fullName.trim() || 'Customer',
+          phone: phone.trim() || '01700000000',
+          address: fullAddress,
+          countryCode,
+        });
+        if (v.errors.address) {
+          setFieldErrors((prev) => ({ ...prev, address: v.errors.address }));
+          addressRef.current?.focus();
+          return;
+        }
+        const missingRentalPlan =
+          hasRental &&
+          (!activeSelectedPlan ||
+            (activeSelectedPlan.id !== 'residential-lite' && activeSelectedPlan.id !== 'residential'));
+        if (missingRentalPlan) {
+          setPlanError('Select a monthly plan.');
+          return;
+        }
+      }
+    }
+    setCheckoutStep(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const bdRestrictionViolation = checkoutEval.ineligibleItems.length > 0 || hasUnavailableItems;
   const ineligibleIdSet = useMemo(
     () =>
@@ -630,7 +730,7 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col overflow-x-clip">
       <SiteHeader
         sectionLabel="Cart & Global Checkout"
         onNavigate={onNavigate}
@@ -639,68 +739,58 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-[1220px] mx-auto px-3 sm:px-6 py-4 sm:py-10 space-y-5 sm:space-y-8 min-w-0"
+        className="flex-1 w-full max-w-[780px] mx-auto px-3 sm:px-6 py-4 sm:py-8 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-12 space-y-4 sm:space-y-5 min-w-0"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800 pb-4">
-          <div className="min-w-0">
-            <p className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.12em] text-cyan-300">
-              CART → DELIVERY ADDRESS → DSLINK PAY → PAYMENT STATUS
-            </p>
-            <h1 className="text-lg sm:text-3xl font-bold text-white mt-1 break-words">
-              কার্ট ও ডেলিভারি ঠিকানা — Cart &amp; Checkout ({itemCount})
-            </h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <a
-              href="/retailer"
-              className="inline-flex items-center min-h-[44px] text-xs sm:text-sm text-emerald-300 hover:text-emerald-200 font-semibold"
-            >
-              Become a DSLink Retailer / Reseller →
-            </a>
-            <a
-              href="/kits"
-              className="inline-flex items-center min-h-[44px] text-xs sm:text-sm text-cyan-300 hover:text-cyan-200 underline underline-offset-4"
-            >
-              Continue Shopping →
-            </a>
-          </div>
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+          <h1 className="text-lg sm:text-2xl font-bold text-white truncate">
+            Checkout{itemCount > 0 ? ` (${itemCount})` : ''}
+          </h1>
+          <a
+            href="/kits"
+            className="inline-flex items-center min-h-[36px] text-xs font-semibold text-cyan-300 hover:text-cyan-200 whitespace-nowrap shrink-0"
+          >
+            Shop Kits →
+          </a>
         </div>
 
-        {/* 4-Step Flow Indicator */}
-        <nav aria-label="Checkout steps" className="rounded-xl border border-slate-800 bg-[#0b0f17] px-4 py-3">
-          <ol className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-            {[
-              { step: '১', label: 'কার্ট (Cart)', active: items.length === 0, done: items.length > 0 },
-              { step: '২', label: 'ডেলিভারি ঠিকানা', active: items.length > 0, done: false },
-              { step: '৩', label: 'DSLink Pay', active: false, done: false },
-              { step: '৪', label: 'পেমেন্ট স্ট্যাটাস', active: false, done: false },
-            ].map((s) => (
-              <li
-                key={s.step}
-                className={`flex items-center gap-2 rounded-lg px-2.5 py-2 border ${
-                  s.active
-                    ? 'border-cyan-400/70 bg-cyan-950/35 text-white font-bold'
-                    : s.done
-                    ? 'border-slate-700 bg-[#04070c] text-slate-200'
-                    : 'border-slate-800 bg-[#04070c]/60 text-slate-400'
-                }`}
-              >
-                <span
-                  className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
-                    s.active
-                      ? 'bg-cyan-400 text-[#04131a]'
-                      : s.done
-                      ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/50'
-                      : 'bg-slate-800 text-slate-400'
-                  }`}
-                >
-                  {s.step}
-                </span>
-                <span className="truncate">{s.label}</span>
-              </li>
-            ))}
-          </ol>
-        </nav>
+        {/* 5-Step Segmented Step Indicator */}
+        {items.length > 0 && !inquirySubmittedId && (
+          <nav aria-label="Checkout steps" className="w-full overflow-x-auto no-scrollbar">
+            <ol className="grid grid-cols-5 gap-1.5 min-w-[300px]">
+              {([
+                { num: 1 as const, label: 'Customer', icon: User },
+                { num: 2 as const, label: 'Address', icon: MapPin },
+                { num: 3 as const, label: 'Payment', icon: CreditCard },
+                { num: 4 as const, label: 'Review', icon: ShieldCheck },
+                { num: 5 as const, label: 'Confirm', icon: Check },
+              ]).map((s) => {
+                const isActive = checkoutStep === s.num;
+                const isDone = checkoutStep > s.num;
+                return (
+                  <li key={s.num}>
+                    <button
+                      type="button"
+                      onClick={() => handleAdvanceStep(s.num)}
+                      className={`w-full min-h-[44px] px-1 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] sm:text-xs font-semibold transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-cyan-400 text-[#04131a]'
+                          : isDone
+                          ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                          : 'bg-[#0b0f17] text-slate-400 hover:text-slate-200'
+                      }`}
+                      aria-current={isActive ? 'step' : undefined}
+                    >
+                      <span className="text-[11px] font-mono font-bold leading-none">
+                        {isDone ? '✓' : s.num}
+                      </span>
+                      <span className="truncate max-w-full leading-tight">{s.label}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+        )}
 
         {/* Authoritative Order Status Panel for Stripe Return Redirects */}
         {stripeReturnState && (
@@ -772,744 +862,685 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
         {inquirySubmittedId ? (
           <section className="rounded-xl border border-amber-500/40 bg-amber-950/15 p-6 max-w-2xl mx-auto space-y-3">
             <h2 className="text-lg font-bold text-white">Delivery Inquiry #{inquirySubmittedId} Submitted</h2>
-            <p className="text-sm text-neutral-300">
+            <p className="text-sm text-slate-300">
               Because standard DHL Express / FedEx checkout is unavailable for {countryConfig.name}, our international logistics team received your Delivery Inquiry and will respond with carrier &amp; compliance options.
             </p>
             <button
               type="button"
               onClick={() => setInquirySubmittedId(null)}
-              className="px-4 py-2 rounded-lg bg-white text-black text-xs font-bold cursor-pointer"
+              className="min-h-[42px] px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs font-bold cursor-pointer transition-colors"
             >
               Return to Cart
             </button>
           </section>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left Column: Cart Summary & Items */}
-            <div className="lg:col-span-7 space-y-6 min-w-0">
-              {/* Retired / Unavailable Saved Cart Items Banner */}
-              {hasUnavailableItems && (
-                <div
-                  role="alert"
-                  data-testid="cart-unavailable-items-alert"
-                  className="rounded-xl border border-amber-400/60 bg-amber-950/35 p-4 text-amber-100 space-y-3 text-xs sm:text-sm"
-                >
-                  <div className="flex items-start gap-2.5 font-semibold">
-                    <AlertCircle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
-                    <div className="space-y-1">
-                      <p className="text-white font-bold">
-                        One or more items in your saved cart are no longer available
-                      </p>
-                      <p className="text-xs text-amber-200 leading-relaxed">
-                        Please remove unavailable or retired items below to proceed with checkout.
-                      </p>
-                    </div>
-                  </div>
-                  <ul className="space-y-2">
-                    {unavailableItems.map((uItem) => (
-                      <li
-                        key={uItem.productId}
-                        className="flex items-center justify-between gap-3 rounded-lg border border-amber-500/35 bg-[#04070c]/80 px-3 py-2"
+          <form noValidate onSubmit={handleCheckoutSubmit} className="space-y-4 min-w-0">
+            {/* Retired / Unavailable Saved Cart Items Alert */}
+            {hasUnavailableItems && (
+              <div
+                role="alert"
+                data-testid="cart-unavailable-items-alert"
+                className="rounded-xl border border-amber-400/50 bg-amber-950/30 p-3.5 text-amber-100 space-y-2 text-xs"
+              >
+                <div className="flex items-center gap-2 font-bold text-white">
+                  <AlertCircle className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+                  <span>Remove unavailable items to continue</span>
+                </div>
+                <ul className="space-y-1.5">
+                  {unavailableItems.map((uItem) => (
+                    <li
+                      key={uItem.productId}
+                      className="flex items-center justify-between gap-2 bg-[#04070c]/80 rounded-lg px-3 py-2"
+                    >
+                      <span className="font-semibold text-white truncate">{uItem.name}</span>
+                      <button
+                        type="button"
+                        data-testid={`remove-unavailable-${uItem.productId}`}
+                        onClick={() => removeItem(uItem.productId)}
+                        className="shrink-0 min-h-[32px] px-2.5 rounded-lg bg-amber-400 text-[#04131a] font-bold text-[11px] cursor-pointer"
                       >
-                        <div className="min-w-0">
-                          <div className="font-bold text-white truncate">{uItem.name}</div>
-                          <div className="text-xs text-amber-200">
-                            {uItem.unavailableReason ||
-                              'This product variant has been retired and is unavailable for new orders.'}
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Updated Catalog Price Notice */}
+            {priceUpdatedItems.length > 0 && (
+              <div
+                role="status"
+                data-testid="cart-price-updated-notice"
+                className="rounded-xl border border-cyan-400/40 bg-cyan-950/20 px-3.5 py-2.5 text-xs text-cyan-200"
+              >
+                Price updated:{' '}
+                {priceUpdatedItems.map((pItem) => (
+                  <span key={pItem.productId} className="font-mono font-bold text-white mr-2">
+                    {pItem.name} → {formatBdt(pItem.unitPriceBdt)}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Empty Cart State — Visual Quick Add Cards */}
+            {items.length === 0 ? (
+              <div className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-6 space-y-4">
+                <div className="flex items-center gap-2 text-white">
+                  <ShoppingBag className="w-5 h-5 text-cyan-300 shrink-0" aria-hidden="true" />
+                  <h2 className="text-base font-bold">Select a Kit</h2>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {featuredProducts.map((p) => {
+                    const isRentalOption = p.category === 'rental' || p.id === 'starlink-rental-kit';
+                    return (
+                      <div
+                        key={p.id}
+                        className="rounded-xl border border-slate-800 bg-[#04070c] p-3 flex items-center gap-3"
+                      >
+                        <div className="w-14 h-14 shrink-0">
+                          <ProductImageFrame
+                            productId={p.id}
+                            sku={p.sku}
+                            productName={p.name}
+                            alt={p.imageAlt || p.name}
+                            aspectClass="w-14 h-14 aspect-square"
+                            paddingClass="p-1"
+                            className="rounded-lg"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-white truncate">{p.name}</div>
+                          <div className="text-xs font-mono font-bold text-cyan-300 tabular-nums mt-0.5">
+                            {formatPrice(p.price)}
                           </div>
                         </div>
                         <button
                           type="button"
-                          data-testid={`remove-unavailable-${uItem.productId}`}
-                          onClick={() => removeItem(uItem.productId)}
-                          className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#04131a] font-bold text-xs cursor-pointer"
+                          onClick={() => handleQuickAdd(p)}
+                          className="shrink-0 min-h-[40px] px-3 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs cursor-pointer"
                         >
-                          Remove Item
+                          {isRentalOption ? 'Rent' : 'Add'}
                         </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Updated Catalog Price Notice for Active Variants */}
-              {priceUpdatedItems.length > 0 && (
-                <div
-                  role="status"
-                  data-testid="cart-price-updated-notice"
-                  className="rounded-xl border border-cyan-400/45 bg-cyan-950/25 p-3.5 text-cyan-100 text-xs space-y-1"
-                >
-                  <div className="font-bold text-white">Catalog Price Updated</div>
-                  {priceUpdatedItems.map((pItem) => (
-                    <p key={pItem.productId} className="text-cyan-200">
-                      <strong>{pItem.name}</strong> has been updated from{' '}
-                      <span className="line-through font-mono">
-                        {formatBdt(pItem.addedUnitPriceBdt || pItem.unitPriceBdt)}
-                      </span>{' '}
-                      to the current catalog price{' '}
-                      <span className="font-mono font-bold text-white">
-                        {formatBdt(pItem.unitPriceBdt)}
-                      </span>
-                      .
-                    </p>
-                  ))}
-                </div>
-              )}
-
-              {items.length === 0 ? (
-                <div className="rounded-xl border border-slate-700/70 bg-[#0b0f17] p-5 sm:p-6 space-y-5">
-                  <div className="flex items-center gap-2 text-white">
-                    <ShoppingBag className="w-5 h-5 text-cyan-300 shrink-0" aria-hidden="true" />
-                    <h2 className="text-base font-bold">Your Cart is Empty — Quick Add Starlink Kits</h2>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {featuredProducts.map((p) => {
-                      const isRentalOption = p.category === 'rental' || p.id === 'starlink-rental-kit';
-                      return (
-                        <div
-                          key={p.id}
-                          className="rounded-xl border border-slate-700 bg-[#04070c] p-3.5 flex flex-col justify-between gap-3"
-                        >
-                          <div className="flex items-start gap-3">
-                            <div className="w-16 h-16 shrink-0">
-                              <ProductImageFrame
-                                productId={p.id}
-                                sku={p.sku}
-                                productName={p.name}
-                                alt={p.imageAlt || p.name}
-                                aspectClass="w-16 h-16 aspect-square"
-                                paddingClass="p-1"
-                                className="rounded-lg"
-                              />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-xs font-mono uppercase text-cyan-300">
-                                {p.variantLabel}
-                              </div>
-                              <div className="text-xs sm:text-sm font-bold text-white leading-snug mt-0.5 break-words">
-                                {p.name}
-                              </div>
-                              <div className="flex items-baseline gap-2 mt-1 flex-wrap">
-                                <span className="text-sm font-mono font-bold text-white tabular-nums">
-                                  {formatPrice(p.price)}
-                                </span>
-                                {p.referencePrice && p.referencePrice > p.price && (
-                                  <span className="text-xs font-mono line-through text-slate-400 tabular-nums">
-                                    {formatBdt(p.referencePrice)}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleQuickAdd(p)}
-                            className="w-full min-h-[44px] py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs sm:text-sm cursor-pointer transition-colors"
-                          >
-                            {isRentalOption ? 'Rent Now' : 'Add to Cart'}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-xl border border-slate-700/70 bg-[#0b0f17] divide-y divide-slate-800">
-                  {items.map((item) => {
-                    const isIneligible = ineligibleIdSet.has(item.productId) || item.isUnavailable;
-                    const badEntry = checkoutEval.ineligibleItems.find(
-                      (entry) => entry.productId === item.productId
+                      </div>
                     );
-                    return (
-                      <div
-                        key={`${item.productId}-${item.roamingPackageId || ''}`}
-                        className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                          isIneligible ? 'bg-amber-950/20' : ''
-                        }`}
-                      >
-                        <div className="flex items-start gap-3.5 min-w-0">
-                          <div className="w-16 h-16 shrink-0">
+                  })}
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* STEP 1: CUSTOMER DETAILS + COMPACT ITEMS */}
+                {checkoutStep === 1 && (
+                  <section className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-6 space-y-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-base font-bold text-white flex items-center gap-2">
+                        <User className="w-4 h-4 text-cyan-300" aria-hidden="true" />
+                        <span>Step 1 · Customer Details</span>
+                      </h2>
+                      <span className="text-xs font-mono text-cyan-300 tabular-nums">
+                        {formatPayAmount(checkoutEval.payableNowAmount, checkoutEval.currency)}
+                      </span>
+                    </div>
+
+                    {/* Compact Cart Items */}
+                    <div className="divide-y divide-slate-800/80 border-y border-slate-800/80">
+                      {items.map((item) => (
+                        <div
+                          key={`${item.productId}-${item.roamingPackageId || ''}`}
+                          className="py-3 flex items-center gap-3"
+                        >
+                          <div className="w-12 h-12 shrink-0">
                             <ProductImageFrame
                               productId={item.productId}
                               productName={item.name}
                               alt={item.imageAlt || item.name}
-                              aspectClass="w-16 h-16 aspect-square"
-                              paddingClass="p-1"
+                              aspectClass="w-12 h-12 aspect-square"
+                              paddingClass="p-0.5"
                               className="rounded-lg"
                             />
                           </div>
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs font-mono uppercase text-cyan-300">
-                                {item.variantLabel ||
-                                  (item.category === 'rental'
-                                    ? 'One-time activation fee'
-                                    : 'Outright Hardware Purchase')}
-                              </span>
-                              {item.isUnavailable ? (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded bg-red-500/20 border border-red-400/50 text-red-200 text-[11px] font-bold">
-                                  Offer Unavailable — Retired
-                                </span>
-                              ) : isIneligible ? (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold">
-                                  Ineligible for {countryConfig.name}
-                                </span>
-                              ) : null}
-                            </div>
-                            <h3 className="text-sm sm:text-base font-bold text-white break-words">
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs sm:text-sm font-semibold text-white truncate">
                               {item.name}
-                            </h3>
-                            {(item.unavailableReason || badEntry?.reason) && (
-                              <p className="text-xs text-amber-200 leading-snug">
-                                {item.unavailableReason || badEntry?.reason}
-                              </p>
-                            )}
-                            {item.servicePlanName && (
-                              <div className="text-xs text-cyan-300 font-mono break-all">
-                                Optional Service Plan: {item.servicePlanName} (
-                                {formatBdt(item.servicePlanFeeBdt || 0)}/month · billed separately)
-                              </div>
-                            )}
-                            {item.roamingPackageId && (
-                              <div className="text-xs text-emerald-300 font-mono break-all">
-                                Paired Roaming Plan: {item.roamingPackageId}
-                              </div>
-                            )}
-                            <div className="flex items-baseline gap-2 flex-wrap text-xs font-mono text-slate-200 tabular-nums">
-                              <span>
-                                Unit:{' '}
-                                {formatPrice(item.unitPriceBdt, {
-                                  showBdtReference: currency !== 'BDT',
-                                })}
-                              </span>
-                              {item.referencePriceBdt &&
-                                item.referencePriceBdt > item.unitPriceBdt && (
-                                  <span className="line-through text-slate-400 text-xs">
-                                    {formatBdt(item.referencePriceBdt)}
-                                  </span>
-                                )}
+                            </div>
+                            <div className="text-xs font-mono text-cyan-300 tabular-nums">
+                              {formatPrice(item.lineTotalBdt)}
                             </div>
                           </div>
-                        </div>
-
-                        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                           {!item.isUnavailable && (
-                            <div className="inline-flex items-center rounded-lg border border-slate-600 bg-[#04070c]">
+                            <div className="inline-flex items-center rounded-lg border border-slate-700 bg-[#04070c] shrink-0">
                               <button
                                 type="button"
                                 aria-label={`Decrease quantity for ${item.name}`}
                                 onClick={() => setQuantity(item.productId, item.quantity - 1)}
-                                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
+                                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
                               >
-                                <Minus className="w-4 h-4" aria-hidden="true" />
+                                <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
-                              <span className="px-2.5 text-sm font-mono text-white tabular-nums">
+                              <span className="px-2 text-xs font-mono text-white tabular-nums">
                                 {item.quantity}
                               </span>
                               <button
                                 type="button"
                                 aria-label={`Increase quantity for ${item.name}`}
                                 onClick={() => setQuantity(item.productId, item.quantity + 1)}
-                                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-200 hover:text-white cursor-pointer"
+                                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
                               >
-                                <Plus className="w-4 h-4" aria-hidden="true" />
+                                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
                             </div>
                           )}
-
-                          <div className="text-right min-w-[88px] font-mono font-bold text-white text-sm tabular-nums">
-                            {formatPrice(item.lineTotalBdt)}
-                          </div>
-
                           <button
                             type="button"
                             aria-label={`Remove ${item.name}`}
                             onClick={() => removeItem(item.productId)}
-                            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-red-300 hover:bg-red-950/30 cursor-pointer"
+                            className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-300 cursor-pointer shrink-0"
                           >
                             <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Quick Add Buttons */}
-              {items.length > 0 && (
-                <div className="flex flex-wrap gap-2 text-xs">
-                  {featuredProducts.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => handleQuickAdd(p)}
-                      className="min-h-[44px] px-3 py-2 rounded-lg border border-slate-600 bg-[#0b0f17] hover:border-cyan-400 text-slate-100 cursor-pointer text-left"
-                    >
-                      {p.category === 'rental' ? 'Rent ' : '+ '}
-                      {p.shortName || p.name} ({formatPrice(p.price)})
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Right Column: 3-Field Customer Info & Continue Pay */}
-            <form
-              noValidate
-              onSubmit={handleCheckoutSubmit}
-              className="lg:col-span-5 rounded-xl border border-slate-700 bg-[#0b0f17] p-5 sm:p-6 space-y-4 text-xs sm:text-sm lg:sticky lg:top-20 min-w-0"
-            >
-              <div className="border-b border-slate-800 pb-3">
-                <h2 className="text-base font-bold text-white">
-                  গ্রাহকের তথ্য ও ডেলিভারি ঠিকানা
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  মাত্র ৩টি তথ্য দিয়ে Continue Pay চাপুন — পরের ধাপে DSLink Pay-তে COD বা অনলাইন পেমেন্ট বেছে নিতে পারবেন।
-                </p>
-              </div>
-
-              {/* Destination Country Selector */}
-              <div>
-                <label htmlFor="cart-shipping-country" className="block text-slate-200 font-semibold mb-1.5 text-xs">
-                  ডেলিভারি দেশ (Destination Country)
-                </label>
-                <select
-                  id="cart-shipping-country"
-                  data-testid="checkout-country-select"
-                  value={countryCode}
-                  onChange={(e) => setCountryCode(e.target.value)}
-                  className="w-full min-h-[44px] bg-[#04070c] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2.5 text-white text-sm outline-none"
-                >
-                  {SHIPPING_COUNTRIES.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name} (
-                      {c.code === 'BD'
-                        ? hasRental
-                          ? 'BDT · ৳500 Rental Shipping'
-                          : 'BDT · FREE Shipping'
-                        : c.carrierAvailable
-                        ? 'USD · International Shipping'
-                        : 'Inquiry Only'}
-                      )
-                    </option>
-                  ))}
-                </select>
-                <CompactShippingNotice countryCode={countryCode} isRental={hasRental} />
-                {checkoutEval.ineligibleItems.length > 0 && (
-                  <div
-                    role="alert"
-                    className="mt-2 rounded-lg border border-amber-400/55 bg-amber-950/40 p-3 text-amber-100 space-y-2 text-xs"
-                  >
-                    <div className="flex items-start gap-2 font-semibold">
-                      <AlertCircle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>
-                        The following item(s) must be removed or shipped within Bangladesh (BD):
-                      </span>
-                    </div>
-                    <ul className="space-y-1.5 pl-6">
-                      {checkoutEval.ineligibleItems.map((bad) => (
-                        <li
-                          key={bad.productId}
-                          className="flex items-center justify-between gap-2 bg-[#04070c]/60 border border-amber-500/30 rounded px-2.5 py-1.5"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-bold text-white truncate">{bad.name}</div>
-                            <div className="text-[11px] text-amber-200">{bad.reason}</div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => removeItem(bad.productId)}
-                            className="shrink-0 px-2.5 py-1 rounded bg-amber-400 hover:bg-amber-300 text-[#04131a] font-bold text-[11px] cursor-pointer"
-                          >
-                            Remove
-                          </button>
-                        </li>
                       ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
+                    </div>
 
-              {/* STRICTLY 3 MANDATORY CUSTOMER FIELDS */}
-              <div className="space-y-3.5">
-                <div>
-                  <label htmlFor="cart-full-name" className="block text-slate-200 mb-1.5 text-xs font-semibold">
-                    কাস্টমারের নাম *
-                  </label>
-                  <input
-                    ref={fullNameRef}
-                    id="cart-full-name"
-                    name="fullName"
-                    type="text"
-                    autoComplete="name"
-                    value={fullName}
-                    onChange={(e) => {
-                      setFullName(e.target.value);
-                      if (fieldErrors.fullName) {
-                        setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
-                      }
-                    }}
-                    aria-invalid={Boolean(fieldErrors.fullName)}
-                    aria-describedby={fieldErrors.fullName ? 'cart-full-name-error' : undefined}
-                    placeholder="আপনার পূর্ণ নাম লিখুন"
-                    className={`w-full min-h-[46px] bg-[#04070c] border rounded-lg px-3.5 py-2.5 text-white placeholder:text-slate-400 text-sm outline-none transition-colors ${
-                      fieldErrors.fullName
-                        ? 'border-red-400 focus:border-red-400'
-                        : 'border-slate-600 focus:border-cyan-400'
-                    }`}
-                  />
-                  {fieldErrors.fullName && (
-                    <p
-                      id="cart-full-name-error"
-                      role="alert"
-                      data-testid="cart-error-fullName"
-                      className="mt-1.5 text-xs font-semibold text-red-300 flex items-center gap-1.5"
-                    >
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>{fieldErrors.fullName}</span>
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label htmlFor="cart-phone" className="block text-slate-200 mb-1.5 text-xs font-semibold">
-                    মোবাইল নম্বর *
-                  </label>
-                  <input
-                    ref={phoneRef}
-                    id="cart-phone"
-                    name="phone"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    value={phone}
-                    onChange={(e) => {
-                      setPhone(e.target.value);
-                      if (fieldErrors.phone) {
-                        setFieldErrors((prev) => ({ ...prev, phone: undefined }));
-                      }
-                    }}
-                    aria-invalid={Boolean(fieldErrors.phone)}
-                    aria-describedby={fieldErrors.phone ? 'cart-phone-error' : undefined}
-                    placeholder="01XXXXXXXXX"
-                    className={`w-full min-h-[46px] bg-[#04070c] border rounded-lg px-3.5 py-2.5 text-white placeholder:text-slate-400 font-mono text-sm outline-none transition-colors ${
-                      fieldErrors.phone
-                        ? 'border-red-400 focus:border-red-400'
-                        : 'border-slate-600 focus:border-cyan-400'
-                    }`}
-                  />
-                  {fieldErrors.phone && (
-                    <p
-                      id="cart-phone-error"
-                      role="alert"
-                      data-testid="cart-error-phone"
-                      className="mt-1.5 text-xs font-semibold text-red-300 flex items-center gap-1.5"
-                    >
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>{fieldErrors.phone}</span>
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label htmlFor="cart-full-address" className="block text-slate-200 mb-1.5 text-xs font-semibold">
-                    সম্পূর্ণ ডেলিভারি ঠিকানা *
-                  </label>
-                  <textarea
-                    ref={addressRef}
-                    id="cart-full-address"
-                    name="address"
-                    rows={3}
-                    autoComplete="street-address"
-                    value={fullAddress}
-                    onChange={(e) => {
-                      setFullAddress(e.target.value);
-                      if (fieldErrors.address) {
-                        setFieldErrors((prev) => ({ ...prev, address: undefined }));
-                      }
-                    }}
-                    aria-invalid={Boolean(fieldErrors.address)}
-                    aria-describedby={fieldErrors.address ? 'cart-full-address-error' : undefined}
-                    placeholder="বাসা/ফ্ল্যাট, রোড, এলাকা, থানা ও জেলা লিখুন"
-                    className={`w-full bg-[#04070c] border rounded-lg px-3.5 py-2.5 text-white placeholder:text-slate-400 text-sm outline-none transition-colors resize-y ${
-                      fieldErrors.address
-                        ? 'border-red-400 focus:border-red-400'
-                        : 'border-slate-600 focus:border-cyan-400'
-                    }`}
-                  />
-                  {fieldErrors.address && (
-                    <p
-                      id="cart-full-address-error"
-                      role="alert"
-                      data-testid="cart-error-address"
-                      className="mt-1.5 text-xs font-semibold text-red-300 flex items-center gap-1.5"
-                    >
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>{fieldErrors.address}</span>
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Service Plan Section: Optional for Purchases, Required 2-Option Chooser for Rental */}
-              {items.length > 0 && (
-                <div
-                  data-testid={hasRental ? 'cart-rental-plan-chooser' : 'cart-optional-service-plan'}
-                  className="rounded-lg border border-slate-700 bg-[#04070c] p-3.5 space-y-3"
-                >
-                  {hasRental ? (
-                    <>
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="text-xs font-bold text-white">
-                          মাসিক প্যাকেজ নির্বাচন করুন *
-                        </div>
-                        <span className="text-[11px] font-mono text-amber-300">
-                          Required for Rental
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-300 leading-relaxed">
-                        Starlink Standard 4X Rental-এর জন্য <strong className="text-white">Residential Lite</strong> অথবা <strong className="text-white">Residential</strong> প্যাকেজ বেছে নিন।
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {eligibleActivationPlans.map((plan) => {
-                          const isSelected = activeSelectedPlan?.id === plan.id;
-                          return (
-                            <button
-                              key={plan.id}
-                              type="button"
-                              data-testid={`cart-rental-plan-${plan.id}`}
-                              aria-pressed={isSelected}
-                              onClick={() => handlePlanChange(plan.id)}
-                              className={`rounded-lg border p-3 text-left cursor-pointer transition-colors ${
-                                isSelected
-                                  ? 'border-cyan-400 bg-cyan-950/40 text-white'
-                                  : 'border-slate-700 bg-[#0b0f17] text-slate-300 hover:border-slate-500'
-                              }`}
-                            >
-                              <div className="text-xs font-bold text-white">{plan.name}</div>
-                              <div className="text-xs font-mono font-bold text-cyan-300 mt-1">
-                                {formatBdt(plan.monthlyFeeBdt)}/month
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {planError && (
-                        <p role="alert" className="text-xs font-semibold text-amber-300">
-                          {planError}
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-between gap-2">
-                        <label
-                          htmlFor="cart-starlink-plan"
-                          className="text-xs font-bold text-white"
-                        >
-                          সার্ভিস প্যাকেজ (ঐচ্ছিক / Optional)
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label htmlFor="cart-full-name" className="block text-xs font-semibold text-slate-200 mb-1.5">
+                          Full Name *
                         </label>
-                        {activeSelectedPlan && (
-                          <button
-                            type="button"
-                            data-testid="cart-remove-service-plan"
-                            onClick={() => handlePlanChange('')}
-                            className="text-xs font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-4 cursor-pointer"
-                          >
-                            বাদ দিন
-                          </button>
+                        <input
+                          ref={fullNameRef}
+                          id="cart-full-name"
+                          name="fullName"
+                          type="text"
+                          autoComplete="name"
+                          value={fullName}
+                          onChange={(e) => {
+                            setFullName(e.target.value);
+                            if (fieldErrors.fullName) setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                          }}
+                          aria-invalid={Boolean(fieldErrors.fullName)}
+                          placeholder="Your full name"
+                          className={`w-full min-h-[48px] bg-[#04070c] border rounded-xl px-3.5 text-white placeholder:text-slate-500 text-sm outline-none ${
+                            fieldErrors.fullName ? 'border-red-400' : 'border-slate-700 focus:border-cyan-400'
+                          }`}
+                        />
+                        {fieldErrors.fullName && (
+                          <p role="alert" data-testid="cart-error-fullName" className="mt-1 text-xs text-red-300">
+                            {fieldErrors.fullName}
+                          </p>
                         )}
                       </div>
+
+                      <div>
+                        <label htmlFor="cart-phone" className="block text-xs font-semibold text-slate-200 mb-1.5">
+                          Mobile Number *
+                        </label>
+                        <input
+                          ref={phoneRef}
+                          id="cart-phone"
+                          name="phone"
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
+                          value={phone}
+                          onChange={(e) => {
+                            setPhone(e.target.value);
+                            if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                          }}
+                          aria-invalid={Boolean(fieldErrors.phone)}
+                          placeholder="01XXXXXXXXX"
+                          className={`w-full min-h-[48px] bg-[#04070c] border rounded-xl px-3.5 text-white placeholder:text-slate-500 font-mono text-sm outline-none ${
+                            fieldErrors.phone ? 'border-red-400' : 'border-slate-700 focus:border-cyan-400'
+                          }`}
+                        />
+                        {fieldErrors.phone && (
+                          <p role="alert" data-testid="cart-error-phone" className="mt-1 text-xs text-red-300">
+                            {fieldErrors.phone}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleAdvanceStep(2)}
+                      disabled={hasUnavailableItems}
+                      className="w-full min-h-[48px] rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-[#04131a] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                    >
+                      <span>Continue to Address</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </section>
+                )}
+
+                {/* STEP 2: DELIVERY ADDRESS & SERVICE PLAN */}
+                {checkoutStep === 2 && (
+                  <section className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-6 space-y-4">
+                    <h2 className="text-base font-bold text-white flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-cyan-300" aria-hidden="true" />
+                      <span>Step 2 · Delivery Address</span>
+                    </h2>
+
+                    <div>
+                      <label htmlFor="cart-shipping-country" className="block text-xs font-semibold text-slate-200 mb-1.5">
+                        Country
+                      </label>
                       <select
-                        id="cart-starlink-plan"
-                        data-testid="cart-optional-plan-select"
-                        value={activeSelectedPlan?.id || ''}
-                        onChange={(e) => handlePlanChange(e.target.value)}
-                        className="w-full min-h-[42px] bg-[#0b0f17] border border-slate-600 focus:border-cyan-400 rounded-lg px-3 py-2 text-white text-xs outline-none"
+                        id="cart-shipping-country"
+                        data-testid="checkout-country-select"
+                        value={countryCode}
+                        onChange={(e) => setCountryCode(e.target.value)}
+                        className="w-full min-h-[48px] bg-[#04070c] border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 text-white text-sm outline-none"
                       >
-                        <option value="">শুধু কিট কিনুন (প্যাকেজ ছাড়া — ৳0)</option>
-                        {eligibleActivationPlans.map((plan) => (
-                          <option key={plan.id} value={plan.id}>
-                            {plan.name} — {formatBdt(plan.monthlyFeeBdt)}/month (আলাদা বিল)
+                        {SHIPPING_COUNTRIES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.name} (
+                            {c.code === 'BD'
+                              ? hasRental
+                                ? `BDT · ${formatBdt(serverRules.bangladeshRentalShippingBdt || DEFAULT_RENTAL_SHIPPING_FEE_BDT)} Shipping`
+                                : 'BDT · FREE Shipping'
+                              : c.carrierAvailable
+                              ? 'USD · DHL/FedEx'
+                              : 'Inquiry'}
+                            )
                           </option>
                         ))}
                       </select>
-                    </>
-                  )}
-                </div>
-              )}
+                      <CompactShippingNotice countryCode={countryCode} isRental={hasRental} />
+                    </div>
 
-              {/* Totals Breakdown */}
-              <div className="rounded-lg border border-slate-700 bg-[#04070c] p-4 space-y-2 font-mono tabular-nums text-xs">
-                {checkoutEval.isBangladesh && checkoutEval.hasRental && checkoutEval.rentalBreakdown ? (
-                  <>
-                    <div className="flex justify-between gap-2 text-slate-200">
-                      <span>Starlink Standard 4X Rental (এককালীন ফি)</span>
-                      <span>
-                        {formatPayAmount(checkoutEval.rentalBreakdown.activationFeeBdt, 'BDT')}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-2 text-slate-200">
-                      <span>রেন্টাল শিপিং (বাংলাদেশ)</span>
-                      <span className="text-white font-semibold">
-                        {formatPayAmount(checkoutEval.rentalBreakdown.rentalShippingFeeBdt, 'BDT')}
-                      </span>
-                    </div>
-                    <div
-                      data-testid="cart-summary-service-plan-line"
-                      className="flex justify-between gap-2 text-slate-300"
-                    >
-                      <span>
-                        মাসিক প্যাকেজ {activeSelectedPlan ? `(${activeSelectedPlan.name})` : ''}
-                      </span>
-                      <span className="text-cyan-300 font-bold">
-                        {activeSelectedPlan
-                          ? `${formatBdt(selectedServicePlanChargeBdt)}/মাস (আলাদা)`
-                          : 'নির্বাচন করুন'}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-2 text-white font-bold text-sm pt-2 border-t border-slate-800">
-                      <span>মোট পরিশোধযোগ্য (BDT)</span>
-                      <span>{formatPayAmount(checkoutEval.payableNowAmount, 'BDT')}</span>
-                    </div>
-                    <div className="rounded-md border border-cyan-500/40 bg-cyan-950/30 p-2.5 text-cyan-100 font-sans text-xs leading-relaxed">
-                      {RENTAL_SHIPPING_EXCLUSION_NOTICE_BN}
-                    </div>
-                  </>
-                ) : !checkoutEval.isBangladesh && carrierAvailable ? (
-                  <>
-                    <div className="flex justify-between gap-2 text-slate-200">
-                      <span>Hardware Kit Subtotal (USD)</span>
-                      <span>{formatPayAmount(checkoutEval.subtotalAmount, 'USD')}</span>
-                    </div>
-                    <div className="flex justify-between gap-2 text-slate-200">
-                      <span>International Shipping ({countryConfig.name})</span>
-                      <span className="text-white">
-                        {formatPayAmount(checkoutEval.shippingFeeAmount, 'USD')}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-2 text-white font-bold text-sm pt-2 border-t border-slate-800">
-                      <span>Total Payable (USD)</span>
-                      <span>{formatPayAmount(checkoutEval.payableNowAmount, 'USD')}</span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex justify-between gap-2 text-slate-200">
-                      <span>হার্ডওয়্যার সাবটোটাল</span>
-                      <span>{formatPayAmount(checkoutEval.subtotalAmount, 'BDT')}</span>
-                    </div>
-                    <div className="flex justify-between gap-2 text-slate-200">
-                      <span>ডেলিভারি চার্জ ({countryConfig.name})</span>
-                      <span
-                        className={
-                          checkoutEval.shippingFeeAmount === 0
-                            ? 'text-emerald-300 font-bold'
-                            : 'text-white'
-                        }
-                      >
-                        {checkoutEval.shippingFeeAmount === 0
-                          ? 'ফ্রি (৳0)'
-                          : formatPayAmount(checkoutEval.shippingFeeAmount, 'BDT')}
-                      </span>
-                    </div>
-                    {activeSelectedPlan && (
-                      <div
-                        data-testid="cart-summary-service-plan-line"
-                        className="flex justify-between gap-2 text-slate-300"
-                      >
-                        <span>প্যাকেজ ({activeSelectedPlan.name})</span>
-                        <span className="text-cyan-300">
-                          {formatBdt(selectedServicePlanChargeBdt)}/মাস (আলাদা)
-                        </span>
+                    {checkoutEval.ineligibleItems.length > 0 && (
+                      <div role="alert" className="rounded-xl border border-amber-400/50 bg-amber-950/30 p-3 text-xs text-amber-100 space-y-2">
+                        <div className="font-bold text-white">BD Only item in cart — switch to Bangladesh or remove:</div>
+                        {checkoutEval.ineligibleItems.map((bad) => (
+                          <div key={bad.productId} className="flex items-center justify-between gap-2">
+                            <span className="truncate">{bad.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => removeItem(bad.productId)}
+                              className="px-2.5 py-1 rounded-lg bg-amber-400 text-[#04131a] font-bold text-[11px] cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ))}
                       </div>
                     )}
-                    <div className="flex justify-between gap-2 text-white font-bold text-sm pt-2 border-t border-slate-800">
-                      <span>মোট মূল্য (BDT)</span>
-                      <span>{formatPayAmount(checkoutEval.payableNowAmount, 'BDT')}</span>
-                    </div>
-                    <div className="space-y-2 pt-2 border-t border-slate-800/80 font-sans">
-                      <p className="text-[11px] text-slate-300">
-                        পরবর্তী ধাপে DSLink Pay পেজে আপনার পছন্দের পেমেন্ট মাধ্যম নির্বাচন করতে পারবেন:
-                      </p>
-                      <BrandLogoStrip
-                        brands={
-                          countryCode === 'BD'
-                            ? ['bkash', 'nagad', 'rocket', 'upay']
-                            : ['visa', 'mastercard', 'amex', 'stripe']
-                        }
-                        genericMethods={
-                          countryCode === 'BD'
-                            ? [
-                                ...(codAvailable ? [{ id: 'cod' as const, label: 'Cash on Delivery (COD)' }] : []),
-                                { id: 'bangla-qr' as const, label: 'Bangla QR' },
-                                { id: 'bank-transfer' as const, label: 'NPSB Bank' },
-                              ]
-                            : [{ id: 'card' as const, label: 'International Card' }]
-                        }
-                        size="xs"
-                        surface="dark"
-                        ariaLabel="Available DSLink Pay Methods"
+
+                    <div>
+                      <label htmlFor="cart-full-address" className="block text-xs font-semibold text-slate-200 mb-1.5">
+                        Full Delivery Address *
+                      </label>
+                      <textarea
+                        ref={addressRef}
+                        id="cart-full-address"
+                        name="address"
+                        rows={3}
+                        autoComplete="street-address"
+                        value={fullAddress}
+                        onChange={(e) => {
+                          setFullAddress(e.target.value);
+                          if (fieldErrors.address) setFieldErrors((prev) => ({ ...prev, address: undefined }));
+                        }}
+                        aria-invalid={Boolean(fieldErrors.address)}
+                        placeholder="House / Road / Area / Thana / District"
+                        className={`w-full bg-[#04070c] border rounded-xl px-3.5 py-3 text-white placeholder:text-slate-500 text-sm outline-none resize-y ${
+                          fieldErrors.address ? 'border-red-400' : 'border-slate-700 focus:border-cyan-400'
+                        }`}
                       />
+                      {fieldErrors.address && (
+                        <p role="alert" data-testid="cart-error-address" className="mt-1 text-xs text-red-300">
+                          {fieldErrors.address}
+                        </p>
+                      )}
                     </div>
-                  </>
+
+                    {/* Service Plan Selector */}
+                    <div
+                      data-testid={hasRental ? 'cart-rental-plan-chooser' : 'cart-optional-service-plan'}
+                      className="pt-3 border-t border-slate-800 space-y-2.5"
+                    >
+                      {hasRental ? (
+                        <>
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-white">Monthly Plan *</span>
+                            <span className="text-amber-300 font-semibold">Required</span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {eligibleActivationPlans.map((plan) => {
+                              const isSelected = activeSelectedPlan?.id === plan.id;
+                              return (
+                                <button
+                                  key={plan.id}
+                                  type="button"
+                                  data-testid={`cart-rental-plan-${plan.id}`}
+                                  aria-pressed={isSelected}
+                                  onClick={() => handlePlanChange(plan.id)}
+                                  className={`min-h-[64px] rounded-xl border px-4 py-3 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                    isSelected
+                                      ? 'border-cyan-400 bg-cyan-500/10 text-white'
+                                      : 'border-slate-700 bg-[#04070c] text-slate-300 hover:border-slate-500'
+                                  }`}
+                                >
+                                  <span className="text-xs sm:text-sm font-bold">{plan.name}</span>
+                                  <span className="text-xs font-mono font-bold text-cyan-300 tabular-nums">
+                                    {formatBdt(plan.monthlyFeeBdt)}/mo
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {planError && (
+                            <p role="alert" className="text-xs font-semibold text-amber-300">
+                              {planError}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <div>
+                          <label htmlFor="cart-starlink-plan" className="block text-xs font-semibold text-slate-200 mb-1.5">
+                            Monthly Plan (Optional)
+                          </label>
+                          <select
+                            id="cart-starlink-plan"
+                            data-testid="cart-optional-plan-select"
+                            value={activeSelectedPlan?.id || ''}
+                            onChange={(e) => handlePlanChange(e.target.value)}
+                            className="w-full min-h-[48px] bg-[#04070c] border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 text-white text-xs sm:text-sm outline-none"
+                          >
+                            <option value="">Kit Only — No plan (৳0)</option>
+                            {eligibleActivationPlans.map((plan) => (
+                              <option key={plan.id} value={plan.id}>
+                                {plan.name} — {formatBdt(plan.monthlyFeeBdt)}/mo
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2.5 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => handleAdvanceStep(1)}
+                        className="min-h-[48px] px-4 rounded-xl border border-slate-700 text-slate-200 hover:text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                        <span>Back</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAdvanceStep(3)}
+                        disabled={bdRestrictionViolation}
+                        className="flex-1 min-h-[48px] rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-50 text-[#04131a] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      >
+                        <span>Continue to Payment</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </section>
                 )}
-              </div>
 
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-red-400/50 bg-red-950/40 p-3 text-red-100 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm"
-                >
-                  <div className="flex items-start gap-2 min-w-0 flex-1">
-                    <AlertCircle className="w-4 h-4 text-red-300 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>{error}</span>
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="cart-retry-action"
-                    onClick={() => {
-                      if (retryQuickAddProductId) {
-                        const target = featuredProducts.find((fp) => fp.id === retryQuickAddProductId);
-                        if (target) handleQuickAdd(target);
-                      } else {
-                        handleCheckoutSubmit();
+                {/* STEP 3: VISUAL PAYMENT METHOD SELECTOR */}
+                {checkoutStep === 3 && (
+                  <section className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-6 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-base font-bold text-white flex items-center gap-2">
+                        <CreditCard className="w-4 h-4 text-cyan-300" aria-hidden="true" />
+                        <span>Step 3 · Payment Method</span>
+                      </h2>
+                      {hasRental && (
+                        <span className="text-[11px] font-semibold text-amber-300">
+                          Advance Only · No COD
+                        </span>
+                      )}
+                    </div>
+
+                    <div role="radiogroup" aria-label="Payment method" className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {paymentMethodOptions.map((m) => {
+                        const Icon = m.icon;
+                        const selected = preferredPayMethod === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => setPreferredPayMethod(m.id)}
+                            className={`min-h-[68px] rounded-xl border p-3.5 text-left flex items-center gap-3 cursor-pointer transition-colors ${
+                              selected
+                                ? 'border-cyan-400 bg-cyan-500/10 text-white'
+                                : 'border-slate-700 bg-[#04070c] text-slate-300 hover:border-slate-500'
+                            }`}
+                          >
+                            <div
+                              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                                selected ? 'bg-cyan-400 text-[#04131a]' : 'bg-slate-800 text-slate-300'
+                              }`}
+                            >
+                              <Icon className="w-4 h-4" aria-hidden="true" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs sm:text-sm font-bold text-white truncate">{m.label}</div>
+                              <div className="text-[11px] text-slate-400 truncate">{m.sub}</div>
+                            </div>
+                            {selected && <Check className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <BrandLogoStrip
+                      brands={
+                        countryCode === 'BD'
+                          ? ['bkash', 'nagad', 'rocket', 'upay']
+                          : ['visa', 'mastercard', 'amex', 'stripe']
                       }
-                    }}
-                    className="px-3 py-1 rounded bg-red-500/25 hover:bg-red-500/40 border border-red-400/50 text-xs font-bold text-white cursor-pointer shrink-0"
-                  >
-                    Retry
-                  </button>
-                </div>
-              )}
+                      size="xs"
+                      surface="dark"
+                      ariaLabel="Supported payment brands"
+                    />
 
-              {/* SINGLE PAYMENT CTA: Continue Pay (opens DSLink Pay where COD & Online options live) */}
-              <button
-                type="submit"
-                data-testid="checkout-submit-button"
-                disabled={
-                  submitting ||
-                  items.length === 0 ||
-                  bdRestrictionViolation ||
-                  hasUnavailableItems
-                }
-                className="w-full min-h-[52px] py-3.5 px-5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                <span>
-                  {submitting
-                    ? 'DSLink Pay খুলছে...'
-                    : !carrierAvailable
-                    ? `Submit Delivery Inquiry (${countryConfig.name})`
-                    : `Continue Pay (${formatPayAmount(
-                        checkoutEval.payableNowAmount,
-                        checkoutEval.currency
-                      )})`}
-                </span>
-                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-              </button>
-            </form>
-          </div>
+                    <div className="flex items-center gap-2.5 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => handleAdvanceStep(2)}
+                        className="min-h-[48px] px-4 rounded-xl border border-slate-700 text-slate-200 hover:text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                        <span>Back</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAdvanceStep(4)}
+                        className="flex-1 min-h-[48px] rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      >
+                        <span>Review Order</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {/* STEP 4: ORDER REVIEW */}
+                {checkoutStep === 4 && (
+                  <section className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-6 space-y-4">
+                    <h2 className="text-base font-bold text-white flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-cyan-300" aria-hidden="true" />
+                      <span>Step 4 · Order Review</span>
+                    </h2>
+
+                    <div className="divide-y divide-slate-800/80 text-xs sm:text-sm">
+                      <div className="py-2.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-slate-400">Customer</div>
+                          <div className="font-semibold text-white truncate">{fullName} · {phone}</div>
+                        </div>
+                        <button type="button" onClick={() => setCheckoutStep(1)} className="text-xs text-cyan-300 font-semibold cursor-pointer shrink-0">
+                          Edit
+                        </button>
+                      </div>
+                      <div className="py-2.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-slate-400">Address · {countryConfig.name}</div>
+                          <div className="font-semibold text-white truncate">{fullAddress}</div>
+                        </div>
+                        <button type="button" onClick={() => setCheckoutStep(2)} className="text-xs text-cyan-300 font-semibold cursor-pointer shrink-0">
+                          Edit
+                        </button>
+                      </div>
+                      <div className="py-2.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-slate-400">Payment Method</div>
+                          <div className="font-semibold text-white truncate">{selectedPayLabel} (via DSLink Pay)</div>
+                        </div>
+                        <button type="button" onClick={() => setCheckoutStep(3)} className="text-xs text-cyan-300 font-semibold cursor-pointer shrink-0">
+                          Edit
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Compact Separated Price Breakdown */}
+                    <div className="border-t border-slate-800 pt-3.5 space-y-2 font-mono tabular-nums text-xs">
+                      {checkoutEval.isBangladesh && checkoutEval.hasRental && checkoutEval.rentalBreakdown ? (
+                        <>
+                          <div className="flex justify-between gap-2 text-slate-300">
+                            <span>Activation Charge</span>
+                            <span className="text-white">{formatPayAmount(checkoutEval.rentalBreakdown.activationFeeBdt, 'BDT')}</span>
+                          </div>
+                          <div className="flex justify-between gap-2 text-slate-300">
+                            <span>Shipping Fee</span>
+                            <span className="text-white">{formatPayAmount(checkoutEval.rentalBreakdown.rentalShippingFeeBdt, 'BDT')}</span>
+                          </div>
+                          <div data-testid="cart-summary-service-plan-line" className="flex justify-between gap-2 text-slate-300">
+                            <span>Monthly Plan ({activeSelectedPlan?.name || '—'})</span>
+                            <span className="text-cyan-300">{activeSelectedPlan ? `${formatBdt(selectedServicePlanChargeBdt)}/mo` : '—'}</span>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex justify-between gap-2 text-slate-300">
+                            <span>Hardware Subtotal</span>
+                            <span className="text-white">{formatPayAmount(checkoutEval.subtotalAmount, checkoutEval.currency)}</span>
+                          </div>
+                          <div className="flex justify-between gap-2 text-slate-300">
+                            <span>Shipping ({countryConfig.name})</span>
+                            <span className={checkoutEval.shippingFeeAmount === 0 ? 'text-emerald-300 font-bold' : 'text-white'}>
+                              {checkoutEval.shippingFeeAmount === 0
+                                ? 'FREE'
+                                : formatPayAmount(checkoutEval.shippingFeeAmount, checkoutEval.currency)}
+                            </span>
+                          </div>
+                          {activeSelectedPlan && (
+                            <div data-testid="cart-summary-service-plan-line" className="flex justify-between gap-2 text-slate-300">
+                              <span>Plan ({activeSelectedPlan.name})</span>
+                              <span className="text-cyan-300">{formatBdt(selectedServicePlanChargeBdt)}/mo</span>
+                            </div>
+                          )}
+                        </>
+                      )}
+                      <div className="flex justify-between gap-2 text-white font-bold text-sm pt-2 border-t border-slate-800">
+                        <span>Total Payable Now</span>
+                        <span className="text-cyan-300">{formatPayAmount(checkoutEval.payableNowAmount, checkoutEval.currency)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => handleAdvanceStep(3)}
+                        className="min-h-[48px] px-4 rounded-xl border border-slate-700 text-slate-200 hover:text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                        <span>Back</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAdvanceStep(5)}
+                        className="flex-1 min-h-[48px] rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      >
+                        <span>Continue to Confirm</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {/* STEP 5: CONFIRM ORDER */}
+                {checkoutStep === 5 && (
+                  <section className="rounded-2xl border border-cyan-400/40 bg-[#0b0f17] p-5 sm:p-7 space-y-5 text-center">
+                    <div className="w-12 h-12 rounded-2xl bg-cyan-400/15 text-cyan-300 flex items-center justify-center mx-auto">
+                      <Check className="w-6 h-6" aria-hidden="true" />
+                    </div>
+                    <div className="space-y-1">
+                      <h2 className="text-lg font-bold text-white">Step 5 · Confirm Order</h2>
+                      <p className="text-xs text-slate-400">
+                        {itemCount} item{itemCount > 1 ? 's' : ''} · {selectedPayLabel} · {countryConfig.name}
+                      </p>
+                    </div>
+
+                    <div className="text-3xl font-mono font-extrabold text-cyan-300 tabular-nums">
+                      {formatPayAmount(checkoutEval.payableNowAmount, checkoutEval.currency)}
+                    </div>
+
+                    {hasRental && (
+                      <div className="rounded-xl bg-cyan-950/30 border border-cyan-500/30 px-3.5 py-2.5 text-xs text-cyan-100">
+                        {RENTAL_SHIPPING_EXCLUSION_NOTICE_BN}
+                      </div>
+                    )}
+
+                    {error && (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-red-400/50 bg-red-950/40 p-3 text-red-100 text-xs flex items-center justify-between gap-2 text-left"
+                      >
+                        <span>{error}</span>
+                        <button
+                          type="button"
+                          data-testid="cart-retry-action"
+                          onClick={() => handleCheckoutSubmit()}
+                          className="px-2.5 py-1 rounded bg-red-500/30 text-white font-bold cursor-pointer shrink-0"
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => handleAdvanceStep(4)}
+                        className="min-h-[52px] px-4 rounded-xl border border-slate-700 text-slate-200 hover:text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                        <span>Back</span>
+                      </button>
+                      <button
+                        type="submit"
+                        data-testid="checkout-submit-button"
+                        disabled={
+                          submitting ||
+                          items.length === 0 ||
+                          bdRestrictionViolation ||
+                          hasUnavailableItems
+                        }
+                        className="flex-1 min-h-[52px] px-5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-colors"
+                      >
+                        <span>
+                          {submitting
+                            ? 'Opening DSLink Pay...'
+                            : !carrierAvailable
+                            ? `Submit Inquiry (${countryConfig.name})`
+                            : 'Confirm & Open DSLink Pay'}
+                        </span>
+                        <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </section>
+                )}
+              </>
+            )}
+          </form>
         )}
       </main>
 

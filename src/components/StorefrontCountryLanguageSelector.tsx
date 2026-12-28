@@ -58,7 +58,7 @@ export const StorefrontCountryLanguageModal: React.FC<SelectorModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
       <div className="relative w-full max-w-2xl bg-[#0b0f19] border border-cyan-500/30 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-black/40">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800/70 bg-black/40">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
               <Globe className="w-5 h-5 animate-spin-slow" />
@@ -94,7 +94,7 @@ export const StorefrontCountryLanguageModal: React.FC<SelectorModalProps> = ({
               placeholder="Search country by name or currency..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full px-4 py-2.5 bg-black/50 border border-white/10 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition text-sm"
+              className="w-full px-4 py-2.5 bg-black/50 border border-slate-800/70 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition text-sm"
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
               {filteredCountries.map((c) => {
@@ -112,7 +112,7 @@ export const StorefrontCountryLanguageModal: React.FC<SelectorModalProps> = ({
                     className={`flex items-center justify-between p-3 rounded-xl border text-left transition ${
                       isSelected
                         ? 'bg-cyan-500/20 border-cyan-500 text-white shadow-lg shadow-cyan-500/10'
-                        : 'bg-black/30 border-white/5 text-slate-300 hover:bg-white/5 hover:border-white/10'
+                        : 'bg-black/30 border-white/5 text-slate-300 hover:bg-white/5 hover:border-slate-800/70'
                     }`}
                   >
                     <div>
@@ -132,7 +132,7 @@ export const StorefrontCountryLanguageModal: React.FC<SelectorModalProps> = ({
           </div>
 
           {/* Language Selection */}
-          <div className="space-y-3 pt-2 border-t border-white/10">
+          <div className="space-y-3 pt-2 border-t border-slate-800/70">
             <label className="text-sm font-semibold text-cyan-300 flex items-center justify-between">
               <span>Display Language</span>
               <span className="text-xs text-slate-400 font-normal">
@@ -155,7 +155,7 @@ export const StorefrontCountryLanguageModal: React.FC<SelectorModalProps> = ({
                     className={`flex items-center justify-between p-3 rounded-xl border text-left transition ${
                       isSelected
                         ? 'bg-cyan-500/20 border-cyan-500 text-white'
-                        : 'bg-black/30 border-white/5 text-slate-300 hover:bg-white/5 hover:border-white/10'
+                        : 'bg-black/30 border-white/5 text-slate-300 hover:bg-white/5 hover:border-slate-800/70'
                     }`}
                   >
                     <div>
@@ -184,7 +184,7 @@ export const StorefrontCountryLanguageModal: React.FC<SelectorModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-white/10 bg-black/60">
+        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-800/70 bg-black/60">
           <button
             onClick={onClose}
             className="px-4 py-2 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-white/10 transition"

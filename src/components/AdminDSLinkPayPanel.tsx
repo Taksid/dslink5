@@ -651,7 +651,7 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
               <span>Pending Payments — যাচাই অপেক্ষমাণ পেমেন্ট ({underReviewList.length})</span>
             </h2>
             <p className="text-xs text-slate-300 mt-0.5">
-              গ্রাহক TrxID জমা দেওয়ার পর এখানে দেখা যাবে। Confirm করলে চূড়ান্ত অর্ডার তৈরি/আপডেট হবে এবং Confirmation ইমেইল পাঠানো হবে।
+              TrxID যাচাই করে Confirm করুন — চূড়ান্ত অর্ডার ও কনফার্মেশন ইমেইল তৈরি হবে।
             </p>
           </div>
           <button
@@ -905,7 +905,7 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
             <span>পেমেন্ট রিকোয়েস্ট তৈরি করুন (Full / Advance / Remaining / Subscription)</span>
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 mt-1">
-            বিদ্যমান অর্ডারের জন্য পূর্ণ, অগ্রিম, বাকি ব্যালেন্স বা রেন্টাল সাবস্ক্রিপশন DSLink Pay লিংক তৈরি করুন।
+            Full, Advance, Remaining বা Subscription পেমেন্ট লিংক তৈরি করুন।
           </p>
         </div>
 
@@ -1354,7 +1354,7 @@ export const AdminDSLinkPayPanel: React.FC<AdminDSLinkPayPanelProps> = ({
               <span>A4 PDF Invoices &amp; Order Confirmations ({orders.length} Orders · {invoices.length} Invoices)</span>
             </h2>
             <p className="text-xs text-slate-300 mt-0.5">
-              প্রতিটি ড্রাফট বা অর্ডারের জন্য একটি ইউনিক ইনভয়েস নম্বর ব্যবহৃত হয়। Resend করলে বিদ্যমান PDF রিভিশন পুনরায় পাঠানো হয়।
+              প্রতিটি অর্ডারের ইউনিক ইনভয়েস নম্বর এবং PDF রিভিশন।
             </p>
           </div>
         </div>

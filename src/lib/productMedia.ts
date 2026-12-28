@@ -171,7 +171,7 @@ const PHOTO_STD4X_BD_RESIDENTIAL = makeApprovedPhoto(
   },
   {
     officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.standardGen3,
-    hasResponsiveWebp: false,
+    hasResponsiveWebp: true,
     surface: 'light',
     width: 1000,
     height: 751,
@@ -263,7 +263,7 @@ const PHOTO_FLAT_HIGH_PERFORMANCE = makeApprovedPhoto(
   },
   {
     officialSourceUrl: STARLINK_OFFICIAL_SPEC_URLS.flatHighPerformance,
-    hasResponsiveWebp: false,
+    hasResponsiveWebp: true,
     surface: 'light',
     width: 1024,
     height: 768,
@@ -272,7 +272,7 @@ const PHOTO_FLAT_HIGH_PERFORMANCE = makeApprovedPhoto(
 
 const PHOTO_ROUTER_MINI = makeApprovedPhoto(
   'router-mini-front',
-  '/assets/catalog/router-mini.png',
+  '/assets/catalog/router-mini.webp',
   'router-mini',
   1,
   {
@@ -292,7 +292,7 @@ const PHOTO_ROUTER_MINI = makeApprovedPhoto(
 
 const PHOTO_ROUTER_GEN3 = makeApprovedPhoto(
   'router-gen3-front',
-  '/assets/catalog/router-3.png',
+  '/assets/catalog/router-3.webp',
   'router-3',
   1,
   {
@@ -312,7 +312,7 @@ const PHOTO_ROUTER_GEN3 = makeApprovedPhoto(
 
 const PHOTO_ETHERNET_ADAPTER = makeApprovedPhoto(
   'ethernet-adapter-front',
-  '/assets/catalog/ethernet-adapter.png',
+  '/assets/catalog/ethernet-adapter.webp',
   'ethernet-adapter',
   1,
   {
@@ -332,7 +332,7 @@ const PHOTO_ETHERNET_ADAPTER = makeApprovedPhoto(
 
 const PHOTO_CABLE_15M = makeApprovedPhoto(
   'cable-15m-front',
-  '/assets/catalog/cable-15m.png',
+  '/assets/catalog/cable-15m.webp',
   'cable-15m',
   1,
   {
@@ -352,7 +352,7 @@ const PHOTO_CABLE_15M = makeApprovedPhoto(
 
 const PHOTO_CABLE_30M = makeApprovedPhoto(
   'cable-30m-front',
-  '/assets/catalog/cable-30m.jpg',
+  '/assets/catalog/cable-30m.webp',
   'cable-30m',
   1,
   {

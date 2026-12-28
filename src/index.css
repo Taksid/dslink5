@@ -363,18 +363,6 @@ body.dslink-pay-light {
   transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/*
- * Explicit Mobile Mode frame backdrop on wide PC screens
- */
-html.ds-force-mobile-shell,
-html.ds-force-mobile-shell body {
-  background-color: #020409;
-  overflow-x: clip;
-}
-
 html[dir="rtl"] body {
   text-align: right;
 }
-
-
-

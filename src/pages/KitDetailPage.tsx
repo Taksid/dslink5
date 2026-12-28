@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -11,18 +11,19 @@ import {
   MessageCircle,
   ShieldCheck,
   ShoppingCart,
+  Tag,
   Truck,
   X,
 } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
-import { ProductImageFrame } from '../components/ProductImageFrame';
+import { ProductImageGallery } from '../components/ProductImageGallery';
 import { BrandLogoStrip } from '../components/BrandLogo';
 import {
   EligiblePlansSection,
   ProductReviewsSection,
 } from '../components/ProductPlansAndReviews';
-import { getLocalizedProductAlt, getProductMedia } from '../lib/productMedia';
+import { getProductMedia } from '../lib/productMedia';
 import {
   CentralProductPrice,
   GLOBAL_DELIVERY_COPY,
@@ -36,6 +37,7 @@ import {
 import {
   EligibleServicePlan,
   getEligiblePlansForProduct,
+  isAccessoryProductId,
 } from '../lib/servicePlans';
 import { useGlobalCurrency } from '../lib/currencyConfig';
 import { addItemToCart } from '../lib/cartStore';
@@ -147,6 +149,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
   const [selectedId, setSelectedId] = useState<string>(() => resolveInitialVariantId(productId));
   // Optional service plan is always empty by default for purchase kits
   const [selectedServicePlanId, setSelectedServicePlanId] = useState<string>('');
+  const [planDropdownOpen, setPlanDropdownOpen] = useState(false);
   const [feedback, setFeedback] = useState<{
     tone: 'success' | 'error' | 'info';
     message: string;
@@ -155,10 +158,15 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
   const [orderingNow, setOrderingNow] = useState(false);
   const [addingToCart, setAddingToCart] = useState(false);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [showStickyBar, setShowStickyBar] = useState(false);
+  const actionLockRef = useRef(false);
+  const inlineActionsRef = useRef<HTMLDivElement | null>(null);
+  const planDropdownRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setSelectedId(resolveInitialVariantId(productId));
     setSelectedServicePlanId('');
+    setPlanDropdownOpen(false);
     setActivePhotoIndex(0);
     setFeedback(null);
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -177,6 +185,88 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
   useEffect(() => {
     setActivePhotoIndex(0);
     setSelectedServicePlanId('');
+    setPlanDropdownOpen(false);
+  }, [selectedId]);
+
+  // Close custom plan dropdown on outside click or Escape
+  useEffect(() => {
+    if (!planDropdownOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (planDropdownRef.current && !planDropdownRef.current.contains(e.target as Node)) {
+        setPlanDropdownOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPlanDropdownOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [planDropdownOpen]);
+
+  // Show compact sticky purchase bar on mobile ONLY when inline Buy/Cart buttons scroll out of view
+  useEffect(() => {
+    const el = inlineActionsRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShowStickyBar(!entry.isIntersecting);
+      },
+      { threshold: 0.1 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [selectedId]);
+
+  // Notify Floating Support widget so it lifts cleanly above the sticky purchase bar on mobile
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (showStickyBar) {
+      document.body.dataset.dsPdpStickyBar = 'true';
+    } else {
+      delete document.body.dataset.dsPdpStickyBar;
+    }
+    window.dispatchEvent(new Event('dslink:ui-layout-change'));
+    return () => {
+      delete document.body.dataset.dsPdpStickyBar;
+      window.dispatchEvent(new Event('dslink:ui-layout-change'));
+    };
+  }, [showStickyBar]);
+
+  // Authoritative backend promotional eligibility check — never assume eligibility on the client
+  const [serverPromoState, setServerPromoState] = useState<{
+    productId: string;
+    eligible: boolean;
+    reason?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setServerPromoState(null);
+    if (!selectedId) return;
+    fetch(`/api/storefront/validate-selection?productId=${encodeURIComponent(selectedId)}`, {
+      headers: { Accept: 'application/json' },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.promoEligibility) return;
+        setServerPromoState({
+          productId: selectedId,
+          eligible: Boolean(data.promoEligibility.eligible),
+          reason: typeof data.promoEligibility.reason === 'string' ? data.promoEligibility.reason : undefined,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setServerPromoState({ productId: selectedId, eligible: false });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [selectedId]);
 
   const hrefFor = (path: string) => buildLocalePath(path, language);
@@ -285,6 +375,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
   }
 
   const handleSelectVariant = (variant: CentralProductPrice) => {
+    if (variant.id === selectedId) return;
     setSelectedId(variant.id);
     if (typeof window !== 'undefined') {
       const targetPath = variant.detailUrl || `/kits/${variant.id}`;
@@ -320,9 +411,28 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
 
   const isBdResidential = activeProduct.variantType === 'bd_residential';
   const isRental = activeProduct.category === 'rental';
+  const isAccessory = isAccessoryProductId(activeProduct.id);
   const isStandard4xGlobal = activeProduct.id === 'starlink-standard-4x';
+  const isPromoEligibleKit = Boolean(
+    !isRental &&
+      !isAccessory &&
+      serverPromoState &&
+      serverPromoState.productId === activeProduct.id &&
+      serverPromoState.eligible
+  );
   const isAvailable =
     activeProduct.active !== false && !activeProduct.retired && activeProduct.stock > 0;
+
+  const hasDiscount = Boolean(
+    activeProduct.referencePrice && activeProduct.referencePrice > activeProduct.price
+  );
+  const discountAmountBdt = hasDiscount
+    ? Number(activeProduct.referencePrice) - Number(activeProduct.price)
+    : 0;
+  const discountPercent =
+    hasDiscount && Number(activeProduct.referencePrice) > 0
+      ? Math.round((discountAmountBdt / Number(activeProduct.referencePrice)) * 100)
+      : 0;
 
   const isBn = language === 'bn';
   const formatDisplayBdt = (amount: number) => (isBn ? formatBdtBn(amount) : formatBdt(amount));
@@ -333,11 +443,10 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
   const selectedOptionalPlan =
     compatiblePlans.find((p) => p.id === selectedServicePlanId) || null;
   const servicePlanChargeBdt = selectedOptionalPlan ? selectedOptionalPlan.monthlyFeeBdt : 0;
+  const estimatedTotalWithPlanBdt = Number(activeProduct.price) + servicePlanChargeBdt;
 
   const activeMediaRecord = getProductMedia(activeProduct.id);
   const galleryPhotos = activeMediaRecord?.gallery || [];
-  const activeGalleryPhoto =
-    galleryPhotos[activePhotoIndex] || activeMediaRecord?.primaryPhoto || null;
 
   const displayTitle = activeProduct.name;
 
@@ -412,10 +521,12 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
   };
 
   const handleAddToCartAction = async () => {
+    if (actionLockRef.current || addingToCart || orderingNow) return;
     if (!isAvailable) {
       setFeedback({ tone: 'error', message: STOREFRONT_MESSAGES_BN.optionUnavailable });
       return;
     }
+    actionLockRef.current = true;
     setAddingToCart(true);
     setFeedback(null);
     try {
@@ -450,15 +561,18 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
         retryAction: 'add_to_cart',
       });
     } finally {
+      actionLockRef.current = false;
       setAddingToCart(false);
     }
   };
 
   const handleOrderNowAction = async () => {
+    if (actionLockRef.current || orderingNow || addingToCart) return;
     if (!isAvailable) {
       setFeedback({ tone: 'error', message: STOREFRONT_MESSAGES_BN.optionUnavailable });
       return;
     }
+    actionLockRef.current = true;
     setOrderingNow(true);
     setFeedback({ tone: 'info', message: STOREFRONT_MESSAGES_BN.openingCheckout });
     try {
@@ -473,6 +587,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                 retryAction: 'order_now',
               }
         );
+        actionLockRef.current = false;
         setOrderingNow(false);
         return;
       }
@@ -498,6 +613,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
         message: STOREFRONT_MESSAGES_BN.checkoutError,
         retryAction: 'order_now',
       });
+      actionLockRef.current = false;
       setOrderingNow(false);
     }
   };
@@ -543,7 +659,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
       : ['Official factory-sealed Starlink hardware & documentation'];
 
   return (
-    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col overflow-x-clip">
       <SiteHeader
         sectionLabel={displayTitle}
         onNavigate={onNavigate}
@@ -552,12 +668,12 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-14 space-y-10"
+        className="flex-1 w-full max-w-[1200px] mx-auto px-3 sm:px-6 pt-2.5 sm:pt-8 pb-[calc(8.75rem+env(safe-area-inset-bottom,0px))] lg:pb-12 space-y-4 sm:space-y-8 min-w-0"
       >
-        {/* Breadcrumb */}
+        {/* Compact Breadcrumb */}
         <nav
           aria-label="Breadcrumb"
-          className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-slate-400"
+          className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs text-slate-400"
         >
           <a
             href={hrefFor('/')}
@@ -572,136 +688,107 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
             onClick={(e) => handleLinkClick(e, '/kits')}
             className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Starlink Kits</span>
+            <ArrowLeft className="w-3 h-3 shrink-0" aria-hidden="true" />
+            <span>Kits</span>
           </a>
           <span aria-hidden="true">/</span>
-          <span className="text-slate-100 font-semibold break-words" aria-current="page">
+          <span className="text-slate-100 font-semibold truncate max-w-[200px] sm:max-w-none" aria-current="page">
             {displayTitle}
           </span>
         </nav>
 
-        {/* Mobile Product Title Above Gallery */}
-        <div className="lg:hidden space-y-1.5 scroll-mt-24">
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight leading-tight">
-            {displayTitle}
-          </h1>
-          <p className="text-xs font-mono uppercase tracking-wider text-cyan-300">
-            {getOptionLabel(activeProduct)}
-          </p>
-        </div>
-
         {/* Main Above-the-Fold Grid: Gallery (Left) + Buying Panel (Right) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left: Clean Dark-Compatible Hardware Gallery */}
-          <div className="lg:col-span-6 space-y-4">
-            <ProductImageFrame
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-6 lg:gap-8 items-start">
+          {/* Left: Responsive Swipe & Zoom Hardware Gallery (Sticky on Tablet/Desktop) */}
+          <div className="lg:col-span-6 lg:sticky lg:top-20 space-y-3 min-w-0">
+            <ProductImageGallery
               productId={activeProduct.id}
-              media={activeMediaRecord}
-              photo={activeGalleryPhoto}
               productName={activeProduct.name}
               sku={activeProduct.sku || activeMediaRecord?.sku}
               awaitingApprovedPhoto={
                 activeProduct.awaitingApprovedPhoto || activeMediaRecord?.awaitingApprovedPhoto
               }
+              media={activeMediaRecord}
+              galleryPhotos={galleryPhotos}
+              activePhotoIndex={activePhotoIndex}
+              onChangeIndex={setActivePhotoIndex}
+              fallbackImage={activeProduct.image}
+              fallbackAlt={activeProduct.imageAlt || activeProduct.name}
               lang={language}
-              variantImage={activeGalleryPhoto?.fallbackSrc || activeProduct.image}
-              alt={getLocalizedProductAlt(
-                activeGalleryPhoto,
-                language,
-                activeProduct.imageAlt || activeProduct.name
-              )}
-              aspectClass="aspect-square"
-              paddingClass="p-3 sm:p-4"
-              eager
-              className="border-slate-700/80 shadow-xl shadow-black/40"
             />
 
-            {galleryPhotos.length > 1 && (
-              <div
-                role="tablist"
-                aria-label="Product gallery views"
-                className="grid grid-cols-3 gap-2.5"
-              >
-                {galleryPhotos.map((slide, idx) => {
-                  const selected = idx === activePhotoIndex;
-                  const slideAlt = getLocalizedProductAlt(slide, language, activeProduct.name);
-                  return (
-                    <button
-                      key={`${slide.id}-${idx}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      aria-label={`View image ${idx + 1}: ${slideAlt}`}
-                      onClick={() => setActivePhotoIndex(idx)}
-                      className={`rounded-lg overflow-hidden border transition-colors cursor-pointer bg-[#070b12] ${
-                        selected
-                          ? 'border-cyan-400 ring-1 ring-cyan-400/50'
-                          : 'border-slate-800 hover:border-slate-600'
-                      }`}
-                    >
-                      <ProductImageFrame
-                        photo={slide}
-                        lang={language}
-                        variantImage={slide.fallbackSrc}
-                        alt={slideAlt}
-                        aspectClass="aspect-square"
-                        paddingClass="p-1.5"
-                        className="border-0 rounded-none"
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Compact View Rental Offer Link for Standard 4X */}
+            {/* Standard 4X Rental Bar — Desktop */}
             {family === 'standard-4x' && rentalProduct && (
-              <div className="rounded-xl border border-slate-800 bg-[#0b0f17] px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-white">
-                    Prefer Starlink Standard 4X Rental in Bangladesh?
+              <div
+                data-testid="standard-4x-rental-card-desktop"
+                className="hidden lg:block rounded-xl border border-amber-500/30 bg-[#0b0f17] p-3.5 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-white">
+                    {isBn ? 'Standard 4X রেন্টাল (অগ্রিম · COD নেই)' : 'Standard 4X Rental (Advance · No COD)'}
                   </div>
-                  <div className="text-xs text-slate-400 mt-0.5 tabular-nums">
-                    {formatBdt(rentalProduct.price)} one-time activation fee · Choose Residential Lite or Residential
+                  <a
+                    href={hrefFor('/rental')}
+                    onClick={(e) => handleLinkClick(e, '/rental')}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-amber-300 hover:text-amber-200 whitespace-nowrap shrink-0"
+                  >
+                    <span>{isBn ? 'রেন্টাল' : 'Rent'}</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  </a>
+                </div>
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/80 text-[11px] font-mono tabular-nums">
+                  <div>
+                    <div className="text-slate-400">{isBn ? 'শিপিং' : 'Shipping'}</div>
+                    <div className="font-bold text-white">{formatDisplayBdt(RENTAL_TERMS_SUMMARY.shippingFeeBdt)}</div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">{isBn ? 'অ্যাক্টিভেশন' : 'Activation'}</div>
+                    <div className="font-bold text-white">{formatDisplayBdt(RENTAL_TERMS_SUMMARY.activationFeeBdt)}</div>
+                  </div>
+                  <div>
+                    <div className="text-amber-200/90">{isBn ? 'মোট অগ্রিম' : 'Advance'}</div>
+                    <div className="font-bold text-amber-200">{formatDisplayBdt(RENTAL_TERMS_SUMMARY.totalAdvanceBdt)}</div>
                   </div>
                 </div>
-                <a
-                  href={hrefFor('/rental')}
-                  onClick={(e) => handleLinkClick(e, '/rental')}
-                  className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-cyan-300 hover:text-cyan-200 whitespace-nowrap shrink-0"
-                >
-                  <span>Rent Now</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                </a>
               </div>
             )}
           </div>
 
-          {/* Right: Focused Buying Panel */}
-          <div className="lg:col-span-6 space-y-5 min-w-0">
-            {/* Desktop Product Title */}
-            <div className="hidden lg:block space-y-1.5 scroll-mt-24">
+          {/* Right: Compact Buying Panel */}
+          <div className="lg:col-span-6 space-y-3 sm:space-y-4 min-w-0">
+            {/* Product Title (Single crisp block right below gallery on mobile, top of right column on desktop) */}
+            <div className="space-y-0.5 scroll-mt-24">
               <p
                 data-testid="detail-variant-label"
-                className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300"
+                className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.14em] text-cyan-300"
               >
                 {getOptionLabel(activeProduct)}
               </p>
-              <h1 className="text-3xl xl:text-4xl font-bold text-white tracking-tight leading-tight">
+              <h1 className="text-lg sm:text-2xl xl:text-3xl font-bold text-white tracking-tight leading-snug">
                 {displayTitle}
               </h1>
             </div>
 
-            {/* Purchase Variant Selector (Standard 4X Global vs Standard 4X Bangladesh) */}
+            {/* Upgraded Purchase Variant Selector Cards */}
             {familyVariants.length > 1 && (
-              <div className="space-y-2.5">
-                <div className="text-xs font-mono font-semibold uppercase tracking-wider text-slate-400">
-                  Purchase Variant
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <span className="block text-[10px] sm:text-xs font-mono font-semibold uppercase tracking-wider text-slate-400">
+                  {isBn ? 'ভ্যারিয়েন্ট' : 'Variant'}
+                </span>
+                <div className="grid grid-cols-2 gap-2 sm:gap-3" role="group" aria-label="Purchase variants">
                   {familyVariants.map((variant) => {
                     const selected = variant.id === activeProduct.id;
+                    const vHasDiscount = Boolean(
+                      variant.referencePrice && variant.referencePrice > variant.price
+                    );
+                    const vPct =
+                      vHasDiscount && variant.referencePrice
+                        ? Math.round(
+                            ((variant.referencePrice - variant.price) / variant.referencePrice) *
+                              100
+                          )
+                        : 0;
+                    const isBdOnlyVar = variant.id === 'starlink-standard-4x-bd-residential';
                     return (
                       <button
                         key={variant.id}
@@ -709,36 +796,65 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                         data-testid={`variant-option-${variant.id}`}
                         aria-pressed={selected}
                         onClick={() => handleSelectVariant(variant)}
-                        className={`text-left rounded-xl border p-4 min-h-[44px] transition-colors cursor-pointer space-y-1.5 ${
+                        className={`relative text-left rounded-xl border p-2.5 sm:p-3.5 min-h-[44px] transition-all cursor-pointer space-y-1.5 min-w-0 overflow-hidden ${
                           selected
-                            ? 'border-cyan-400 bg-[#0e1726] ring-1 ring-cyan-400/50'
+                            ? 'border-cyan-400 bg-gradient-to-b from-cyan-500/12 to-[#0b1220] ring-1 ring-cyan-400/50 shadow-md shadow-cyan-950/30'
                             : 'border-slate-800 bg-[#0b0f17] hover:border-slate-600'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="space-y-0.5">
-                            <span className="block text-sm font-bold text-white leading-snug">
-                              {variant.name}
+                        {selected && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-x-0 top-0 h-[2px] bg-cyan-400"
+                          />
+                        )}
+                        <div className="flex items-start justify-between gap-1">
+                          <div className="min-w-0">
+                            <span className="block text-[11px] sm:text-xs font-bold text-white leading-tight truncate">
+                              {isBdOnlyVar
+                                ? isBn
+                                  ? 'বাংলাদেশ অনলি'
+                                  : 'Bangladesh Only'
+                                : variant.id === 'starlink-standard-4x'
+                                ? isBn
+                                  ? 'গ্লোবাল রোমিং'
+                                  : 'Global Roaming'
+                                : variant.name}
                             </span>
-                            <span className="block text-[11px] font-mono text-cyan-300">
-                              {getOptionLabel(variant)}
+                            <span className="block text-[10px] text-slate-400 truncate mt-0.5">
+                              {isBdOnlyVar
+                                ? isBn
+                                  ? 'ফ্রি ডেলিভারি · ফিক্সড BD'
+                                  : 'Fixed BD · Free delivery'
+                                : isBn
+                                ? 'আন্তর্জাতিক ট্রাভেল সাপোর্ট'
+                                : 'International travel'}
                             </span>
                           </div>
-                          {selected && (
-                            <CheckCircle2
-                              className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5"
-                              aria-hidden="true"
-                            />
-                          )}
-                        </div>
-                        <div className="flex items-baseline gap-2 flex-wrap">
-                          <span className="text-lg font-bold font-mono tabular-nums text-cyan-300">
-                            {formatBdt(variant.price)}
+                          <span
+                            className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                              selected
+                                ? 'border-cyan-400 bg-cyan-400 text-[#04131a]'
+                                : 'border-slate-600 bg-transparent'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {selected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                           </span>
-                          {variant.referencePrice && variant.referencePrice > variant.price && (
-                            <span className="text-xs font-mono line-through text-slate-500 tabular-nums">
-                              {formatBdt(variant.referencePrice)}
-                            </span>
+                        </div>
+                        <div className="flex items-baseline gap-1.5 flex-wrap pt-0.5">
+                          <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-white">
+                            {formatDisplayBdt(variant.price)}
+                          </span>
+                          {vHasDiscount && variant.referencePrice && (
+                            <>
+                              <span className="text-[10px] font-mono line-through text-slate-500 tabular-nums">
+                                {formatDisplayBdt(variant.referencePrice)}
+                              </span>
+                              <span className="text-[9px] font-mono font-semibold text-emerald-300 bg-emerald-500/15 px-1 py-0.5 rounded tabular-nums">
+                                -{vPct}%
+                              </span>
+                            </>
                           )}
                         </div>
                       </button>
@@ -748,64 +864,51 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
               </div>
             )}
 
-            {/* Price & Separate Service Fee Block */}
-            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-2.5">
-              <div className="flex items-baseline gap-3 flex-wrap">
+            {/* Compact Price Card — Hardware Price Clearly Separated from Monthly Service Fee */}
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-3.5 sm:p-5 space-y-2.5">
+              <div className="flex items-baseline gap-2 flex-wrap">
                 <span
                   data-testid="detail-sale-price"
-                  className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-white"
+                  className="text-2xl sm:text-4xl font-bold font-mono tabular-nums text-white leading-none"
                 >
                   {formatDisplayBdt(activeProduct.price)}
                 </span>
-                <span className="text-xs font-mono font-semibold text-cyan-300 uppercase">
+                {hasDiscount && activeProduct.referencePrice && (
+                  <>
+                    <span className="text-xs sm:text-sm font-mono text-slate-500 line-through tabular-nums">
+                      {formatDisplayBdt(activeProduct.referencePrice)}
+                    </span>
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[10px] sm:text-[11px] font-mono font-semibold text-emerald-300 tabular-nums">
+                      -{discountPercent}% · Save {formatDisplayBdt(discountAmountBdt)}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-slate-400">
+                <span className="font-mono uppercase text-cyan-300 font-semibold">
                   {isRental
                     ? isBn
                       ? 'এককালীন অ্যাক্টিভেশন ফি'
                       : 'One-time activation fee'
                     : isBn
-                    ? 'কিটের এককালীন দাম (BDT)'
-                    : 'One-time kit price (BDT)'}
+                    ? 'এককালীন হার্ডওয়্যার দাম (BDT)'
+                    : 'One-time hardware kit price'}
                 </span>
-                {activeProduct.referencePrice &&
-                  activeProduct.referencePrice > activeProduct.price && (
-                    <span className="text-sm font-mono text-slate-400">
-                      <span className="line-through tabular-nums">
-                        {formatDisplayBdt(activeProduct.referencePrice)}
-                      </span>
-                    </span>
-                  )}
+                {currency !== 'BDT' && (
+                  <span className="font-mono tabular-nums">
+                    ≈ {formatPrice(activeProduct.price)} ({currency})
+                  </span>
+                )}
               </div>
 
-              {currency !== 'BDT' && (
-                <div className="text-xs font-mono text-slate-400 tabular-nums">
-                  ≈ {formatPrice(activeProduct.price)} ({currency} estimate · charged in BDT in
-                  Bangladesh)
-                </div>
-              )}
-
-              <p className="text-xs sm:text-sm text-slate-200 pt-1 leading-relaxed">
-                {isStandard4xGlobal
-                  ? isBn
-                    ? 'অনুমোদিত Starlink Roam গন্তব্যে ব্যবহারের জন্য। প্রযোজ্য প্ল্যান: Roam — ৩০ দিন (৳১২,০০০/মাস), নতুন Roam Unlimited (৳২৫,০০০/মাস), Local Priority ও Global Priority — মাসিক প্ল্যান ফি কিটের এককালীন দাম থেকে সম্পূর্ণ আলাদা।'
-                    : 'Travel option for destinations where Starlink Roam is supported. Eligible plans include Roam — 30 Days (৳12,000/month), new Roam Unlimited (৳25,000/month), Local Priority, and Global Priority — monthly plan fees are billed separately from the one-time kit price.'
-                  : isRental
-                  ? isBn
-                    ? 'এককালীন অ্যাক্টিভেশন ফি। মাসিক প্ল্যান (Residential Lite বা Residential) আলাদাভাবে প্রযোজ্য।'
-                    : 'One-time activation fee. Requires choosing Residential Lite or Residential monthly plan (billed separately).'
-                  : isBn
-                  ? 'এটি হার্ডওয়্যার কিটের এককালীন দাম। আপনি শুধু কিটটি আলাদাভাবে কিনতে পারবেন — মাসিক প্ল্যান ফি সম্পূর্ণ আলাদা।'
-                  : 'One-time hardware kit price. You can purchase this kit by itself — recurring monthly plan fees are billed separately.'}
-              </p>
-
-              {/* Separate line item preview clearly distinguishing One-time kit price vs Monthly plan fee */}
-              <div className="pt-2 border-t border-slate-800/80 space-y-1.5 text-xs">
+              {/* Clean Hardware vs Monthly Fee Breakdown */}
+              <div className="pt-2 border-t border-slate-800/80 space-y-1 text-[11px] sm:text-xs">
                 <div className="flex items-center justify-between gap-2 text-slate-300">
-                  <span>
-                    {isBn
-                      ? `কিটের এককালীন দাম (${activeProduct.name}):`
-                      : `One-time kit price (${activeProduct.name}):`}
+                  <span className="truncate">
+                    {isBn ? 'হার্ডওয়্যার কিট (এককালীন)' : 'Hardware kit (one-time)'}
                   </span>
-                  <span className="font-mono font-semibold text-white shrink-0">
+                  <span className="font-mono font-semibold text-white tabular-nums shrink-0">
                     {formatDisplayBdt(activeProduct.price)}
                   </span>
                 </div>
@@ -813,181 +916,236 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                   data-testid="detail-service-plan-line"
                   className="flex items-center justify-between gap-2 text-slate-300"
                 >
-                  <span>
-                    {isBn ? 'মাসিক প্ল্যান ফি ' : 'Monthly plan fee '}
+                  <span className="truncate">
+                    {isBn ? 'মাসিক প্ল্যান ' : 'Monthly plan '}
                     {selectedOptionalPlan
                       ? `(${isBn ? selectedOptionalPlan.nameBn : selectedOptionalPlan.name})`
                       : isBn
-                      ? '(নির্বাচিত নয় — শুধু কিট)'
-                      : '(None selected — kit only)'}
-                    :
+                      ? '(শুধু কিট)'
+                      : '(None — kit only)'}
                   </span>
-                  <span className="font-mono font-semibold text-cyan-300 shrink-0">
+                  <span className="font-mono font-semibold text-cyan-300 tabular-nums shrink-0">
                     {selectedOptionalPlan
-                      ? `${formatDisplayBdt(servicePlanChargeBdt)}${isBn ? '/মাস' : '/month'}`
+                      ? `${formatDisplayBdt(servicePlanChargeBdt)}${isBn ? '/মাস' : '/mo'}`
                       : isBn
                       ? '৳০'
                       : '৳0'}
                   </span>
                 </div>
+                {selectedOptionalPlan && (
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/60 text-white font-semibold">
+                    <span>{isBn ? 'মোট (কিট + ১ম মাস)' : 'Total (kit + 1st month)'}</span>
+                    <span className="font-mono text-sm text-cyan-200 tabular-nums shrink-0">
+                      {formatDisplayBdt(estimatedTotalWithPlanBdt)}
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {!isRental && (
-                <div className="pt-2 border-t border-slate-800/80 text-xs text-emerald-300 flex items-start gap-2">
-                  <CheckCircle2
-                    className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    <strong>3-Month Starlink Service Credit Promo:</strong> Eligible on qualifying
-                    purchase-kit orders paid in advance via Bangla QR (excludes Rental and Cash on
-                    Delivery).
-                  </span>
-                </div>
-              )}
             </div>
 
-            {/* Optional Service Plan Add-On for Purchase Kits (Empty by Default) */}
+            {/* Compact Promotional Banner */}
+            {isPromoEligibleKit && (
+              <details
+                data-testid="promo-banner-3month"
+                className="group rounded-xl border border-emerald-500/30 bg-emerald-950/20 text-[11px] sm:text-xs"
+              >
+                <summary className="flex items-center justify-between gap-2 px-3.5 py-2.5 cursor-pointer list-none font-bold text-emerald-300">
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <Tag className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {isBn ? '৩ মাসের Starlink সার্ভিস ক্রেডিট প্রোমো' : '3-Month Starlink Service Credit Promo'}
+                    </span>
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-emerald-400 transition-transform group-open:rotate-180 shrink-0" aria-hidden="true" />
+                </summary>
+                <div className="px-3.5 pb-2.5 pt-1 border-t border-emerald-500/20 text-slate-300 space-y-0.5">
+                  <div>
+                    {isBn
+                      ? 'Bangla QR-এ অগ্রিম পেমেন্টকৃত যোগ্য কিট অর্ডারে প্রযোজ্য।'
+                      : 'Eligible on advance purchase-kit orders paid via Bangla QR.'}
+                  </div>
+                  <div className="text-amber-200/90 font-medium">
+                    {isBn ? 'প্রযোজ্য নয়: Rental ও COD।' : 'Excludes: Rental kits & Cash on Delivery (COD).'}
+                  </div>
+                </div>
+              </details>
+            )}
+
+            {/* Flat Monthly Plan Dropdown */}
             {!isRental && compatiblePlans.length > 0 && (
               <div
+                ref={planDropdownRef}
                 data-testid="optional-service-plan-addon"
-                className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 space-y-3"
+                className="space-y-1.5 relative"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <label
-                      htmlFor="detail-optional-plan-select"
-                      className="block text-xs sm:text-sm font-bold text-white"
-                    >
-                      {isBn
-                        ? 'প্রযোজ্য মাসিক প্ল্যান যোগ করুন (ঐচ্ছিক)'
-                        : 'Add an eligible monthly plan (optional)'}
-                    </label>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      {isBn
-                        ? 'খালি রাখলে শুধু এককালীন দামে হার্ডওয়্যার কিট অর্ডার হবে (মাসিক প্ল্যান ফি ৳০)।'
-                        : 'Leave empty to purchase the hardware kit by itself with ৳0 monthly plan fee added.'}
-                    </p>
-                  </div>
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
+                    {isBn ? 'মাসিক প্ল্যান (ঐচ্ছিক)' : 'Monthly Plan (Optional)'}
+                  </span>
                   {selectedServicePlanId && (
                     <button
                       type="button"
                       data-testid="clear-optional-service-plan"
-                      onClick={() => setSelectedServicePlanId('')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-700 hover:border-slate-500 text-xs text-slate-300 hover:text-white cursor-pointer"
+                      onClick={() => {
+                        setSelectedServicePlanId('');
+                        setPlanDropdownOpen(false);
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] text-cyan-300 hover:text-cyan-200 cursor-pointer"
                     >
-                      <X className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{isBn ? 'প্ল্যান সরান' : 'Remove plan'}</span>
+                      <X className="w-3 h-3" aria-hidden="true" />
+                      <span>{isBn ? 'সরান' : 'Clear'}</span>
                     </button>
                   )}
                 </div>
 
-                <select
-                  id="detail-optional-plan-select"
-                  data-testid="detail-optional-plan-select"
-                  value={selectedServicePlanId}
-                  onChange={(e) => setSelectedServicePlanId(e.target.value)}
-                  className="w-full min-h-[44px] rounded-lg border border-slate-700 bg-[#04070c] px-3 py-2.5 text-xs sm:text-sm text-white focus:border-cyan-400 focus:outline-none"
-                >
-                  <option value="">
-                    {isBn
-                      ? 'শুধু কিট কিনুন — মাসিক প্ল্যান ছাড়া (৳০)'
-                      : 'Hardware kit only — no monthly plan (৳0)'}
-                  </option>
-                  {compatiblePlans.map((plan) => (
-                    <option key={plan.id} value={plan.id}>
-                      {isBn ? plan.nameBn : plan.name}
-                      {plan.isNew ? (isBn ? ' [নতুন]' : ' [New]') : ''} —{' '}
-                      {formatDisplayBdt(plan.monthlyFeeBdt)}
-                      {isBn ? '/মাস' : '/month'}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Roaming Eligibility Note for Standard 4X Global */}
-            {isStandard4xGlobal && (
-              <div className="rounded-xl border border-cyan-400/35 bg-cyan-950/20 p-4 space-y-2 text-xs sm:text-sm">
-                <div className="flex items-center gap-2 font-semibold text-cyan-200">
-                  <Globe className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
-                  <span>
-                    {isBn
-                      ? 'রোমিং সামঞ্জস্যতা ও গন্তব্য তথ্য'
-                      : 'Roaming Compatibility & Destination Note'}
-                  </span>
-                </div>
-                <p className="text-slate-300 leading-relaxed">
-                  {isBn ? (
-                    <>
-                      প্রযোজ্য রোমিং প্ল্যান:{' '}
-                      <strong className="text-white">Roam — ৩০ দিন (৳১২,০০০/মাস)</strong> এবং{' '}
-                      <strong className="text-white">Roam Unlimited (৳২৫,০০০/মাস — নতুন)</strong>{' '}
-                      (মাসিক ফি ৳৪১,৫০০ কিটের দাম থেকে আলাদা)।{' '}
-                      <strong className="text-white">
-                        মিয়ানমার, থাইল্যান্ড, জাপান, ইরান, রাশিয়া বা ইউক্রেন
-                      </strong>
-                      -এ ব্যবহার করতে চাইলে অর্ডারের আগে অনুমোদিত কভারেজ যাচাই করে নিন।
-                    </>
-                  ) : (
-                    <>
-                      Eligible roaming plans:{' '}
-                      <strong className="text-white">Roam — 30 Days (৳12,000/month)</strong> and{' '}
-                      <strong className="text-white">Roam Unlimited (৳25,000/month — New)</strong>{' '}
-                      (monthly plan fees are separate from the ৳41,500 one-time kit price). Planning
-                      to use this kit in{' '}
-                      <strong className="text-white">
-                        Myanmar, Thailand, Japan, Iran, Russia, or Ukraine
-                      </strong>
-                      ? Contact DSLink before ordering to confirm approved coverage for your
-                      destination.
-                    </>
-                  )}
-                </p>
-                <a
-                  href="https://wa.me/+8801326370218?text=Hi%20DSLink%2C%20I%20want%20to%20check%20Roam%20destination%20availability%20for%20the%20Starlink%20Standard%204X%20Global%20Kit."
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 font-semibold text-cyan-300 hover:text-cyan-200 underline underline-offset-4"
-                >
-                  <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>
-                    {isBn
-                      ? 'WhatsApp-এ কভারেজ যাচাই করুন (+880 1326-370218)'
-                      : 'Confirm destination on WhatsApp (+880 1326-370218)'}
-                  </span>
-                </a>
-              </div>
-            )}
-
-            {/* Primary & Secondary Actions */}
-            <div className="space-y-3">
-              <div className="flex flex-col sm:flex-row gap-3">
+                {/* Custom Compact Dropdown Trigger */}
                 <button
                   type="button"
-                  data-testid="detail-buy-now"
-                  disabled={orderingNow || addingToCart}
-                  onClick={handleOrderNowAction}
-                  className="flex-1 min-h-[48px] py-3 px-5 rounded-lg bg-cyan-400 hover:bg-cyan-300 disabled:opacity-60 text-[#04131a] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  id="detail-optional-plan-select"
+                  data-testid="detail-optional-plan-select"
+                  aria-haspopup="listbox"
+                  aria-expanded={planDropdownOpen}
+                  onClick={() => setPlanDropdownOpen((prev) => !prev)}
+                  className={`w-full min-h-[44px] rounded-lg border px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer bg-[#04070c] ${
+                    planDropdownOpen
+                      ? 'border-cyan-400 ring-1 ring-cyan-400/40'
+                      : 'border-slate-700 hover:border-slate-500'
+                  }`}
                 >
-                  {orderingNow ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-                      <span className="font-bengali">{STOREFRONT_MESSAGES_BN.openingCheckout}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Buy Now</span>
-                      <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    </>
-                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-semibold text-white truncate">
+                      {selectedOptionalPlan
+                        ? `${isBn ? selectedOptionalPlan.nameBn : selectedOptionalPlan.name}`
+                        : isBn
+                        ? 'শুধু হার্ডওয়্যার কিট (মাসিক প্ল্যান ছাড়া)'
+                        : 'Hardware kit only — no monthly plan'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-xs font-mono font-semibold text-cyan-300 tabular-nums">
+                      {selectedOptionalPlan
+                        ? `${formatDisplayBdt(selectedOptionalPlan.monthlyFeeBdt)}${isBn ? '/মাস' : '/mo'}`
+                        : isBn
+                        ? '৳০'
+                        : '৳0'}
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-slate-400 transition-transform ${
+                        planDropdownOpen ? 'rotate-180 text-cyan-300' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </div>
                 </button>
+
+                {/* Dropdown Options List */}
+                {planDropdownOpen && (
+                  <div
+                    role="listbox"
+                    aria-label={isBn ? 'মাসিক প্ল্যান তালিকা' : 'Eligible monthly plans'}
+                    className="rounded-lg border border-slate-700 bg-[#070b12] overflow-hidden divide-y divide-slate-800/80 shadow-xl"
+                  >
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={!selectedServicePlanId}
+                      onClick={() => {
+                        setSelectedServicePlanId('');
+                        setPlanDropdownOpen(false);
+                      }}
+                      className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        !selectedServicePlanId
+                          ? 'bg-cyan-500/10 text-white'
+                          : 'hover:bg-slate-900 text-slate-200'
+                      }`}
+                    >
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span
+                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                            !selectedServicePlanId
+                              ? 'border-cyan-400 bg-cyan-400 text-[#04131a]'
+                              : 'border-slate-600'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {!selectedServicePlanId && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                        </span>
+                        <span className="text-xs font-semibold truncate">
+                          {isBn ? 'শুধু কিট কিনুন (কোনো প্ল্যান নয়)' : 'Hardware kit only (default)'}
+                        </span>
+                      </div>
+                      <span className="text-xs font-mono font-semibold text-slate-300 tabular-nums shrink-0">
+                        {isBn ? '৳০' : '৳0'}
+                      </span>
+                    </button>
+
+                    {compatiblePlans.map((plan) => {
+                      const isSelected = plan.id === selectedServicePlanId;
+                      return (
+                        <button
+                          key={plan.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => {
+                            setSelectedServicePlanId(plan.id);
+                            setPlanDropdownOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2.5 flex items-start justify-between gap-2 transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-cyan-500/10 text-white'
+                              : 'hover:bg-slate-900 text-slate-200'
+                          }`}
+                        >
+                          <div className="min-w-0 flex items-start gap-2">
+                            <span
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                                isSelected
+                                  ? 'border-cyan-400 bg-cyan-400 text-[#04131a]'
+                                  : 'border-slate-600'
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                            </span>
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="text-xs font-semibold flex items-center gap-1.5 flex-wrap">
+                                <span>{isBn ? plan.nameBn : plan.name}</span>
+                                {plan.isNew && (
+                                  <span className="px-1.5 py-0.5 rounded bg-cyan-400 text-[#04131a] text-[9px] font-bold uppercase">
+                                    {isBn ? 'নতুন' : 'New'}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-400 leading-snug line-clamp-2">
+                                {isBn ? plan.noteBn : plan.note}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="text-xs font-mono font-semibold text-cyan-300 tabular-nums shrink-0 pt-0.5">
+                            {formatDisplayBdt(plan.monthlyFeeBdt)}
+                            <span className="text-[10px] text-slate-400 font-normal">
+                              {isBn ? '/মাস' : '/mo'}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Primary & Secondary Checkout Actions (Observed for Sticky Bar) */}
+            <div ref={inlineActionsRef} className="space-y-2.5">
+              <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-2 sm:gap-3">
                 <button
                   type="button"
                   data-testid="detail-add-to-cart"
                   disabled={addingToCart || orderingNow}
                   onClick={handleAddToCartAction}
-                  className="min-h-[48px] py-3 px-5 rounded-lg border border-slate-600 bg-[#0b0f17] hover:bg-slate-900 hover:border-cyan-400 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  className="min-h-[46px] py-2.5 px-4 rounded-lg border border-slate-600 bg-[#0b0f17] hover:bg-slate-900 hover:border-cyan-400 disabled:opacity-60 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   {addingToCart ? (
                     <Loader2
@@ -997,7 +1155,26 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                   ) : (
                     <ShoppingCart className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
                   )}
-                  <span>Add to Cart</span>
+                  <span>{isBn ? 'কার্টে যোগ করুন' : 'Add to Cart'}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="detail-buy-now"
+                  disabled={orderingNow || addingToCart}
+                  onClick={handleOrderNowAction}
+                  className="min-h-[46px] py-2.5 px-4 rounded-lg bg-cyan-400 hover:bg-cyan-300 disabled:opacity-60 text-[#04131a] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  {orderingNow ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                      <span className="truncate">{isBn ? 'খোলা হচ্ছে…' : 'Opening…'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{isBn ? 'এখনই কিনুন' : 'Buy Now'}</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    </>
+                  )}
                 </button>
               </div>
 
@@ -1005,7 +1182,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                 <div
                   role="status"
                   aria-live="polite"
-                  className={`rounded-lg border px-3.5 py-2.5 text-sm font-medium font-bengali flex flex-wrap items-center justify-between gap-2 ${
+                  className={`rounded-lg border px-3 py-2 text-xs sm:text-sm font-medium font-bengali flex flex-wrap items-center justify-between gap-2 ${
                     feedback.tone === 'success'
                       ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200'
                       : feedback.tone === 'error'
@@ -1025,7 +1202,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                           handleAddToCartAction();
                         }
                       }}
-                      className="px-3 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-xs font-bold text-white cursor-pointer transition-colors"
+                      className="px-2.5 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-xs font-bold text-white cursor-pointer transition-colors"
                     >
                       Retry
                     </button>
@@ -1033,6 +1210,71 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Standard 4X Rental Section — Mobile */}
+            {family === 'standard-4x' && rentalProduct && (
+              <div
+                data-testid="standard-4x-rental-card-mobile"
+                className="lg:hidden rounded-xl border border-amber-500/30 bg-[#0b0f17] p-3.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-white">
+                    {isBn ? 'Standard 4X রেন্টাল (COD নেই)' : 'Standard 4X Rental (No COD)'}
+                  </span>
+                  <a
+                    href={hrefFor('/rental')}
+                    onClick={(e) => handleLinkClick(e, '/rental')}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-amber-300 whitespace-nowrap"
+                  >
+                    <span>{isBn ? 'রেন্টাল' : 'Rent Now'}</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  </a>
+                </div>
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/80 text-[10px] font-mono tabular-nums">
+                  <div>
+                    <div className="text-slate-400">{isBn ? 'শিপিং' : 'Shipping'}</div>
+                    <div className="font-bold text-white text-xs">{formatDisplayBdt(RENTAL_TERMS_SUMMARY.shippingFeeBdt)}</div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">{isBn ? 'অ্যাক্টিভেশন' : 'Activation'}</div>
+                    <div className="font-bold text-white text-xs">{formatDisplayBdt(RENTAL_TERMS_SUMMARY.activationFeeBdt)}</div>
+                  </div>
+                  <div>
+                    <div className="text-amber-200/90">{isBn ? 'মোট অগ্রিম' : 'Advance'}</div>
+                    <div className="font-bold text-amber-200 text-xs">{formatDisplayBdt(RENTAL_TERMS_SUMMARY.totalAdvanceBdt)}</div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Collapsible Roaming Compatibility Note */}
+            {isStandard4xGlobal && (
+              <details className="group rounded-xl border border-slate-800 bg-[#0b0f17] text-[11px] sm:text-xs">
+                <summary className="flex items-center justify-between gap-2 px-3.5 py-2.5 cursor-pointer list-none font-semibold text-cyan-200">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-cyan-300 shrink-0" aria-hidden="true" />
+                    <span>{isBn ? 'রোমিং প্ল্যান ও গন্তব্য তথ্য' : 'Roaming Plans & Coverage Info'}</span>
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 transition-transform group-open:rotate-180 shrink-0" aria-hidden="true" />
+                </summary>
+                <div className="px-3.5 pb-3 pt-1.5 border-t border-slate-800/80 text-slate-300 space-y-1.5 leading-relaxed">
+                  <p>
+                    {isBn
+                      ? 'প্রযোজ্য প্ল্যান: Roam — ৩০ দিন (৳১২,০০০/মাস) ও Roam Unlimited (৳২৫,০০০/মাস)। মিয়ানমার, থাইল্যান্ড, জাপান, ইরান, রাশিয়া বা ইউক্রেনে ব্যবহারের আগে কভারেজ যাচাই করুন।'
+                      : 'Compatible plans: Roam — 30 Days (৳12,000/mo) & Roam Unlimited (৳25,000/mo). Confirm coverage before using in Myanmar, Thailand, Japan, Iran, Russia, or Ukraine.'}
+                  </p>
+                  <a
+                    href="https://wa.me/+8801326370218?text=Hi%20DSLink%2C%20I%20want%20to%20check%20Roam%20destination%20availability%20for%20the%20Starlink%20Standard%204X%20Global%20Kit."
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 font-semibold text-cyan-300 hover:text-cyan-200"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{isBn ? 'WhatsApp যাচাই (+880 1326-370218)' : 'Check on WhatsApp (+880 1326-370218)'}</span>
+                  </a>
+                </div>
+              </details>
+            )}
           </div>
         </div>
 
@@ -1056,7 +1298,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
           aria-label="Product specifications and policies"
           className="space-y-3 pt-4 border-t border-slate-800/80"
         >
-          <details className="group rounded-xl border border-slate-800 bg-[#0b0f17]" open>
+          <details className="group rounded-xl border border-slate-800 bg-[#0b0f17]">
             <summary className="flex items-center justify-between gap-3 px-5 py-4 cursor-pointer list-none font-bold text-sm sm:text-base text-white">
               <span>Specifications</span>
               <ChevronDown
@@ -1202,6 +1444,60 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
           )}
         </section>
       </main>
+
+      {/* Mobile Sticky Purchase Bar (only shown on <lg viewports when inline Buy/Cart buttons scroll out of view) */}
+      {showStickyBar && (
+        <div
+          data-testid="pdp-sticky-purchase-bar"
+          className="lg:hidden inset-x-0 fixed bottom-[calc(52px+env(safe-area-inset-bottom,0px))] z-30 border-t border-slate-700/90 bg-[#0b0f17]/95 backdrop-blur-md px-3 py-2 shadow-[0_-8px_24px_rgba(0,0,0,0.45)]"
+        >
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <div className="text-sm font-bold font-mono tabular-nums text-white leading-tight truncate">
+                {formatDisplayBdt(activeProduct.price)}
+              </div>
+              <div className="text-[10px] font-mono text-cyan-300 truncate leading-tight">
+                {selectedOptionalPlan
+                  ? `+ ${formatDisplayBdt(servicePlanChargeBdt)}${isBn ? '/মাস' : '/mo'}`
+                  : isBn
+                  ? 'শুধু কিট'
+                  : 'Kit only'}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={addingToCart || orderingNow}
+                onClick={handleAddToCartAction}
+                aria-label={isBn ? 'কার্টে যোগ করুন' : 'Add to Cart'}
+                className="min-h-[40px] px-2.5 rounded-lg border border-slate-600 bg-[#04070c] hover:border-cyan-400 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+              >
+                {addingToCart ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-300" aria-hidden="true" />
+                ) : (
+                  <ShoppingCart className="w-3.5 h-3.5 text-cyan-300" aria-hidden="true" />
+                )}
+                <span className="hidden min-[360px]:inline">{isBn ? 'কার্ট' : 'Cart'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={orderingNow || addingToCart}
+                onClick={handleOrderNowAction}
+                className="min-h-[40px] px-3.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 disabled:opacity-60 text-[#04131a] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+              >
+                {orderingNow ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <>
+                    <span>{isBn ? 'কিনুন' : 'Buy Now'}</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>

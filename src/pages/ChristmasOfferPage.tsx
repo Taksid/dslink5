@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   Lock,
   ShieldCheck,
 } from 'lucide-react';
@@ -202,51 +203,64 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
     <div className="min-h-[100dvh] bg-[#04070c] text-slate-100 font-sans flex flex-col overflow-x-clip">
       <SiteHeader onNavigate={onNavigate} />
 
-      <main className="flex-1 w-full max-w-[1200px] mx-auto px-3 sm:px-6 py-4 sm:py-8 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] space-y-8 sm:space-y-10">
-        {/* Campaign Hero — Native DSLink Card with Original Hardware Photo */}
+      <main
+        id="main-content"
+        className="flex-1 w-full max-w-[1200px] mx-auto px-3 sm:px-6 py-4 sm:py-8 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] space-y-6 sm:space-y-10 min-w-0"
+      >
+        {/* Campaign Hero — Compact Option-First Card */}
         <section className="rounded-xl border border-slate-800 bg-[#0b0f17] overflow-hidden">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-8 p-4 sm:p-6 lg:p-8 items-center">
-            <div className="md:col-span-5 lg:col-span-4">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-6 p-4 sm:p-6 items-center">
+            <div className="md:col-span-4 lg:col-span-3">
               <ProductImageFrame
                 productId="starlink-standard-4x-bd-residential"
                 productName="Starlink Standard 4X Kit"
                 alt="Original Starlink Standard 4X Bangladesh Residential hardware kit"
                 aspectClass="aspect-[16/10] md:aspect-square"
-                paddingClass="p-3 sm:p-5"
-                sizes="(max-width: 768px) 92vw, 400px"
+                paddingClass="p-3"
+                sizes="(max-width: 768px) 92vw, 320px"
                 eager
                 className="rounded-lg"
               />
             </div>
 
-            <div className="md:col-span-7 lg:col-span-8 min-w-0 space-y-4">
-              <p className="text-xs font-medium text-cyan-300 tracking-wide">
-                {CHRISTMAS_OFFER_2026.brandLine} · {CHRISTMAS_OFFER_2026.tagline}
-              </p>
-              <h1 className="text-2xl sm:text-4xl lg:text-5xl font-bold text-white tracking-tight leading-[1.12] text-balance">
-                Christmas Special Offer 2026
-                <span className="block text-cyan-300 mt-1 text-xl sm:text-2xl lg:text-3xl">
+            <div className="md:col-span-8 lg:col-span-9 min-w-0 space-y-3.5">
+              <div>
+                <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
+                  Christmas Special Offer 2026
+                </div>
+                <h1 className="text-xl sm:text-3xl font-bold text-white tracking-tight leading-tight mt-0.5">
                   Free Starlink Standard 4X Kit
-                </span>
-              </h1>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
-                Choose <strong className="text-white">Residential Lite</strong> or{' '}
-                <strong className="text-white">Residential</strong> and pay 3 months of service
-                bills in advance. The original Standard 4X hardware kit is{' '}
-                <strong className="font-mono tabular-nums text-cyan-300">৳0</strong> under this
-                promotion — no coupon or promo code needed.
-              </p>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+                </h1>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 sm:gap-3 font-mono tabular-nums">
+                <div className="rounded-lg bg-[#04070c] px-3 py-2">
+                  <div className="text-[10px] text-slate-400">Kit Price</div>
+                  <div className="text-sm sm:text-base font-bold text-cyan-300">
+                    ৳0 <span className="text-[10px] text-slate-500 line-through font-normal">৳25,000</span>
+                  </div>
+                </div>
+                <div className="rounded-lg bg-[#04070c] px-3 py-2">
+                  <div className="text-[10px] text-slate-400 truncate">Res. Lite · 3 Mo</div>
+                  <div className="text-sm sm:text-base font-bold text-white">৳12,600</div>
+                </div>
+                <div className="rounded-lg bg-[#04070c] px-3 py-2">
+                  <div className="text-[10px] text-slate-400 truncate">Residential · 3 Mo</div>
+                  <div className="text-sm sm:text-base font-bold text-white">৳18,000</div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
                 <a
                   href="#christmas-checkout"
-                  className="min-h-[48px] inline-flex items-center justify-center gap-2 px-7 py-3 rounded-lg bg-cyan-400 hover:bg-cyan-300 active:scale-[0.99] text-[#04131a] font-bold text-sm sm:text-base transition-[background-color,transform] whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-sm transition-colors whitespace-nowrap"
                 >
                   <span>Order Now</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
                 {availableFreeKits !== null && availableFreeKits > 0 && (
                   <span className="text-xs font-mono tabular-nums text-slate-400">
-                    {availableFreeKits} serial-tracked kits ready for allocation
+                    {availableFreeKits} kits ready
                   </span>
                 )}
               </div>
@@ -257,19 +271,18 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
         {/* Plan Selector & Checkout */}
         <section id="christmas-checkout" className="scroll-mt-20 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
           {/* Left: Eligible Plan Selection + Conditions */}
-          <div className="lg:col-span-7 space-y-8 min-w-0">
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-                  1. Select an Eligible Plan
+          <div className="lg:col-span-7 space-y-5 min-w-0">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+                  1. Select Eligible Plan
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Offer applies strictly to Residential Lite and Residential plans ONLY. 3 months
-                  service billed in advance; Standard 4X hardware is ৳0.
-                </p>
+                <span className="text-[11px] font-mono text-cyan-300">
+                  Kit ৳0 · 3-Mo Advance
+                </span>
               </div>
 
-              <div role="radiogroup" aria-label="Eligible Christmas 2026 Plans" className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div role="radiogroup" aria-label="Eligible Christmas 2026 Plans" className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {CHRISTMAS_OFFER_2026.eligiblePlans.map((plan) => {
                   const active = selectedPlanId === plan.id;
                   return (
@@ -280,7 +293,7 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
                       aria-checked={active}
                       data-testid={`christmas-plan-${plan.id}`}
                       onClick={() => setSelectedPlanId(plan.id)}
-                      className={`text-left rounded-xl border p-5 transition-colors cursor-pointer space-y-3 ${
+                      className={`text-left rounded-xl border p-4 transition-colors cursor-pointer space-y-2.5 ${
                         active
                           ? 'border-cyan-400 bg-[#0d1622] ring-1 ring-cyan-400/40'
                           : 'border-slate-800 bg-[#0b0f17] hover:border-slate-600'
@@ -291,24 +304,22 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
                           <h3 className="text-base font-bold text-white">{plan.name}</h3>
                           <p className="text-xs text-slate-400 mt-0.5">{plan.speedLabel}</p>
                         </div>
-                        <span className="text-xs font-mono uppercase tracking-wider text-cyan-300 font-semibold">
-                          {active ? 'Selected' : 'Select'}
+                        <span className={`text-xs font-mono uppercase tracking-wider font-semibold ${active ? 'text-cyan-300' : 'text-slate-500'}`}>
+                          {active ? '✓ Selected' : 'Select'}
                         </span>
                       </div>
 
-                      <p className="text-xs text-slate-300 leading-relaxed">{plan.description}</p>
-
-                      <div className="pt-3 border-t border-white/10 space-y-1 font-mono tabular-nums text-xs">
-                        <div className="flex justify-between text-slate-300">
-                          <span>Monthly Rate</span>
+                      <div className="pt-2.5 border-t border-slate-800/70 space-y-1 font-mono tabular-nums text-xs">
+                        <div className="flex justify-between text-slate-400">
+                          <span>Monthly</span>
                           <span>{formatBdt(plan.monthlyFeeBdt)}/mo</span>
                         </div>
-                        <div className="flex justify-between text-slate-300">
+                        <div className="flex justify-between text-slate-400">
                           <span>Standard 4X Kit</span>
-                          <span className="text-cyan-300 font-bold">৳0 (FREE)</span>
+                          <span className="text-cyan-300 font-bold">৳0</span>
                         </div>
                         <div className="flex justify-between text-white font-bold text-sm pt-1">
-                          <span>3-Month Advance</span>
+                          <span>3-Mo Advance</span>
                           <span>{formatBdt(plan.threeMonthServiceBdt)}</span>
                         </div>
                       </div>
@@ -318,31 +329,34 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
               </div>
             </div>
 
-            {/* Offer Conditions */}
-            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-6 space-y-4">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" aria-hidden="true" />
-                <span>Offer Conditions & 3-Month Commitment</span>
-              </h3>
-              <ul className="space-y-2.5 text-xs sm:text-sm text-slate-300">
-                {CHRISTMAS_OFFER_2026.conditions.map((item) => (
-                  <li key={item} className="flex items-start gap-2.5">
-                    <Check className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            {/* Collapsible Offer Conditions */}
+            <details className="group rounded-xl border border-slate-800 bg-[#0b0f17]">
+              <summary className="flex items-center justify-between gap-2 px-4 py-3 cursor-pointer list-none text-xs sm:text-sm font-bold text-white">
+                <span className="inline-flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" aria-hidden="true" />
+                  <span>Offer Conditions &amp; 3-Month Commitment</span>
+                </span>
+                <ChevronDown className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180 shrink-0" aria-hidden="true" />
+              </summary>
+              <div className="px-4 pb-4 pt-2 border-t border-slate-800/80">
+                <ul className="space-y-2 text-xs text-slate-300">
+                  {CHRISTMAS_OFFER_2026.conditions.map((item) => (
+                    <li key={item} className="flex items-start gap-2">
+                      <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </details>
           </div>
 
           {/* Right: Server-Validated Checkout Form */}
           <div className="lg:col-span-5 min-w-0">
-            <div className="rounded-xl border border-slate-700 bg-[#0b0f17] p-6 lg:sticky lg:top-20 space-y-5">
-              <div className="border-b border-white/10 pb-3.5">
-                <h2 className="text-lg font-bold text-white">2. Complete Your Claim</h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  Order ID is generated automatically. Eligibility is verified on the server.
-                </p>
+            <div className="rounded-xl border border-slate-700 bg-[#0b0f17] p-5 lg:sticky lg:top-20 space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-800/70 pb-3">
+                <h2 className="text-base sm:text-lg font-bold text-white">2. Complete Claim</h2>
+                <span className="text-[11px] font-mono text-slate-400">No COD · No Coupon</span>
               </div>
 
               {orderError && (
@@ -505,90 +519,83 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
           </div>
         </section>
 
-        {/* Cancellation Request Section (After 3-Month Commitment) */}
-        <section
-          aria-labelledby="cancellation-request-heading"
-          className="rounded-xl border border-slate-800 bg-[#0b0f17] p-6 sm:p-8 space-y-5"
-        >
-          <div>
-            <h2 id="cancellation-request-heading" className="text-lg sm:text-xl font-bold text-white">
-              Request Cancellation (After 3-Month Commitment)
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Already on the Christmas Special Offer 2026 plan? Once your 3-month minimum service
-              commitment is complete, submit a cancellation request below.
-            </p>
-          </div>
+        {/* Collapsible Cancellation Request (After 3-Month Commitment) */}
+        <details className="group rounded-xl border border-slate-800 bg-[#0b0f17]">
+          <summary className="flex items-center justify-between gap-2 px-5 py-4 cursor-pointer list-none text-sm sm:text-base font-bold text-white">
+            <span>Request Cancellation (After 3-Month Commitment)</span>
+            <ChevronDown className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180 shrink-0" aria-hidden="true" />
+          </summary>
+          <div className="px-5 pb-5 pt-2 border-t border-slate-800/80 space-y-4">
+            <form onSubmit={handleCancellationSubmit} className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+              <div className="md:col-span-3">
+                <label htmlFor="cxl-order-id" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Order ID
+                </label>
+                <input
+                  id="cxl-order-id"
+                  type="text"
+                  value={cancelOrderId}
+                  onChange={(e) => setCancelOrderId(e.target.value)}
+                  placeholder="DSL-XXXXXX"
+                  className="w-full min-h-[44px] rounded-lg bg-[#04070c] border border-slate-600 focus:border-cyan-400 px-3 text-sm font-mono text-white outline-none"
+                />
+              </div>
+              <div className="md:col-span-3">
+                <label htmlFor="cxl-phone" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Registered Mobile
+                </label>
+                <input
+                  id="cxl-phone"
+                  type="tel"
+                  value={cancelPhone}
+                  onChange={(e) => setCancelPhone(e.target.value)}
+                  placeholder="01XXXXXXXXX"
+                  className="w-full min-h-[44px] rounded-lg bg-[#04070c] border border-slate-600 focus:border-cyan-400 px-3 text-sm font-mono text-white outline-none"
+                />
+              </div>
+              <div className="md:col-span-4">
+                <label htmlFor="cxl-reason" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Reason
+                </label>
+                <input
+                  id="cxl-reason"
+                  type="text"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="Reason for cancellation"
+                  className="w-full min-h-[44px] rounded-lg bg-[#04070c] border border-slate-600 focus:border-cyan-400 px-3 text-sm text-white outline-none"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <button
+                  type="submit"
+                  disabled={cancelSubmitting}
+                  className="w-full min-h-[44px] rounded-lg border border-slate-600 hover:border-cyan-400 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-4 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {cancelSubmitting ? 'Submitting...' : 'Submit'}
+                </button>
+              </div>
+            </form>
 
-          <form onSubmit={handleCancellationSubmit} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-            <div className="md:col-span-3">
-              <label htmlFor="cxl-order-id" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Order ID
-              </label>
-              <input
-                id="cxl-order-id"
-                type="text"
-                value={cancelOrderId}
-                onChange={(e) => setCancelOrderId(e.target.value)}
-                placeholder="DSL-XXXXXX"
-                className="w-full min-h-[44px] rounded-lg bg-[#04070c] border border-slate-600 focus:border-cyan-400 px-3 text-sm font-mono text-white outline-none"
-              />
-            </div>
-            <div className="md:col-span-3">
-              <label htmlFor="cxl-phone" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Registered Mobile
-              </label>
-              <input
-                id="cxl-phone"
-                type="tel"
-                value={cancelPhone}
-                onChange={(e) => setCancelPhone(e.target.value)}
-                placeholder="01XXXXXXXXX"
-                className="w-full min-h-[44px] rounded-lg bg-[#04070c] border border-slate-600 focus:border-cyan-400 px-3 text-sm font-mono text-white outline-none"
-              />
-            </div>
-            <div className="md:col-span-4">
-              <label htmlFor="cxl-reason" className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Reason
-              </label>
-              <input
-                id="cxl-reason"
-                type="text"
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="Reason for cancellation"
-                className="w-full min-h-[44px] rounded-lg bg-[#04070c] border border-slate-600 focus:border-cyan-400 px-3 text-sm text-white outline-none"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <button
-                type="submit"
-                disabled={cancelSubmitting}
-                className="w-full min-h-[44px] rounded-lg border border-slate-600 hover:border-white bg-white/5 hover:bg-white/10 text-white font-semibold text-xs px-4 transition-colors cursor-pointer disabled:opacity-50"
+            {cancelResult && (
+              <div
+                role="status"
+                className={`rounded-lg border p-3 text-xs flex items-start gap-2 ${
+                  cancelResult.ok
+                    ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
+                    : 'border-red-500/40 bg-red-950/30 text-red-200'
+                }`}
               >
-                {cancelSubmitting ? 'Submitting...' : 'Submit Request'}
-              </button>
-            </div>
-          </form>
-
-          {cancelResult && (
-            <div
-              role="status"
-              className={`rounded-lg border p-3 text-xs flex items-start gap-2 ${
-                cancelResult.ok
-                  ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
-                  : 'border-red-500/40 bg-red-950/30 text-red-200'
-              }`}
-            >
-              {cancelResult.ok ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-              ) : (
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-              )}
-              <span>{cancelResult.message}</span>
-            </div>
-          )}
-        </section>
+                {cancelResult.ok ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                )}
+                <span>{cancelResult.message}</span>
+              </div>
+            )}
+          </div>
+        </details>
       </main>
 
       <Footer />

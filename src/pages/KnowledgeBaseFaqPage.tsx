@@ -39,19 +39,16 @@ interface KnowledgeBaseFaqPageProps {
   onNavigate?: (path: string) => void;
 }
 
+type KnowledgeViewTab = 'faq' | 'pricing' | 'guide' | 'rental' | 'policies';
+
 export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
   onNavigate,
 }) => {
   const [lang, setLang] = useState<'bn' | 'en'>('bn');
+  const [activeTab, setActiveTab] = useState<KnowledgeViewTab>('faq');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [expandedFaqIds, setExpandedFaqIds] = useState<Record<string, boolean>>({
-    'faq-kit-prices': true,
-    'faq-monthly-bill': true,
-    'faq-roam-vs-special-roam': true,
-    'faq-bd-vs-intl-variant': true,
-    'faq-rental-cost': true,
-  });
+  const [expandedFaqIds, setExpandedFaqIds] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
 
   const defaultRecord = useMemo(() => createDefaultKnowledgeBaseRecord(), []);
@@ -150,43 +147,39 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-[#060B14] text-slate-100 flex flex-col">
+    <div className="min-h-[100dvh] bg-[#04070c] text-slate-100 flex flex-col overflow-x-clip">
       <SiteHeader onNavigate={onNavigate} />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-10">
-        {/* Hero Banner */}
-        <section className="rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-[#0B1528] via-[#0A1220] to-[#08101C] p-6 sm:p-8 shadow-xl space-y-5">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-            <div className="space-y-3 max-w-3xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/30 text-cyan-300 text-xs font-semibold">
-                <BookOpen className="w-3.5 h-3.5" />
+      <main
+        id="main-content"
+        className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-5 min-w-0"
+      >
+        {/* Compact Masthead + Controls */}
+        <section className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div className="space-y-1.5 min-w-0">
+              <div className="inline-flex items-center gap-2 text-cyan-300 text-xs font-mono">
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {lang === 'bn'
-                    ? `DEVSPARK LINK মাস্টার নলেজ বেস • কার্যকর তারিখ: ২ ডিসেম্বর ২০২৬ (v${kb.version})`
-                    : `DEVSPARK LINK Master Knowledge Base • Effective Date: ${kb.effectiveDate || '2 December 2026'} (v${kb.version})`}
+                    ? `DEVSPARK LINK KB • v${kb.version}`
+                    : `DEVSPARK LINK KB • v${kb.version}`}
                 </span>
               </div>
-              <h1 className="text-2xl sm:text-4xl font-bold text-white tracking-tight">
-                {lang === 'bn'
-                  ? 'DEVSPARK LINK — হার্ডওয়্যার মূল্য, মাসিক প্ল্যান, রেন্টাল ও রোমিং গাইড'
-                  : 'DEVSPARK LINK — Hardware Prices, Monthly Plans, Rental & Roaming Guide'}
+              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                {lang === 'bn' ? 'সাহায্য ও প্রশ্নোত্তর (FAQ)' : 'Help & FAQ'}
               </h1>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                {lang === 'bn'
-                  ? '২ ডিসেম্বর ২০২৬-এর আপডেটকৃত মাস্টার নলেজ বেস অনুযায়ী এককালীন হার্ডওয়্যার দাম, রেন্টাল ফি এবং মাসিক সাবস্ক্রিপশন প্ল্যান আলাদা ও স্পষ্টভাবে নিচে দেওয়া হলো। পুরনো বিজ্ঞাপনের মূল্য বর্তমানে আর প্রযোজ্য নয়।'
-                  : 'Updated 2 December 2026: One-time hardware purchase prices, rental fees, and monthly subscription plans are clearly separated below. Older promotional advertisement prices are invalid and superseded by this guide.'}
-              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Language Switcher */}
-              <div className="inline-flex rounded-xl bg-slate-900/90 border border-slate-700/80 p-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Language Segmented Control */}
+              <div className="inline-flex rounded-lg bg-[#04070c] border border-slate-800 p-1">
                 <button
                   type="button"
                   onClick={() => setLang('bn')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${
                     lang === 'bn'
-                      ? 'bg-cyan-500 text-slate-950'
+                      ? 'bg-cyan-400 text-[#04131a]'
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
@@ -195,9 +188,9 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setLang('en')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${
                     lang === 'en'
-                      ? 'bg-cyan-500 text-slate-950'
+                      ? 'bg-cyan-400 text-[#04131a]'
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
@@ -208,65 +201,71 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
               <button
                 type="button"
                 onClick={() => triggerAIChat()}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-cyan-500/20"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold text-xs transition"
               >
                 <Bot className="w-4 h-4" />
-                <span>
-                  {lang === 'bn'
-                    ? 'DSLink AI সহকারীকে প্রশ্ন করুন'
-                    : 'Ask DSLink AI Assistant'}
-                </span>
+                <span>{lang === 'bn' ? 'AI সহকারী' : 'Ask DSLink AI'}</span>
               </button>
 
               <a
                 href={kb.brand.whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-semibold text-sm transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-700 bg-[#04070c] hover:border-cyan-400 text-slate-200 font-semibold text-xs transition"
               >
-                <MessageSquare className="w-4 h-4" />
-                <span>Order WhatsApp: {kb.brand.whatsappNumber}</span>
+                <MessageSquare className="w-4 h-4 text-emerald-400" />
+                <span>WhatsApp</span>
               </a>
             </div>
           </div>
 
-          {/* 2 December 2026 International Roaming Announcement Banner */}
           {kb.announcement && (
-            <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="space-y-1">
-                <div className="text-xs font-bold text-amber-300 uppercase tracking-wider">
-                  {lang === 'bn'
-                    ? kb.announcement.titleBn
-                    : kb.announcement.titleEn}
-                </div>
-                <p className="text-xs text-slate-200 leading-relaxed">
-                  {lang === 'bn'
-                    ? kb.announcement.summaryBn
-                    : kb.announcement.summaryEn}
-                </p>
-              </div>
+            <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-amber-200">
+                {lang === 'bn' ? kb.announcement.titleBn : kb.announcement.titleEn}
+              </span>
               <a
                 href={kb.announcement.officialVideoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shrink-0 transition"
+                className="inline-flex items-center gap-1 font-bold text-amber-300 hover:underline shrink-0"
               >
-                <Video className="w-4 h-4" />
-                <span>
-                  {lang === 'bn'
-                    ? 'অফিসিয়াল ঘোষণা ভিডিও দেখুন'
-                    : 'Watch Official Announcement Video'}
-                </span>
-                <ExternalLink className="w-3.5 h-3.5" />
+                <Video className="w-3.5 h-3.5" />
+                <span>{lang === 'bn' ? 'ভিডিও' : 'Video'}</span>
+                <ExternalLink className="w-3 h-3" />
               </a>
             </div>
           )}
+
+          {/* Segmented Section Tabs */}
+          <div className="flex flex-wrap gap-1.5 border-t border-slate-800 pt-3">
+            {[
+              { id: 'faq' as const, labelBn: 'প্রশ্নোত্তর (FAQ)', labelEn: 'FAQ' },
+              { id: 'pricing' as const, labelBn: 'হার্ডওয়্যার ও প্ল্যান', labelEn: 'Hardware & Plans' },
+              { id: 'guide' as const, labelBn: 'কিট গাইড', labelEn: 'Kit Guide' },
+              { id: 'rental' as const, labelBn: 'রেন্টাল হিসাব', labelEn: 'Rental Math' },
+              { id: 'policies' as const, labelBn: 'ডেলিভারি ও নীতি', labelEn: 'Delivery & Policies' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                  activeTab === tab.id
+                    ? 'bg-cyan-400 text-[#04131a]'
+                    : 'bg-[#04070c] border border-slate-800 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                {lang === 'bn' ? tab.labelBn : tab.labelEn}
+              </button>
+            ))}
+          </div>
         </section>
 
-        {/* 1. Current Hardware Prices & 2. Monthly Subscription Plans */}
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* One-Time Kit Prices */}
-          <div className="rounded-2xl border border-slate-800 bg-[#0B1220] p-5 sm:p-6 space-y-4">
+        {/* TAB: Hardware & Monthly Plans */}
+        {activeTab === 'pricing' && (
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <Package className="w-5 h-5 text-cyan-400" />
@@ -326,7 +325,7 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
           </div>
 
           {/* Monthly Subscription & Roaming Plans */}
-          <div className="rounded-2xl border border-slate-800 bg-[#0B1220] p-5 sm:p-6 space-y-4">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <Wifi className="w-5 h-5 text-emerald-400" />
@@ -394,10 +393,11 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
             </div>
           </div>
         </section>
+        )}
 
-        {/* 3. Customer Recommendation Logic Matrix (Section 7 of Master KB) */}
-        {kb.recommendationRules && kb.recommendationRules.length > 0 && (
-          <section className="rounded-2xl border border-emerald-500/25 bg-[#0B1220] p-5 sm:p-6 space-y-4">
+        {/* TAB: Customer Recommendation Logic Matrix */}
+        {activeTab === 'guide' && kb.recommendationRules && kb.recommendationRules.length > 0 && (
+          <section className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
             <div className="flex items-center gap-2.5">
               <Compass className="w-5 h-5 text-emerald-400" />
               <div>
@@ -455,8 +455,9 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
           </section>
         )}
 
-        {/* 4. Rental Kit Dynamic Calculator Table & Strict Restrictions */}
-        <section className="rounded-2xl border border-cyan-500/25 bg-[#0B1220] p-5 sm:p-6 space-y-4">
+        {/* TAB: Rental Kit Calculator Table */}
+        {activeTab === 'rental' && (
+        <section className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <h2 className="text-lg sm:text-xl font-bold text-white">
@@ -551,10 +552,12 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
             </table>
           </div>
         </section>
+        )}
 
-        {/* 5. Delivery, Installation, Payment, Top-Up, Warranty & Coverage Verification */}
+        {/* TAB: Delivery, Payment & Coverage */}
+        {activeTab === 'policies' && (
         <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="rounded-2xl border border-slate-800 bg-[#0B1220] p-5 space-y-2.5">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-2.5">
             <div className="flex items-center gap-2 text-cyan-400 font-bold text-sm">
               <Truck className="w-4 h-4" />
               <span>
@@ -591,7 +594,7 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
             </ul>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-[#0B1220] p-5 space-y-2.5">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-2.5">
             <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
               <ShieldCheck className="w-4 h-4" />
               <span>
@@ -608,7 +611,7 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-[#0B1220] p-5 space-y-2.5">
+          <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-5 space-y-2.5">
             <div className="flex items-center gap-2 text-amber-400 font-bold text-sm">
               <Globe className="w-4 h-4" />
               <span>
@@ -644,9 +647,11 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
             </div>
           </div>
         </section>
+        )}
 
-        {/* 6. Interactive Public FAQs */}
-        <section className="rounded-2xl border border-slate-800 bg-[#0B1220] p-5 sm:p-7 space-y-6">
+        {/* TAB: Interactive Public FAQs */}
+        {activeTab === 'faq' && (
+        <section className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-6 space-y-5">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="flex items-center gap-2.5">
               <HelpCircle className="w-6 h-6 text-cyan-400" />
@@ -699,10 +704,10 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                   selectedCategory === cat.id
-                    ? 'bg-cyan-500 text-slate-950'
-                    : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700'
+                    ? 'bg-cyan-400 text-[#04131a]'
+                    : 'bg-[#04070c] text-slate-300 border border-slate-800 hover:border-slate-700'
                 }`}
               >
                 {lang === 'bn' ? cat.labelBn : cat.labelEn}
@@ -717,7 +722,7 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
               return (
                 <div
                   key={faq.id}
-                  className="rounded-xl border border-slate-800/90 bg-slate-900/50 overflow-hidden"
+                  className="rounded-xl border border-slate-800/90 bg-[#04070c] overflow-hidden"
                 >
                   <button
                     type="button"
@@ -746,8 +751,8 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
                           className="text-cyan-400 hover:underline font-medium"
                         >
                           {lang === 'bn'
-                            ? 'AI সহকারীর সাথে বিস্তারিত কথা বলুন →'
-                            : 'Ask AI Assistant about this →'}
+                            ? 'AI সহকারীর সাথে কথা বলুন →'
+                            : 'Ask AI Assistant →'}
                         </button>
                       </div>
                     </div>
@@ -762,8 +767,8 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               <span>
                 {lang === 'bn'
-                  ? `কার্যকর তারিখ: ২ ডিসেম্বর ২০২৬ • সর্বশেষ সিঙ্ক: ${new Date(kb.publishedAt).toLocaleString('bn-BD')}`
-                  : `Effective Date: 2 December 2026 • Last synced: ${new Date(kb.publishedAt).toLocaleString('en-US')}`}
+                  ? `সর্বশেষ সিঙ্ক: ${new Date(kb.publishedAt).toLocaleString('bn-BD')}`
+                  : `Last synced: ${new Date(kb.publishedAt).toLocaleString('en-US')}`}
               </span>
             </div>
             <button
@@ -777,12 +782,13 @@ export const KnowledgeBaseFaqPage: React.FC<KnowledgeBaseFaqPageProps> = ({
               />
               <span>
                 {lang === 'bn'
-                  ? 'সর্বশেষ মূল্য রিফ্রেশ করুন'
+                  ? 'রিফ্রেশ করুন'
                   : 'Refresh Live Prices'}
               </span>
             </button>
           </div>
         </section>
+        )}
       </main>
 
       <Footer />

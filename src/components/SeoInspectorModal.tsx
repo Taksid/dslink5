@@ -110,14 +110,14 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
       aria-labelledby="seo-modal-title"
     >
       <div className="relative w-full max-w-4xl bg-[#0a0a0a] border border-white/25 rounded-md overflow-hidden my-8">
-        <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-white/15 bg-[#111113]">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-slate-800 bg-[#111113]">
           <div className="flex items-center gap-3">
             <ShieldCheck className="w-5 h-5 text-white shrink-0" />
             <div>
               <h2 id="seo-modal-title" className="text-base font-bold text-white">
                 Multi-Domain SEO, Search Console &amp; Order Inspector
               </h2>
-              <p className="text-xs text-neutral-400 font-mono">
+              <p className="text-xs text-slate-400 font-mono">
                 Active Domain: {config.origin} · Robots: index, follow · HTTP 200 OK
               </p>
             </div>
@@ -127,10 +127,10 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
             <button
               type="button"
               onClick={() => onSwitchDomain('devsparksoft.com.bd')}
-              className={`px-3 py-1.5 text-xs font-mono rounded-[4px] border transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-mono rounded-xl border transition-colors cursor-pointer ${
                 activeDomain === 'devsparksoft.com.bd'
                   ? 'bg-white border-white text-black font-bold'
-                  : 'bg-[#0a0a0a] border-white/20 text-neutral-400 hover:text-white'
+                  : 'bg-[#0a0a0a] border-slate-700 text-slate-400 hover:text-white'
               }`}
             >
               devsparksoft.com.bd
@@ -138,10 +138,10 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
             <button
               type="button"
               onClick={() => onSwitchDomain('dslink.cyou')}
-              className={`px-3 py-1.5 text-xs font-mono rounded-[4px] border transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-mono rounded-xl border transition-colors cursor-pointer ${
                 activeDomain === 'dslink.cyou'
                   ? 'bg-white border-white text-black font-bold'
-                  : 'bg-[#0a0a0a] border-white/20 text-neutral-400 hover:text-white'
+                  : 'bg-[#0a0a0a] border-slate-700 text-slate-400 hover:text-white'
               }`}
             >
               dslink.cyou
@@ -149,7 +149,7 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-neutral-400 hover:text-white rounded-[4px] hover:bg-white/10 transition-colors cursor-pointer"
+              className="p-1.5 text-slate-400 hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
               aria-label="Close modal"
             >
               <X className="w-5 h-5" />
@@ -157,12 +157,12 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
           </div>
         </div>
 
-        <div className="flex border-b border-white/15 bg-black px-6">
+        <div className="flex border-b border-slate-800 bg-[#04070c] px-6">
           <button
             type="button"
             onClick={() => setActiveTab('seo')}
             className={`flex items-center gap-2 px-4 py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-              activeTab === 'seo' ? 'border-white text-white' : 'border-transparent text-neutral-400 hover:text-neutral-200'
+              activeTab === 'seo' ? 'border-white text-white' : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <Globe className="w-4 h-4" />
@@ -172,7 +172,7 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
             type="button"
             onClick={() => setActiveTab('gsc')}
             className={`flex items-center gap-2 px-4 py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-              activeTab === 'gsc' ? 'border-white text-white' : 'border-transparent text-neutral-400 hover:text-neutral-200'
+              activeTab === 'gsc' ? 'border-white text-white' : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <Search className="w-4 h-4" />
@@ -182,7 +182,7 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
             type="button"
             onClick={() => setActiveTab('orders')}
             className={`flex items-center gap-2 px-4 py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-              activeTab === 'orders' ? 'border-white text-white' : 'border-transparent text-neutral-400 hover:text-neutral-200'
+              activeTab === 'orders' ? 'border-white text-white' : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <ShoppingBag className="w-4 h-4" />
@@ -201,34 +201,34 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
                     <div
                       key={dom}
                       className={`p-5 rounded-md border ${
-                        isCurrent ? 'bg-[#111113] border-white/40' : 'bg-[#0a0a0a] border-white/15'
+                        isCurrent ? 'bg-[#111113] border-white/40' : 'bg-[#0a0a0a] border-slate-800'
                       }`}
                     >
                       <div className="flex items-center justify-between mb-3">
                         <span className="font-mono text-xs font-bold text-white">{cfg.origin}/</span>
-                        <span className="text-xs font-mono text-neutral-300 flex items-center gap-1">
+                        <span className="text-xs font-mono text-slate-300 flex items-center gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5 text-white" /> HTTP 200 · Independent
                         </span>
                       </div>
                       <dl className="space-y-2.5 text-xs">
                         <div>
-                          <dt className="text-neutral-400">Canonical URL</dt>
+                          <dt className="text-slate-400">Canonical URL</dt>
                           <dd className="font-mono text-white mt-0.5 break-all">{cfg.origin}/</dd>
                         </div>
                         <div>
-                          <dt className="text-neutral-400">SEO Title</dt>
-                          <dd className="text-neutral-200 font-medium mt-0.5">{cfg.title}</dd>
+                          <dt className="text-slate-400">SEO Title</dt>
+                          <dd className="text-slate-200 font-medium mt-0.5">{cfg.title}</dd>
                         </div>
                         <div>
-                          <dt className="text-neutral-400">H1 Heading (EN &amp; BN)</dt>
-                          <dd className="text-neutral-200 mt-0.5">{cfg.h1En}</dd>
-                          <dd className="text-neutral-300 mt-1">{cfg.h1Bn}</dd>
+                          <dt className="text-slate-400">H1 Heading (EN &amp; BN)</dt>
+                          <dd className="text-slate-200 mt-0.5">{cfg.h1En}</dd>
+                          <dd className="text-slate-300 mt-1">{cfg.h1Bn}</dd>
                         </div>
                         <div>
-                          <dt className="text-neutral-400">Meta Description</dt>
-                          <dd className="text-neutral-300 mt-0.5 leading-relaxed">{cfg.description}</dd>
+                          <dt className="text-slate-400">Meta Description</dt>
+                          <dd className="text-slate-300 mt-0.5 leading-relaxed">{cfg.description}</dd>
                         </div>
-                        <div className="pt-2 flex flex-wrap gap-3 border-t border-white/15 font-mono text-[11px] text-neutral-300">
+                        <div className="pt-2 flex flex-wrap gap-3 border-t border-slate-800 font-mono text-[11px] text-slate-300">
                           <span>robots: index, follow</span>
                           <span>No Cross-Redirect</span>
                           <span>JSON-LD: {cfg.jsonLd.map((j) => j['@type']).join(', ')}</span>
@@ -240,9 +240,9 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-4 rounded-md bg-black border border-white/15">
+                <div className="p-4 rounded-md bg-[#04070c] border border-slate-800">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-mono font-semibold text-neutral-300 flex items-center gap-1.5">
+                    <span className="text-xs font-mono font-semibold text-slate-300 flex items-center gap-1.5">
                       <FileCode2 className="w-4 h-4 text-white" />
                       {config.origin}/robots.txt
                     </span>
@@ -255,14 +255,14 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
                       Open Raw <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>
-                  <pre className="text-[11px] font-mono text-neutral-300 bg-[#111113] p-3 rounded-[4px] overflow-x-auto leading-relaxed">
+                  <pre className="text-[11px] font-mono text-slate-300 bg-[#111113] p-3 rounded-xl overflow-x-auto leading-relaxed">
                     {generateRobotsTxt(activeDomain)}
                   </pre>
                 </div>
 
-                <div className="p-4 rounded-md bg-black border border-white/15">
+                <div className="p-4 rounded-md bg-[#04070c] border border-slate-800">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-mono font-semibold text-neutral-300 flex items-center gap-1.5">
+                    <span className="text-xs font-mono font-semibold text-slate-300 flex items-center gap-1.5">
                       <FileCode2 className="w-4 h-4 text-white" />
                       {config.origin}/sitemap.xml
                     </span>
@@ -275,7 +275,7 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
                       Open XML <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>
-                  <pre className="text-[11px] font-mono text-neutral-300 bg-[#111113] p-3 rounded-[4px] overflow-x-auto max-h-48 leading-relaxed">
+                  <pre className="text-[11px] font-mono text-slate-300 bg-[#111113] p-3 rounded-xl overflow-x-auto max-h-48 leading-relaxed">
                     {generateSitemapXml(activeDomain)}
                   </pre>
                 </div>
@@ -285,18 +285,18 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
 
           {activeTab === 'gsc' && (
             <div className="space-y-5">
-              <div className="p-5 rounded-md bg-[#111113] border border-white/15 space-y-3">
+              <div className="p-5 rounded-md bg-[#111113] border border-slate-800 space-y-3">
                 <h3 className="text-sm font-bold text-white">
                   1. Google Search Console Ownership Verification (Configured on Both Domains)
                 </h3>
-                <p className="text-xs text-neutral-300 leading-relaxed">
+                <p className="text-xs text-slate-300 leading-relaxed">
                   Both HTML File Verification and HTML Meta Tag Verification are active and served at the root of{' '}
                   <code className="text-white font-mono">https://devsparksoft.com.bd</code> and{' '}
                   <code className="text-white font-mono">https://dslink.cyou</code>:
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                  <div className="p-3 rounded-[4px] bg-black border border-white/15 flex items-center justify-between gap-2">
-                    <div className="text-xs font-mono text-neutral-200 truncate">/{GSC_VERIFICATION_CODE}.html</div>
+                  <div className="p-3 rounded-xl bg-[#04070c] border border-slate-800 flex items-center justify-between gap-2">
+                    <div className="text-xs font-mono text-slate-200 truncate">/{GSC_VERIFICATION_CODE}.html</div>
                     <a
                       href={`/${GSC_VERIFICATION_CODE}.html`}
                       target="_blank"
@@ -306,8 +306,8 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
                       Verify File <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>
-                  <div className="p-3 rounded-[4px] bg-black border border-white/15 flex items-center justify-between gap-2">
-                    <div className="text-xs font-mono text-neutral-200 truncate">
+                  <div className="p-3 rounded-xl bg-[#04070c] border border-slate-800 flex items-center justify-between gap-2">
+                    <div className="text-xs font-mono text-slate-200 truncate">
                       &lt;meta name=&quot;google-site-verification&quot; content=&quot;{GSC_VERIFICATION_CODE}&quot; /&gt;
                     </div>
                     <button
@@ -315,7 +315,7 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
                       onClick={() =>
                         copyText(`<meta name="google-site-verification" content="${GSC_VERIFICATION_CODE}" />`, 'meta')
                       }
-                      className="text-xs text-neutral-400 hover:text-white shrink-0 flex items-center gap-1 cursor-pointer"
+                      className="text-xs text-slate-400 hover:text-white shrink-0 flex items-center gap-1 cursor-pointer"
                     >
                       {copiedKey === 'meta' ? <Check className="w-3.5 h-3.5 text-white" /> : <Copy className="w-3.5 h-3.5" />}
                     </button>
@@ -323,11 +323,11 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
                 </div>
               </div>
 
-              <div className="p-5 rounded-md bg-[#111113] border border-white/15 space-y-4">
+              <div className="p-5 rounded-md bg-[#111113] border border-slate-800 space-y-4">
                 <h3 className="text-sm font-bold text-white">
                   2. Step-by-Step Sitemap Submission Instructions in Google Search Console
                 </h3>
-                <ol className="space-y-3 text-xs text-neutral-300 list-decimal list-inside leading-relaxed">
+                <ol className="space-y-3 text-xs text-slate-300 list-decimal list-inside leading-relaxed">
                   <li>
                     Open{' '}
                     <a href="https://search.google.com/search-console" target="_blank" rel="noreferrer" className="text-white underline">
@@ -354,13 +354,13 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
 
           {activeTab === 'orders' && (
             <div className="space-y-6">
-              <div className="p-5 rounded-md bg-[#111113] border border-white/15 space-y-3">
+              <div className="p-5 rounded-md bg-[#111113] border border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <Mail className="w-4 h-4 text-white" />
                     Resend Email Delivery Verification
                   </h3>
-                  <span className="text-xs font-mono text-neutral-300">Active API</span>
+                  <span className="text-xs font-mono text-slate-300">Active API</span>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-3">
                   <input
@@ -368,34 +368,34 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
                     value={testEmailTarget}
                     onChange={(e) => setTestEmailTarget(e.target.value)}
                     placeholder="Enter recipient email..."
-                    className="flex-1 px-3.5 py-2 text-xs bg-black border border-white/20 rounded-[4px] text-white focus:outline-none focus:border-white"
+                    className="flex-1 px-3.5 py-2 text-xs bg-[#04070c] border border-slate-700 rounded-xl text-white focus:outline-none focus:border-white"
                   />
                   <button
                     type="button"
                     onClick={handleSendTestEmail}
                     disabled={sendingEmail}
-                    className="px-4 py-2 text-xs font-bold bg-white hover:bg-neutral-200 text-black rounded-[4px] transition-colors disabled:opacity-50 cursor-pointer"
+                    className="px-4 py-2 text-xs font-bold bg-white hover:bg-neutral-200 text-black rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     {sendingEmail ? 'Sending Test Email...' : 'Send Test Email Now'}
                   </button>
                 </div>
                 {testEmailStatus && (
-                  <p className="text-xs font-mono text-neutral-200 bg-black border border-white/20 px-3 py-2 rounded-[4px]">
+                  <p className="text-xs font-mono text-slate-200 bg-[#04070c] border border-slate-700 px-3 py-2 rounded-xl">
                     {testEmailStatus}
                   </p>
                 )}
               </div>
 
-              <div className="p-5 rounded-md bg-[#111113] border border-white/15 space-y-4">
+              <div className="p-5 rounded-md bg-[#111113] border border-slate-800 space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-sm font-bold text-white">Recent Starlink &amp; Promo Orders ({orders.length})</h3>
-                    <p className="text-xs text-neutral-400">Synced from Firestore &amp; /promos checkout submissions</p>
+                    <p className="text-xs text-slate-400">Synced from Firestore &amp; /promos checkout submissions</p>
                   </div>
                   <button
                     type="button"
                     onClick={fetchOrders}
-                    className="px-3 py-1.5 text-xs font-medium border border-white/25 hover:bg-white/10 text-white rounded-[4px] flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-medium border border-white/25 hover:bg-white/10 text-white rounded-xl flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${loadingOrders ? 'animate-spin' : ''}`} />
                     Refresh
@@ -403,14 +403,14 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
                 </div>
 
                 {loadingOrders ? (
-                  <p className="text-xs text-neutral-400 py-6 text-center">Loading recent orders...</p>
+                  <p className="text-xs text-slate-400 py-6 text-center">Loading recent orders...</p>
                 ) : orders.length === 0 ? (
-                  <p className="text-xs text-neutral-400 py-6 text-center">No orders found yet.</p>
+                  <p className="text-xs text-slate-400 py-6 text-center">No orders found yet.</p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="border-b border-white/15 text-neutral-400">
+                        <tr className="border-b border-slate-800 text-slate-400">
                           <th className="py-2.5 pr-4">Order ID</th>
                           <th className="py-2.5 pr-4">Customer</th>
                           <th className="py-2.5 pr-4">Phone</th>
@@ -421,7 +421,7 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
                       </thead>
                       <tbody className="divide-y divide-white/10">
                         {orders.slice(0, 15).map((ord, idx) => (
-                          <tr key={ord.id || idx} className="text-neutral-200">
+                          <tr key={ord.id || idx} className="text-slate-200">
                             <td className="py-2.5 pr-4 font-mono text-white">{ord.orderId || ord.id?.slice(0, 8)}</td>
                             <td className="py-2.5 pr-4 font-medium">{ord.customerName || ord.fullName || ord.name || 'Customer'}</td>
                             <td className="py-2.5 pr-4 font-mono">{ord.customerPhone || ord.phone || 'N/A'}</td>
@@ -429,7 +429,7 @@ export const SeoInspectorModal: React.FC<SeoInspectorModalProps> = ({
                             <td className="py-2.5 pr-4 text-right font-mono tabular-nums text-white">
                               ৳{Number(ord.totalAmount || ord.price || 41500).toLocaleString()}
                             </td>
-                            <td className="py-2.5 font-mono text-[11px] text-neutral-300">{ord.paymentMethod || ord.status || 'Confirmed'}</td>
+                            <td className="py-2.5 font-mono text-[11px] text-slate-300">{ord.paymentMethod || ord.status || 'Confirmed'}</td>
                           </tr>
                         ))}
                       </tbody>

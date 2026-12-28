@@ -1,4 +1,4 @@
-import { resolveLegalPolicyBySlug } from '../data/legalPolicies';
+import { resolveLegalPolicySeoBySlug } from '../data/legalPolicySeoMeta';
 import { AppLanguage, LANGUAGE_LABELS, normalizeAppLanguage } from './i18n';
 import {
   PUBLISHED_SEO_LOCALES,
@@ -293,6 +293,166 @@ const ROUTE_SEO_CATALOG: Record<string, MultilingualSeoEntry> = {
       bn: 'Starlink Myanmar, মিয়ানমার স্টারলিংক শিপিং, DSLink',
       my: 'Starlink Myanmar, မြန်မာ Starlink ပို့ဆောင်ရေး, DHL FedEx Myanmar, DSLink',
       'zh-CN': '缅甸 Starlink, Starlink 缅甸配送, DHL FedEx 缅甸, DSLink',
+    },
+  },
+  starlink_india: {
+    title: {
+      en: 'Starlink Kits for India — Express DHL & FedEx Hardware Delivery | DSLink',
+      bn: 'ভারতে Starlink কিট শিপিং — DHL ও FedEx এক্সপ্রেস ডেলিভারি | DSLink',
+      my: 'အိန္ဒိယနိုင်ငံအတွက် Starlink Kit ပို့ဆောင်ရေး — DHL နှင့် FedEx | DSLink',
+      'zh-CN': '印度 Starlink 套件国际快递 — DHL 与 FedEx | DSLink',
+    },
+    description: {
+      en: 'Order Starlink Standard Kit 4X Global and Starlink Mini Global with DHL Express / FedEx hardware shipping to India (BDT 2,500; prepaid only). Subject to local customs & official Starlink India availability.',
+      bn: 'ভারতে DHL Express / FedEx-এর মাধ্যমে Starlink Standard Kit 4X ও Starlink Mini গ্লোবাল কিট শিপিং (৳২,৫০০; অগ্রিম পেমেন্ট)। কাস্টমস ও Starlink প্রাপ্যতা সাপেক্ষ।',
+      my: 'အိန္ဒိယနိုင်ငံသို့ DHL Express / FedEx ဖြင့် Starlink Kit များ ပို့ဆောင်ပေးပါသည်။',
+      'zh-CN': '通过 DSLink 向印度订购 Starlink Standard 4X 与 Mini 全球版硬件（DHL/FedEx 国际配送 BDT 2,500，仅支持预付，受当地海关及官方服务可用性约束）。',
+    },
+    keywords: {
+      en: 'Starlink India, Starlink hardware India, DHL FedEx India, Starlink Mini India, DSLink',
+      bn: 'Starlink India, ভারত স্টারলিংক কিট, DSLink',
+      my: 'Starlink India, DSLink India',
+      'zh-CN': '印度 Starlink, Starlink India 配送, DSLink',
+    },
+  },
+  starlink_iran: {
+    title: {
+      en: 'Starlink Hardware for Iran — International Delivery Inquiry | DSLink',
+      bn: 'ইরানের জন্য Starlink হার্ডওয়্যার — ডেলিভারি ইনকোয়ারি | DSLink',
+      my: 'အီရန်နိုင်ငံအတွက် Starlink Kit ပို့ဆောင်ရေး စုံစမ်းမေးမြန်းခြင်း | DSLink',
+      'zh-CN': '伊朗 Starlink 套件配送咨询 — 合规与物流核查 | DSLink',
+    },
+    description: {
+      en: 'Check international shipping & carrier inquiry details for Iran on DSLink. Direct DHL/FedEx checkout is unavailable for Iran; submit a Delivery Inquiry to verify eligibility.',
+      bn: 'ইরানে আন্তর্জাতিক শিপিং ও কুরিয়ার প্রাপ্যতা যাচাই করতে DSLink-এ ডেলিভারি ইনকোয়ারি জমা দিন (সরাসরি DHL/FedEx চেকআউট প্রযোজ্য নয়)।',
+      my: 'အီရန်နိုင်ငံသို့ ပို့ဆောင်ရေးအတွက် Delivery Inquiry တင်သွင်းနိုင်ပါသည်။',
+      'zh-CN': '查看 DSLink 面向伊朗的国际物流核查说明（暂不支持直接 DHL/FedEx 在线结账，可提交配送咨询核实可用性）。',
+    },
+    keywords: {
+      en: 'Starlink Iran delivery inquiry, international Starlink shipping Iran, DSLink',
+      bn: 'Starlink Iran, ইরান ডেলিভারি ইনকোয়ারি, DSLink',
+      my: 'Starlink Iran inquiry, DSLink',
+      'zh-CN': '伊朗 Starlink 配送咨询, DSLink',
+    },
+  },
+  starlink_jordan: {
+    title: {
+      en: 'Starlink Kits for Jordan — Express DHL & FedEx Shipping | DSLink',
+      bn: 'জর্ডানে Starlink কিট শিপিং — DHL ও FedEx ডেলিভারি | DSLink',
+      my: 'ဂျော်ဒန်နိုင်ငံအတွက် Starlink Kit ပို့ဆောင်ရေး — DHL နှင့် FedEx | DSLink',
+      'zh-CN': '约旦 Starlink 套件配送 — DHL 与 FedEx 国际快递 | DSLink',
+    },
+    description: {
+      en: 'Order Starlink Standard Kit 4X Global and Starlink Mini Global with DHL Express / FedEx shipping to Jordan (BDT 2,500; prepaid only). Subject to local telecom customs & official Starlink terms.',
+      bn: 'জর্ডানে DHL Express / FedEx-এ Starlink Standard 4X ও Mini গ্লোবাল কিট অর্ডার করুন (৳২,৫০০ শিপিং; অগ্রিম পেমেন্ট)।',
+      my: 'ဂျော်ဒန်နိုင်ငံသို့ DHL Express / FedEx ဖြင့် Starlink Kit များ ပို့ဆောင်ပေးနေပါသည်။',
+      'zh-CN': '向约旦订购 Starlink Standard 4X 和 Mini 全球版硬件，提供 DHL Express / FedEx 国际配送（BDT 2,500 预付），遵循当地清关及 Starlink 官方服务条款。',
+    },
+    keywords: {
+      en: 'Starlink Jordan, buy Starlink Jordan, DHL FedEx Jordan, DSLink',
+      bn: 'Starlink Jordan, জর্ডান স্টারলিংক কিট, DSLink',
+      my: 'Starlink Jordan, DSLink',
+      'zh-CN': '约旦 Starlink, Starlink 约旦配送, DSLink',
+    },
+  },
+  starlink_yemen: {
+    title: {
+      en: 'Starlink Hardware for Yemen — Delivery Inquiry & Logistics | DSLink',
+      bn: 'ইয়েমেনের জন্য Starlink হার্ডওয়্যার — ডেলিভারি ইনকোয়ারি | DSLink',
+      my: 'ယီမင်နိုင်ငံအတွက် Starlink Kit ပို့ဆောင်ရေး စုံစမ်းမေးမြန်းခြင်း | DSLink',
+      'zh-CN': '也门 Starlink 硬件配送咨询 — 物流核查 | DSLink',
+    },
+    description: {
+      en: 'Review Yemen hardware shipping inquiry rules on DSLink. Standard DHL/FedEx online checkout is restricted for Yemen; submit a Delivery Inquiry to confirm carrier routing.',
+      bn: 'ইয়েমেনে Starlink কিট শিপিং ও কুরিয়ার প্রাপ্যতা যাচাই করতে DSLink-এ ডেলিভারি ইনকোয়ারি জমা দিন।',
+      my: 'ယီမင်နိုင်ငံသို့ ပို့ဆောင်ရေးအတွက် Delivery Inquiry တင်သွင်းနိုင်ပါသည်။',
+      'zh-CN': '了解 DSLink 也门配送核查流程（直接 DHL/FedEx 结账受限，请提交配送咨询以确认航线与清关可用性）。',
+    },
+    keywords: {
+      en: 'Starlink Yemen delivery inquiry, Starlink hardware Yemen, DSLink',
+      bn: 'Starlink Yemen, ইয়েমেন ডেলিভারি ইনকোয়ারি, DSLink',
+      my: 'Starlink Yemen inquiry, DSLink',
+      'zh-CN': '也门 Starlink 配送咨询, DSLink',
+    },
+  },
+  starlink_israel: {
+    title: {
+      en: 'Starlink Kits for Israel — Express DHL & FedEx Shipping | DSLink',
+      bn: 'ইসরায়েলে Starlink কিট শিপিং — DHL ও FedEx ডেলিভারি | DSLink',
+      my: 'အစ္စရေးနိုင်ငံအတွက် Starlink Kit ပို့ဆောင်ရေး — DHL နှင့် FedEx | DSLink',
+      'zh-CN': '以色列 Starlink 套件配送 — DHL 与 FedEx 国际快递 | DSLink',
+    },
+    description: {
+      en: 'Order Starlink Standard Kit 4X Global and Starlink Mini Global shipped to Israel via DHL Express / FedEx (BDT 2,500; prepaid only). Subject to local authorization and Starlink terms.',
+      bn: 'ইসরায়েলে DHL Express / FedEx-এর মাধ্যমে Starlink Standard 4X ও Mini গ্লোবাল কিট ডেলিভারি (৳২,৫০০ শিপিং; অগ্রিম পেমেন্ট)।',
+      my: 'အစ္စရေးနိုင်ငံသို့ DHL Express / FedEx ဖြင့် Starlink Kit များ ပို့ဆောင်ပေးနေပါသည်။',
+      'zh-CN': '向以色列订购 Starlink Standard 4X 与 Mini 全球版硬件，提供 DHL/FedEx 国际配送（BDT 2,500 预付），遵循当地法规与 Starlink 服务条款。',
+    },
+    keywords: {
+      en: 'Starlink Israel, Starlink Standard 4X Israel, DHL FedEx Israel, DSLink',
+      bn: 'Starlink Israel, ইসরায়েল স্টারলিংক, DSLink',
+      my: 'Starlink Israel, DSLink',
+      'zh-CN': '以色列 Starlink, Starlink 以色列配送, DSLink',
+    },
+  },
+  starlink_russia: {
+    title: {
+      en: 'Starlink Hardware for Russia — Carrier Verification & Shipping | DSLink',
+      bn: 'রাশিয়ার জন্য Starlink হার্ডওয়্যার — কুরিয়ার যাচাই ও শিপিং | DSLink',
+      my: 'ရုရှားနိုင်ငံအတွက် Starlink Kit ပို့ဆောင်ရေး | DSLink',
+      'zh-CN': '俄罗斯 Starlink 硬件配送与物流核查 | DSLink',
+    },
+    description: {
+      en: 'Explore DSLink Starlink Mini Global & Standard 4X Global shipping to Russia (BDT 2,500; prepaid). Customs compliance & official Starlink service terms apply per destination.',
+      bn: 'রাশিয়ায় Starlink কিট শিপিং ও কাস্টমস নীতিমালা জানুন এবং ডেলিভারি ইনকোয়ারি জমা দিন (মাসিক প্ল্যান ও অনুমোদন Starlink শর্তাধীন)।',
+      my: 'ရုရှားနိုင်ငံသို့ Starlink Kit ပို့ဆောင်ရေးနှင့် အကောက်ခွန်ဆိုင်ရာ အချက်အလက်များ။',
+      'zh-CN': '查看 DSLink 面向俄罗斯的 Starlink 硬件配送与海关核查规则（BDT 2,500 预付；实际激活遵循 Starlink 官方服务条款及各地合规要求）。',
+    },
+    keywords: {
+      en: 'Starlink Russia shipping, Starlink hardware Russia, DSLink Russia delivery',
+      bn: 'Starlink Russia, রাশিয়া স্টারলিংক, DSLink',
+      my: 'Starlink Russia, DSLink',
+      'zh-CN': '俄罗斯 Starlink, Starlink 俄罗斯配送, DSLink',
+    },
+  },
+  starlink_ukraine: {
+    title: {
+      en: 'Starlink Kits for Ukraine — Express DHL & FedEx Delivery | DSLink',
+      bn: 'ইউক্রেনে Starlink কিট শিপিং — DHL ও FedEx ডেলিভারি | DSLink',
+      my: 'ယူကရိန်းနိုင်ငံအတွက် Starlink Kit ပို့ဆောင်ရေး — DHL နှင့် FedEx | DSLink',
+      'zh-CN': '乌克兰 Starlink 套件配送 — DHL 与 FedEx 国际快递 | DSLink',
+    },
+    description: {
+      en: 'Order Starlink Standard Kit 4X Global and Starlink Mini Global with DHL Express / FedEx shipping to Ukraine (BDT 2,500; prepaid only) and 24-month DSLink replacement support.',
+      bn: 'ইউক্রেনে DHL Express / FedEx-এ Starlink Standard 4X ও Mini গ্লোবাল কিট অর্ডার করুন (৳২,৫০০ শিপিং; অগ্রিম পেমেন্ট)।',
+      my: 'ယူကရိန်းနိုင်ငံသို့ DHL Express / FedEx ဖြင့် Starlink Kit များ ပို့ဆောင်ပေးနေပါသည်။',
+      'zh-CN': '向乌克兰订购 Starlink Standard 4X 与 Mini 全球版硬件，支持 DHL Express / FedEx 国际配送（BDT 2,500 预付）与 DSLink 硬件支持。',
+    },
+    keywords: {
+      en: 'Starlink Ukraine, Starlink Standard 4X Ukraine, Starlink Mini Ukraine, DHL FedEx Ukraine, DSLink',
+      bn: 'Starlink Ukraine, ইউক্রেন স্টারলিংক কিট, DSLink',
+      my: 'Starlink Ukraine, DSLink',
+      'zh-CN': '乌克兰 Starlink, Starlink 乌克兰配送, DSLink',
+    },
+  },
+  starlink_uk: {
+    title: {
+      en: 'Starlink Kits for United Kingdom (UK) — Express DHL & FedEx | DSLink',
+      bn: 'যুক্তরাজ্যে (UK) Starlink কিট শিপিং — DHL ও FedEx ডেলিভারি | DSLink',
+      my: 'ယူကေ (United Kingdom) အတွက် Starlink Kit ပို့ဆောင်ရေး | DSLink',
+      'zh-CN': '英国 (UK) Starlink 套件配送 — DHL 与 FedEx 国际快递 | DSLink',
+    },
+    description: {
+      en: 'Order Starlink Standard Kit 4X Global and Starlink Mini Global with express DHL / FedEx shipping to the United Kingdom (4–7 business days; BDT 2,500 shipping; prepaid). Monthly Starlink plan separate.',
+      bn: 'যুক্তরাজ্যে (UK) DHL / FedEx-এর মাধ্যমে Starlink Standard 4X ও Mini গ্লোবাল কিট অর্ডার করুন (৪–৭ কর্মদিবস; ৳২,৫০০ শিপিং; অগ্রিম পেমেন্ট)।',
+      my: 'ယူကေ (United Kingdom) သို့ DHL / FedEx ဖြင့် Starlink Standard 4X နှင့် Mini Kit များ ပို့ဆောင်ပေးနေပါသည်။',
+      'zh-CN': '向英国 (United Kingdom) 订购 Starlink Standard 4X 与 Mini 全球版套件，DHL / FedEx 快递 4–7 个工作日送达（运费 BDT 2,500 预付，月费另计）。',
+    },
+    keywords: {
+      en: 'Starlink UK, Starlink United Kingdom delivery, Starlink Standard 4X UK, Starlink Mini UK, DSLink',
+      bn: 'Starlink UK, যুক্তরাজ্য স্টারলিংক কিট, DSLink',
+      my: 'Starlink UK, Starlink United Kingdom, DSLink',
+      'zh-CN': '英国 Starlink, Starlink UK 配送, DSLink',
     },
   },
   worldwide_delivery: {
@@ -843,7 +1003,7 @@ export function getLocalizedRouteSeo(
     keywords = entry.keywords[language];
   } else if (lowerPath.startsWith('/legal/')) {
     const slug = lowerPath.slice('/legal/'.length);
-    const policy = resolveLegalPolicyBySlug(slug);
+    const policy = resolveLegalPolicySeoBySlug(slug);
     if (policy) {
       canonicalBasePath = policy.path;
       const localizedPolicyTitle =
@@ -858,19 +1018,13 @@ export function getLocalizedRouteSeo(
           : language === 'my'
           ? policy.shortDescMy
           : policy.shortDescEn;
-      const localizedIntro =
-        language === 'bn'
-          ? policy.introBn
-          : language === 'my'
-          ? policy.introMy
-          : policy.introEn;
 
       if (language === 'zh-CN') {
         title = `${policy.titleEn} — DSLink 法律与政策中心`;
         description = `DSLink 官方政策条款：${policy.titleEn}。${policy.shortDescEn}`.slice(0, 180);
       } else {
         title = `${localizedPolicyTitle} | DSLink — DevSparkSoft`;
-        description = `${localizedShort} ${localizedIntro}`.slice(0, 180);
+        description = localizedShort.slice(0, 180);
       }
       keywords = `${policy.titleEn}, ${policy.titleBn}, DSLink Legal, DEV SPARK SOFT LIMITED`;
       isArticle = true;
@@ -896,6 +1050,30 @@ export function getLocalizedRouteSeo(
     } else if (lowerPath === '/starlink-myanmar') {
       canonicalBasePath = '/starlink-myanmar';
       entryKey = 'starlink_myanmar';
+    } else if (lowerPath === '/starlink-india') {
+      canonicalBasePath = '/starlink-india';
+      entryKey = 'starlink_india';
+    } else if (lowerPath === '/starlink-iran') {
+      canonicalBasePath = '/starlink-iran';
+      entryKey = 'starlink_iran';
+    } else if (lowerPath === '/starlink-jordan') {
+      canonicalBasePath = '/starlink-jordan';
+      entryKey = 'starlink_jordan';
+    } else if (lowerPath === '/starlink-yemen') {
+      canonicalBasePath = '/starlink-yemen';
+      entryKey = 'starlink_yemen';
+    } else if (lowerPath === '/starlink-israel') {
+      canonicalBasePath = '/starlink-israel';
+      entryKey = 'starlink_israel';
+    } else if (lowerPath === '/starlink-russia') {
+      canonicalBasePath = '/starlink-russia';
+      entryKey = 'starlink_russia';
+    } else if (lowerPath === '/starlink-ukraine') {
+      canonicalBasePath = '/starlink-ukraine';
+      entryKey = 'starlink_ukraine';
+    } else if (lowerPath === '/starlink-uk' || lowerPath === '/starlink-united-kingdom') {
+      canonicalBasePath = '/starlink-uk';
+      entryKey = 'starlink_uk';
     } else if (lowerPath === '/worldwide-delivery') {
       canonicalBasePath = '/worldwide-delivery';
       entryKey = 'worldwide_delivery';

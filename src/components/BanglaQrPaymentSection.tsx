@@ -187,11 +187,11 @@ export const BanglaQrPaymentSection: React.FC<BanglaQrPaymentSectionProps> = ({
       className={`rounded-2xl border p-4 sm:p-6 space-y-6 overflow-hidden ${
         isLight
           ? 'bg-white border-slate-200 text-slate-900 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.08)]'
-          : 'bg-[#0b0f14] border-white/15 text-slate-100'
+          : 'bg-[#0b0f14] border-slate-800 text-slate-100'
       }`}
     >
       {/* Top Banner: Network & Verification Status */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-white/10 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800/70 pb-4">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-700 font-semibold">
             {t3(
@@ -349,7 +349,7 @@ export const BanglaQrPaymentSection: React.FC<BanglaQrPaymentSectionProps> = ({
       </div>
 
       {/* Payment Options Selection Grid */}
-      <div className="space-y-4 pt-3 border-t border-slate-200/80 dark:border-white/10">
+      <div className="space-y-4 pt-3 border-t border-slate-200/80 dark:border-slate-800/70">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <div>
             <h4
@@ -450,7 +450,7 @@ export const BanglaQrPaymentSection: React.FC<BanglaQrPaymentSectionProps> = ({
       </div>
 
       {/* Transaction ID & Verification Submission Fields */}
-      <div className="space-y-3 pt-2 border-t border-slate-200/80 dark:border-white/10">
+      <div className="space-y-3 pt-2 border-t border-slate-200/80 dark:border-slate-800/70">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label

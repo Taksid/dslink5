@@ -159,16 +159,16 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
             telephone: '+880-1326-370218',
             email: 'info@devsparksoft.com.bd',
             contactType: 'customer support',
-            areaServed: ['BD', 'MM', 'US'],
-            availableLanguage: ['Bengali', 'Burmese', 'English'],
+            areaServed: ['BD', 'IN', 'IR', 'JO', 'YE', 'IL', 'RU', 'UA', 'GB', 'MM', 'US'],
+            availableLanguage: ['Bengali', 'Arabic', 'Chinese', 'Burmese', 'English'],
           },
           {
             '@type': 'ContactPoint',
             telephone: '+880-1326-370218',
             email: 'sales@devsparksoft.com.bd',
             contactType: 'sales',
-            areaServed: ['BD', 'MM', 'US'],
-            availableLanguage: ['Bengali', 'Burmese', 'English'],
+            areaServed: ['BD', 'IN', 'IR', 'JO', 'YE', 'IL', 'RU', 'UA', 'GB', 'MM', 'US'],
+            availableLanguage: ['Bengali', 'Arabic', 'Chinese', 'Burmese', 'English'],
           },
         ],
       },
@@ -201,6 +201,14 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
         },
         areaServed: [
           { '@type': 'Country', name: 'Bangladesh' },
+          { '@type': 'Country', name: 'India' },
+          { '@type': 'Country', name: 'Iran' },
+          { '@type': 'Country', name: 'Jordan' },
+          { '@type': 'Country', name: 'Yemen' },
+          { '@type': 'Country', name: 'Israel' },
+          { '@type': 'Country', name: 'Russia' },
+          { '@type': 'Country', name: 'Ukraine' },
+          { '@type': 'Country', name: 'United Kingdom' },
           { '@type': 'Country', name: 'Myanmar' },
           { '@type': 'Country', name: 'United States' },
         ],
@@ -249,8 +257,8 @@ export const DOMAIN_SEO_CONFIGS: Record<SupportedDomain, DomainSeoConfig> = {
           '@type': 'ContactPoint',
           telephone: '+880-1326-370218',
           contactType: 'sales',
-          areaServed: ['BD', 'MM', 'US'],
-          availableLanguage: ['Bengali', 'Burmese', 'English'],
+          areaServed: ['BD', 'IN', 'IR', 'JO', 'YE', 'IL', 'RU', 'UA', 'GB', 'MM', 'US'],
+          availableLanguage: ['Bengali', 'Arabic', 'Chinese', 'Burmese', 'English'],
         },
       },
       {
@@ -622,6 +630,14 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
       ...catalogEntries,
       { path: '/top-up-starlink', priority: '0.92', changefreq: 'weekly' },
       { path: '/starlink-bangladesh', priority: '0.9', changefreq: 'weekly' },
+      { path: '/starlink-india', priority: '0.88', changefreq: 'weekly' },
+      { path: '/starlink-iran', priority: '0.82', changefreq: 'weekly' },
+      { path: '/starlink-jordan', priority: '0.85', changefreq: 'weekly' },
+      { path: '/starlink-yemen', priority: '0.82', changefreq: 'weekly' },
+      { path: '/starlink-israel', priority: '0.85', changefreq: 'weekly' },
+      { path: '/starlink-russia', priority: '0.82', changefreq: 'weekly' },
+      { path: '/starlink-ukraine', priority: '0.86', changefreq: 'weekly' },
+      { path: '/starlink-uk', priority: '0.88', changefreq: 'weekly' },
       { path: '/starlink-myanmar', priority: '0.9', changefreq: 'weekly' },
       { path: '/worldwide-delivery', priority: '0.9', changefreq: 'weekly' },
       { path: '/roaming-packages', priority: '0.85', changefreq: 'weekly' },
@@ -643,6 +659,14 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
     { path: '/top-up-starlink', priority: '0.92', changefreq: 'weekly' },
     { path: '/packages', priority: '0.9', changefreq: 'weekly' },
     { path: '/starlink-bangladesh', priority: '0.9', changefreq: 'weekly' },
+    { path: '/starlink-india', priority: '0.88', changefreq: 'weekly' },
+    { path: '/starlink-iran', priority: '0.82', changefreq: 'weekly' },
+    { path: '/starlink-jordan', priority: '0.85', changefreq: 'weekly' },
+    { path: '/starlink-yemen', priority: '0.82', changefreq: 'weekly' },
+    { path: '/starlink-israel', priority: '0.85', changefreq: 'weekly' },
+    { path: '/starlink-russia', priority: '0.82', changefreq: 'weekly' },
+    { path: '/starlink-ukraine', priority: '0.86', changefreq: 'weekly' },
+    { path: '/starlink-uk', priority: '0.88', changefreq: 'weekly' },
     { path: '/starlink-myanmar', priority: '0.9', changefreq: 'weekly' },
     { path: '/worldwide-delivery', priority: '0.9', changefreq: 'weekly' },
     { path: '/roaming-packages', priority: '0.85', changefreq: 'weekly' },
@@ -1187,6 +1211,17 @@ export function generateServerRenderedBodyHtml(
           <a href="${locLink('/worldwide-delivery')}">Worldwide Delivery</a> ·
           <a href="${locLink('/Legal')}">${escapeHtmlAttr(heroCopy.legalLabel)}</a> ·
           <a href="${locLink('/support')}">${escapeHtmlAttr(heroCopy.supportLabel)}</a>
+        </nav>
+        <nav aria-label="International destinations">
+          <a href="${locLink('/starlink-bangladesh')}">Bangladesh</a> ·
+          <a href="${locLink('/starlink-india')}">India</a> ·
+          <a href="${locLink('/starlink-iran')}">Iran</a> ·
+          <a href="${locLink('/starlink-jordan')}">Jordan</a> ·
+          <a href="${locLink('/starlink-yemen')}">Yemen</a> ·
+          <a href="${locLink('/starlink-israel')}">Israel</a> ·
+          <a href="${locLink('/starlink-russia')}">Russia</a> ·
+          <a href="${locLink('/starlink-ukraine')}">Ukraine</a> ·
+          <a href="${locLink('/starlink-uk')}">United Kingdom</a>
         </nav>
         <nav aria-label="Language switcher">${languageNavLinks}</nav>
         ${socialFooterHtml}

@@ -1149,7 +1149,7 @@ export const AdminRetailerHubPanel: React.FC<AdminRetailerHubPanelProps> = ({
             <img
               src={photoModal.dataUrl}
               alt={photoModal.fileName}
-              className="w-full max-h-[65vh] object-contain rounded-lg bg-black border border-slate-800"
+              className="w-full max-h-[65vh] object-contain rounded-lg bg-[#04070c] border border-slate-800"
             />
           </div>
         </div>
