@@ -356,29 +356,43 @@ export const ALL_VERIFIED_PAYMENT_INSTITUTIONS: readonly PaymentInstitution[] = 
   ...VERIFIED_BANK_PROVIDERS,
 ];
 
-/**
- * Resolves the Logo.dev image URL for a verified institution domain.
- * When a public Logo.dev token is configured in VITE_LOGO_DEV_TOKEN, builds the direct
- * https://img.logo.dev/<domain>?token=<TOKEN>&size=128 URL; otherwise routes through
- * /api/logo/<domain> which checks server-side LOGO_DEV_TOKEN and falls back to the
- * verified official institution brand asset.
- */
-export function getLogoDevUrl(domain: string, size: number = 128, explicitToken?: string): string {
-  const cleanDomain = domain.trim().toLowerCase();
-  const envToken =
-    explicitToken ||
-    (typeof process !== 'undefined' &&
-      (process.env?.VITE_LOGO_DEV_PUBLISHABLE_KEY ||
-       process.env?.VITE_LOGO_DEV_TOKEN ||
-       process.env?.VITE_LOGO_DEV_PUBLIC_KEY ||
-       process.env?.LOGO_DEV_TOKEN ||
-       process.env?.LOGO_DEV_PUBLIC_KEY)) ||
-    'pk_SGCX8xLAT3u5sjZWxTawpA';
+const LOCAL_INSTITUTION_LOGO_MAP: Record<string, string> = {
+  'bkash.com': '/assets/logos/bkash.svg',
+  'nagad.com.bd': '/assets/logos/nagad.svg',
+  'rocket.com.bd': '/assets/logos/rocket.svg',
+  'dutchbanglabank.com': '/assets/logos/dutch-bangla-bank.svg',
+  'upaybd.com': '/assets/logos/upay.svg',
+  'thecitybank.com': '/assets/logos/city-bank.svg',
+  'bracbank.com': '/assets/logos/brac-bank.svg',
+  'sc.com': '/assets/logos/standard-chartered.svg',
+  'ucb.com.bd': '/assets/logos/ucb.png',
+  'ebl.com.bd': '/assets/logos/ebl.png',
+  'mutualtrustbank.com': '/assets/logos/mtb.svg',
+  'primebank.com.bd': '/assets/logos/prime-bank.png',
+  'bankasia-bd.com': '/assets/logos/bank-asia.svg',
+  'islamibankbd.com': '/assets/logos/islami-bank.svg',
+  'ificbank.com.bd': '/assets/logos/ific-bank.svg',
+  'visa.com': '/assets/logos/visa.svg',
+  'mastercard.com': '/assets/logos/mastercard.svg',
+  'americanexpress.com': '/assets/logos/amex.svg',
+  'stripe.com': '/assets/logos/stripe.svg',
+  'wise.com': '/assets/logos/wise.svg',
+  'steadfast.com.bd': '/assets/logos/steadfast.svg',
+  'pathao.com': '/assets/logos/pathao.svg',
+  'redx.com.bd': '/assets/logos/redx.png',
+  'dhl.com': '/assets/logos/dhl.svg',
+  'fedex.com': '/assets/logos/fedex.svg',
+  'banglaqr.com': '/assets/logos/bangla-qr.svg',
+};
 
-  if (envToken) {
-    return `https://img.logo.dev/${encodeURIComponent(cleanDomain)}?token=${encodeURIComponent(
-      envToken
-    )}&size=${size}&format=png`;
+/**
+ * Resolves the verified local asset URL for a known institution domain,
+ * falling back to the same-origin `/api/logo/:domain` proxy for custom domains.
+ */
+export function getLogoDevUrl(domain: string, size: number = 128, _explicitToken?: string): string {
+  const cleanDomain = String(domain || '').trim().toLowerCase().replace(/^www\./, '');
+  if (LOCAL_INSTITUTION_LOGO_MAP[cleanDomain]) {
+    return LOCAL_INSTITUTION_LOGO_MAP[cleanDomain];
   }
   return `/api/logo/${encodeURIComponent(cleanDomain)}?size=${size}`;
 }

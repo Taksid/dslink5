@@ -160,6 +160,7 @@ export default defineConfig(({ command }) => {
                 urlPattern: ({ request, url }) =>
                   (request.destination === 'image' ||
                     url.pathname.startsWith('/assets/brand/') ||
+                    url.pathname.startsWith('/assets/logos/') ||
                     url.pathname.startsWith('/assets/pwa/') ||
                     url.pathname.startsWith('/assets/retailer/') ||
                     url.pathname.startsWith('/assets/catalog/')) &&

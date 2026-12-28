@@ -188,11 +188,11 @@ export function Footer() {
           <BrandLogoStrip
             brands={['bkash', 'nagad', 'rocket', 'upay', 'visa', 'mastercard', 'amex']}
             genericMethods={[
-              { id: 'bangla-qr', label: 'QR' },
-              { id: 'bank-transfer', label: 'NPSB' },
-              { id: 'cod', label: 'COD' },
+              { id: 'bangla-qr', label: 'Bangla QR' },
+              { id: 'bank-transfer', label: 'NPSB Bank Transfer' },
+              { id: 'cod', label: 'Cash on Delivery (COD)' },
             ]}
-            size="xs"
+            size="sm"
             surface="dark"
             uniformGrid
             ariaLabel="Accepted Payment Methods"
@@ -214,13 +214,13 @@ export function Footer() {
                 />
               </button>
               {deliveryOpen && (
-                <div className="pb-3 pt-1 border-t border-slate-800/80">
+                <div className="pb-3 pt-2 border-t border-slate-800/80">
                   <BrandLogoStrip
                     brands={['steadfast', 'pathao', 'dhl', 'fedex']}
-                    size="xs"
+                    size="sm"
                     surface="dark"
-                    showLabels
                     uniformGrid
+                    className="grid grid-cols-4 gap-2"
                     ariaLabel="Delivery Partners"
                   />
                 </div>

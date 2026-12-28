@@ -35,7 +35,6 @@ import {
   VERIFIED_BANGLA_QR_MERCHANT_NAME,
   formatPayAmount,
   getDSLinkPayStatusMeta,
-  getLogoDevUrl,
   getProviderAccentTheme,
   searchPaymentProviders,
 } from '../lib/dslinkPayConfig';
@@ -87,11 +86,15 @@ const ProviderLogoFrame: React.FC<{ provider: DSLinkPayProvider; compact?: boole
   if (provider.id === 'bangla-qr') {
     return (
       <div
-        className={`inline-flex items-center justify-center rounded-lg bg-sky-50 border border-sky-200 text-sky-700 ${
-          compact ? 'w-12 h-8' : 'w-full h-10'
+        className={`inline-flex items-center justify-center rounded-lg bg-white border border-slate-200 p-1 overflow-hidden ${
+          compact ? 'w-14 h-8' : 'w-full h-10'
         }`}
       >
-        <QrCode className={compact ? 'w-5 h-5' : 'w-6 h-6'} aria-hidden="true" />
+        <img
+          src="/assets/logos/bangla-qr.svg"
+          alt="Bangla QR"
+          className="w-full h-full object-contain block select-none"
+        />
       </div>
     );
   }
@@ -103,8 +106,8 @@ const ProviderLogoFrame: React.FC<{ provider: DSLinkPayProvider; compact?: boole
       fallbackSvgDataUri={provider.officialBrandSvgDataUri}
       size={compact ? 'md' : 'lg'}
       surface="light"
-      className={compact ? 'w-12 h-8 border-0' : 'w-full h-10 border-0'}
-      imgClassName={compact ? 'max-h-6' : 'max-h-7'}
+      className={compact ? 'w-14 h-8 px-1.5 border border-slate-200' : 'w-full h-10 px-2 border border-slate-200'}
+      imgClassName={compact ? 'max-h-6 w-full' : 'max-h-7 w-full'}
     />
   );
 };

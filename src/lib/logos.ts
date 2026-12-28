@@ -172,54 +172,37 @@ export const DSLINK_LOGO_PNG = '/assets/brand/devspark-logo.png?v=20261201';
 export const DSLINK_LOGO_LIGHT_PNG = '/assets/brand/devspark-logo.png?v=20261201';
 export const DSLINK_LOGO_BLACK_BG = OFFICIAL_HEADER_LOGO_URL;
 
-// Mobile Financial Services (MFS) Logos in Bangladesh (Logo.dev)
-export const BKASH_LOGO_URL = getLogoDevUrl('bkash.com', { size: 160, format: 'png' });
-export const NAGAD_LOGO_URL = getLogoDevUrl('nagad.com.bd', { size: 160, format: 'png' });
-export const ROCKET_LOGO_URL = getLogoDevUrl('dutchbanglabank.com', { size: 160, format: 'png' });
-export const UPAY_LOGO_URL = getLogoDevUrl('upaybd.com', { size: 160, format: 'png' });
+// Mobile Financial Services (MFS) Logos in Bangladesh (verified local vector assets)
+export const BKASH_LOGO_URL = '/assets/logos/bkash.svg';
+export const NAGAD_LOGO_URL = '/assets/logos/nagad.svg';
+export const ROCKET_LOGO_URL = '/assets/logos/rocket.svg';
+export const UPAY_LOGO_URL = '/assets/logos/upay.svg';
 
-// Card & Gateway Logos (Logo.dev)
-export const VISA_LOGO_URL = getLogoDevUrl('visa.com', { size: 160, format: 'png' });
-export const MASTERCARD_LOGO_URL = getLogoDevUrl('mastercard.com', { size: 160, format: 'png' });
-export const AMEX_LOGO_URL = getLogoDevUrl('americanexpress.com', { size: 160, format: 'png' });
-export const SSLCOMMERZ_LOGO_URL = getLogoDevUrl('sslcommerz.com', { size: 160, format: 'png' });
+// Card & Gateway Logos (verified local vector assets)
+export const VISA_LOGO_URL = '/assets/logos/visa.svg';
+export const MASTERCARD_LOGO_URL = '/assets/logos/mastercard.svg';
+export const AMEX_LOGO_URL = '/assets/logos/amex.svg';
+export const BANGLA_QR_LOGO_URL = '/assets/logos/bangla-qr.svg';
+export const NPSB_LOGO_URL = '/assets/logos/npsb.svg';
+export const COD_LOGO_URL = '/assets/logos/cod.svg';
+export const SSLCOMMERZ_LOGO_URL = '/assets/logos/npsb.svg';
 
-// Major Bank Logos (Logo.dev)
-export const CITY_BANK_LOGO_URL = getLogoDevUrl('thecitybank.com', { size: 160, format: 'png' });
-export const BRAC_BANK_LOGO_URL = getLogoDevUrl('bracbank.com', { size: 160, format: 'png' });
-export const ISLAMI_BANK_LOGO_URL = getLogoDevUrl('islamibankbd.com', { size: 160, format: 'png' });
-export const EBL_BANK_LOGO_URL = getLogoDevUrl('ebl.com.bd', { size: 160, format: 'png' });
+// Major Bank Logos (verified local vector/PNG assets)
+export const CITY_BANK_LOGO_URL = '/assets/logos/city-bank.svg';
+export const BRAC_BANK_LOGO_URL = '/assets/logos/brac-bank.svg';
+export const ISLAMI_BANK_LOGO_URL = '/assets/logos/islami-bank.svg';
+export const EBL_BANK_LOGO_URL = '/assets/logos/ebl.png';
 
-// Delivery Courier Partner Logos (Logo.dev)
-export const PATHAO_LOGO_URL = getLogoDevUrl('pathao.com', { size: 160, format: 'png' });
-export const REDX_LOGO_URL = getLogoDevUrl('redx.com.bd', { size: 160, format: 'png' });
-export const STEADFAST_LOGO_URL = getLogoDevUrl('steadfast.com.bd', { size: 160, format: 'png' });
-export const DHL_LOGO_URL = getLogoDevUrl('dhl.com', { size: 160, format: 'png' });
-export const FEDEX_LOGO_URL = getLogoDevUrl('fedex.com', { size: 160, format: 'png' });
+// Delivery Courier Partner Logos (verified local vector/PNG assets)
+export const PATHAO_LOGO_URL = '/assets/logos/pathao.svg';
+export const REDX_LOGO_URL = '/assets/logos/redx.png';
+export const STEADFAST_LOGO_URL = '/assets/logos/steadfast.svg';
+export const DHL_LOGO_URL = '/assets/logos/dhl.svg';
+export const FEDEX_LOGO_URL = '/assets/logos/fedex.svg';
 
 /**
- * Preload all common MFS, Bank, and Gateway logos into browser cache on startup
+ * Local assets under /assets/logos/ require no external CDN pre-warming.
  */
 export function warmPaymentLogoCache() {
-  if (typeof window === 'undefined') return;
-  const targets = [
-    BKASH_LOGO_URL,
-    NAGAD_LOGO_URL,
-    ROCKET_LOGO_URL,
-    UPAY_LOGO_URL,
-    VISA_LOGO_URL,
-    MASTERCARD_LOGO_URL,
-    SSLCOMMERZ_LOGO_URL,
-    BRAC_BANK_LOGO_URL,
-    CITY_BANK_LOGO_URL,
-    ISLAMI_BANK_LOGO_URL,
-    STARLINK_LOGO_URL
-  ];
-
-  setTimeout(() => {
-    targets.forEach((url) => preloadLogo(url));
-  }, 300);
+  return;
 }
-
-// Auto-warm logo cache when module is imported
-warmPaymentLogoCache();

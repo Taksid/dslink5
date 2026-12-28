@@ -1245,27 +1245,28 @@ export function generateServerRenderedBodyHtml(
   return `
     <div class="ds-ssr-shell min-h-[100dvh] bg-[#04070c] text-slate-100 font-sans flex flex-col overflow-x-clip">
       <style>
-        .ds-ssr-shell{min-height:100dvh;background:#04070c;color:#f8fafc;font-family:'Plus Jakarta Sans','Hind Siliguri',system-ui,sans-serif;}
+        .ds-ssr-shell,.ds-ssr-shell *{box-sizing:border-box;}
+        .ds-ssr-shell{min-height:100dvh;background:#04070c;color:#f8fafc;font-family:'Plus Jakarta Sans','Hind Siliguri',system-ui,sans-serif;overflow-x:hidden;}
         .ds-ssr-header{max-width:1240px;width:100%;margin:0 auto;padding:12px 24px;border-bottom:1px solid rgba(148,163,184,0.2);display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(4,7,12,0.95);}
         .ds-ssr-brand{color:#ffffff;font-weight:800;font-size:1.05rem;text-decoration:none;white-space:nowrap;}
         .ds-ssr-nav{display:flex;align-items:center;gap:20px;font-size:0.875rem;}
         .ds-ssr-nav a{color:#cbd5e1;text-decoration:none;white-space:nowrap;}
         .ds-ssr-main{max-width:1240px;width:100%;margin:0 auto;padding:28px 24px;}
         .ds-ssr-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:8px;margin-bottom:16px;}
-        .ds-ssr-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;}
-        .ds-ssr-card{background:#0b0f17;border:1px solid rgba(148,163,184,0.22);border-radius:12px;padding:14px;display:block;color:#f8fafc;text-decoration:none;min-width:0;}
+        .ds-ssr-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;}
+        .ds-ssr-card{background:#0b0f17;border:1px solid rgba(148,163,184,0.22);border-radius:12px;padding:14px;display:flex;flex-direction:column;color:#f8fafc;text-decoration:none;min-width:0;overflow:hidden;}
         .ds-ssr-img-wrap{width:100%;aspect-ratio:1/1;border-radius:8px;background:#04070c;overflow:hidden;margin-bottom:10px;display:flex;align-items:center;justify-content:center;}
         .ds-ssr-img{width:100%;height:100%;object-fit:contain;display:block;font-size:11px;color:#94a3b8;}
-        .ds-ssr-card-title{font-size:0.95rem;font-weight:700;margin:0 0 6px;color:#f8fafc;line-height:1.3;}
-        .ds-ssr-card-price{font-size:1rem;font-weight:700;margin:0;color:#22d3ee;}
+        .ds-ssr-card-title{font-size:0.9rem;font-weight:700;margin:0 0 6px;color:#f8fafc;line-height:1.3;overflow-wrap:break-word;}
+        .ds-ssr-card-price{font-size:0.95rem;font-weight:700;margin:auto 0 0;color:#22d3ee;}
         @media (max-width:767px){
           .ds-ssr-header{padding:10px 12px;}
           .ds-ssr-nav{display:none;}
-          .ds-ssr-main{padding:16px 10px;}
-          .ds-ssr-grid{gap:8px;}
-          .ds-ssr-card{padding:8px;border-radius:8px;}
-          .ds-ssr-card-title{font-size:0.75rem;}
-          .ds-ssr-card-price{font-size:0.8rem;}
+          .ds-ssr-main{padding:16px 12px;}
+          .ds-ssr-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+          .ds-ssr-card{padding:10px;border-radius:10px;}
+          .ds-ssr-card-title{font-size:0.8rem;}
+          .ds-ssr-card-price{font-size:0.85rem;}
         }
       </style>
       <header class="ds-ssr-header sticky top-0 z-50 border-b border-slate-800 bg-[#04070c]/95 backdrop-blur">

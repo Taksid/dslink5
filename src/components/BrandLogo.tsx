@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Banknote, CreditCard, Landmark, QrCode } from 'lucide-react';
 import {
   VERIFIED_BANK_PROVIDERS,
   VERIFIED_MFS_PROVIDERS,
-  getLogoDevUrl as getBanglaQrLogoDevUrl,
 } from '../lib/banglaQrConfig';
 
 export type BrandId =
@@ -41,10 +39,12 @@ export interface BrandMeta {
   name: string;
   nameBn: string;
   domain: string;
+  localSrc: string;
   category: 'mfs' | 'bank' | 'card' | 'gateway' | 'courier';
   accent: string;
   shortText: string;
   darkText?: boolean;
+  tileBgClass?: string;
   fallbackSvgDataUri?: string;
 }
 
@@ -54,6 +54,35 @@ const BANGLA_QR_SVG_BY_ID = new Map<string, string>(
     p.officialBrandSvgDataUri,
   ])
 );
+
+const LOCAL_SRC_BY_DOMAIN: Record<string, string> = {
+  'bkash.com': '/assets/logos/bkash.svg',
+  'nagad.com.bd': '/assets/logos/nagad.svg',
+  'rocket.com.bd': '/assets/logos/rocket.svg',
+  'dutchbanglabank.com': '/assets/logos/dutch-bangla-bank.svg',
+  'upaybd.com': '/assets/logos/upay.svg',
+  'thecitybank.com': '/assets/logos/city-bank.svg',
+  'bracbank.com': '/assets/logos/brac-bank.svg',
+  'sc.com': '/assets/logos/standard-chartered.svg',
+  'ucb.com.bd': '/assets/logos/ucb.png',
+  'ebl.com.bd': '/assets/logos/ebl.png',
+  'mutualtrustbank.com': '/assets/logos/mtb.svg',
+  'primebank.com.bd': '/assets/logos/prime-bank.png',
+  'bankasia-bd.com': '/assets/logos/bank-asia.svg',
+  'islamibankbd.com': '/assets/logos/islami-bank.svg',
+  'ificbank.com.bd': '/assets/logos/ific-bank.svg',
+  'visa.com': '/assets/logos/visa.svg',
+  'mastercard.com': '/assets/logos/mastercard.svg',
+  'americanexpress.com': '/assets/logos/amex.svg',
+  'stripe.com': '/assets/logos/stripe.svg',
+  'wise.com': '/assets/logos/wise.svg',
+  'steadfast.com.bd': '/assets/logos/steadfast.svg',
+  'pathao.com': '/assets/logos/pathao.svg',
+  'redx.com.bd': '/assets/logos/redx.png',
+  'dhl.com': '/assets/logos/dhl.svg',
+  'fedex.com': '/assets/logos/fedex.svg',
+  'banglaqr.com': '/assets/logos/bangla-qr.svg',
+};
 
 function buildFallbackBrandSvg(
   label: string,
@@ -74,6 +103,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'bKash',
     nameBn: 'বিকাশ',
     domain: 'bkash.com',
+    localSrc: '/assets/logos/bkash.svg',
     category: 'mfs',
     accent: '#E2136E',
     shortText: 'bKash',
@@ -84,6 +114,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Nagad',
     nameBn: 'নগদ',
     domain: 'nagad.com.bd',
+    localSrc: '/assets/logos/nagad.svg',
     category: 'mfs',
     accent: '#EC1C24',
     shortText: 'Nagad',
@@ -94,6 +125,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Rocket',
     nameBn: 'রকেট',
     domain: 'dutchbanglabank.com',
+    localSrc: '/assets/logos/rocket.svg',
     category: 'mfs',
     accent: '#8C3494',
     shortText: 'Rocket',
@@ -104,6 +136,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Upay',
     nameBn: 'উপায়',
     domain: 'upaybd.com',
+    localSrc: '/assets/logos/upay.svg',
     category: 'mfs',
     accent: '#FACC15',
     shortText: 'upay',
@@ -117,6 +150,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'City Bank',
     nameBn: 'সিটি ব্যাংক',
     domain: 'thecitybank.com',
+    localSrc: '/assets/logos/city-bank.svg',
     category: 'bank',
     accent: '#D81E28',
     shortText: 'CITY BANK',
@@ -127,6 +161,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'City Bank NPSB',
     nameBn: 'সিটি ব্যাংক (NPSB)',
     domain: 'thecitybank.com',
+    localSrc: '/assets/logos/city-bank.svg',
     category: 'bank',
     accent: '#D81E28',
     shortText: 'CITY NPSB',
@@ -137,6 +172,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'BRAC Bank',
     nameBn: 'ব্র্যাক ব্যাংক',
     domain: 'bracbank.com',
+    localSrc: '/assets/logos/brac-bank.svg',
     category: 'bank',
     accent: '#005BAA',
     shortText: 'BRAC',
@@ -147,6 +183,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Dutch-Bangla Bank',
     nameBn: 'ডাচ-বাংলা ব্যাংক',
     domain: 'dutchbanglabank.com',
+    localSrc: '/assets/logos/dutch-bangla-bank.svg',
     category: 'bank',
     accent: '#00723F',
     shortText: 'DBBL',
@@ -157,6 +194,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Standard Chartered',
     nameBn: 'স্ট্যান্ডার্ড চার্টার্ড',
     domain: 'sc.com',
+    localSrc: '/assets/logos/standard-chartered.svg',
     category: 'bank',
     accent: '#0473EA',
     shortText: 'SCB',
@@ -167,6 +205,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'UCB',
     nameBn: 'ইউসিবি',
     domain: 'ucb.com.bd',
+    localSrc: '/assets/logos/ucb.png',
     category: 'bank',
     accent: '#C8102E',
     shortText: 'UCB',
@@ -177,6 +216,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Eastern Bank',
     nameBn: 'ইস্টার্ন ব্যাংক',
     domain: 'ebl.com.bd',
+    localSrc: '/assets/logos/ebl.png',
     category: 'bank',
     accent: '#F59E0B',
     shortText: 'EBL',
@@ -188,6 +228,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Mutual Trust Bank',
     nameBn: 'মিউচুয়াল ট্রাস্ট ব্যাংক',
     domain: 'mutualtrustbank.com',
+    localSrc: '/assets/logos/mtb.svg',
     category: 'bank',
     accent: '#007A3D',
     shortText: 'MTB',
@@ -198,6 +239,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Prime Bank',
     nameBn: 'প্রাইম ব্যাংক',
     domain: 'primebank.com.bd',
+    localSrc: '/assets/logos/prime-bank.png',
     category: 'bank',
     accent: '#1D4ED8',
     shortText: 'PRIME',
@@ -208,6 +250,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Bank Asia',
     nameBn: 'ব্যাংক এশিয়া',
     domain: 'bankasia-bd.com',
+    localSrc: '/assets/logos/bank-asia.svg',
     category: 'bank',
     accent: '#1E3A8A',
     shortText: 'Bank Asia',
@@ -218,6 +261,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Islami Bank',
     nameBn: 'ইসলামী ব্যাংক',
     domain: 'islamibankbd.com',
+    localSrc: '/assets/logos/islami-bank.svg',
     category: 'bank',
     accent: '#047857',
     shortText: 'IBBL',
@@ -228,6 +272,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'IFIC Bank',
     nameBn: 'আইএফআইসি ব্যাংক',
     domain: 'ificbank.com.bd',
+    localSrc: '/assets/logos/ific-bank.svg',
     category: 'bank',
     accent: '#DC2626',
     shortText: 'IFIC',
@@ -239,6 +284,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Visa',
     nameBn: 'ভিসা',
     domain: 'visa.com',
+    localSrc: '/assets/logos/visa.svg',
     category: 'card',
     accent: '#1A1F71',
     shortText: 'VISA',
@@ -248,6 +294,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Mastercard',
     nameBn: 'মাস্টারকার্ড',
     domain: 'mastercard.com',
+    localSrc: '/assets/logos/mastercard.svg',
     category: 'card',
     accent: '#EB001B',
     shortText: 'Mastercard',
@@ -257,8 +304,9 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'American Express',
     nameBn: 'অ্যামেরিকান এক্সপ্রেস',
     domain: 'americanexpress.com',
+    localSrc: '/assets/logos/amex.svg',
     category: 'card',
-    accent: '#006FCF',
+    accent: '#016FD0',
     shortText: 'AMEX',
   },
   stripe: {
@@ -266,6 +314,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Stripe',
     nameBn: 'স্ট্রাইপ',
     domain: 'stripe.com',
+    localSrc: '/assets/logos/stripe.svg',
     category: 'gateway',
     accent: '#635BFF',
     shortText: 'stripe',
@@ -275,6 +324,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Wise',
     nameBn: 'ওয়াইজ',
     domain: 'wise.com',
+    localSrc: '/assets/logos/wise.svg',
     category: 'gateway',
     accent: '#9FE870',
     shortText: 'Wise',
@@ -287,6 +337,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Steadfast Courier',
     nameBn: 'স্টেডফাস্ট কুরিয়ার',
     domain: 'steadfast.com.bd',
+    localSrc: '/assets/logos/steadfast.svg',
     category: 'courier',
     accent: '#00A884',
     shortText: 'Steadfast',
@@ -296,6 +347,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'Pathao Courier',
     nameBn: 'পাঠাও কুরিয়ার',
     domain: 'pathao.com',
+    localSrc: '/assets/logos/pathao.svg',
     category: 'courier',
     accent: '#E11D48',
     shortText: 'Pathao',
@@ -305,6 +357,7 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'REDX',
     nameBn: 'রেডএক্স',
     domain: 'redx.com.bd',
+    localSrc: '/assets/logos/redx.png',
     category: 'courier',
     accent: '#DC2626',
     shortText: 'REDX',
@@ -314,16 +367,19 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
     name: 'DHL Express',
     nameBn: 'ডিএইচএল এক্সপ্রেস',
     domain: 'dhl.com',
+    localSrc: '/assets/logos/dhl.svg',
     category: 'courier',
     accent: '#FFCC00',
     shortText: 'DHL',
     darkText: true,
+    tileBgClass: 'bg-[#FECC00]',
   },
   fedex: {
     id: 'fedex',
     name: 'FedEx',
     nameBn: 'ফেডেক্স',
     domain: 'fedex.com',
+    localSrc: '/assets/logos/fedex.svg',
     category: 'courier',
     accent: '#4D148C',
     shortText: 'FedEx',
@@ -331,28 +387,18 @@ export const BRAND_CATALOG: Record<BrandId, BrandMeta> = {
 };
 
 /**
- * Resolves the Logo.dev image URL using VITE_LOGO_DEV_TOKEN directly when configured,
- * or falls back to the same-origin `/api/logo/:domain` proxy (which reads LOGO_DEV_TOKEN server-side).
+ * Resolves a verified local logo path from `/assets/logos/` for any known brand domain.
  */
-export function resolveBrandLogoUrl(domain: string, size = 128): string {
+export function resolveBrandLogoUrl(domain: string, _size = 128): string {
   const cleanDomain = String(domain || '')
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, '')
     .replace(/\/.*$/, '')
+    .replace(/^www\./, '')
     .replace(/[^a-z0-9.-]/g, '');
   if (!cleanDomain) return '';
-
-  const envToken =
-    typeof import.meta !== 'undefined' && (import.meta as any).env
-      ? String(
-          (import.meta as any).env.VITE_LOGO_DEV_PUBLISHABLE_KEY ||
-          (import.meta as any).env.VITE_LOGO_DEV_TOKEN ||
-          'pk_SGCX8xLAT3u5sjZWxTawpA'
-        ).trim()
-      : 'pk_SGCX8xLAT3u5sjZWxTawpA';
-
-  return `https://img.logo.dev/${encodeURIComponent(cleanDomain)}?token=${encodeURIComponent(envToken)}&size=${size}&format=png&retina=true`;
+  return LOCAL_SRC_BY_DOMAIN[cleanDomain] || '';
 }
 
 /**
@@ -404,30 +450,26 @@ export interface BrandLogoProps {
 
 const SIZE_STYLES: Record<
   NonNullable<BrandLogoProps['size']>,
-  { imgPx: number; box: string; img: string; text: string }
+  { box: string; img: string; text: string }
 > = {
   xs: {
-    imgPx: 64,
-    box: 'h-5 min-w-[24px] px-1 rounded',
-    img: 'h-3.5 max-w-[44px]',
+    box: 'h-6 min-w-[36px] px-1.5 rounded-md',
+    img: 'max-h-[16px] max-w-[44px]',
     text: 'text-[11px]',
   },
   sm: {
-    imgPx: 96,
-    box: 'h-6 min-w-[28px] px-1.5 rounded-md',
-    img: 'h-4 max-w-[56px]',
+    box: 'h-7 min-w-[44px] px-1.5 rounded-md',
+    img: 'max-h-[18px] max-w-[54px]',
     text: 'text-xs',
   },
   md: {
-    imgPx: 128,
-    box: 'h-8 min-w-[38px] px-2 rounded-md',
-    img: 'h-5 max-w-[74px]',
+    box: 'h-8 min-w-[52px] px-2 rounded-md',
+    img: 'max-h-[22px] max-w-[66px]',
     text: 'text-xs',
   },
   lg: {
-    imgPx: 160,
-    box: 'h-10 min-w-[48px] px-2.5 rounded-lg',
-    img: 'h-7 max-w-[96px]',
+    box: 'h-10 min-w-[64px] px-2.5 rounded-lg',
+    img: 'max-h-[28px] max-w-[88px]',
     text: 'text-sm',
   },
 };
@@ -449,7 +491,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   const accessibleName = labelText || nameProp || meta?.name || resolvedDomain;
   const spec = SIZE_STYLES[size];
 
-  const primaryUrl = resolveBrandLogoUrl(resolvedDomain, spec.imgPx);
+  const primaryUrl = meta?.localSrc || resolveBrandLogoUrl(resolvedDomain);
   const resolvedFallback =
     fallbackSvgDataUri ||
     meta?.fallbackSvgDataUri ||
@@ -472,10 +514,11 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       ? 'bg-slate-50 border-slate-200 text-slate-800'
       : 'bg-[#10141c] border-slate-800 text-slate-200';
 
+  const bgToken = meta?.tileBgClass || 'bg-white';
   const logoBoxClass =
     surface === 'light'
-      ? 'bg-white border border-slate-200/80'
-      : 'bg-white border border-slate-800';
+      ? `${bgToken} border border-slate-200/90`
+      : `${bgToken} border border-slate-200/30`;
 
   if (!showLabel) {
     return (
@@ -491,7 +534,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           onError={() => {
             if (!useFallback) setUseFallback(true);
           }}
-          className={`${spec.img} w-auto object-contain block ${imgClassName}`}
+          className={`w-auto h-full ${spec.img} object-contain block select-none ${imgClassName}`}
         />
       </span>
     );
@@ -499,7 +542,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 shrink-0 ${chipSurfaceClass} ${className}`}
+      className={`inline-flex items-center gap-2 rounded-lg border px-2 py-1 shrink-0 ${chipSurfaceClass} ${className}`}
     >
       <span
         className={`inline-flex items-center justify-center shrink-0 ${spec.box} ${logoBoxClass} overflow-hidden`}
@@ -513,7 +556,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           onError={() => {
             if (!useFallback) setUseFallback(true);
           }}
-          className={`${spec.img} w-auto object-contain block ${imgClassName}`}
+          className={`w-auto h-full ${spec.img} object-contain block select-none ${imgClassName}`}
         />
       </span>
       <span className={`${spec.text} font-semibold leading-tight whitespace-nowrap truncate`}>
@@ -532,11 +575,11 @@ export interface GenericMethodBadgeProps {
   className?: string;
 }
 
-const GENERIC_DEFAULTS: Record<GenericMethodId, { label: string }> = {
-  cod: { label: 'Cash on Delivery (COD)' },
-  'bank-transfer': { label: 'Bank Transfer (NPSB / EFT)' },
-  'bangla-qr': { label: 'Bangla QR' },
-  card: { label: 'Debit / Credit Card' },
+const GENERIC_DEFAULTS: Record<GenericMethodId, { label: string; localSrc: string }> = {
+  cod: { label: 'Cash on Delivery (COD)', localSrc: '/assets/logos/cod.svg' },
+  'bank-transfer': { label: 'Bank Transfer (NPSB)', localSrc: '/assets/logos/npsb.svg' },
+  'bangla-qr': { label: 'Bangla QR', localSrc: '/assets/logos/bangla-qr.svg' },
+  card: { label: 'Debit / Credit Card', localSrc: '/assets/logos/card.svg' },
 };
 
 export const GenericMethodBadge: React.FC<GenericMethodBadgeProps> = ({
@@ -547,44 +590,47 @@ export const GenericMethodBadge: React.FC<GenericMethodBadgeProps> = ({
   compactTile = false,
   className = '',
 }) => {
-  const text = label || GENERIC_DEFAULTS[method].label;
-  const surfaceClass =
+  const info = GENERIC_DEFAULTS[method];
+  const accessibleLabel = label || info.label;
+
+  const tileBorder =
     surface === 'light'
-      ? 'bg-slate-50 border-slate-200 text-slate-800'
-      : 'bg-[#10141c] border-slate-800 text-slate-200';
+      ? 'border-slate-200/90'
+      : 'border-slate-200/30';
 
-  const iconClass =
-    size === 'xs'
-      ? 'w-3.5 h-3.5 shrink-0'
-      : 'w-4 h-4 shrink-0';
-
-  const iconColor =
-    method === 'cod'
-      ? surface === 'light'
-        ? 'text-emerald-700'
-        : 'text-emerald-400'
-      : method === 'bangla-qr'
-      ? surface === 'light'
-        ? 'text-sky-700'
-        : 'text-cyan-400'
-      : surface === 'light'
-      ? 'text-slate-700'
-      : 'text-slate-300';
+  if (compactTile) {
+    return (
+      <span
+        title={info.label}
+        className={`inline-flex items-center justify-center rounded-md border bg-white ${tileBorder} w-full h-9 px-1 py-1 overflow-hidden shrink-0 ${className}`}
+      >
+        <img
+          src={info.localSrc}
+          alt={accessibleLabel}
+          loading="lazy"
+          decoding="async"
+          className="w-full h-full object-contain block select-none"
+        />
+      </span>
+    );
+  }
 
   return (
     <span
-      title={GENERIC_DEFAULTS[method].label}
-      className={`inline-flex items-center justify-center gap-1 rounded-md border ${
-        compactTile ? 'w-full h-8 px-1.5 text-[10px] whitespace-nowrap' : `px-2 py-1 ${size === 'xs' ? 'text-[11px]' : 'text-xs'}`
-      } font-semibold leading-tight shrink-0 ${surfaceClass} ${className}`}
+      title={info.label}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-1.5 py-0.5 shrink-0 ${
+        surface === 'light'
+          ? 'bg-white border-slate-200 text-slate-800'
+          : 'bg-white border-slate-200/30 text-slate-900'
+      } ${className}`}
     >
-      {method === 'cod' && <Banknote className={`${iconClass} ${iconColor}`} aria-hidden="true" />}
-      {method === 'bank-transfer' && (
-        <Landmark className={`${iconClass} ${iconColor}`} aria-hidden="true" />
-      )}
-      {method === 'bangla-qr' && <QrCode className={`${iconClass} ${iconColor}`} aria-hidden="true" />}
-      {method === 'card' && <CreditCard className={`${iconClass} ${iconColor}`} aria-hidden="true" />}
-      <span className="truncate">{text}</span>
+      <img
+        src={info.localSrc}
+        alt={accessibleLabel}
+        loading="lazy"
+        decoding="async"
+        className={`${size === 'xs' ? 'h-4' : 'h-5'} w-auto object-contain block select-none`}
+      />
     </span>
   );
 };
@@ -618,8 +664,8 @@ export const BrandLogoStrip: React.FC<BrandLogoStripProps> = ({
         className={
           className ||
           (showLabels
-            ? 'grid grid-cols-2 sm:grid-cols-4 gap-1.5'
-            : 'grid grid-cols-4 min-[380px]:grid-cols-5 sm:flex sm:flex-wrap gap-1.5')
+            ? 'grid grid-cols-2 sm:grid-cols-4 gap-2'
+            : 'grid grid-cols-5 sm:flex sm:flex-wrap gap-1.5 sm:gap-2')
         }
       >
         {brands.map((brandId) => (
@@ -635,10 +681,16 @@ export const BrandLogoStrip: React.FC<BrandLogoStripProps> = ({
               showLabel={showLabels}
               className={
                 showLabels
-                  ? 'w-full h-9 px-2 justify-start'
-                  : 'w-full sm:w-[56px] h-8 px-1.5 rounded-md'
+                  ? 'w-full h-11 px-2 justify-start'
+                  : className
+                  ? 'w-full h-9 px-2 py-1 rounded-md'
+                  : 'w-full sm:w-[68px] h-9 px-1.5 py-1 rounded-md'
               }
-              imgClassName={showLabels ? 'h-4 max-w-[34px]' : 'h-4 max-w-[44px]'}
+              imgClassName={
+                showLabels
+                  ? 'max-h-[20px] max-w-[52px]'
+                  : 'w-full h-full max-h-[24px] max-w-full'
+              }
             />
           </span>
         ))}
@@ -657,7 +709,7 @@ export const BrandLogoStrip: React.FC<BrandLogoStripProps> = ({
                 surface={surface}
                 size="xs"
                 compactTile
-                className="sm:w-auto sm:min-w-[68px] sm:px-2"
+                className={className ? 'w-full' : 'sm:w-[68px]'}
               />
             </span>
           );

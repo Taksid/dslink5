@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 48" role="img" aria-label="Card Payment">
+  <g transform="translate(10,11)">
+    <rect x="0" y="0" width="38" height="26" rx="4" fill="#0F172A"/>
+    <rect x="0" y="6.5" width="38" height="5" fill="#38BDF8"/>
+    <rect x="5" y="16" width="10" height="5" rx="1" fill="#FACC15"/>
+    <rect x="20" y="17.5" width="13" height="2.5" rx="1" fill="#CBD5E1"/>
+  </g>
+  <text x="56" y="29" fill="#0F172A" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="0.4">CARD</text>
+  <text x="57" y="39" fill="#475569" font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif" font-size="7.2" font-weight="700" letter-spacing="0.5">DEBIT / CREDIT</text>
+</svg>

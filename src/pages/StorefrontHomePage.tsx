@@ -126,10 +126,10 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
             </a>
           </div>
 
-          {/* 3 Compact Product Cards Per Row on BOTH Mobile and Desktop */}
+          {/* Clean 2-column mobile / 3-column desktop grid */}
           <div
             data-testid="home-products-grid"
-            className="grid grid-cols-3 items-stretch gap-2 sm:gap-4 lg:gap-5"
+            className="grid grid-cols-2 sm:grid-cols-3 items-stretch gap-2.5 sm:gap-4 lg:gap-5"
           >
             {allActiveProducts.map((product, index) => {
               const isRental =
