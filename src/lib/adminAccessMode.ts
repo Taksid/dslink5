@@ -21,10 +21,11 @@ export type AdminSectionId =
   | 'print-labels'
   | 'withdrawals'
   | 'payout-history'
+  | 'rental-christmas'
   | 'global-operations';
 
 /**
- * Normalizes any /admin/* path or ?tab= value to one of the canonical AdminSectionId values.
+ * Normalizes any /hugli/* path or ?tab= value to one of the canonical AdminSectionId values.
  */
 export function resolveAdminSectionFromLocation(
   pathnameInput?: string,
@@ -42,7 +43,7 @@ export function resolveAdminSectionFromLocation(
   const params = new URLSearchParams(search);
   const tabParam = (params.get('tab') || '').trim().toLowerCase();
 
-  const key = tabParam || pathname.replace(/^\/admin\/?/, '');
+  const key = tabParam || pathname.replace(/^\/hugli\/?/, '');
 
   if (key === 'ai-operations' || key === 'ai-ops' || key === 'operations') {
     return 'ai-operations';
@@ -99,6 +100,18 @@ export function resolveAdminSectionFromLocation(
   if (key === 'pending-reseller-orders') return 'pending-reseller-orders';
   if (key === 'reseller-management') return 'reseller-management';
   if (
+    key === 'rental-christmas' ||
+    key === 'rental-orders' ||
+    key === 'christmas-offers' ||
+    key === 'christmas-2026' ||
+    key === 'free-kits' ||
+    key === 'commitments' ||
+    key === 'cancellations' ||
+    key === 'refunds'
+  ) {
+    return 'rental-christmas';
+  }
+  if (
     key === 'global-operations' ||
     key === 'pricing' ||
     key === 'warranty' ||
@@ -109,58 +122,63 @@ export function resolveAdminSectionFromLocation(
   return 'knowledge-base';
 }
 
+export const ADMIN_BASE_PATH = '/hugli';
+
 export const ALL_ADMIN_GLOBAL_ROUTES: ReadonlySet<string> = new Set([
-  '/admin',
-  '/admin/login',
-  '/admin/reset-password',
-  '/admin/global',
-  '/admin/ai-ops',
-  '/admin/ai-operations',
-  '/admin/knowledge',
-  '/admin/knowledge-base',
-  '/admin/kb',
-  '/admin/faq',
-  '/admin/tickets',
-  '/admin/support-tickets',
-  '/admin/users',
-  '/admin/agents',
-  '/admin/staff',
-  '/admin/staff-agents',
-  '/admin/retailers',
-  '/admin/retailer-applications',
-  '/admin/retailer-accounts',
-  '/admin/retailer-orders',
-  '/admin/activation-queue',
-  '/admin/commission-ledger',
-  '/admin/payout-requests',
-  '/admin/billing',
-  '/admin/subscriber-billing',
-  '/admin/subscribers',
-  '/admin/packages',
-  '/admin/packages-catalogs',
-  '/admin/top-up',
-  '/admin/top-up-fulfillment',
-  '/admin/dslink-pay',
-  '/admin/pay',
-  '/admin/thermal-printer',
-  '/admin/printer',
-  '/admin/stickers',
-  '/admin/pricing',
-  '/admin/warranty',
-  '/admin/global-operations',
+  '/hugli',
+  '/hugli/login',
+  '/hugli/reset-password',
+  '/hugli/global',
+  '/hugli/ai-ops',
+  '/hugli/ai-operations',
+  '/hugli/knowledge',
+  '/hugli/knowledge-base',
+  '/hugli/kb',
+  '/hugli/faq',
+  '/hugli/tickets',
+  '/hugli/support-tickets',
+  '/hugli/users',
+  '/hugli/agents',
+  '/hugli/staff',
+  '/hugli/staff-agents',
+  '/hugli/retailers',
+  '/hugli/retailer-applications',
+  '/hugli/retailer-accounts',
+  '/hugli/retailer-orders',
+  '/hugli/activation-queue',
+  '/hugli/commission-ledger',
+  '/hugli/payout-requests',
+  '/hugli/billing',
+  '/hugli/subscriber-billing',
+  '/hugli/subscribers',
+  '/hugli/packages',
+  '/hugli/packages-catalogs',
+  '/hugli/top-up',
+  '/hugli/top-up-fulfillment',
+  '/hugli/dslink-pay',
+  '/hugli/pay',
+  '/hugli/thermal-printer',
+  '/hugli/printer',
+  '/hugli/stickers',
+  '/hugli/pricing',
+  '/hugli/warranty',
+  '/hugli/rental-christmas',
+  '/hugli/rental-orders',
+  '/hugli/christmas-offers',
+  '/hugli/global-operations',
 ]);
 
 export function isAdminGlobalPathname(normalizedPath: string): boolean {
-  const clean = normalizedPath.replace(/\/+$/, '') || '/';
+  const clean = normalizedPath.replace(/\/+$/, '').toLowerCase() || '/';
   return ALL_ADMIN_GLOBAL_ROUTES.has(clean);
 }
 
 export function sanitizeAdminNextPath(candidate?: string | null): string {
   const raw = String(candidate || '').trim();
-  if (!raw || !raw.startsWith('/admin')) return '/admin';
-  if (raw.startsWith('/admin/login') || raw.startsWith('/admin/reset-password')) {
-    return '/admin';
+  if (!raw || !raw.startsWith('/hugli')) return '/hugli';
+  if (raw.startsWith('/hugli/login') || raw.startsWith('/hugli/reset-password')) {
+    return '/hugli';
   }
-  if (raw.startsWith('//') || raw.includes('\\')) return '/admin';
+  if (raw.startsWith('//') || raw.includes('\\')) return '/hugli';
   return raw;
 }

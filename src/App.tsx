@@ -44,6 +44,9 @@ const PriceSyndicateAlertPage = lazy(() =>
 const RentalPlanPage = lazy(() =>
   import('./pages/RentalPlan').then((m) => ({ default: m.RentalPlanPage }))
 );
+const ChristmasOfferPage = lazy(() =>
+  import('./pages/ChristmasOfferPage').then((m) => ({ default: m.ChristmasOfferPage }))
+);
 const RentalPolicyPage = lazy(() =>
   import('./pages/RentalPolicy').then((m) => ({ default: m.RentalPolicyPage }))
 );
@@ -605,6 +608,8 @@ export default function App() {
 
   const isRentalPolicyRoute = checkIsRentalPolicyRoute();
   const isRentalRoute = checkIsRentalRoute();
+  const isChristmasOfferRoute =
+    normalizedPath === '/christmas-offer' || normalizedPath === '/christmas-2026';
   const isRedPolicyRoute = checkIsRedPolicyRoute();
   const isPriceSyndicateRoute = checkIsPriceSyndicateRoute();
   const isPromoRoute = checkIsPromoRoute();
@@ -781,7 +786,7 @@ export default function App() {
     !isPayRootRoute &&
     !Boolean(subscriberInvoiceId) &&
     !isAdminGlobalRoute &&
-    !normalizedPath.startsWith('/admin/') &&
+    !normalizedPath.startsWith('/hugli/') &&
     !isRetailerPortalRoute &&
     !isUnifiedSupportRoute &&
     !isTopUpStarlinkRoute;
@@ -814,7 +819,7 @@ export default function App() {
         {!payToken && !isPayRootRoute && !isAdminGlobalRoute && !isUnifiedSupportRoute && !isAnyWifiBillRoute && (
           <OrderConfirmedPopup onNavigate={navigateTo} />
         )}
-        {!payToken && !isPayRootRoute && !subscriberInvoiceId && !isUnifiedSupportRoute && !isAnyWifiBillRoute && (
+        {!payToken && !isPayRootRoute && !subscriberInvoiceId && !isAdminGlobalRoute && !isUnifiedSupportRoute && !isAnyWifiBillRoute && (
           <DSLinkAIChatWidget
             mode="widget"
             onNavigate={navigateTo}
@@ -934,6 +939,8 @@ export default function App() {
             onNavigate={navigateTo}
             onBackToMainSite={() => navigateTo('/')}
           />
+        ) : isChristmasOfferRoute ? (
+          <ChristmasOfferPage onNavigate={navigateTo} />
         ) : isPriceSyndicateRoute ? (
           <PriceSyndicateAlertPage
             onBackToMainSite={() => navigateTo('/')}

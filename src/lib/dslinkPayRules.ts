@@ -59,10 +59,10 @@ export const RENTAL_SUBSCRIPTION_PLANS: readonly RentalSubscriptionPlanConfig[] 
 ];
 
 export const RENTAL_SHIPPING_EXCLUSION_NOTICE_BN =
-  'শিপিং চার্জ অগ্রিম পরিশোধ করুন। সাবস্ক্রিপশন চার্জ কিট হাতে পাওয়ার পর বা অ্যাক্টিভেশনের সময় পরিশোধ করুন।';
+  'রেন্টাল কিটের জন্য মোট ৳৭,০০০ অগ্রিম পেমেন্ট আবশ্যক (৳৪,২০০ অ্যাক্টিভেশন চার্জ + ৳২,৮০০ শিপিং ফি)। শুধুমাত্র অগ্রিম পেমেন্ট — কোনো Cash on Delivery (COD) নেই। পেমেন্ট সফল হওয়ার পর অর্ডার কনফার্ম হবে।';
 
 export const DEFAULT_BDT_TO_USD_RATE = 122; // 122 BDT = 1 USD
-export const DEFAULT_RENTAL_SHIPPING_FEE_BDT = 500;
+export const DEFAULT_RENTAL_SHIPPING_FEE_BDT = 2800;
 
 export function classifyCatalogProduct(product: Pick<CentralProductPrice, 'id' | 'category' | 'variantType' | 'globalDeliveryAvailable'>): ProductClass {
   const idLower = String(product.id || '').toLowerCase();
@@ -284,16 +284,11 @@ export function evaluateCheckoutEligibility(params: {
     const rentalLinesTotalBdt = evaluatedLines
       .filter((l) => l.productClass === 'rental')
       .reduce((sum, l) => sum + l.lineTotalBdt, 0);
-    const nonRentalLinesTotalBdt = subtotalBdt - rentalLinesTotalBdt;
 
-    const activationCollectionRule = params.rules.rentalActivationCollectionRule || 'upfront';
-    if (activationCollectionRule === 'on_activation') {
-      payableNowAmount = shippingFeeBdt + nonRentalLinesTotalBdt;
-      remainingDueLaterAmount = rentalLinesTotalBdt;
-    } else {
-      payableNowAmount = orderTotalBdt;
-      remainingDueLaterAmount = 0;
-    }
+    // Rental kits are strictly advance-payment only (no COD, no deferred activation fee)
+    const activationCollectionRule: RentalActivationCollectionRule = 'upfront';
+    payableNowAmount = orderTotalBdt;
+    remainingDueLaterAmount = 0;
 
     rentalBreakdown = {
       rentalShippingFeeBdt: shippingFeeBdt,

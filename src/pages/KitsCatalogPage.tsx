@@ -73,7 +73,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
       return;
     }
 
-    // Standard 4X Rental opens the dedicated /rental flow with ৳3,000 activation fee and required plan choice
+    // Standard 4X Rental opens the dedicated /rental flow (৳4,200 activation + ৳2,800 shipping = ৳7,000 advance)
     if (product.category === 'rental' || product.id === 'starlink-rental-kit') {
       const rentalTarget = '/rental';
       if (onNavigate) {
@@ -202,7 +202,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
                   onClick={(e) => handleLinkClick(e, '/rental')}
                   className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-slate-600 bg-[#0b0f17] hover:bg-slate-800 hover:border-cyan-400 text-xs sm:text-sm font-semibold text-white transition-colors"
                 >
-                  <span>Explore Rental (৳3,000)</span>
+                  <span>Explore Rental (৳7,000 Advance)</span>
                 </a>
               </div>
             }
@@ -247,7 +247,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
               </div>
               <p className="text-slate-200 leading-relaxed">
                 <strong className="text-white">Starlink Standard 4X Rental</strong> at{' '}
-                <strong className="text-white">৳3,000</strong>. Available in Bangladesh with
+                <strong className="text-white">৳7,000 total advance</strong> (৳4,200 activation + ৳2,800 shipping, no COD). Available in Bangladesh with
                 Residential Lite or Residential monthly plan.
               </p>
             </div>

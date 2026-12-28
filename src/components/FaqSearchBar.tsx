@@ -18,7 +18,7 @@ export const DEFAULT_FAQ_SUGGESTIONS: NonNullable<FaqSearchBarProps['suggestions
   { labelBn: 'Bangla QR', labelMy: 'Bangla QR', labelEn: 'Bangla QR', keyword: 'Bangla QR' },
   { labelBn: 'নিবন্ধিত ঠিকানা', labelMy: 'မှတ်ပုံတင်လိပ်စာ', labelEn: 'Address', keyword: 'address' },
   { labelBn: 'রোমিং', labelMy: 'Roaming', labelEn: 'Roaming', keyword: 'Roaming' },
-  { labelBn: 'রেন্টাল ৳৩,০০০', labelMy: 'Rental ৳3,000', labelEn: 'Rental ৳3,000', keyword: '3,000' },
+  { labelBn: 'রেন্টাল ৳৭,০০০', labelMy: 'Rental ৳7,000', labelEn: 'Rental ৳7,000', keyword: '7,000' },
   { labelBn: 'COD', labelMy: 'COD', labelEn: 'COD', keyword: 'COD' },
 ];
 

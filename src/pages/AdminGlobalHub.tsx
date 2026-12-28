@@ -22,6 +22,7 @@ import {
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { AdminDSLinkPayPanel } from '../components/AdminDSLinkPayPanel';
+import { AdminRentalChristmasPanel } from '../components/AdminRentalChristmasPanel';
 import AdminSubscriberBillingPanel from '../components/AdminSubscriberBillingPanel';
 import { AdminTopUpFulfillmentPanel } from '../components/AdminTopUpFulfillmentPanel';
 import { AdminRetailerHubPanel } from '../components/AdminRetailerHubPanel';
@@ -136,7 +137,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       robotsMeta.name = 'robots';
       document.head.appendChild(robotsMeta);
     }
-    robotsMeta.content = 'noindex, nofollow';
+    robotsMeta.content = 'noindex, nofollow, noarchive';
   }, []);
 
   const redirectToAdminLogin = (reason?: string) => {
@@ -159,9 +160,9 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     setAuthStatus('unauthenticated');
     if (typeof window !== 'undefined') {
       const p = window.location.pathname;
-      if (p !== '/admin/login' && p !== '/admin/reset-password') {
+      if (p !== '/hugli/login' && p !== '/hugli/reset-password') {
         const currentTarget = `${window.location.pathname}${window.location.search}`;
-        const nextUrl = `/admin/login?next=${encodeURIComponent(sanitizeAdminNextPath(currentTarget))}`;
+        const nextUrl = `/hugli/login?next=${encodeURIComponent(sanitizeAdminNextPath(currentTarget))}`;
         window.history.replaceState({}, '', nextUrl);
       }
     }
@@ -184,7 +185,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         // Check recovery link URL — never auto-bypass into dashboard
         if (typeof window !== 'undefined') {
           const isRecovery =
-            window.location.pathname === '/admin/reset-password' ||
+            window.location.pathname === '/hugli/reset-password' ||
             window.location.hash.includes('type=recovery');
           if (isRecovery) {
             if (active) setAuthStatus('unauthenticated');
@@ -286,8 +287,8 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       const params = new URLSearchParams(window.location.search);
       const nextTarget = sanitizeAdminNextPath(params.get('next'));
       if (
-        window.location.pathname === '/admin/login' ||
-        window.location.pathname === '/admin/reset-password'
+        window.location.pathname === '/hugli/login' ||
+        window.location.pathname === '/hugli/reset-password'
       ) {
         window.history.replaceState({}, '', nextTarget);
         setActiveSection(resolveAdminSectionFromLocation(nextTarget.split('?')[0], nextTarget.split('?')[1] || ''));
@@ -730,6 +731,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
               { id: 'top-up-fulfillment', label: 'Starlink Top-Up & Chat' },
               { id: 'dslink-pay', label: 'DSLink Pay ও অর্ডার' },
               { id: 'thermal-printer', label: '50mm Sticker & Thermal Printer' },
+              { id: 'rental-christmas', label: 'Rental & Christmas 2026' },
               { id: 'global-operations', label: 'Storefront Pricing & Warranty' },
             ] as const
           ).map((nav) => (
@@ -1509,6 +1511,11 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                 ))}
             </div>
           </div>
+        )}
+
+        {/* ================= SECTION: RENTAL & CHRISTMAS 2026 ================= */}
+        {activeSection === 'rental-christmas' && (
+          <AdminRentalChristmasPanel adminEmail={adminEmail} />
         )}
 
         {/* ================= SECTION 7: GLOBAL OPERATIONS ================= */}

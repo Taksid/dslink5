@@ -4,6 +4,7 @@ import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { ProductImageFrame } from '../components/ProductImageFrame';
 import { StorefrontHeroOverlaySlider } from '../components/ResponsiveMarketingImage';
+import { ChristmasOfferBanner } from '../components/ChristmasOfferBanner';
 import { BrandLogoStrip } from '../components/BrandLogo';
 import {
   CORE_FEATURED_VARIANT_IDS,
@@ -133,6 +134,9 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
         >
           <StorefrontHeroOverlaySlider onNavigate={onNavigate} />
         </section>
+
+        {/* Christmas Special Offer 2026 — FREE Starlink Standard 4X Kit */}
+        <ChristmasOfferBanner onNavigate={onNavigate} />
 
         {/* Starlink Kits Section completely after the Hero section */}
         <section

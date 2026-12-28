@@ -320,7 +320,7 @@ export function useCentralPricing() {
     refreshPricing,
     getPrice,
     getProduct,
-    rentalKitPrice: pricing.products['starlink-rental-kit']?.price ?? 3000,
+    rentalKitPrice: pricing.products['starlink-rental-kit']?.price ?? 4200,
     standard4xPrice: pricing.products['starlink-standard-4x']?.price ?? 41500,
     miniKitPrice: pricing.products['starlink-mini-kit']?.price ?? 21500,
     standard4xBdResidentialPrice:

@@ -91,9 +91,9 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !password) {
-      setErrorMsg('Please enter both your authorized admin email and password.');
+    const cleanIdentifier = email.trim().toLowerCase();
+    if (!cleanIdentifier || !password) {
+      setErrorMsg('Please enter both your admin username or email and password.');
       return;
     }
     setSubmitting(true);
@@ -103,31 +103,44 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
     try {
       let token = '';
       let expiresAt = 0;
+      const looksLikeEmail = cleanIdentifier.includes('@');
 
-      if (supabaseBrowser && isSupabaseBrowserConfigured && supabaseConfigured) {
-        const { data, error } = await supabaseBrowser.auth.signInWithPassword({
-          email: cleanEmail,
-          password,
-        });
-        if (error || !data?.session?.access_token) {
-          setErrorMsg(error?.message || 'Invalid admin email or password.');
-          return;
-        }
-        token = data.session.access_token;
-        expiresAt = data.session.expires_at ? data.session.expires_at * 1000 : 0;
-      } else {
+      if (!looksLikeEmail || !(supabaseBrowser && isSupabaseBrowserConfigured && supabaseConfigured)) {
         const res = await fetch('/api/admin/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: cleanEmail, password }),
+          body: JSON.stringify({ username: cleanIdentifier, email: cleanIdentifier, password }),
         });
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.success || !data?.accessToken) {
-          setErrorMsg(data?.error || 'Invalid admin email or password.');
+          setErrorMsg(data?.error || 'Invalid admin username or password.');
           return;
         }
         token = data.accessToken;
         expiresAt = Number(data.expiresAt || 0);
+      } else {
+        const { data, error } = await supabaseBrowser.auth.signInWithPassword({
+          email: cleanIdentifier,
+          password,
+        });
+        if (error || !data?.session?.access_token) {
+          // Fallback to server-side admin credential verification for authorized emails
+          const res = await fetch('/api/admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: cleanIdentifier, email: cleanIdentifier, password }),
+          });
+          const fallbackData = await res.json().catch(() => null);
+          if (!res.ok || !fallbackData?.success || !fallbackData?.accessToken) {
+            setErrorMsg(fallbackData?.error || error?.message || 'Invalid admin email or password.');
+            return;
+          }
+          token = fallbackData.accessToken;
+          expiresAt = Number(fallbackData.expiresAt || 0);
+        } else {
+          token = data.session.access_token;
+          expiresAt = data.session.expires_at ? data.session.expires_at * 1000 : 0;
+        }
       }
 
       const meRes = await fetch('/api/admin/me', {
@@ -144,7 +157,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
       setPassword('');
       onAuthenticated({
         token,
-        email: String(meData.email || cleanEmail),
+        email: String(meData.email || cleanIdentifier),
         role: String(meData.role || 'admin'),
         expiresAt: Number(meData.expiresAt || expiresAt || 0),
         authMethod: String(meData.authMethod || 'admin_session'),
@@ -215,7 +228,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
     setSuccessMsg(null);
 
     try {
-      const redirectTo = getCanonicalAuthRedirectUrl('/admin/reset-password');
+      const redirectTo = getCanonicalAuthRedirectUrl('/hugli/reset-password');
       if (supabaseBrowser && isSupabaseBrowserConfigured && supabaseConfigured) {
         const { error } = await supabaseBrowser.auth.resetPasswordForEmail(cleanEmail, {
           redirectTo,
@@ -276,7 +289,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
           setConfirmPassword('');
           setSuccessMsg('Password updated successfully. You can now sign in.');
           if (typeof window !== 'undefined') {
-            window.history.replaceState({}, '', '/admin/login');
+            window.history.replaceState({}, '', '/hugli/login');
           }
           setMode('login');
           return;
@@ -298,7 +311,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
       setRecoveryToken('');
       setSuccessMsg(data.message || 'Password updated successfully. You can now sign in.');
       if (typeof window !== 'undefined') {
-        window.history.replaceState({}, '', '/admin/login');
+        window.history.replaceState({}, '', '/hugli/login');
       }
       setMode('login');
     } catch (err: any) {
@@ -366,18 +379,18 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="admin-login-email" className="block text-xs font-semibold text-neutral-300">
-                Authorized Admin Email
+                Admin Username or Email
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   id="admin-login-email"
-                  type="email"
+                  type="text"
                   required
-                  autoComplete="email"
+                  autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@devsparksoft.com.bd"
+                  placeholder="Enter admin username or email"
                   className="w-full bg-black border border-white/20 focus:border-emerald-400 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white outline-none transition-colors"
                 />
               </div>

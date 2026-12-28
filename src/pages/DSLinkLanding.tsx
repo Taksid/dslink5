@@ -164,8 +164,8 @@ const FAQS = [
   {
     qEn: 'How can I order a genuine Starlink Standard Kit 4X or Mini Kit from DSLink?',
     qBn: 'ডিএসলিংক (DSLink) থেকে Starlink Standard Kit 4X বা Mini Kit কীভাবে অর্ডার করব?',
-    aEn: 'You can order directly on dslink.cyou via our Quick Order Modal, our /promos checkout page, or instantly via WhatsApp at +880 1326-370218. Starlink Standard Kit 4X (Purchase) is ৳41,500, Starlink Mini Kit (Purchase) is ৳21,500, and Starlink Rental Kit is ৳3,000 (One-Time Charge). Monthly Starlink subscription fees are separate.',
-    aBn: 'আপনি সরাসরি dslink.cyou ওয়েবসাইট থেকে অথবা আমাদের অফিশিয়াল হোয়াটসঅ্যাপ নম্বর +880 1326-370218-এ মেসেজ দিয়ে অর্ডার করতে পারেন। Starlink Standard Kit 4X মূল্য ৳৪১,৫০০, Starlink Mini Kit মূল্য ৳২১,৫০০ এবং Starlink Rental Kit এককালীন চার্জ ৳৩,০০০ টাকা। মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য।',
+    aEn: 'You can order directly on dslink.cyou via our Quick Order Modal, our /promos checkout page, or instantly via WhatsApp at +880 1326-370218. Starlink Standard Kit 4X (Purchase) is ৳41,500, Starlink Mini Kit (Purchase) is ৳21,500, and Starlink Rental Kit requires ৳7,000 total advance (৳4,200 activation + ৳2,800 shipping, advance only, no COD). Monthly Starlink subscription fees are separate.',
+    aBn: 'আপনি সরাসরি dslink.cyou ওয়েবসাইট থেকে অথবা আমাদের অফিশিয়াল হোয়াটসঅ্যাপ নম্বর +880 1326-370218-এ মেসেজ দিয়ে অর্ডার করতে পারেন। Starlink Standard Kit 4X মূল্য ৳৪১,৫০০, Starlink Mini Kit মূল্য ৳২১,৫০০ এবং Starlink Rental Kit মোট অগ্রিম ৳৭,০০০ টাকা (৳৪,২০০ অ্যাক্টিভেশন + ৳২,৮০০ শিপিং, কোনো COD নেই)। মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য।',
   },
   {
     qEn: 'Does DSLink offer Global Delivery and Cash on Delivery (COD)?',
@@ -174,10 +174,10 @@ const FAQS = [
     aBn: 'বাংলাদেশসহ বিশ্বব্যাপী Starlink Kit ডেলিভারি সুবিধা রয়েছে। তবে বিশ্বব্যাপী ডেলিভারি সুবিধা থাকলেও সব দেশে Starlink অ্যাক্টিভেশন বা রোমিং ব্যবহারের নিশ্চয়তা নেই (স্থানীয় অনুমোদন ও Starlink-এর নীতিমালা প্রযোজ্য)। প্রযোজ্য এলাকায় (বাংলাদেশে স্থায়ী কিট ক্রয়ে) পণ্য হাতে পেয়ে চেক ও অ্যাক্টিভেশন যাচাই করে Cash on Delivery (COD) পেমেন্ট করার সুবিধা রয়েছে।',
   },
   {
-    qEn: 'What are the terms for the Starlink Rental Kit (৳3,000 One-Time Charge)?',
-    qBn: 'Starlink Rental Kit (৳৩,০০০ এককালীন চার্জ)-এর নিয়ম কী?',
-    aEn: 'The Starlink Rental Kit is ৳3,000 (One-Time Charge) paid via Bangla QR (COD is not available for Rental Kits). Hardware ownership is not transferred to the customer, and monthly Starlink subscription fees are separate. Strict limits: max 5 TB/month, only at first registered location (Restricted if used outside), Residential & Lite plans only (no Roaming), and 1-time address change.',
-    aBn: 'Starlink Rental Kit-এর এককালীন চার্জ মাত্র ৳৩,০০০ টাকা (Bangla QR-এ প্রদেয়; COD প্রযোজ্য নয়)। কিটের মালিকানা ক্রেতার কাছে হস্তান্তর হয় না এবং মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য। শর্ত: মাসে ৫ টিবি-এর বেশি ব্যবহার করা যাবে না, প্রথম নিবন্ধিত লোকেশনের বাইরে ব্যবহার করলে Restricted হবে, রোমিংসহ অন্য কোনো প্যাকেজ ব্যবহার করা যাবে না এবং অ্যাড্রেস ১ বার পরিবর্তন করা যাবে।',
+    qEn: 'What are the terms for the Starlink Rental Kit (৳7,000 Total Advance)?',
+    qBn: 'Starlink Rental Kit (৳৭,০০০ মোট অগ্রিম)-এর নিয়ম কী?',
+    aEn: 'Starlink Rental Kit requires ৳7,000 total advance payment (৳4,200 activation charge + ৳2,800 shipping fee). Advance payment only — COD is not available for Rental Kits. Hardware ownership is not transferred to the customer, and monthly Starlink subscription fees are separate. Strict limits: max 5 TB/month, only at first registered location (Restricted if used outside), Residential & Lite plans only (no Roaming), and 1-time address change.',
+    aBn: 'Starlink Rental Kit-এর মোট অগ্রিম পেমেন্ট ৳৭,০০০ টাকা (৳৪,২০০ অ্যাক্টিভেশন চার্জ + ৳২,৮০০ শিপিং ফি)। শুধুমাত্র অগ্রিম পেমেন্ট — COD প্রযোজ্য নয়। কিটের মালিকানা ক্রেতার কাছে হস্তান্তর হয় না এবং মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য। শর্ত: মাসে ৫ টিবি-এর বেশি ব্যবহার করা যাবে না, প্রথম নিবন্ধিত লোকেশনের বাইরে ব্যবহার করলে Restricted হবে, রোমিংসহ অন্য কোনো প্যাকেজ ব্যবহার করা যাবে না এবং অ্যাড্রেস ১ বার পরিবর্তন করা যাবে।',
   },
 ];
 

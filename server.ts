@@ -39,6 +39,22 @@ import { upstashRedis } from "./src/lib/upstashRedisServer";
 import fs from "fs";
 import os from "os";
 import crypto from "crypto";
+import {
+  RENTAL_PRICING_2026,
+  CHRISTMAS_OFFER_2026,
+  calculateChristmasOfferBreakdown,
+  isChristmasEligiblePlan,
+  getChristmasPlanById,
+  normalizeBdPhoneKey,
+  normalizeEmailKey,
+  type KitInventoryItem,
+  type KitPoolType,
+  type KitSerialStatus,
+  type ChristmasClaimRecord,
+  type RentalCommitmentRecord,
+  type CancellationRequestRecord,
+  type RefundRecord,
+} from "./src/lib/christmasOffer2026";
 
 const loadFirebaseConfigSafe = (): Record<string, any> => {
   const candidates = [
@@ -683,6 +699,9 @@ const timingSafeStringEqual = (a: string, b: string): boolean => {
   }
 };
 
+const getConfiguredEnvAdminUsername = (): string =>
+  String(process.env.ADMIN_PANEL_USERNAME || "").trim().toLowerCase();
+
 const getConfiguredEnvAdminPassword = (): string =>
   String(
     process.env.ADMIN_PANEL_PASSWORD ||
@@ -1220,6 +1239,21 @@ let knowledgeBaseDraft: DSLinkKnowledgeBaseRecord = {
 };
 const inMemorySupportTickets: any[] = [];
 let supportTicketSequenceCounter = 13779;
+const inMemoryChristmasClaims: ChristmasClaimRecord[] = [];
+const inMemoryKitInventory: KitInventoryItem[] = [];
+const inMemoryRentalCommitments: RentalCommitmentRecord[] = [];
+const inMemoryCancellationRequests: CancellationRequestRecord[] = [];
+const inMemoryRefundRecords: RefundRecord[] = [];
+const inMemoryCampaignAuditLogs: Array<{
+  id: string;
+  action: string;
+  actor: string;
+  targetId: string;
+  details: Record<string, any>;
+  ip: string;
+  createdAt: string;
+}> = [];
+let christmasClaimSequenceCounter = 2001;
 let hasHydratedPricingFromDb = false;
 
 const loadLocalStore = () => {
@@ -1300,6 +1334,12 @@ const loadLocalStore = () => {
                 Math.round(prod.price) === 18500 ||
                 Math.round(prod.price) === 26000)
                 ? 25000
+                : id === "starlink-rental-kit" &&
+                  (Math.round(prod.price) === 0 ||
+                    Math.round(prod.price) === 2700 ||
+                    Math.round(prod.price) === 2800 ||
+                    Math.round(prod.price) === 3000)
+                ? RENTAL_PRICING_2026.activationFeeBdt
                 : Math.round(prod.price);
             serverPricingCatalog.products[id] = {
               ...canonical,
@@ -1406,6 +1446,30 @@ const loadLocalStore = () => {
       parsed.confirmations.forEach((c: CheckoutConfirmationRecord) => {
         if (c && c.ref) inMemoryConfirmations.set(c.ref, c);
       });
+    }
+    if (Array.isArray(parsed?.christmasClaims)) {
+      inMemoryChristmasClaims.push(...parsed.christmasClaims);
+    }
+    if (Array.isArray(parsed?.kitInventory)) {
+      inMemoryKitInventory.push(...parsed.kitInventory);
+    }
+    if (Array.isArray(parsed?.rentalCommitments)) {
+      inMemoryRentalCommitments.push(...parsed.rentalCommitments);
+    }
+    if (Array.isArray(parsed?.cancellationRequests)) {
+      inMemoryCancellationRequests.push(...parsed.cancellationRequests);
+    }
+    if (Array.isArray(parsed?.refundRecords)) {
+      inMemoryRefundRecords.push(...parsed.refundRecords);
+    }
+    if (Array.isArray(parsed?.campaignAuditLogs)) {
+      inMemoryCampaignAuditLogs.push(...parsed.campaignAuditLogs.slice(0, 500));
+    }
+    if (
+      typeof parsed?.christmasClaimSequenceCounter === "number" &&
+      parsed.christmasClaimSequenceCounter > christmasClaimSequenceCounter
+    ) {
+      christmasClaimSequenceCounter = parsed.christmasClaimSequenceCounter;
     }
     if (parsed?.retailerSystem && typeof parsed.retailerSystem === "object") {
       const rs = parsed.retailerSystem;
@@ -1564,6 +1628,13 @@ const persistLocalStore = (): boolean => {
       knowledgeBaseDraft,
       supportTickets: inMemorySupportTickets.slice(0, 1000),
       supportTicketSequenceCounter,
+      christmasClaims: inMemoryChristmasClaims.slice(0, 1000),
+      kitInventory: inMemoryKitInventory.slice(0, 2000),
+      rentalCommitments: inMemoryRentalCommitments.slice(0, 1000),
+      cancellationRequests: inMemoryCancellationRequests.slice(0, 1000),
+      refundRecords: inMemoryRefundRecords.slice(0, 1000),
+      campaignAuditLogs: inMemoryCampaignAuditLogs.slice(0, 500),
+      christmasClaimSequenceCounter,
       dslinkIntelligenceSnapshot: dslinkIntelligence.exportSnapshot(),
       humanSupportTeamSnapshot: humanSupportTeam.exportSnapshot(),
       ...(manualPayAdminPasswordRecord ? { manualPayAdminPasswordRecord } : {}),
@@ -1609,7 +1680,7 @@ const hydratePricingFromFirestore = async () => {
 
       // Guard against legacy outdated prices for the core kits if untouched in old DB records
       const legacyOutdatedCorePrices: Record<string, number[]> = {
-        "starlink-rental-kit": [0, 2700, 2800],
+        "starlink-rental-kit": [0, 2700, 2800, 3000],
         "starlink-standard-4x": [39999, 40500, 47000, 49500],
         "starlink-standard-4x-bd-residential": [11500, 12500, 18500, 26000],
         "starlink-mini-kit": [22500, 26500],
@@ -2158,6 +2229,7 @@ async function startServer() {
   ]);
   app.use("/api/admin", (req, res, next) => {
     res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
     const subPath = (req.path || "/").replace(/\/+$/, "") || "/";
     if (PUBLIC_ADMIN_AUTH_PATHS.has(subPath)) {
       return next();
@@ -2255,7 +2327,18 @@ async function startServer() {
 
   // Set X-Robots-Tag header for public vs private/checkout/admin/retailer-portal routes
   app.use((req, res, next) => {
-    if (req.path.startsWith("/api")) {
+    const lowerPath = req.path.toLowerCase();
+    if (
+      lowerPath === "/hugli" ||
+      lowerPath.startsWith("/hugli/") ||
+      lowerPath === "/admin" ||
+      lowerPath.startsWith("/admin/") ||
+      lowerPath.startsWith("/api/admin")
+    ) {
+      res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
+      return next();
+    }
+    if (lowerPath.startsWith("/api")) {
       return next();
     }
     const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").toLowerCase();
@@ -3606,8 +3689,8 @@ async function startServer() {
       success: true,
       supabaseConfigured,
       needsInitialSetup: !supabaseConfigured && !hasLocalPassword,
-      passwordFallbackEnabled: !supabaseConfigured && hasLocalPassword,
-      authMode: supabaseConfigured ? "supabase" : "server_password",
+      passwordFallbackEnabled: hasLocalPassword,
+      authMode: hasLocalPassword && !supabaseConfigured ? "server_password" : supabaseConfigured ? "hybrid" : "server_password",
     });
   });
 
@@ -3665,23 +3748,63 @@ async function startServer() {
 
   app.post("/api/admin/login", rateLimitMutation(15), async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
-    const email = String(req.body?.email || "").trim().toLowerCase();
+    const identifier = String(req.body?.username || req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
-    if (!email || !password) {
+    if (!identifier || !password) {
       return res.status(400).json({
         success: false,
-        error: "Email and password are required.",
+        error: "Username/email and password are required.",
       });
     }
+
+    // 1. Verify server-configured admin credentials (env username/password or salted scrypt hash record)
+    const envUsername = getConfiguredEnvAdminUsername();
+    const envPassword = getConfiguredEnvAdminPassword();
+    let authenticated = false;
+    let role = "admin";
+    const envUserAllowed =
+      (envUsername && timingSafeStringEqual(identifier, envUsername)) ||
+      AUTHORIZED_ADMIN_EMAILS.has(identifier);
+
+    if (envPassword && envUserAllowed && timingSafeStringEqual(password, envPassword)) {
+      authenticated = true;
+      role = "superadmin";
+    } else if (
+      adminPanelPasswordRecord &&
+      timingSafeStringEqual(identifier, adminPanelPasswordRecord.email) &&
+      verifyAdminPanelPasswordHash(password, adminPanelPasswordRecord.salt, adminPanelPasswordRecord.hash)
+    ) {
+      authenticated = true;
+      role = "superadmin";
+    }
+
+    if (authenticated) {
+      const session = issueAdminSessionToken(identifier, role, "local-admin");
+      recordAuditLog("admin_login_success", identifier, "admin_auth", { method: "server_password" }, extractClientIp(req));
+      return res.json({
+        success: true,
+        accessToken: session.token,
+        expiresAt: session.expiresAt,
+        authMethod: "admin_session",
+        user: {
+          id: "local-admin",
+          email: identifier,
+          fullName: identifier,
+          role,
+        },
+      });
+    }
+
+    // 2. Supabase Auth email sign-in for authorized staff/admin email accounts
     const pubClient = getSupabasePublicServerClient();
     const adminClient = getSupabaseAdminClient();
-    if (pubClient && adminClient) {
+    if (identifier.includes("@") && pubClient && adminClient) {
       try {
-        const { data, error } = await pubClient.auth.signInWithPassword({ email, password });
+        const { data, error } = await pubClient.auth.signInWithPassword({ email: identifier, password });
         if (error || !data?.session?.access_token || !data?.user?.id) {
           return res.status(401).json({
             success: false,
-            error: "Invalid email or password.",
+            error: "Invalid admin username/email or password.",
           });
         }
         const userId = data.user.id;
@@ -3695,7 +3818,7 @@ async function startServer() {
           (profile &&
             profile.status === "active" &&
             (profile.role === "admin" || profile.role === "superadmin")) ||
-          AUTHORIZED_ADMIN_EMAILS.has(email);
+          AUTHORIZED_ADMIN_EMAILS.has(identifier);
 
         if (!isAdminRole) {
           return res.status(403).json({
@@ -3712,8 +3835,8 @@ async function startServer() {
           authMethod: "supabase_jwt",
           user: {
             id: userId,
-            email,
-            fullName: profile?.full_name || data.user.user_metadata?.full_name || email,
+            email: identifier,
+            fullName: profile?.full_name || data.user.user_metadata?.full_name || identifier,
             role: profile?.role || "admin",
           },
         });
@@ -3725,42 +3848,9 @@ async function startServer() {
       }
     }
 
-    // Server-password fallback when Supabase Auth is not configured on this server
-    const envPassword = getConfiguredEnvAdminPassword();
-    let authenticated = false;
-    let role = "admin";
-    if (envPassword && AUTHORIZED_ADMIN_EMAILS.has(email) && timingSafeStringEqual(password, envPassword)) {
-      authenticated = true;
-      role = "superadmin";
-    } else if (
-      adminPanelPasswordRecord &&
-      timingSafeStringEqual(email, adminPanelPasswordRecord.email) &&
-      verifyAdminPanelPasswordHash(password, adminPanelPasswordRecord.salt, adminPanelPasswordRecord.hash)
-    ) {
-      authenticated = true;
-      role = "superadmin";
-    }
-
-    if (!authenticated) {
-      return res.status(401).json({
-        success: false,
-        error: "Invalid admin email or password.",
-      });
-    }
-
-    const session = issueAdminSessionToken(email, role, "local-admin");
-    recordAuditLog("admin_login_success", email, "admin_auth", { method: "server_password" }, extractClientIp(req));
-    return res.json({
-      success: true,
-      accessToken: session.token,
-      expiresAt: session.expiresAt,
-      authMethod: "admin_session",
-      user: {
-        id: "local-admin",
-        email,
-        fullName: email,
-        role,
-      },
+    return res.status(401).json({
+      success: false,
+      error: "Invalid admin username/email or password.",
     });
   });
 
@@ -4731,11 +4821,8 @@ async function startServer() {
         ? Math.round(parsedRentalShip)
         : DEFAULT_RENTAL_SHIPPING_FEE_BDT;
 
-    const rentalActivationCollectionRule: RentalActivationCollectionRule =
-      String(process.env.DSLINK_RENTAL_ACTIVATION_RULE || "upfront").trim().toLowerCase() ===
-      "on_activation"
-        ? "on_activation"
-        : "upfront";
+    // Rental kits are strictly advance-payment only (4,200 activation + 2,800 shipping = 7,000 BDT)
+    const rentalActivationCollectionRule: RentalActivationCollectionRule = "upfront";
 
     const codAdvanceBdt = Math.max(0, Math.round(Number(process.env.DSLINK_COD_ADVANCE_BDT || 0) || 0));
 
@@ -5325,6 +5412,21 @@ async function startServer() {
       if (order.status === "Awaiting Payment" || order.status === "Pending Confirmation" || order.status === "Payment Under Review") {
         order.status = "Confirmed";
       }
+      // Sync Christmas Special Offer 2026 claim strictly after full advance payment verification
+      if (order.offerId === CHRISTMAS_OFFER_2026.offerId) {
+        const linkedClaim = inMemoryChristmasClaims.find((c) => c.orderId === order.orderId);
+        if (linkedClaim && !linkedClaim.paymentVerified) {
+          const nowPaidIso = new Date().toISOString();
+          linkedClaim.paymentVerified = true;
+          linkedClaim.paymentVerifiedAt = nowPaidIso;
+          linkedClaim.paymentVerifiedBy = linkedClaim.paymentVerifiedBy || "payment_gateway";
+          if (linkedClaim.status === "awaiting_payment") {
+            linkedClaim.status = "paid_awaiting_allocation";
+          }
+          linkedClaim.updatedAt = nowPaidIso;
+          persistLocalStore();
+        }
+      }
     } else if (paidAmount > 0) {
       order.paymentStatus =
         isOrderRental(order) && order.rentalBreakdown?.activationCollectionRule === "on_activation"
@@ -5516,7 +5618,7 @@ async function startServer() {
         ? [
             {
               label: "Admin Portal Link",
-              value: `https://devsparksoft.com.bd/admin?tab=dslink-pay&ref=${encodeURIComponent(refNo)}`,
+              value: `https://devsparksoft.com.bd/hugli?tab=dslink-pay&ref=${encodeURIComponent(refNo)}`,
             },
           ]
         : [
@@ -5549,7 +5651,7 @@ async function startServer() {
     status: string;
     orderId?: string;
   }): { subject: string; html: string } {
-    const adminLink = `https://devsparksoft.com.bd/admin?tab=support&ticket=${encodeURIComponent(params.ticketId)}`;
+    const adminLink = `https://devsparksoft.com.bd/hugli?tab=support&ticket=${encodeURIComponent(params.ticketId)}`;
     if (params.recipientRole === "customer") {
       return {
         subject: `DSLink Support Ticket Opened — #${params.ticketId}: ${params.subject}`,
@@ -7953,7 +8055,8 @@ async function startServer() {
       // Persist the authoritative order & order_items directly to Supabase when customer clicks Continue Pay,
       // then attach the scoped DSLink Pay link to that exact order so tracking, retries, COD, and online payments share one record.
       if (paymentMethod === "dslink_pay" || paymentMethod === "bangla_qr" || paymentMethod === "international_prepaid") {
-        const orderId = String(requestedOrderId || allocateNextOrderNumber()).trim();
+        // Always generate internal order IDs automatically (ignore any client-supplied orderId)
+        const orderId = allocateNextOrderNumber();
         const uniqueInvoiceNumber = allocateNextInvoiceNumber();
         const orderAccessToken = generateOrderAccessToken();
         const nowIso = new Date().toISOString();
@@ -8257,14 +8360,17 @@ async function startServer() {
       }
 
       // Direct COD checkout (ONLY allowed for eligible BD purchase kits when no advance is required)
-      if (paymentMethod === "cod" && !evaluation.codAvailable) {
+      if (paymentMethod === "cod" && (!evaluation.codAvailable || evaluation.hasRental)) {
         return res.status(400).json({
           success: false,
-          error: "Cash on Delivery is not eligible for this destination or kit type.",
+          error: evaluation.hasRental
+            ? "Rental kits require advance payment of ৳7,000 (৳4,200 activation + ৳2,800 shipping). Cash on Delivery (COD) is not allowed."
+            : "Cash on Delivery is not eligible for this destination or kit type.",
         });
       }
 
-      const orderId = String(requestedOrderId || allocateNextOrderNumber()).trim();
+      // Always generate internal order IDs automatically (ignore any client-supplied orderId)
+      const orderId = allocateNextOrderNumber();
       const uniqueInvoiceNumber = allocateNextInvoiceNumber();
       const orderAccessToken = generateOrderAccessToken();
       const orderDoc: any = {
@@ -10626,6 +10732,1050 @@ async function startServer() {
   });
 
   // ============================================================================
+  // CHRISTMAS SPECIAL OFFER 2026 & RENTAL/KIT LIFECYCLE APIS
+  // ============================================================================
+  const recordCampaignAudit = (
+    action: string,
+    actor: string,
+    targetId: string,
+    details: Record<string, any>,
+    ip: string
+  ) => {
+    inMemoryCampaignAuditLogs.unshift({
+      id: `CAUD-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
+      action,
+      actor,
+      targetId,
+      details,
+      ip,
+      createdAt: new Date().toISOString(),
+    });
+    if (inMemoryCampaignAuditLogs.length > 500) {
+      inMemoryCampaignAuditLogs.length = 500;
+    }
+    recordAuditLog(action, actor, targetId, details, ip);
+  };
+
+  const getChristmasShippingFeeBdt = (): number => {
+    const rawEnv = process.env.DSLINK_CHRISTMAS_SHIPPING_FEE_BDT;
+    if (rawEnv !== undefined && String(rawEnv).trim() !== "") {
+      const parsed = Number(rawEnv);
+      if (Number.isFinite(parsed) && parsed >= 0) return Math.round(parsed);
+    }
+    return Math.max(0, Math.round(Number(serverShippingConfig.bangladeshFeeBdt) || 0));
+  };
+
+  const addMonthsIso = (startIso: string, months: number): string => {
+    const dt = new Date(startIso);
+    if (Number.isNaN(dt.getTime())) {
+      const now = new Date();
+      now.setMonth(now.getMonth() + months);
+      return now.toISOString();
+    }
+    dt.setMonth(dt.getMonth() + months);
+    return dt.toISOString();
+  };
+
+  // Seed default empty serial inventory summary helper
+  const getAvailableFreeKitCount = (): number =>
+    inMemoryKitInventory.filter(
+      (k) => k.pool === "christmas_2026" && k.status === "available"
+    ).length;
+
+  const findDuplicateChristmasClaim = (phoneKey: string, emailKey: string): ChristmasClaimRecord | undefined => {
+    return inMemoryChristmasClaims.find((c) => {
+      if (c.status === "cancelled" || c.status === "refunded") return false;
+      const phoneMatch = phoneKey.length >= 10 && c.phoneKey === phoneKey;
+      const emailMatch = emailKey.length >= 5 && emailKey.includes("@") && c.emailKey === emailKey;
+      return phoneMatch || emailMatch;
+    });
+  };
+
+  // Public: Offer configuration & live pricing
+  app.get("/api/christmas-offer/config", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const shippingFeeBdt = getChristmasShippingFeeBdt();
+    const availableFreeKits = getAvailableFreeKitCount();
+    const activeClaimsCount = inMemoryChristmasClaims.filter(
+      (c) => c.status !== "cancelled" && c.status !== "refunded"
+    ).length;
+
+    return res.json({
+      success: true,
+      offer: {
+        ...CHRISTMAS_OFFER_2026,
+        shippingFeeBdt,
+        availableFreeKits,
+        activeClaimsCount,
+        plans: CHRISTMAS_OFFER_2026.eligiblePlans.map((plan) => ({
+          ...plan,
+          breakdown: calculateChristmasOfferBreakdown(plan.id, shippingFeeBdt),
+        })),
+      },
+      rentalPricing: RENTAL_PRICING_2026,
+    });
+  });
+
+  // Public: Eligibility check (validates plan + duplicate claim status)
+  app.post("/api/christmas-offer/check-eligibility", rateLimitMutation(40), (req, res) => {
+    const planId = String(req.body?.planId || "").trim().toLowerCase();
+    const phoneKey = normalizeBdPhoneKey(req.body?.phone);
+    const emailKey = normalizeEmailKey(req.body?.email);
+
+    if (!isChristmasEligiblePlan(planId)) {
+      return res.status(400).json({
+        success: false,
+        eligible: false,
+        code: "INELIGIBLE_PLAN",
+        error: "Christmas Special Offer 2026 is ONLY eligible for Residential Lite and Residential plans.",
+      });
+    }
+
+    const dup = findDuplicateChristmasClaim(phoneKey, emailKey);
+    if (dup) {
+      return res.status(409).json({
+        success: false,
+        eligible: false,
+        code: "DUPLICATE_CLAIM",
+        existingOrderId: dup.orderId,
+        error: "An active Christmas Special Offer 2026 claim already exists for this phone number or email address.",
+      });
+    }
+
+    const shippingFeeBdt = getChristmasShippingFeeBdt();
+    return res.json({
+      success: true,
+      eligible: true,
+      breakdown: calculateChristmasOfferBreakdown(planId, shippingFeeBdt),
+    });
+  });
+
+  // Public: Create Christmas Special Offer 2026 Order (strict backend calculation, 0 BDT hardware, no COD, auto order ID)
+  app.post("/api/christmas-offer/order", rateLimitMutation(20), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      const rawPlanId = String(req.body?.planId || "").trim().toLowerCase();
+      const fullName = String(req.body?.fullName || req.body?.customerName || "").trim().slice(0, 140);
+      const rawPhone = String(req.body?.phone || req.body?.customerPhone || "").trim().slice(0, 30);
+      const phoneKey = normalizeBdPhoneKey(rawPhone);
+      const rawEmail = String(req.body?.email || req.body?.customerEmail || "").trim().slice(0, 160);
+      const emailKey = normalizeEmailKey(rawEmail);
+      const address = String(req.body?.address || req.body?.deliveryAddress || "").trim().slice(0, 500);
+      const district = String(req.body?.district || "Bangladesh").trim().slice(0, 80);
+      const requestedMethod = String(req.body?.paymentMethod || "").trim().toLowerCase();
+
+      // Reject any COD attempt explicitly
+      if (requestedMethod === "cod" || requestedMethod === "cash_on_delivery") {
+        return res.status(400).json({
+          success: false,
+          code: "COD_NOT_ALLOWED",
+          error: "Cash on Delivery (COD) is not available for Christmas Special Offer 2026. Advance online payment of 3 months service is required.",
+        });
+      }
+
+      // Strictly enforce eligible plans ONLY
+      const plan = getChristmasPlanById(rawPlanId);
+      if (!plan) {
+        return res.status(400).json({
+          success: false,
+          code: "INELIGIBLE_PLAN",
+          error: "Christmas Special Offer 2026 is ONLY eligible for Residential Lite (৳4,200/mo) and Residential (৳6,000/mo) plans.",
+        });
+      }
+
+      // Validate required fields
+      const fieldErrors: Record<string, string> = {};
+      if (!fullName || fullName.length < 2) fieldErrors.fullName = "Please enter your full name.";
+      if (!/^01[3-9]\d{8}$/.test(phoneKey)) {
+        fieldErrors.phone = "Please enter a valid 11-digit Bangladesh mobile number (01XXXXXXXXX).";
+      }
+      if (!emailKey || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailKey)) {
+        fieldErrors.email = "Please enter a valid email address (used for claim verification and invoice).";
+      }
+      if (!address || address.length < 8) {
+        fieldErrors.address = "Please enter your complete Bangladesh delivery address.";
+      }
+      if (Object.keys(fieldErrors).length > 0) {
+        return res.status(400).json({
+          success: false,
+          code: "VALIDATION_ERROR",
+          fieldErrors,
+          error: Object.values(fieldErrors)[0],
+        });
+      }
+
+      // Atomic duplicate claim guard
+      const duplicate = findDuplicateChristmasClaim(phoneKey, emailKey);
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          code: "DUPLICATE_CLAIM",
+          existingOrderId: duplicate.orderId,
+          error: "You already have an active Christmas Special Offer 2026 claim registered with this mobile number or email.",
+        });
+      }
+
+      // Authoritative server-side breakdown — NEVER trust client hardware price, totals, or order ID
+      const shippingFeeBdt = getChristmasShippingFeeBdt();
+      const breakdown = calculateChristmasOfferBreakdown(plan.id, shippingFeeBdt)!;
+      const orderId = allocateNextOrderNumber();
+      const claimId = `XMAS26-${christmasClaimSequenceCounter++}`;
+      const uniqueInvoiceNumber = allocateNextInvoiceNumber();
+      const orderAccessToken = generateOrderAccessToken();
+      const nowIso = new Date().toISOString();
+
+      const orderDoc: any = {
+        orderId,
+        invoiceNumber: uniqueInvoiceNumber,
+        orderAccessToken,
+        offerId: CHRISTMAS_OFFER_2026.offerId,
+        offerTitle: CHRISTMAS_OFFER_2026.title,
+        christmasClaimId: claimId,
+        customerName: fullName,
+        fullName,
+        customerPhone: phoneKey,
+        phone: phoneKey,
+        customerEmail: emailKey,
+        email: emailKey,
+        address,
+        district,
+        shippingAddress: {
+          fullName,
+          phone: phoneKey,
+          houseFlat: address,
+          roadStreet: "",
+          area: "",
+          cityDistrict: district,
+          stateDivision: "",
+          postalCode: "",
+          countryCode: "BD",
+        },
+        countryCode: "BD",
+        countryName: "Bangladesh",
+        carriers: getCarriersForCountry("BD"),
+        currency: "BDT",
+        isRentalOrder: false,
+        isChristmasOffer2026: true,
+        codAvailable: false,
+        codAdvanceRequiredAmount: 0,
+        codRemainingOnDeliveryAmount: 0,
+        paymentMethod: "dslink_pay",
+        paymentStatus: "Awaiting Payment",
+        fulfillmentStatus: "Pending",
+        paidAmount: 0,
+        remainingBalanceAmount: breakdown.totalPayableBdt,
+        paidAmountBdt: 0,
+        remainingBalanceBdt: breakdown.totalPayableBdt,
+        codAmountToCollectBdt: 0,
+        productId: CHRISTMAS_OFFER_2026.productId,
+        productName: `Free Starlink Standard 4X Kit + ${plan.name} (3-Month Advance)`,
+        kitName: `Free Starlink Standard 4X Kit (৳0) + ${plan.name} × 3 Months`,
+        servicePlanId: plan.id,
+        servicePlanName: plan.name,
+        servicePlanFeeBdt: plan.monthlyFeeBdt,
+        commitmentMonths: 3,
+        items: [
+          {
+            productId: CHRISTMAS_OFFER_2026.productId,
+            name: "Starlink Standard 4X Kit (Christmas 2026 Free Kit)",
+            variantLabel: "FREE Hardware Offer",
+            productClass: "bd_residential",
+            quantity: 1,
+            unitPriceBdt: 0,
+            lineTotalBdt: 0,
+            unitPrice: 0,
+            lineTotal: 0,
+            currency: "BDT",
+          },
+          {
+            productId: `christmas-plan-${plan.id}`,
+            name: `${plan.name} — 3 Months Advance Service`,
+            variantLabel: `৳${plan.monthlyFeeBdt.toLocaleString("en-US")}/mo × 3`,
+            productClass: "bd_residential",
+            quantity: 3,
+            unitPriceBdt: plan.monthlyFeeBdt,
+            lineTotalBdt: breakdown.serviceAdvanceTotalBdt,
+            unitPrice: plan.monthlyFeeBdt,
+            lineTotal: breakdown.serviceAdvanceTotalBdt,
+            currency: "BDT",
+          },
+        ],
+        unitPrice: 0,
+        quantity: 1,
+        hardwarePriceBdt: 0,
+        subtotal: breakdown.serviceAdvanceTotalBdt,
+        subtotalBdt: breakdown.serviceAdvanceTotalBdt,
+        shippingFee: breakdown.shippingFeeBdt,
+        shippingFeeBdt: breakdown.shippingFeeBdt,
+        discount: CHRISTMAS_OFFER_2026.referenceHardwarePriceBdt,
+        totalAmount: breakdown.totalPayableBdt,
+        orderTotalAmount: breakdown.totalPayableBdt,
+        orderTotalBdt: breakdown.totalPayableBdt,
+        price: breakdown.totalPayableBdt,
+        status: "Awaiting Payment",
+        source: "christmas_special_2026",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      const claimRecord: ChristmasClaimRecord = {
+        id: claimId,
+        offerId: CHRISTMAS_OFFER_2026.offerId,
+        orderId,
+        customerName: fullName,
+        phone: phoneKey,
+        phoneKey,
+        email: emailKey,
+        emailKey,
+        address,
+        district,
+        planId: plan.id,
+        planName: plan.name,
+        monthlyFeeBdt: plan.monthlyFeeBdt,
+        advanceMonths: 3,
+        hardwarePriceBdt: 0,
+        serviceAdvanceBdt: breakdown.serviceAdvanceTotalBdt,
+        shippingFeeBdt: breakdown.shippingFeeBdt,
+        totalPayableBdt: breakdown.totalPayableBdt,
+        paymentVerified: false,
+        status: "awaiting_payment",
+        commitmentMonths: 3,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      const orderSaveResult = await persistOrderToSupabase(orderDoc);
+      if (orderSaveResult.configured && !orderSaveResult.success) {
+        return res.status(500).json({
+          success: false,
+          error: "Could not save your Christmas Offer order right now. Please retry shortly.",
+        });
+      }
+
+      inMemoryOrders.unshift(orderDoc);
+      inMemoryChristmasClaims.unshift(claimRecord);
+
+      const payRequest = await createPaymentRequestForOrder({
+        order: orderDoc,
+        paymentType: "full",
+        requestedAmount: breakdown.totalPayableBdt,
+        currency: "BDT",
+        expiresInHours: 72,
+        createdBy: "christmas_offer_2026",
+      });
+      payRequest.paymentPlanMode = "full";
+      await persistPaymentRequestRecord(payRequest);
+      persistLocalStore();
+
+      recordCampaignAudit(
+        "christmas_2026_claim_created",
+        emailKey,
+        claimId,
+        { orderId, planId: plan.id, totalPayableBdt: breakdown.totalPayableBdt, hardwarePriceBdt: 0 },
+        extractClientIp(req)
+      );
+
+      const payMeta = toAdminPaymentRequest(payRequest, orderDoc);
+      return res.json({
+        success: true,
+        claimId,
+        orderId,
+        orderAccessToken,
+        invoiceNumber: uniqueInvoiceNumber,
+        breakdown,
+        paymentRequest: {
+          id: payMeta.id,
+          token: payMeta.token,
+          requestRef: payMeta.requestRef,
+          payPath: payMeta.payPath,
+          payUrl: payMeta.payUrl,
+          status: payMeta.status,
+          requestedAmount: payMeta.requestedAmount,
+          currency: payMeta.currency,
+          eligibleMethods: payMeta.eligibleMethods,
+          expiresAt: payMeta.expiresAt,
+        },
+      });
+    } catch (err: any) {
+      const errorRef = makeSafeErrorRef();
+      console.error("[Christmas Offer 2026] Order failed:", { errorRef, message: err?.message });
+      return res.status(500).json({
+        success: false,
+        errorRef,
+        error: "Unable to create Christmas Special Offer order right now. Please retry.",
+      });
+    }
+  });
+
+  // Public: Customer cancellation request (enforces 3-month minimum commitment for Christmas 2026)
+  app.post("/api/orders/:orderId/cancellation-request", rateLimitMutation(15), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const orderId = String(req.params.orderId || "").trim().toUpperCase();
+    const phoneKey = normalizeBdPhoneKey(req.body?.phone);
+    const reason = String(req.body?.reason || "").trim().slice(0, 600);
+
+    if (!orderId || !phoneKey || reason.length < 5) {
+      return res.status(400).json({
+        success: false,
+        error: "Please provide your Order ID, registered mobile number, and cancellation reason.",
+      });
+    }
+
+    const order = inMemoryOrders.find((o) => String(o.orderId || "").toUpperCase() === orderId);
+    if (!order) {
+      return res.status(404).json({ success: false, error: "Order ID not found." });
+    }
+
+    const orderPhoneKey = normalizeBdPhoneKey(order.customerPhone || order.phone);
+    if (!orderPhoneKey || orderPhoneKey !== phoneKey) {
+      return res.status(403).json({
+        success: false,
+        error: "Mobile number does not match the registered order.",
+      });
+    }
+
+    const existingPending = inMemoryCancellationRequests.find(
+      (r) => String(r.orderId).toUpperCase() === orderId && r.status === "pending"
+    );
+    if (existingPending) {
+      return res.status(409).json({
+        success: false,
+        error: "A cancellation request is already pending review for this order.",
+        request: existingPending,
+      });
+    }
+
+    const claim = inMemoryChristmasClaims.find((c) => String(c.orderId).toUpperCase() === orderId);
+    const commitment = inMemoryRentalCommitments.find((c) => String(c.orderId).toUpperCase() === orderId);
+    const isChristmas = Boolean(claim || order.isChristmasOffer2026);
+    const isRental = Boolean(isOrderRental(order));
+    const commitmentEndAt = claim?.commitmentEndAt || commitment?.endsAt;
+    const commitmentMonths = isChristmas ? 3 : commitment?.commitmentMonths || 0;
+
+    let eligibleForCancellation = true;
+    if (isChristmas && commitmentEndAt) {
+      eligibleForCancellation = Date.now() >= new Date(commitmentEndAt).getTime();
+    } else if (isChristmas && !commitmentEndAt) {
+      // Commitment hasn't even completed 3 months from activation yet
+      eligibleForCancellation = !claim?.paymentVerified;
+    }
+
+    const nowIso = new Date().toISOString();
+    const record: CancellationRequestRecord = {
+      id: `CXL-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
+      orderId: order.orderId,
+      orderType: isChristmas ? "christmas_2026" : isRental ? "rental" : "standard",
+      customerName: String(order.customerName || order.fullName || "Customer"),
+      phone: phoneKey,
+      phoneKey,
+      reason,
+      commitmentMonths,
+      commitmentEndAt,
+      eligibleForCancellation,
+      status: "pending",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    inMemoryCancellationRequests.unshift(record);
+    if (claim) {
+      claim.status = "cancellation_requested";
+      claim.updatedAt = nowIso;
+    }
+    if (commitment) {
+      commitment.status = "cancellation_requested";
+      commitment.updatedAt = nowIso;
+    }
+    persistLocalStore();
+
+    recordCampaignAudit(
+      "cancellation_request_submitted",
+      phoneKey,
+      record.id,
+      { orderId: order.orderId, eligibleForCancellation, commitmentEndAt },
+      extractClientIp(req)
+    );
+
+    return res.json({
+      success: true,
+      request: record,
+      message: eligibleForCancellation
+        ? "Cancellation request submitted and queued for admin review."
+        : commitmentEndAt
+        ? `Cancellation request logged for review. Note: your 3-month minimum commitment ends on ${new Date(commitmentEndAt).toLocaleDateString("en-GB")}.`
+        : "Cancellation request logged. Note: Christmas 2026 free-kit offers carry a 3-month minimum service commitment after activation.",
+    });
+  });
+
+  // ----------------------------------------------------------------------------
+  // PROTECTED ADMIN ENDPOINTS — Rental Kit Orders, Christmas Offers, Serials,
+  // Payment Verification, Shipping, Activation, Commitments, Cancellations & Refunds
+  // (Automatically gated by app.use("/api/admin", ...) AND verified explicitly)
+  // ----------------------------------------------------------------------------
+  app.get("/api/admin/rental-christmas/overview", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    res.setHeader("Cache-Control", "no-store");
+
+    const rentalOrders = inMemoryOrders
+      .filter((o) => isOrderRental(o))
+      .map((o) => {
+        recomputeOrderPaymentSummary(o);
+        const commitment = inMemoryRentalCommitments.find((c) => c.orderId === o.orderId);
+        return {
+          ...o,
+          commitment: commitment || null,
+        };
+      });
+
+    const christmasClaims = inMemoryChristmasClaims.map((claim) => {
+      const order = inMemoryOrders.find((o) => o.orderId === claim.orderId);
+      if (order) recomputeOrderPaymentSummary(order);
+      return {
+        ...claim,
+        orderStatus: order?.status || "Awaiting Payment",
+        paymentStatus: order?.paymentStatus || "Awaiting Payment",
+        paidAmountBdt: order?.paidAmountBdt || 0,
+      };
+    });
+
+    const summary = {
+      rentalOrdersCount: rentalOrders.length,
+      rentalPaidCount: rentalOrders.filter((o) => o.paymentStatus === "Paid" || o.paidAmountBdt >= RENTAL_PRICING_2026.totalAdvanceBdt).length,
+      christmasClaimsCount: christmasClaims.length,
+      christmasPaidAwaitingAllocation: christmasClaims.filter((c) => c.status === "paid_awaiting_allocation").length,
+      availableFreeKits: getAvailableFreeKitCount(),
+      availableRentalKits: inMemoryKitInventory.filter((k) => k.pool === "rental" && k.status === "available").length,
+      activeCommitmentsCount: inMemoryRentalCommitments.filter((c) => c.status === "active").length,
+      pendingCancellationsCount: inMemoryCancellationRequests.filter((c) => c.status === "pending").length,
+      pendingRefundsCount: inMemoryRefundRecords.filter((r) => r.status === "pending" || r.status === "approved").length,
+    };
+
+    return res.json({
+      success: true,
+      summary,
+      rentalPricing: RENTAL_PRICING_2026,
+      christmasOffer: {
+        ...CHRISTMAS_OFFER_2026,
+        shippingFeeBdt: getChristmasShippingFeeBdt(),
+      },
+      rentalOrders,
+      christmasClaims,
+      kitInventory: inMemoryKitInventory,
+      commitments: inMemoryRentalCommitments,
+      cancellationRequests: inMemoryCancellationRequests,
+      refundRecords: inMemoryRefundRecords,
+      auditLogs: inMemoryCampaignAuditLogs.slice(0, 150),
+    });
+  });
+
+  app.get("/api/admin/kit-inventory", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    return res.json({ success: true, items: inMemoryKitInventory });
+  });
+
+  app.post("/api/admin/kit-inventory", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    const serialNumber = String(req.body?.serialNumber || "").trim().toUpperCase();
+    const model = String(req.body?.model || "Starlink Standard 4X").trim().slice(0, 100);
+    const poolRaw = String(req.body?.pool || "christmas_2026").trim().toLowerCase();
+    const pool: KitPoolType =
+      poolRaw === "rental" || poolRaw === "purchase" ? poolRaw : "christmas_2026";
+    const notes = String(req.body?.notes || "").trim().slice(0, 300);
+
+    if (serialNumber.length < 5) {
+      return res.status(400).json({ success: false, error: "Serial number must be at least 5 characters." });
+    }
+    if (inMemoryKitInventory.some((k) => k.serialNumber === serialNumber)) {
+      return res.status(409).json({ success: false, error: "This serial number already exists in inventory." });
+    }
+
+    const nowIso = new Date().toISOString();
+    const item: KitInventoryItem = {
+      id: `KIT-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
+      serialNumber,
+      model,
+      pool,
+      status: "available",
+      notes,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    inMemoryKitInventory.unshift(item);
+    persistLocalStore();
+
+    const actor = String(req.headers["x-admin-email"] || "admin");
+    recordCampaignAudit("kit_inventory_added", actor, item.id, { serialNumber, pool, model }, extractClientIp(req));
+    return res.json({ success: true, item });
+  });
+
+  app.patch("/api/admin/kit-inventory/:id", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    const item = inMemoryKitInventory.find((k) => k.id === req.params.id);
+    if (!item) {
+      return res.status(404).json({ success: false, error: "Inventory item not found." });
+    }
+    const allowedStatuses: KitSerialStatus[] = ["available", "allocated", "shipped", "active", "returned"];
+    if (req.body?.status && allowedStatuses.includes(req.body.status)) {
+      item.status = req.body.status;
+    }
+    if (req.body?.pool && ["christmas_2026", "rental", "purchase"].includes(req.body.pool)) {
+      item.pool = req.body.pool;
+    }
+    if (typeof req.body?.notes === "string") {
+      item.notes = req.body.notes.trim().slice(0, 300);
+    }
+    item.updatedAt = new Date().toISOString();
+    persistLocalStore();
+
+    const actor = String(req.headers["x-admin-email"] || "admin");
+    recordCampaignAudit("kit_inventory_updated", actor, item.id, { status: item.status, pool: item.pool }, extractClientIp(req));
+    return res.json({ success: true, item });
+  });
+
+  app.post("/api/admin/christmas-offers/:claimId/allocate-kit", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    const claim = inMemoryChristmasClaims.find((c) => c.id === req.params.claimId);
+    if (!claim) {
+      return res.status(404).json({ success: false, error: "Christmas offer claim not found." });
+    }
+    if (!claim.paymentVerified) {
+      return res.status(400).json({
+        success: false,
+        error: "3-month advance payment must be verified before allocating a free kit.",
+      });
+    }
+
+    const requestedSerial = String(req.body?.serialNumber || "").trim().toUpperCase();
+    const kit = requestedSerial
+      ? inMemoryKitInventory.find((k) => k.serialNumber === requestedSerial && k.status === "available")
+      : inMemoryKitInventory.find((k) => k.pool === "christmas_2026" && k.status === "available");
+
+    if (!kit) {
+      return res.status(400).json({
+        success: false,
+        error: requestedSerial
+          ? `Serial "${requestedSerial}" is not available in kit inventory.`
+          : "No available Christmas 2026 free kits in inventory. Add serial numbers first.",
+      });
+    }
+
+    const actor = String(req.headers["x-admin-email"] || "admin");
+    const nowIso = new Date().toISOString();
+
+    kit.status = "allocated";
+    kit.assignedOrderId = claim.orderId;
+    kit.assignedClaimId = claim.id;
+    kit.assignedCustomerName = claim.customerName;
+    kit.updatedAt = nowIso;
+
+    claim.allocatedSerial = kit.serialNumber;
+    claim.allocatedAt = nowIso;
+    claim.allocatedBy = actor;
+    claim.status = "allocated";
+    claim.updatedAt = nowIso;
+
+    const order = inMemoryOrders.find((o) => o.orderId === claim.orderId);
+    if (order) {
+      order.kitSerial = kit.serialNumber;
+      order.allocatedAt = nowIso;
+      order.updatedAt = nowIso;
+    }
+
+    persistLocalStore();
+    recordCampaignAudit(
+      "christmas_free_kit_allocated",
+      actor,
+      claim.id,
+      { orderId: claim.orderId, serialNumber: kit.serialNumber },
+      extractClientIp(req)
+    );
+    return res.json({ success: true, claim, kit });
+  });
+
+  app.post("/api/admin/rental-christmas/orders/:orderId/verify-payment", async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    const order = inMemoryOrders.find((o) => o.orderId === req.params.orderId);
+    if (!order) {
+      return res.status(404).json({ success: false, error: "Order not found." });
+    }
+    const actor = String(req.headers["x-admin-email"] || "admin");
+    const nowIso = new Date().toISOString();
+    const reference = String(req.body?.reference || "").trim().slice(0, 100);
+    const totalBdt = Number(order.orderTotalBdt || order.totalAmount || 0);
+
+    order.paymentStatus = "Paid";
+    order.paidAmount = totalBdt;
+    order.paidAmountBdt = totalBdt;
+    order.remainingBalanceAmount = 0;
+    order.remainingBalanceBdt = 0;
+    order.status = "Confirmed";
+    order.paymentVerifiedAt = nowIso;
+    order.paymentVerifiedBy = actor;
+    if (reference) order.trxId = reference;
+    order.updatedAt = nowIso;
+
+    // Also mark linked payment requests verified
+    for (const pr of inMemoryPaymentRequests) {
+      if (pr.orderId === order.orderId && pr.status !== "verified") {
+        pr.status = "verified";
+        pr.verifiedAt = nowIso;
+        pr.verifiedBy = actor;
+        if (reference) pr.submittedTrxId = reference;
+      }
+    }
+
+    // Update linked Christmas claim
+    const claim = inMemoryChristmasClaims.find((c) => c.orderId === order.orderId);
+    if (claim) {
+      claim.paymentVerified = true;
+      claim.paymentVerifiedAt = nowIso;
+      claim.paymentVerifiedBy = actor;
+      if (claim.status === "awaiting_payment") {
+        claim.status = "paid_awaiting_allocation";
+      }
+      claim.updatedAt = nowIso;
+    }
+
+    await persistOrderToSupabase(order);
+    persistLocalStore();
+
+    recordCampaignAudit(
+      "order_payment_verified",
+      actor,
+      order.orderId,
+      { amountBdt: totalBdt, reference, isChristmasOffer: Boolean(claim) },
+      extractClientIp(req)
+    );
+    return res.json({ success: true, order, claim: claim || null });
+  });
+
+  app.post("/api/admin/rental-christmas/orders/:orderId/shipping", async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    const order = inMemoryOrders.find((o) => o.orderId === req.params.orderId);
+    if (!order) {
+      return res.status(404).json({ success: false, error: "Order not found." });
+    }
+    const carrier = String(req.body?.carrier || "Steadfast").trim().slice(0, 60);
+    const trackingNumber = String(req.body?.trackingNumber || "").trim().slice(0, 100);
+    const shippingStatus = String(req.body?.shippingStatus || "Shipped").trim().slice(0, 50);
+    const nowIso = new Date().toISOString();
+    const actor = String(req.headers["x-admin-email"] || "admin");
+
+    order.shippingCarrier = carrier;
+    order.trackingNumber = trackingNumber;
+    order.fulfillmentStatus = shippingStatus;
+    order.shippedAt = order.shippedAt || nowIso;
+    order.updatedAt = nowIso;
+
+    const claim = inMemoryChristmasClaims.find((c) => c.orderId === order.orderId);
+    if (claim) {
+      claim.shippingCarrier = carrier;
+      claim.trackingNumber = trackingNumber;
+      claim.shippingStatus = shippingStatus;
+      if (shippingStatus.toLowerCase() === "shipped" && claim.status === "allocated") {
+        claim.status = "shipped";
+      }
+      claim.updatedAt = nowIso;
+      if (claim.allocatedSerial) {
+        const kit = inMemoryKitInventory.find((k) => k.serialNumber === claim.allocatedSerial);
+        if (kit && kit.status === "allocated") {
+          kit.status = "shipped";
+          kit.updatedAt = nowIso;
+        }
+      }
+    }
+
+    await persistOrderToSupabase(order);
+    persistLocalStore();
+
+    recordCampaignAudit(
+      "order_shipping_updated",
+      actor,
+      order.orderId,
+      { carrier, trackingNumber, shippingStatus },
+      extractClientIp(req)
+    );
+    return res.json({ success: true, order, claim: claim || null });
+  });
+
+  app.post("/api/admin/rental-christmas/orders/:orderId/activate", async (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    const order = inMemoryOrders.find((o) => o.orderId === req.params.orderId);
+    if (!order) {
+      return res.status(404).json({ success: false, error: "Order not found." });
+    }
+    if (order.paymentStatus !== "Paid" && Number(order.paidAmountBdt || 0) <= 0) {
+      return res.status(400).json({
+        success: false,
+        error: "Advance payment must be verified before activating the kit.",
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    const actor = String(req.headers["x-admin-email"] || "admin");
+    const kitSerial = String(req.body?.kitSerial || order.kitSerial || "").trim().toUpperCase();
+    const claim = inMemoryChristmasClaims.find((c) => c.orderId === order.orderId);
+    const isChristmas = Boolean(claim || order.isChristmasOffer2026);
+    const commitmentMonths = isChristmas ? 3 : 1;
+    const endsAt = addMonthsIso(nowIso, commitmentMonths);
+
+    order.fulfillmentStatus = "Active";
+    order.activatedAt = nowIso;
+    order.activatedBy = actor;
+    if (kitSerial) order.kitSerial = kitSerial;
+    order.commitmentStartAt = nowIso;
+    order.commitmentEndAt = endsAt;
+    order.updatedAt = nowIso;
+
+    if (claim) {
+      claim.status = "active";
+      claim.activatedAt = nowIso;
+      claim.commitmentStartAt = nowIso;
+      claim.commitmentEndAt = endsAt;
+      if (kitSerial) claim.allocatedSerial = kitSerial;
+      claim.updatedAt = nowIso;
+    }
+
+    if (kitSerial) {
+      const kit = inMemoryKitInventory.find((k) => k.serialNumber === kitSerial);
+      if (kit) {
+        kit.status = "active";
+        kit.assignedOrderId = order.orderId;
+        kit.assignedCustomerName = String(order.customerName || order.fullName || "");
+        kit.updatedAt = nowIso;
+      }
+    }
+
+    let commitment = inMemoryRentalCommitments.find((c) => c.orderId === order.orderId);
+    if (!commitment) {
+      commitment = {
+        id: `CMT-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
+        orderId: order.orderId,
+        orderType: isChristmas ? "christmas_2026" : "rental",
+        customerName: String(order.customerName || order.fullName || "Customer"),
+        phone: String(order.customerPhone || order.phone || ""),
+        email: String(order.customerEmail || order.email || ""),
+        planId: String(order.servicePlanId || claim?.planId || "residential-lite"),
+        planName: String(order.servicePlanName || claim?.planName || "Residential Lite"),
+        monthlyFeeBdt: Number(order.servicePlanFeeBdt || claim?.monthlyFeeBdt || 4200),
+        commitmentMonths,
+        startedAt: nowIso,
+        endsAt,
+        kitSerial: kitSerial || undefined,
+        status: "active",
+        updatedAt: nowIso,
+      };
+      inMemoryRentalCommitments.unshift(commitment);
+    } else {
+      commitment.startedAt = nowIso;
+      commitment.endsAt = endsAt;
+      commitment.kitSerial = kitSerial || commitment.kitSerial;
+      commitment.status = "active";
+      commitment.updatedAt = nowIso;
+    }
+
+    await persistOrderToSupabase(order);
+    persistLocalStore();
+
+    recordCampaignAudit(
+      "order_kit_activated",
+      actor,
+      order.orderId,
+      { kitSerial, commitmentMonths, endsAt, orderType: commitment.orderType },
+      extractClientIp(req)
+    );
+    return res.json({ success: true, order, claim: claim || null, commitment });
+  });
+
+  app.post("/api/admin/rental-christmas/cancellations/:id/decision", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    const record = inMemoryCancellationRequests.find((c) => c.id === req.params.id);
+    if (!record) {
+      return res.status(404).json({ success: false, error: "Cancellation request not found." });
+    }
+    const decision = String(req.body?.decision || "").trim().toLowerCase();
+    const adminNote = String(req.body?.adminNote || "").trim().slice(0, 500);
+    const forceOverride = Boolean(req.body?.forceOverride);
+
+    if (decision !== "approved" && decision !== "rejected") {
+      return res.status(400).json({ success: false, error: 'Decision must be "approved" or "rejected".' });
+    }
+
+    if (
+      decision === "approved" &&
+      record.orderType === "christmas_2026" &&
+      !record.eligibleForCancellation &&
+      !forceOverride
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: "3-month minimum commitment has not completed yet. Use override only for approved exceptions.",
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    const actor = String(req.headers["x-admin-email"] || "admin");
+
+    record.status = decision;
+    record.adminNote = adminNote;
+    record.decidedBy = actor;
+    record.decidedAt = nowIso;
+    record.updatedAt = nowIso;
+
+    const claim = inMemoryChristmasClaims.find((c) => c.orderId === record.orderId);
+    const commitment = inMemoryRentalCommitments.find((c) => c.orderId === record.orderId);
+    if (decision === "approved") {
+      if (claim) {
+        claim.status = "cancelled";
+        claim.updatedAt = nowIso;
+      }
+      if (commitment) {
+        commitment.status = "cancelled";
+        commitment.updatedAt = nowIso;
+      }
+      const order = inMemoryOrders.find((o) => o.orderId === record.orderId);
+      if (order) {
+        order.status = "Cancelled";
+        order.updatedAt = nowIso;
+      }
+    } else {
+      if (claim && claim.status === "cancellation_requested") {
+        claim.status = claim.activatedAt ? "active" : claim.allocatedSerial ? "allocated" : "paid_awaiting_allocation";
+        claim.updatedAt = nowIso;
+      }
+      if (commitment && commitment.status === "cancellation_requested") {
+        commitment.status = "active";
+        commitment.updatedAt = nowIso;
+      }
+    }
+
+    persistLocalStore();
+    recordCampaignAudit(
+      "cancellation_request_decided",
+      actor,
+      record.id,
+      { orderId: record.orderId, decision, forceOverride, adminNote },
+      extractClientIp(req)
+    );
+    return res.json({ success: true, request: record });
+  });
+
+  app.post("/api/admin/rental-christmas/refunds", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    const orderId = String(req.body?.orderId || "").trim().toUpperCase();
+    const amountBdt = Math.round(Number(req.body?.amountBdt) || 0);
+    const reason = String(req.body?.reason || "").trim().slice(0, 500);
+    const method = String(req.body?.method || "Bank Transfer / MFS").trim().slice(0, 80);
+
+    const order = inMemoryOrders.find((o) => String(o.orderId || "").toUpperCase() === orderId);
+    if (!order) {
+      return res.status(404).json({ success: false, error: "Order not found." });
+    }
+    if (amountBdt <= 0 || !reason) {
+      return res.status(400).json({ success: false, error: "Valid refund amount and reason are required." });
+    }
+
+    const nowIso = new Date().toISOString();
+    const actor = String(req.headers["x-admin-email"] || "admin");
+    const refund: RefundRecord = {
+      id: `RFD-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
+      orderId: order.orderId,
+      customerName: String(order.customerName || order.fullName || "Customer"),
+      phone: String(order.customerPhone || order.phone || ""),
+      amountBdt,
+      reason,
+      method,
+      status: "pending",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    inMemoryRefundRecords.unshift(refund);
+    persistLocalStore();
+    recordCampaignAudit(
+      "refund_created",
+      actor,
+      refund.id,
+      { orderId: order.orderId, amountBdt, reason },
+      extractClientIp(req)
+    );
+    return res.json({ success: true, refund });
+  });
+
+  app.patch("/api/admin/rental-christmas/refunds/:id", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    const refund = inMemoryRefundRecords.find((r) => r.id === req.params.id);
+    if (!refund) {
+      return res.status(404).json({ success: false, error: "Refund record not found." });
+    }
+    const allowedStatuses = ["pending", "approved", "processed", "rejected"];
+    const nextStatus = String(req.body?.status || "").trim().toLowerCase();
+    if (!allowedStatuses.includes(nextStatus)) {
+      return res.status(400).json({ success: false, error: "Invalid refund status." });
+    }
+
+    const actor = String(req.headers["x-admin-email"] || "admin");
+    const nowIso = new Date().toISOString();
+    refund.status = nextStatus as RefundRecord["status"];
+    if (typeof req.body?.reference === "string") refund.reference = req.body.reference.trim().slice(0, 100);
+    if (typeof req.body?.adminNote === "string") refund.adminNote = req.body.adminNote.trim().slice(0, 500);
+    if (nextStatus === "processed") {
+      refund.processedBy = actor;
+      refund.processedAt = nowIso;
+      const claim = inMemoryChristmasClaims.find((c) => c.orderId === refund.orderId);
+      if (claim) {
+        claim.status = "refunded";
+        claim.updatedAt = nowIso;
+      }
+      const order = inMemoryOrders.find((o) => o.orderId === refund.orderId);
+      if (order) {
+        order.paymentStatus = "Refunded";
+        order.updatedAt = nowIso;
+      }
+    }
+    refund.updatedAt = nowIso;
+    persistLocalStore();
+
+    recordCampaignAudit(
+      "refund_status_updated",
+      actor,
+      refund.id,
+      { orderId: refund.orderId, status: refund.status, reference: refund.reference },
+      extractClientIp(req)
+    );
+    return res.json({ success: true, refund });
+  });
+
+  app.get("/api/admin/rental-christmas/audit-logs", (req, res) => {
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({ success: false, error: "Authorized DSLink admin required." });
+    }
+    return res.json({ success: true, logs: inMemoryCampaignAuditLogs.slice(0, 200) });
+  });
+
+  // ============================================================================
   // DSLINK PAY — AUTHORIZED STAFF / ADMIN MANAGEMENT ENDPOINTS
   // ============================================================================
   // Private Server-Side PDF Invoice Streaming (Authorized Admin or Scoped Token)
@@ -12482,7 +13632,7 @@ async function startServer() {
     // STEP 2: Send ALLOWED EMAIL WORKFLOW #2 to DSLink fulfillment inbox via Resend API
     const fulfillmentInbox =
       process.env.FULFILLMENT_EMAIL || ADMIN_NOTIFICATION_EMAIL;
-    const adminOrderLink = `https://devsparksoft.com.bd/admin/global?tab=print-labels&order=${encodeURIComponent(orderNumber)}`;
+    const adminOrderLink = `https://devsparksoft.com.bd/hugli/global?tab=print-labels&order=${encodeURIComponent(orderNumber)}`;
     const fullFormattedAddress = `${orderRecord.shippingAddress.houseFlat}, ${orderRecord.shippingAddress.roadStreet}, ${orderRecord.shippingAddress.area}, ${orderRecord.shippingAddress.cityDistrict}, ${orderRecord.shippingAddress.stateDivision} ${orderRecord.shippingAddress.postalCode}, ${orderRecord.shippingAddress.countryCode}`;
 
     try {
@@ -15488,7 +16638,13 @@ async function startServer() {
         res.setHeader("Cache-Control", "private, no-store, max-age=0");
         res.setHeader("Vary", VARY_GEO_HEADERS);
         if (isNoindex) {
-          res.setHeader("X-Robots-Tag", "noindex, nofollow");
+          const lp = req.path.toLowerCase();
+          const isStrictAdminPath =
+            lp === "/hugli" || lp.startsWith("/hugli/") || lp === "/admin" || lp.startsWith("/admin/");
+          res.setHeader(
+            "X-Robots-Tag",
+            isStrictAdminPath ? "noindex, nofollow, noarchive, nosnippet" : "noindex, nofollow"
+          );
         }
         res.status(knownRoute ? 200 : 404).send(renderedHtml);
       } else {
@@ -15605,7 +16761,13 @@ export class ErrorOverlay extends HTMLElement {}
         res.setHeader("Cache-Control", "private, no-store, max-age=0");
         res.setHeader("Vary", VARY_GEO_HEADERS);
         if (isNoindex) {
-          res.setHeader("X-Robots-Tag", "noindex, nofollow");
+          const lp = req.path.toLowerCase();
+          const isStrictAdminPath =
+            lp === "/hugli" || lp.startsWith("/hugli/") || lp === "/admin" || lp.startsWith("/admin/");
+          res.setHeader(
+            "X-Robots-Tag",
+            isStrictAdminPath ? "noindex, nofollow, noarchive, nosnippet" : "noindex, nofollow"
+          );
         }
         res.status(knownRoute ? 200 : 404).send(transformedHtml);
       } catch (err) {

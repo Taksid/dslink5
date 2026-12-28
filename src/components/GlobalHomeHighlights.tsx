@@ -215,9 +215,9 @@ export const GlobalHomeHighlights: React.FC = () => {
 
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
             {t3(
-              'বিশেষ দ্রষ্টব্য: ক্রস-আউট মূল্যসমূহ রেফারেন্স মূল্য। মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য। Standard 4X Rental-এ এককালীন ৳৩,০০০ ফি, ফিক্সড লোকেশন, Residential প্ল্যান, সর্বোচ্চ ৫ টিবি/মাস, কোনো ট্রাভেল/রোমিং বা COD নেই।',
+              'বিশেষ দ্রষ্টব্য: ক্রস-আউট মূল্যসমূহ রেফারেন্স মূল্য। মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য। Standard 4X Rental-এ মোট ৳৭,০০০ অগ্রিম (৳৪,২০০ অ্যাক্টিভেশন + ৳২,৮০০ শিপিং), ফিক্সড লোকেশন, Residential প্ল্যান, সর্বোচ্চ ৫ টিবি/মাস, কোনো ট্রাভেল/রোমিং বা COD নেই।',
               'မှတ်ချက်: လစဉ် Starlink Subscription ကြေး သီးခြားပေးဆောင်ရမည်။',
-              'Note: Crossed-out prices on artwork are reference prices. Monthly Starlink subscriptions are separate. Standard 4X Rental is a BDT 3,000 one-time fee (fixed location, Residential plan only, up to 5 TB/month, no travel/roaming, no COD).'
+              'Note: Crossed-out prices on artwork are reference prices. Monthly Starlink subscriptions are separate. Standard 4X Rental is BDT 7,000 total advance (BDT 4,200 activation + BDT 2,800 shipping, fixed location, Residential plan only, up to 5 TB/month, no travel/roaming, no COD).'
             )}
           </p>
         </div>

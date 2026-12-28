@@ -1136,7 +1136,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
         countryName: record.countryName,
         email: record.email,
         whatsapp: record.whatsapp,
-        adminReviewUrl: `${origin}/admin/global?tab=retailer-applications&app=${encodeURIComponent(record.id)}`,
+        adminReviewUrl: `${origin}/hugli/global?tab=retailer-applications&app=${encodeURIComponent(record.id)}`,
       })
     );
 
@@ -1681,7 +1681,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
         productName: order.productName,
         customerTotalFormatted: formatMinorCurrency(order.pricing.customerTotalMinor, order.currency),
         commissionFormatted: formatMinorCurrency(order.pricing.commissionMinor, order.currency),
-        adminOrderUrl: `${origin}/admin/global?tab=retailer-orders&order=${encodeURIComponent(order.id)}`,
+        adminOrderUrl: `${origin}/hugli/global?tab=retailer-orders&order=${encodeURIComponent(order.id)}`,
       })
     );
 

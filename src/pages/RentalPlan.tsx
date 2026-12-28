@@ -91,7 +91,7 @@ const RENTAL_KIT_MODEL = {
   shortTagEn: 'Fixed-location Bangladesh rental kit (up to 5 TB/month · no travel/roaming · no COD)',
   image: '/assets/catalog/starlink-standard-4x-rental-kit.jpg',
   imageAlt:
-    'Starlink Standard 4X Rental kit in Bangladesh with BDT 3,000 one-time activation fee',
+    'Starlink Standard 4X Rental kit in Bangladesh — ৳4,200 activation + ৳2,800 shipping = ৳7,000 total advance payment (advance only, no COD)',
 };
 
 export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
@@ -160,8 +160,7 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
   const countryCode = 'BD';
   const carrierSupported = true;
   const shippingFee = rentalShippingFeeBdt;
-  const totalPayableNow =
-    activationRule === 'on_activation' ? shippingFee : rentalKitPrice + shippingFee;
+  const totalPayableNow = rentalKitPrice + shippingFee;
   const formattedPriceEn = formatBdt(rentalKitPrice);
   const formattedPriceBn = formatBdtBn(rentalKitPrice);
   const formattedTotalEn = formatBdt(totalPayableNow);
@@ -381,7 +380,7 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
           imgSrc={RENTAL_HERO_JPG}
           webpSrcSet={RENTAL_HERO_WEBP_SRCSET}
           sizes="(max-width: 1200px) 100vw, 1200px"
-          alt="DEVSPARK LINK (DSLink) Starlink Kits Rental in Bangladesh — Starlink Standard 4X Rental with ৳3,000 one-time activation fee"
+          alt="DEVSPARK LINK (DSLink) Starlink Kits Rental in Bangladesh — Starlink Standard 4X Rental: ৳4,200 activation + ৳2,800 shipping = ৳7,000 advance"
           width={1671}
           height={941}
           layoutMode="integrated-dock"
@@ -412,8 +411,8 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
           )}
           description={t3(
             `বাংলাদেশে Starlink Standard 4X Rental-এর এককালীন অ্যাক্টিভেশন ফি মাত্র ${formattedPriceBn} টাকা (কিটের মালিকানা হস্তান্তর হয় না)। অর্ডার সম্পন্ন করতে নিচে আপনার মাসিক প্ল্যান (Residential Lite অথবা Residential) নির্বাচন করুন।`,
-            `Starlink Standard 4X Rental — ${formattedPriceEn} one-time activation fee (hardware ownership is not transferred). Available in Bangladesh only. Choose Residential Lite or Residential monthly plan below.`,
-            `Available in Bangladesh with a ${formattedPriceEn} one-time activation fee (hardware ownership is not transferred). Fixed location only, no roaming, and no COD. Choose either Residential Lite or Residential below to place your rental order.`
+            `Starlink Standard 4X Rental — ${formattedPriceEn} activation charge + ৳2,800 shipping fee = ${formattedTotalEn} total advance payment. Advance payment only (no COD). Order ID is generated automatically.`,
+            `Bangladesh only — ${formattedPriceEn} activation + ৳2,800 shipping = ${formattedTotalEn} total advance payment (no COD, hardware ownership is not transferred). Choose Residential Lite or Residential below.`
           )}
         />
 
@@ -461,10 +460,13 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
                 <div className="pt-3 border-t border-white/10 grid grid-cols-2 gap-2 text-xs">
                   <div>
                     <div className="text-neutral-400">
-                      {t3('এককালীন অ্যাক্টিভেশন ফি', 'တစ်ကြိမ်ကြေး', 'One-time activation fee')}
+                      {t3('মোট অগ্রিম পেমেন্ট (অ্যাক্টিভেশন + শিপিং)', 'စုစုပေါင်း ကြိုတင်ငွေ', 'Total Advance (Activation + Shipping)')}
                     </div>
                     <div className="text-lg font-bold text-white tabular-nums font-mono">
-                      {t3(formattedPriceBn, formattedPriceEn, formattedPriceEn)}
+                      {t3(formattedTotalBn, formattedTotalEn, formattedTotalEn)}
+                    </div>
+                    <div className="text-[11px] text-neutral-400 font-mono tabular-nums">
+                      {formatBdt(rentalKitPrice)} + {formatBdt(shippingFee)}
                     </div>
                   </div>
                   <div>
@@ -516,9 +518,9 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
               </h2>
               <p className="text-xs text-slate-300 mt-0.5">
                 {t3(
-                  'কিটের এককালীন অ্যাক্টিভেশন ফি (৳৩,০০০) এবং মাসিক প্ল্যান ফি আলাদা। অর্ডারের আগে Residential Lite (৳৪,২০০/মাস) অথবা Residential (৳৬,০০০/মাস) নির্বাচন করুন।',
-                  'One-time activation fee (৳3,000) and monthly plan fee are separate. Select Residential Lite (৳4,200/month) or Residential (৳6,000/month) before ordering.',
-                  'One-time activation fee (৳3,000) and monthly plan fee are billed separately. Select either Residential Lite (৳4,200/month) or Residential (৳6,000/month) before placing your order.'
+                  'অ্যাক্টিভেশন চার্জ (৳৪,২০০) + শিপিং ফি (৳২,৮০০) = মোট ৳৭,০০০ অগ্রিম পেমেন্ট (কোনো COD নেই)। অর্ডারের আগে Residential Lite (৳৪,২০০/মাস) অথবা Residential (৳৬,০০০/মাস) নির্বাচন করুন।',
+                  'Activation (৳4,200) + Shipping (৳2,800) = ৳7,000 total advance payment (no COD). Select Residential Lite (৳4,200/month) or Residential (৳6,000/month) before ordering.',
+                  'Activation charge (৳4,200) + shipping fee (৳2,800) = ৳7,000 total advance payment (no COD). Internal order IDs are generated automatically.'
                 )}
               </p>
             </div>
@@ -761,7 +763,7 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
               <div className="rounded-xl border border-cyan-500/40 bg-cyan-950/25 p-4 text-xs sm:text-sm text-cyan-100 space-y-1.5 leading-relaxed">
                 <p className="font-semibold text-white">{RENTAL_SHIPPING_EXCLUSION_NOTICE_BN}</p>
                 <p className="text-xs text-slate-300">
-                  রেন্টাল কিটের জন্য ক্যাশ অন ডেলিভারি (COD) প্রযোজ্য নয়। পরবর্তী ধাপে DSLink Pay পেজে অনলাইন পেমেন্ট সম্পন্ন করুন।
+                  অভ্যন্তরীণ অর্ডার আইডি স্বয়ংক্রিয়ভাবে তৈরি হবে — কোনো কুপন, প্রোমো বা অর্ডার কোডের প্রয়োজন নেই। পেমেন্ট যাচাইয়ের পর অর্ডার কনফার্ম হবে।
                 </p>
               </div>
 
@@ -829,7 +831,7 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
                   <div className="border-t border-white/10 pt-3 space-y-2">
                     <div className="flex items-center justify-between gap-3">
                       <dt className="text-neutral-400">
-                        One-time activation fee
+                        Activation Charge
                       </dt>
                       <dd
                         data-testid="rental-summary-activation-fee"
@@ -840,10 +842,10 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
                     </div>
                     <div className="flex items-center justify-between gap-3 text-xs">
                       <dt className="text-neutral-400">
-                        {t3('ডেলিভারি / শিপিং ফি', 'ပို့ဆောင်ခ', 'Shipping Fee')} ({countryCode})
+                        {t3('শিপিং ফি', 'ပို့ဆောင်ခ', 'Shipping Fee')} ({countryCode})
                       </dt>
                       <dd className="text-white font-semibold tabular-nums font-mono">
-                        {shippingFee === 0 ? '৳0 (FREE)' : formatBdt(shippingFee)}
+                        {formatBdt(shippingFee)}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-3 text-xs">
@@ -855,7 +857,7 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
                         className="text-neutral-200 font-mono tabular-nums"
                       >
                         {activePlan
-                          ? `৳${monthlyRecurringTotal.toLocaleString('en-US')}/month (billed on activation)`
+                          ? `৳${monthlyRecurringTotal.toLocaleString('en-US')}/month (billed separately)`
                           : 'Select Residential Lite or Residential'}
                       </dd>
                     </div>
@@ -864,7 +866,7 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
                   <div className="border-t border-white/15 pt-3 space-y-1.5">
                     <div className="flex items-center justify-between gap-3">
                       <dt className="text-white font-semibold">
-                        Total Due Today (BDT)
+                        Total Advance Payment (BDT)
                       </dt>
                       <dd className="text-right">
                         <div

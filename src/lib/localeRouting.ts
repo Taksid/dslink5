@@ -248,6 +248,7 @@ export function buildLocalePath(pathInput: string, targetLang: AppLanguage | str
 
   let localizedBase: string;
   if (
+    lower.startsWith('/hugli') ||
     lower.startsWith('/admin') ||
     lower.startsWith('/pay') ||
     lower.startsWith('/api/') ||
@@ -280,6 +281,7 @@ export function isPrivateOrNonIndexablePath(pathnameInput?: string | null): bool
   const lower = basePath.toLowerCase();
 
   const exactNonIndexable = new Set([
+    '/hugli',
     '/admin',
     '/account',
     '/profile',
@@ -337,6 +339,7 @@ export function isPrivateOrNonIndexablePath(pathnameInput?: string | null): bool
   if (exactNonIndexable.has(lower)) return true;
 
   const prefixNonIndexable = [
+    '/hugli/',
     '/admin/',
     '/account/',
     '/checkout/',
@@ -378,6 +381,8 @@ const KNOWN_PUBLIC_EXACT_ROUTES = new Set([
   '/rental',
   '/rental-plan',
   '/rent',
+  '/christmas-offer',
+  '/christmas-2026',
   '/roaming-packages',
   '/roaming',
   '/money-back',
@@ -448,6 +453,8 @@ export function isKnownSiteRoute(pathnameInput?: string | null): boolean {
   const { basePath } = parseLocalePath(pathnameInput);
   const lower = basePath.toLowerCase();
 
+  // Hide legacy /admin paths so automated scanners receive a real HTTP 404
+  if (lower === '/admin' || lower.startsWith('/admin/')) return false;
   if (KNOWN_PUBLIC_EXACT_ROUTES.has(lower)) return true;
   if (isPrivateOrNonIndexablePath(basePath)) return true;
 

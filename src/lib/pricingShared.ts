@@ -47,24 +47,25 @@ export interface CentralPricingSnapshot {
 }
 
 export const RENTAL_TERMS_SUMMARY = {
-  oneTimeFeeBdt: 3000,
+  oneTimeFeeBdt: 4200,
+  activationFeeBdt: 4200,
+  shippingFeeBdt: 2800,
+  totalAdvanceBdt: 7000,
   en: [
-    'BDT 3,000 one-time activation fee (hardware ownership is not transferred)',
+    'BDT 4,200 activation charge + BDT 2,800 shipping fee = BDT 7,000 total advance payment',
+    'Advance payment only — No Cash on Delivery (COD); payment verified before order confirmation',
+    'Internal order IDs are generated automatically — no coupon, promo, or order codes required',
     'Monthly Starlink plan choice required (Residential Lite ৳4,200/mo or Residential ৳6,000/mo)',
-    'Available in Bangladesh only (fixed service address)',
-    'Residential plan only',
-    'Up to 5 TB/month fair usage limit',
-    'No travel or roaming supported on rental kits',
-    'No Cash on Delivery (COD) — advance Bangla QR / bank / MFS payment required',
+    'Available in Bangladesh only (fixed service address, hardware ownership is not transferred)',
+    'Up to 5 TB/month fair usage limit; no travel or roaming supported on rental kits',
   ],
   bn: [
-    '৳৩,০০০ এককালীন অ্যাক্টিভেশন ফি (কিটের মালিকানা হস্তান্তর হয় না)',
+    '৳৪,২০০ অ্যাক্টিভেশন চার্জ + ৳২,৮০০ শিপিং ফি = মোট ৳৭,০০০ অগ্রিম পেমেন্ট',
+    'শুধুমাত্র অগ্রিম পেমেন্ট — Cash on Delivery (COD) নেই; পেমেন্ট যাচাইয়ের পর অর্ডার কনফার্ম হয়',
+    'অভ্যন্তরীণ অর্ডার আইডি স্বয়ংক্রিয়ভাবে তৈরি হয় — কোনো কুপন বা প্রোমো কোডের প্রয়োজন নেই',
     'মাসিক Starlink প্ল্যান নির্বাচন আবশ্যক (Residential Lite ৳৪,২০০/মাস অথবা Residential ৳৬,০০০/মাস)',
-    'শুধুমাত্র বাংলাদেশে ফিক্সড লোকেশনে ব্যবহারযোগ্য',
-    'শুধুমাত্র Residential প্ল্যানের জন্য প্রযোজ্য',
-    'মাসিক সর্বোচ্চ ৫ টিবি (5 TB/month) পর্যন্ত ব্যবহার সীমা',
-    'রেন্টাল কিটে ট্রাভেল বা রোমিং সুবিধা নেই',
-    'Cash on Delivery (COD) প্রযোজ্য নয় — অগ্রিম Bangla QR / ব্যাংক / MFS পেমেন্ট প্রয়োজন',
+    'শুধুমাত্র বাংলাদেশে ফিক্সড লোকেশনে ব্যবহারযোগ্য (কিটের মালিকানা হস্তান্তর হয় না)',
+    'মাসিক সর্বোচ্চ ৫ টিবি (5 TB/month) ব্যবহার সীমা; ট্রাভেল বা রোমিং সুবিধা নেই',
   ],
 } as const;
 
@@ -88,11 +89,11 @@ export const GLOBAL_DELIVERY_COPY = {
   subscriptionSeparateBn: 'মাসিক Starlink সাবস্ক্রিপশন ফি আলাদাভাবে প্রযোজ্য।',
   subscriptionSeparateMy: 'လစဉ် Starlink Subscription ကြေး သီးခြားပေးဆောင်ရမည်။',
   rentalOwnershipNoteEn:
-    'The BDT 3,000 Standard 4X Rental fee is a one-time activation fee (hardware ownership is not transferred). Available in Bangladesh only with Residential Lite or Residential monthly plan.',
+    'Starlink Standard 4X Rental requires BDT 7,000 total advance (BDT 4,200 activation charge + BDT 2,800 shipping fee). Advance payment only — no COD. Hardware ownership is not transferred.',
   rentalOwnershipNoteBn:
-    'Standard 4X Rental Kit-এর ৩,০০০ টাকা এককালীন অ্যাক্টিভেশন ফি (কিটের মালিকানা হস্তান্তর হয় না)। শুধুমাত্র বাংলাদেশে Residential Lite অথবা Residential মাসিক প্ল্যানের সাথে প্রযোজ্য।',
+    'Standard 4X Rental Kit-এর জন্য মোট ৳৭,০০০ অগ্রিম পেমেন্ট আবশ্যক (৳৪,২০০ অ্যাক্টিভেশন চার্জ + ৳২,৮০০ শিপিং ফি)। শুধুমাত্র অগ্রিম পেমেন্ট — কোনো COD নেই। কিটের মালিকানা হস্তান্তর হয় না।',
   rentalOwnershipNoteMy:
-    'Standard 4X Rental Kit ကြေး ৳3,000 သည် တစ်ကြိမ်သာ ပေးဆောင်ရသောကြေးဖြစ်ပြီး စက်ပိုင်ဆိုင်မှု မလွှဲပြောင်းပါ။ Fixed location နှင့် Residential plan အတွက်သာဖြစ်ပြီး 5 TB/month ကန့်သတ်ချက်ရှိကာ Roaming နှင့် COD မရနိုင်ပါ။',
+    'Standard 4X Rental Kit အတွက် စုစုပေါင်း ৳7,000 ကြိုတင်ပေးချေရမည် (৳4,200 activation + ৳2,800 shipping)။ COD မရနိုင်ပါ။ စက်ပိုင်ဆိုင်မှု မလွှဲပြောင်းပါ။',
 } as const;
 
 export const COD_ELIGIBLE_BD_DISTRICTS = [
@@ -304,21 +305,21 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     name: 'Starlink Standard 4X Rental',
     nameBn: 'Starlink Standard 4X Rental',
     shortName: 'Starlink Standard 4X Rental',
-    variantLabel: 'One-time activation fee',
+    variantLabel: '৳4,200 Activation + ৳2,800 Shipping',
     variantType: 'rental',
     category: 'rental',
-    price: 3000,
+    price: 4200,
     billingType: 'one-time',
     codEligible: false,
     globalDeliveryAvailable: false,
     description:
-      'Starlink Standard 4X Rental — available in Bangladesh with a ৳3,000 one-time activation fee (hardware ownership is not transferred). Requires choosing either Residential Lite (৳4,200/month) or Residential (৳6,000/month). Fixed location only, up to 5 TB/month, no travel or roaming, and no COD.',
+      'Starlink Standard 4X Rental — Bangladesh only. Total advance payment is ৳7,000 (৳4,200 activation charge + ৳2,800 shipping fee). Advance payment only (no COD). Requires choosing Residential Lite (৳4,200/month) or Residential (৳6,000/month). Hardware ownership is not transferred.',
     descriptionBn:
-      'Starlink Standard 4X Rental — বাংলাদেশে ৳৩,০০০ এককালীন অ্যাক্টিভেশন ফিতে উপলব্ধ (মালিকানা হস্তান্তর হয় না)। অর্ডারের সময় Residential Lite (৳৪,২০০/মাস) অথবা Residential (৳৬,০০০/মাস) মাসিক প্ল্যান নির্বাচন আবশ্যক।',
+      'Starlink Standard 4X Rental — শুধুমাত্র বাংলাদেশে উপলব্ধ। মোট অগ্রিম পেমেন্ট ৳৭,০০০ (৳৪,২০০ অ্যাক্টিভেশন চার্জ + ৳২,৮০০ শিপিং ফি)। শুধুমাত্র অগ্রিম পেমেন্ট (কোনো COD নেই)। Residential Lite (৳৪,২০০/মাস) অথবা Residential (৳৬,০০০/মাস) মাসিক প্ল্যান নির্বাচন আবশ্যক।',
     cardSummary:
-      'Available in Bangladesh with a ৳3,000 one-time activation fee. Choose Residential Lite or Residential monthly plan in the rental flow.',
+      '৳7,000 total advance (৳4,200 activation + ৳2,800 shipping). Advance payment only — no COD. Bangladesh only.',
     cardSummaryBn:
-      'বাংলাদেশে ৳৩,০০০ এককালীন অ্যাক্টিভেশন ফিতে রেন্টাল কিট। রেন্টাল অর্ডারে Residential Lite অথবা Residential মাসিক প্ল্যান বেছে নিন।',
+      'মোট ৳৭,০০০ অগ্রিম (৳৪,২০০ অ্যাক্টিভেশন + ৳২,৮০০ শিপিং)। শুধুমাত্র অগ্রিম পেমেন্ট — কোনো COD নেই।',
     image: PRODUCT_MEDIA_REGISTRY['starlink-rental-kit'].primaryPhoto!.fallbackSrc,
     parentImage: PRODUCT_MEDIA_REGISTRY['starlink-rental-kit'].primaryPhoto!.fallbackSrc,
     fallbackImage: PRODUCT_MEDIA_REGISTRY['starlink-rental-kit'].primaryPhoto!.fallbackSrc,
