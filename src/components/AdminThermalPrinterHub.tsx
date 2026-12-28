@@ -76,9 +76,7 @@ export const AdminThermalPrinterHub: React.FC<AdminThermalPrinterHubProps> = ({
   const [idempotencyKey, setIdempotencyKey] = useState(() => `INV-KEY-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
 
   const loadPrinterData = async () => {
-    const emailHeader =
-      adminEmail.trim() ||
-      (typeof window !== "undefined" ? window.localStorage.getItem("dslink_admin_email") || "" : "");
+    const emailHeader = adminEmail.trim();
     setLoadingData(true);
     try {
       const headers = await getAdminAuthHeaders(emailHeader);
@@ -209,9 +207,7 @@ export const AdminThermalPrinterHub: React.FC<AdminThermalPrinterHubProps> = ({
 
   const handleSaveInvoiceWithCustomer = async () => {
     setStatusMessage(null);
-    const emailHeader =
-      adminEmail.trim() ||
-      (typeof window !== "undefined" ? window.localStorage.getItem("dslink_admin_email") || "" : "");
+    const emailHeader = adminEmail.trim();
     try {
       const payload = {
         idempotencyKey,

@@ -13,6 +13,10 @@ import {
 import {
   supabaseBrowser,
   isSupabaseBrowserConfigured,
+  getAdminAccessToken,
+  getAdminAuthHeadersSync,
+  setAdminSession,
+  clearAdminSession,
 } from '../lib/supabaseBrowser';
 
 interface StaffAgentRow {
@@ -36,12 +40,8 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Supabase Auth admin session state (used in production for server-verified JWT RBAC)
-  const [accessToken, setAccessToken] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
-    return window.sessionStorage.getItem('dslink_admin_jwt') || '';
-  });
-  const [signedInEmail, setSignedInEmail] = useState<string>('');
+  const [accessToken, setAccessToken] = useState<string>(() => getAdminAccessToken());
+  const [signedInEmail, setSignedInEmail] = useState<string>(adminEmail || '');
   const [loginEmail, setLoginEmail] = useState(adminEmail || '');
   const [loginPassword, setLoginPassword] = useState('');
   const [signingIn, setSigningIn] = useState(false);
@@ -55,10 +55,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const buildAuthHeaders = (): Record<string, string> => {
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-      'x-admin-email': adminEmail,
-    };
+    const headers = getAdminAuthHeadersSync(adminEmail);
     if (accessToken) {
       headers.Authorization = `Bearer ${accessToken}`;
     }
@@ -135,11 +132,12 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
           setErrorMsg(meData?.error || 'This account does not have admin permission.');
           return;
         }
+        const resolvedEmail = meData.email || loginEmail.trim().toLowerCase();
         setAccessToken(token);
-        setSignedInEmail(meData.email || loginEmail.trim().toLowerCase());
-        window.sessionStorage.setItem('dslink_admin_jwt', token);
+        setSignedInEmail(resolvedEmail);
+        setAdminSession(token, resolvedEmail, Number(meData.expiresAt || 0));
         setLoginPassword('');
-        setSuccessMsg(`Signed in as verified admin (${meData.email}).`);
+        setSuccessMsg(`Signed in as verified admin (${resolvedEmail}).`);
         return;
       }
 
@@ -156,11 +154,12 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
         setErrorMsg(data?.error || 'Admin sign-in failed.');
         return;
       }
+      const resolvedEmail = data.user?.email || loginEmail.trim().toLowerCase();
       setAccessToken(data.accessToken);
-      setSignedInEmail(data.user?.email || loginEmail.trim().toLowerCase());
-      window.sessionStorage.setItem('dslink_admin_jwt', data.accessToken);
+      setSignedInEmail(resolvedEmail);
+      setAdminSession(data.accessToken, resolvedEmail, Number(data.expiresAt || 0));
       setLoginPassword('');
-      setSuccessMsg(`Signed in as verified admin (${data.user?.email}).`);
+      setSuccessMsg(`Signed in as verified admin (${resolvedEmail}).`);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Sign-in failed.');
     } finally {
@@ -173,10 +172,10 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
     if (sb) {
       await sb.auth.signOut().catch(() => {});
     }
-    window.sessionStorage.removeItem('dslink_admin_jwt');
+    clearAdminSession();
     setAccessToken('');
     setSignedInEmail('');
-    setSuccessMsg('Signed out of Supabase admin session.');
+    setSuccessMsg('Signed out of admin session.');
   };
 
   const handleCreateAgent = async (e: React.FormEvent) => {
@@ -276,7 +275,7 @@ export const AdminStaffAgentsPanel: React.FC<AdminStaffAgentsPanelProps> = ({
             </div>
           ) : (
             <span className="px-2.5 py-1 rounded bg-amber-950/40 border border-amber-500/30 text-amber-200">
-              Sign in with Supabase Admin credentials for production access
+              Sign in with authorized admin credentials
             </span>
           )}
         </div>

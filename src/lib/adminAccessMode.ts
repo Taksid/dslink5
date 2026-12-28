@@ -1,0 +1,166 @@
+export type AdminSectionId =
+  | 'ai-operations'
+  | 'staff-agents'
+  | 'support-tickets'
+  | 'knowledge-base'
+  | 'retailer-applications'
+  | 'retailer-accounts'
+  | 'retailer-orders'
+  | 'activation-queue'
+  | 'commission-ledger'
+  | 'payout-requests'
+  | 'subscriber-billing'
+  | 'subscribers'
+  | 'packages-catalogs'
+  | 'top-up-fulfillment'
+  | 'dslink-pay'
+  | 'thermal-printer'
+  | 'reseller-management'
+  | 'applications'
+  | 'pending-reseller-orders'
+  | 'print-labels'
+  | 'withdrawals'
+  | 'payout-history'
+  | 'global-operations';
+
+/**
+ * Normalizes any /admin/* path or ?tab= value to one of the canonical AdminSectionId values.
+ */
+export function resolveAdminSectionFromLocation(
+  pathnameInput?: string,
+  searchInput?: string
+): AdminSectionId {
+  const pathname = String(
+    pathnameInput ?? (typeof window !== 'undefined' ? window.location.pathname : '')
+  )
+    .trim()
+    .toLowerCase()
+    .replace(/\/+$/, '');
+  const search = String(
+    searchInput ?? (typeof window !== 'undefined' ? window.location.search : '')
+  );
+  const params = new URLSearchParams(search);
+  const tabParam = (params.get('tab') || '').trim().toLowerCase();
+
+  const key = tabParam || pathname.replace(/^\/admin\/?/, '');
+
+  if (key === 'ai-operations' || key === 'ai-ops' || key === 'operations') {
+    return 'ai-operations';
+  }
+  if (
+    key === 'staff-agents' ||
+    key === 'agents' ||
+    key === 'staff' ||
+    key === 'users'
+  ) {
+    return 'staff-agents';
+  }
+  if (
+    key === 'support-tickets' ||
+    key === 'tickets' ||
+    Boolean(params.get('ticket'))
+  ) {
+    return 'support-tickets';
+  }
+  if (
+    key === 'knowledge-base' ||
+    key === 'knowledge' ||
+    key === 'kb' ||
+    key === 'ai-support' ||
+    key === 'faq'
+  ) {
+    return 'knowledge-base';
+  }
+  if (key === 'retailer-applications' || key === 'retailers') {
+    return 'retailer-applications';
+  }
+  if (key === 'retailer-accounts') return 'retailer-accounts';
+  if (key === 'retailer-orders') return 'retailer-orders';
+  if (key === 'activation-queue' || key === 'activations') return 'activation-queue';
+  if (key === 'commission-ledger' || key === 'commissions') return 'commission-ledger';
+  if (key === 'payout-requests' || key === 'payouts') return 'payout-requests';
+  if (key === 'subscriber-billing' || key === 'billing') return 'subscriber-billing';
+  if (key === 'subscribers') return 'subscribers';
+  if (key === 'packages' || key === 'packages-catalogs' || key === 'catalogs') {
+    return 'packages-catalogs';
+  }
+  if (key === 'top-up' || key === 'top-up-fulfillment') return 'top-up-fulfillment';
+  if (key === 'dslink-pay' || key === 'pay' || key === 'orders') return 'dslink-pay';
+  if (
+    key === 'thermal-printer' ||
+    key === 'printer' ||
+    key === 'sticker' ||
+    key === 'stickers' ||
+    key === 'sticker-maker'
+  ) {
+    return 'thermal-printer';
+  }
+  if (key === 'print-labels') return 'print-labels';
+  if (key === 'pending-reseller-orders') return 'pending-reseller-orders';
+  if (key === 'reseller-management') return 'reseller-management';
+  if (
+    key === 'global-operations' ||
+    key === 'pricing' ||
+    key === 'warranty' ||
+    key === 'storefront'
+  ) {
+    return 'global-operations';
+  }
+  return 'knowledge-base';
+}
+
+export const ALL_ADMIN_GLOBAL_ROUTES: ReadonlySet<string> = new Set([
+  '/admin',
+  '/admin/login',
+  '/admin/reset-password',
+  '/admin/global',
+  '/admin/ai-ops',
+  '/admin/ai-operations',
+  '/admin/knowledge',
+  '/admin/knowledge-base',
+  '/admin/kb',
+  '/admin/faq',
+  '/admin/tickets',
+  '/admin/support-tickets',
+  '/admin/users',
+  '/admin/agents',
+  '/admin/staff',
+  '/admin/staff-agents',
+  '/admin/retailers',
+  '/admin/retailer-applications',
+  '/admin/retailer-accounts',
+  '/admin/retailer-orders',
+  '/admin/activation-queue',
+  '/admin/commission-ledger',
+  '/admin/payout-requests',
+  '/admin/billing',
+  '/admin/subscriber-billing',
+  '/admin/subscribers',
+  '/admin/packages',
+  '/admin/packages-catalogs',
+  '/admin/top-up',
+  '/admin/top-up-fulfillment',
+  '/admin/dslink-pay',
+  '/admin/pay',
+  '/admin/thermal-printer',
+  '/admin/printer',
+  '/admin/stickers',
+  '/admin/pricing',
+  '/admin/warranty',
+  '/admin/global-operations',
+]);
+
+export function isAdminGlobalPathname(normalizedPath: string): boolean {
+  const clean = normalizedPath.replace(/\/+$/, '') || '/';
+  return ALL_ADMIN_GLOBAL_ROUTES.has(clean);
+}
+
+export function sanitizeAdminNextPath(candidate?: string | null): string {
+  const raw = String(candidate || '').trim();
+  if (!raw || !raw.startsWith('/admin')) return '/admin';
+  if (raw.startsWith('/admin/login') || raw.startsWith('/admin/reset-password')) {
+    return '/admin';
+  }
+  if (raw.startsWith('//') || raw.includes('\\')) return '/admin';
+  return raw;
+}

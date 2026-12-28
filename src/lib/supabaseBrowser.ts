@@ -36,14 +36,82 @@ export function getSupabaseBrowserClient(): SupabaseClient | null {
 }
 
 /**
+ * In-memory admin session token store.
+ * Custom server-issued tokens live strictly in JS/React memory (never localStorage/sessionStorage).
+ */
+let inMemoryAdminToken = '';
+let inMemoryAdminEmail = '';
+let inMemoryAdminExpiresAt = 0;
+
+export function setAdminSession(token: string, email: string, expiresAtMs?: number): void {
+  inMemoryAdminToken = String(token || '').trim();
+  inMemoryAdminEmail = String(email || '').trim().toLowerCase();
+  inMemoryAdminExpiresAt =
+    typeof expiresAtMs === 'number' && Number.isFinite(expiresAtMs) ? expiresAtMs : 0;
+}
+
+export function getAdminAccessToken(): string {
+  if (inMemoryAdminExpiresAt > 0 && Date.now() >= inMemoryAdminExpiresAt) {
+    clearAdminSession();
+    return '';
+  }
+  return inMemoryAdminToken;
+}
+
+export function getAdminSessionEmail(): string {
+  if (inMemoryAdminExpiresAt > 0 && Date.now() >= inMemoryAdminExpiresAt) {
+    clearAdminSession();
+    return '';
+  }
+  return inMemoryAdminEmail;
+}
+
+export function getAdminSessionExpiresAt(): number {
+  return inMemoryAdminExpiresAt;
+}
+
+export function clearAdminSession(): void {
+  inMemoryAdminToken = '';
+  inMemoryAdminEmail = '';
+  inMemoryAdminExpiresAt = 0;
+  try {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem('dslink_admin_jwt');
+      window.localStorage.removeItem('dslink_admin_email');
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
  * Returns the canonical live Site URL for Auth callbacks (never falls back to localhost when deployed).
  */
-export function getCanonicalAuthRedirectUrl(path = '/admin/global'): string {
+export function getCanonicalAuthRedirectUrl(path = '/admin/reset-password'): string {
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
   if (typeof window !== 'undefined' && window.location?.origin) {
     return `${window.location.origin}${cleanPath}`;
   }
   return `https://devsparksoft.com.bd${cleanPath}`;
+}
+
+export function getAdminAuthHeadersSync(
+  adminEmail?: string,
+  extraHeaders?: Record<string, string>
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...(extraHeaders || {}),
+  };
+  const token = getAdminAccessToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const email = (adminEmail || '').trim() || getAdminSessionEmail();
+  if (email) {
+    headers['x-admin-email'] = email;
+  }
+  return headers;
 }
 
 export async function getAdminAuthHeaders(
@@ -55,44 +123,29 @@ export async function getAdminAuthHeaders(
     ...(extraHeaders || {}),
   };
 
-  let storedEmail = '';
-  let bearerToken = '';
-  try {
-    if (typeof window !== 'undefined') {
-      storedEmail = window.localStorage.getItem('dslink_admin_email') || '';
-      bearerToken = (window.sessionStorage.getItem('dslink_admin_jwt') || '').trim();
-    }
-  } catch {
-    // Ignore storage SecurityError in sandboxed/private browsing contexts
-  }
-
-  const resolvedEmail = (adminEmail || '').trim() || storedEmail.trim();
-  if (resolvedEmail) {
-    headers['x-admin-email'] = resolvedEmail;
-  }
+  let bearerToken = getAdminAccessToken();
+  let resolvedEmail = (adminEmail || '').trim() || getAdminSessionEmail();
 
   if (supabaseBrowser) {
     try {
       const { data } = await supabaseBrowser.auth.getSession();
       if (data?.session?.access_token) {
         bearerToken = data.session.access_token;
-        try {
-          if (typeof window !== 'undefined') {
-            window.sessionStorage.setItem('dslink_admin_jwt', bearerToken);
-          }
-        } catch {
-          // Non-fatal
-        }
+        resolvedEmail = data.session.user?.email || resolvedEmail;
+        const expMs = data.session.expires_at ? data.session.expires_at * 1000 : 0;
+        setAdminSession(bearerToken, resolvedEmail, expMs);
       }
     } catch {
-      // Fall back to stored session token
+      // Keep in-memory token if Supabase session lookup fails
     }
   }
 
+  if (resolvedEmail) {
+    headers['x-admin-email'] = resolvedEmail;
+  }
   if (bearerToken) {
     headers.Authorization = `Bearer ${bearerToken}`;
   }
 
   return headers;
 }
-

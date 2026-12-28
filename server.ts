@@ -633,6 +633,106 @@ let manualPayAdminPasswordRecord: {
   updatedAt?: string;
 } | null = null;
 
+interface AdminPanelPasswordRecord {
+  email: string;
+  salt: string;
+  hash: string;
+  updatedAt: string;
+}
+
+interface ActiveAdminSessionRecord {
+  email: string;
+  userId: string;
+  role: string;
+  authMethod: "admin_session";
+  expiresAt: number;
+}
+
+const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
+let adminPanelPasswordRecord: AdminPanelPasswordRecord | null = null;
+const activeAdminSessions = new Map<string, ActiveAdminSessionRecord>();
+
+const hashAdminSessionToken = (rawToken: string): string =>
+  crypto.createHash("sha256").update(rawToken).digest("hex");
+
+const hashAdminPanelPassword = (password: string, saltHex?: string): { salt: string; hash: string } => {
+  const salt = saltHex || crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return { salt, hash: derived };
+};
+
+const verifyAdminPanelPasswordHash = (password: string, salt: string, expectedHashHex: string): boolean => {
+  try {
+    const derived = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(expectedHashHex, "hex");
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+};
+
+const timingSafeStringEqual = (a: string, b: string): boolean => {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length || bufA.length === 0) return false;
+  try {
+    return crypto.timingSafeEqual(bufA, bufB);
+  } catch {
+    return false;
+  }
+};
+
+const getConfiguredEnvAdminPassword = (): string =>
+  String(
+    process.env.ADMIN_PANEL_PASSWORD ||
+      process.env.DSLINK_PAY_ADMIN_PASSWORD ||
+      ""
+  ).trim();
+
+const hasLocalAdminPasswordConfigured = (): boolean =>
+  Boolean(getConfiguredEnvAdminPassword() || adminPanelPasswordRecord?.hash);
+
+const issueAdminSessionToken = (email: string, role = "admin", userId = "local-admin"): {
+  token: string;
+  expiresAt: number;
+} => {
+  const now = Date.now();
+  // Prune expired sessions lazily
+  for (const [k, s] of activeAdminSessions.entries()) {
+    if (s.expiresAt <= now) activeAdminSessions.delete(k);
+  }
+  const token = `dsadm_${crypto.randomBytes(32).toString("hex")}`;
+  const expiresAt = now + ADMIN_SESSION_TTL_MS;
+  activeAdminSessions.set(hashAdminSessionToken(token), {
+    email: email.trim().toLowerCase(),
+    userId,
+    role,
+    authMethod: "admin_session",
+    expiresAt,
+  });
+  return { token, expiresAt };
+};
+
+const verifyAdminSessionToken = (rawToken: string): ActiveAdminSessionRecord | null => {
+  const clean = String(rawToken || "").trim();
+  if (!clean || !clean.startsWith("dsadm_")) return null;
+  const key = hashAdminSessionToken(clean);
+  const session = activeAdminSessions.get(key);
+  if (!session) return null;
+  if (Date.now() >= session.expiresAt) {
+    activeAdminSessions.delete(key);
+    return null;
+  }
+  return session;
+};
+
+const revokeAdminSessionToken = (rawToken: string): boolean => {
+  const clean = String(rawToken || "").trim();
+  if (!clean) return false;
+  return activeAdminSessions.delete(hashAdminSessionToken(clean));
+};
+
 interface CheckoutConfirmationRecord {
   ref: string;
   paymentRequestId: string;
@@ -1345,6 +1445,22 @@ const loadLocalStore = () => {
           : {}),
       };
     }
+    if (
+      parsed?.adminPanelPasswordRecord &&
+      typeof parsed.adminPanelPasswordRecord.email === "string" &&
+      typeof parsed.adminPanelPasswordRecord.salt === "string" &&
+      typeof parsed.adminPanelPasswordRecord.hash === "string"
+    ) {
+      adminPanelPasswordRecord = {
+        email: parsed.adminPanelPasswordRecord.email.trim().toLowerCase(),
+        salt: parsed.adminPanelPasswordRecord.salt,
+        hash: parsed.adminPanelPasswordRecord.hash,
+        updatedAt:
+          typeof parsed.adminPanelPasswordRecord.updatedAt === "string"
+            ? parsed.adminPanelPasswordRecord.updatedAt
+            : new Date().toISOString(),
+      };
+    }
     if (parsed?.knowledgeBasePublished && typeof parsed.knowledgeBasePublished === "object") {
       knowledgeBasePublished = syncKnowledgeBaseWithPricingCatalog(
         {
@@ -1451,6 +1567,7 @@ const persistLocalStore = (): boolean => {
       dslinkIntelligenceSnapshot: dslinkIntelligence.exportSnapshot(),
       humanSupportTeamSnapshot: humanSupportTeam.exportSnapshot(),
       ...(manualPayAdminPasswordRecord ? { manualPayAdminPasswordRecord } : {}),
+      ...(adminPanelPasswordRecord ? { adminPanelPasswordRecord } : {}),
     };
     fs.writeFileSync(LOCAL_STORE_PATH, JSON.stringify(payload), "utf-8");
     return true;
@@ -1604,44 +1721,25 @@ const resolveAuthoritativeProduct = (
 };
 
 const isAuthorizedAdminRequest = (req: express.Request): boolean => {
-  const verifiedJwt = (req as any)?.__supabaseAdminVerified;
-  if (verifiedJwt && typeof verifiedJwt.ok === "boolean") {
-    return verifiedJwt.ok;
+  const verified = (req as any)?.__verifiedAdmin || (req as any)?.__supabaseAdminVerified;
+  if (verified && typeof verified.ok === "boolean") {
+    return verified.ok;
   }
   const envSecret = String(process.env.ADMIN_API_SECRET || "").trim();
   const reqSecret = String(req.headers["x-admin-secret"] || "").trim();
-  if (envSecret && reqSecret && reqSecret.length === envSecret.length) {
-    try {
-      if (crypto.timingSafeEqual(Buffer.from(reqSecret), Buffer.from(envSecret))) {
-        return true;
-      }
-    } catch {
-      // ignore
-    }
-  }
-  const requireStrictToken =
-    process.env.VERCEL === "1" &&
-    isSupabaseServerConfigured() &&
-    process.env.ALLOW_HEADER_ADMIN_FALLBACK !== "true";
-  if (requireStrictToken) {
-    return false;
-  }
-  const adminEmail = String(req.headers["x-admin-email"] || req.body?.adminEmail || "")
-    .trim()
-    .toLowerCase();
-  if (adminEmail && AUTHORIZED_ADMIN_EMAILS.has(adminEmail)) {
+  if (envSecret && reqSecret && timingSafeStringEqual(reqSecret, envSecret)) {
     return true;
   }
   return false;
 };
 
 /**
- * Strict server-side admin verification for privileged account & staff endpoints.
- * - If Authorization: Bearer <jwt> is present, verifies cryptographically via Supabase Auth + staff_profiles role.
- *   A valid JWT for a non-admin role (e.g. agent/customer) is ALWAYS rejected (never falls back to header email).
- * - Supports ADMIN_API_SECRET via x-admin-secret header (timing-safe).
- * - In production on Vercel with Supabase configured, requires a verified Supabase Admin JWT or ADMIN_API_SECRET.
- * - In local/preview dev (non-Vercel) without Authorization header, allows authorized admin email header.
+ * Strict server-side admin verification for ALL privileged admin endpoints.
+ * NEVER accepts bare x-admin-email headers or request body emails for authentication.
+ * Requires one of:
+ * 1. Verified server-issued expiring admin session Bearer token (`dsadm_*`).
+ * 2. Cryptographically verified Supabase Auth Bearer JWT with active admin/superadmin role.
+ * 3. Timing-safe `x-admin-secret` matching non-empty `process.env.ADMIN_API_SECRET`.
  */
 const verifyStrictAdminCaller = async (
   req: express.Request
@@ -1650,71 +1748,66 @@ const verifyStrictAdminCaller = async (
   actorEmail?: string;
   actorUserId?: string;
   role?: string;
-  authMethod?: "supabase_jwt" | "admin_secret" | "preview_admin_email";
+  expiresAt?: number;
+  authMethod?: "supabase_jwt" | "admin_session" | "admin_secret";
   error?: string;
 }> => {
   const authHeader = String(req.headers.authorization || "").trim();
   if (authHeader.toLowerCase().startsWith("bearer ")) {
-    const verified = await verifySupabaseBearerAdmin(authHeader, AUTHORIZED_ADMIN_EMAILS);
-    if (verified.ok) {
+    const token = authHeader.slice(7).trim();
+
+    // 1. Check server-issued password-verified admin session token
+    const session = verifyAdminSessionToken(token);
+    if (session) {
       return {
         authorized: true,
-        actorEmail: verified.email,
-        actorUserId: verified.userId,
-        role: verified.role || "admin",
-        authMethod: "supabase_jwt",
+        actorEmail: session.email,
+        actorUserId: session.userId,
+        role: session.role,
+        expiresAt: session.expiresAt,
+        authMethod: "admin_session",
       };
     }
-    return {
-      authorized: false,
-      error: "Admin permission required. Your account does not have admin privileges.",
-    };
-  }
 
-  const envSecret = String(process.env.ADMIN_API_SECRET || "").trim();
-  const reqSecret = String(req.headers["x-admin-secret"] || "").trim();
-  if (envSecret && reqSecret && reqSecret.length === envSecret.length) {
-    try {
-      if (crypto.timingSafeEqual(Buffer.from(reqSecret), Buffer.from(envSecret))) {
+    // 2. Check cryptographic Supabase Admin JWT
+    if (token.split(".").length === 3) {
+      const verified = await verifySupabaseBearerAdmin(authHeader, AUTHORIZED_ADMIN_EMAILS);
+      if (verified.ok) {
         return {
           authorized: true,
-          actorEmail: String(req.headers["x-admin-email"] || ADMIN_NOTIFICATION_EMAIL)
-            .trim()
-            .toLowerCase(),
-          role: "admin",
-          authMethod: "admin_secret",
+          actorEmail: verified.email,
+          actorUserId: verified.userId,
+          role: verified.role || "admin",
+          authMethod: "supabase_jwt",
         };
       }
-    } catch {
-      // fall through
+      return {
+        authorized: false,
+        error: "Admin permission required. Your account does not have admin privileges.",
+      };
     }
-  }
 
-  // On Vercel production with Supabase configured, require real Supabase Auth JWT or ADMIN_API_SECRET
-  const requireStrictToken =
-    process.env.VERCEL === "1" && isSupabaseServerConfigured() && process.env.ALLOW_HEADER_ADMIN_FALLBACK !== "true";
-  if (requireStrictToken) {
     return {
       authorized: false,
-      error: "Admin sign-in required. Sign in with an authorized Supabase admin account.",
+      error: "Invalid or expired admin session. Please sign in again.",
     };
   }
 
-  const adminEmail = String(req.headers["x-admin-email"] || "")
-    .trim()
-    .toLowerCase();
-  if (adminEmail && AUTHORIZED_ADMIN_EMAILS.has(adminEmail)) {
+  // 3. Optional server-to-server ADMIN_API_SECRET (timing-safe)
+  const envSecret = String(process.env.ADMIN_API_SECRET || "").trim();
+  const reqSecret = String(req.headers["x-admin-secret"] || "").trim();
+  if (envSecret && reqSecret && timingSafeStringEqual(reqSecret, envSecret)) {
     return {
       authorized: true,
-      actorEmail: adminEmail,
+      actorEmail: ADMIN_NOTIFICATION_EMAIL,
       role: "admin",
-      authMethod: "preview_admin_email",
+      authMethod: "admin_secret",
     };
   }
 
   return {
     authorized: false,
-    error: "Admin authorization required.",
+    error: "Admin sign-in required. Please log in with an authorized admin account.",
   };
 };
 
@@ -2019,21 +2112,64 @@ async function startServer() {
     return jsonBodyParser(req, res, next);
   });
 
-  // Pre-verify Supabase Admin Bearer JWTs once per API request so synchronous & async admin guards share cryptographic verification
+  // Pre-verify admin Bearer tokens (server-issued session OR Supabase Admin JWT) once per API request
   app.use("/api", async (req, _res, next) => {
     const authHeader = String(req.headers.authorization || "").trim();
     if (authHeader.toLowerCase().startsWith("bearer ")) {
       const token = authHeader.slice(7).trim();
-      if (token.split(".").length === 3) {
+      const session = verifyAdminSessionToken(token);
+      if (session) {
+        const verified = {
+          ok: true,
+          email: session.email,
+          userId: session.userId,
+          role: session.role,
+          expiresAt: session.expiresAt,
+          authMethod: "admin_session",
+        };
+        (req as any).__verifiedAdmin = verified;
+        (req as any).__supabaseAdminVerified = verified;
+      } else if (token.split(".").length === 3) {
         try {
           const verified = await verifySupabaseBearerAdmin(authHeader, AUTHORIZED_ADMIN_EMAILS);
+          (req as any).__verifiedAdmin = verified;
           (req as any).__supabaseAdminVerified = verified;
         } catch {
+          (req as any).__verifiedAdmin = { ok: false };
           (req as any).__supabaseAdminVerified = { ok: false };
         }
+      } else {
+        (req as any).__verifiedAdmin = { ok: false };
+        (req as any).__supabaseAdminVerified = { ok: false };
       }
     }
     next();
+  });
+
+  // Centralized mandatory auth gate for EVERY /api/admin/* endpoint
+  const PUBLIC_ADMIN_AUTH_PATHS = new Set([
+    "/auth/status",
+    "/setup",
+    "/login",
+    "/logout",
+    "/forgot-password",
+    "/reset-password",
+    "/me",
+  ]);
+  app.use("/api/admin", (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const subPath = (req.path || "/").replace(/\/+$/, "") || "/";
+    if (PUBLIC_ADMIN_AUTH_PATHS.has(subPath)) {
+      return next();
+    }
+    if (!isAuthorizedAdminRequest(req)) {
+      return res.status(401).json({
+        success: false,
+        code: "ADMIN_AUTH_REQUIRED",
+        error: "Admin sign-in required. Please log in with an authorized admin account.",
+      });
+    }
+    return next();
   });
 
   // Trusted platform/edge IP geolocation resolver (country-level only; never collects, caches, or returns raw IPs).
@@ -2656,9 +2792,10 @@ async function startServer() {
   app.put("/api/pricing/:productId", async (req, res) => {
     await hydratePricingFromFirestore();
     if (!isAuthorizedAdminRequest(req)) {
-      return res.status(403).json({
+      return res.status(401).json({
         success: false,
-        error: "Admin authorization required to update pricing.",
+        code: "ADMIN_AUTH_REQUIRED",
+        error: "Admin sign-in required to update pricing.",
       });
     }
 
@@ -2795,7 +2932,11 @@ async function startServer() {
 
   app.put("/api/shipping/config", rateLimitMutation(30), (req, res) => {
     if (!isAuthorizedAdminRequest(req)) {
-      return res.status(403).json({ success: false, error: "Admin authorization required." });
+      return res.status(401).json({
+        success: false,
+        code: "ADMIN_AUTH_REQUIRED",
+        error: "Admin sign-in required.",
+      });
     }
     const { internationalFeeBdt, blockedCountries } = req.body || {};
     if (internationalFeeBdt !== undefined) {
@@ -2811,9 +2952,10 @@ async function startServer() {
         .filter((c: string) => c !== "BD");
     }
     serverShippingConfig.updatedAt = new Date().toISOString();
+    const actorEmail = String((req as any).__verifiedAdmin?.email || ADMIN_NOTIFICATION_EMAIL);
     recordAuditLog(
       "shipping_config_updated",
-      String(req.headers["x-admin-email"] || "admin"),
+      actorEmail,
       "shipping_config",
       serverShippingConfig,
       extractClientIp(req)
@@ -3454,8 +3596,73 @@ async function startServer() {
   });
 
   // ============================================================================
-  // SUPABASE ADMIN AUTH & STAFF / AGENT MANAGEMENT (SERVER-VERIFIED RBAC)
+  // PRIVATE ADMIN AUTH (SUPABASE AUTH + PASSWORD-VERIFIED SESSION FALLBACK)
   // ============================================================================
+  app.get("/api/admin/auth/status", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const supabaseConfigured = isSupabaseServerConfigured();
+    const hasLocalPassword = hasLocalAdminPasswordConfigured();
+    return res.json({
+      success: true,
+      supabaseConfigured,
+      needsInitialSetup: !supabaseConfigured && !hasLocalPassword,
+      passwordFallbackEnabled: !supabaseConfigured && hasLocalPassword,
+      authMode: supabaseConfigured ? "supabase" : "server_password",
+    });
+  });
+
+  app.post("/api/admin/setup", rateLimitMutation(10), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    if (isSupabaseServerConfigured()) {
+      return res.status(403).json({
+        success: false,
+        error: "Supabase Auth is active on this server. Sign in with your authorized Supabase admin account.",
+      });
+    }
+    if (hasLocalAdminPasswordConfigured()) {
+      return res.status(403).json({
+        success: false,
+        error: "Initial admin setup is already completed and locked.",
+      });
+    }
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = String(req.body?.password || "");
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        success: false,
+        error: "Please enter a valid admin email address.",
+      });
+    }
+    if (!password || password.length < 8 || password.length > 128) {
+      return res.status(400).json({
+        success: false,
+        error: "Admin password must be at least 8 characters.",
+      });
+    }
+    const { salt, hash } = hashAdminPanelPassword(password);
+    adminPanelPasswordRecord = {
+      email,
+      salt,
+      hash,
+      updatedAt: new Date().toISOString(),
+    };
+    persistLocalStore();
+    const session = issueAdminSessionToken(email, "superadmin", "owner-setup");
+    recordAuditLog("admin_initial_setup_completed", email, "admin_auth", {}, extractClientIp(req));
+    return res.status(201).json({
+      success: true,
+      accessToken: session.token,
+      expiresAt: session.expiresAt,
+      authMethod: "admin_session",
+      user: {
+        id: "owner-setup",
+        email,
+        fullName: email,
+        role: "superadmin",
+      },
+    });
+  });
+
   app.post("/api/admin/login", rateLimitMutation(15), async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     const email = String(req.body?.email || "").trim().toLowerCase();
@@ -3468,55 +3675,184 @@ async function startServer() {
     }
     const pubClient = getSupabasePublicServerClient();
     const adminClient = getSupabaseAdminClient();
-    if (!pubClient || !adminClient) {
+    if (pubClient && adminClient) {
+      try {
+        const { data, error } = await pubClient.auth.signInWithPassword({ email, password });
+        if (error || !data?.session?.access_token || !data?.user?.id) {
+          return res.status(401).json({
+            success: false,
+            error: "Invalid email or password.",
+          });
+        }
+        const userId = data.user.id;
+        const { data: profile } = await adminClient
+          .from("staff_profiles")
+          .select("role, status, full_name")
+          .eq("user_id", userId)
+          .maybeSingle();
+
+        const isAdminRole =
+          (profile &&
+            profile.status === "active" &&
+            (profile.role === "admin" || profile.role === "superadmin")) ||
+          AUTHORIZED_ADMIN_EMAILS.has(email);
+
+        if (!isAdminRole) {
+          return res.status(403).json({
+            success: false,
+            error: "Access denied. This account does not have admin privileges.",
+          });
+        }
+
+        const expMs = data.session.expires_at ? data.session.expires_at * 1000 : Date.now() + ADMIN_SESSION_TTL_MS;
+        return res.json({
+          success: true,
+          accessToken: data.session.access_token,
+          expiresAt: expMs,
+          authMethod: "supabase_jwt",
+          user: {
+            id: userId,
+            email,
+            fullName: profile?.full_name || data.user.user_metadata?.full_name || email,
+            role: profile?.role || "admin",
+          },
+        });
+      } catch (err: any) {
+        return res.status(500).json({
+          success: false,
+          error: err?.message || "Admin sign-in failed.",
+        });
+      }
+    }
+
+    // Server-password fallback when Supabase Auth is not configured on this server
+    const envPassword = getConfiguredEnvAdminPassword();
+    let authenticated = false;
+    let role = "admin";
+    if (envPassword && AUTHORIZED_ADMIN_EMAILS.has(email) && timingSafeStringEqual(password, envPassword)) {
+      authenticated = true;
+      role = "superadmin";
+    } else if (
+      adminPanelPasswordRecord &&
+      timingSafeStringEqual(email, adminPanelPasswordRecord.email) &&
+      verifyAdminPanelPasswordHash(password, adminPanelPasswordRecord.salt, adminPanelPasswordRecord.hash)
+    ) {
+      authenticated = true;
+      role = "superadmin";
+    }
+
+    if (!authenticated) {
+      return res.status(401).json({
+        success: false,
+        error: "Invalid admin email or password.",
+      });
+    }
+
+    const session = issueAdminSessionToken(email, role, "local-admin");
+    recordAuditLog("admin_login_success", email, "admin_auth", { method: "server_password" }, extractClientIp(req));
+    return res.json({
+      success: true,
+      accessToken: session.token,
+      expiresAt: session.expiresAt,
+      authMethod: "admin_session",
+      user: {
+        id: "local-admin",
+        email,
+        fullName: email,
+        role,
+      },
+    });
+  });
+
+  app.post("/api/admin/logout", (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const authHeader = String(req.headers.authorization || "").trim();
+    if (authHeader.toLowerCase().startsWith("bearer ")) {
+      revokeAdminSessionToken(authHeader.slice(7).trim());
+    }
+    return res.json({ success: true });
+  });
+
+  app.post("/api/admin/forgot-password", rateLimitMutation(10), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        success: false,
+        error: "Please enter a valid email address.",
+      });
+    }
+    const pubClient = getSupabasePublicServerClient();
+    if (!pubClient) {
       return res.status(503).json({
         success: false,
-        error: "Supabase Auth is not configured on this server (missing SUPABASE_URL or keys).",
+        code: "RESET_REQUIRES_SUPABASE",
+        error: "Email password reset requires Supabase Auth configuration. Update ADMIN_PANEL_PASSWORD in your server environment to rotate the admin password.",
       });
     }
     try {
-      const { data, error } = await pubClient.auth.signInWithPassword({ email, password });
-      if (error || !data?.session?.access_token || !data?.user?.id) {
+      const origin = String(req.body?.redirectTo || "").trim();
+      const safeRedirect = origin.startsWith("https://") || origin.startsWith("http://localhost") || origin.startsWith("http://127.0.0.1")
+        ? origin
+        : undefined;
+      await pubClient.auth.resetPasswordForEmail(email, safeRedirect ? { redirectTo: safeRedirect } : undefined);
+    } catch {
+      // Never leak whether email exists
+    }
+    return res.json({
+      success: true,
+      message: "If that email is an authorized admin account, a password reset link has been sent.",
+    });
+  });
+
+  app.post("/api/admin/reset-password", rateLimitMutation(10), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const accessToken = String(req.body?.accessToken || "").trim();
+    const newPassword = String(req.body?.newPassword || "");
+    if (!accessToken) {
+      return res.status(400).json({
+        success: false,
+        error: "Valid password recovery token is required.",
+      });
+    }
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({
+        success: false,
+        error: "New password must be at least 8 characters.",
+      });
+    }
+    const adminClient = getSupabaseAdminClient();
+    if (!adminClient) {
+      return res.status(503).json({
+        success: false,
+        error: "Password reset requires Supabase Auth configuration.",
+      });
+    }
+    try {
+      const { data: userData, error: userErr } = await adminClient.auth.getUser(accessToken);
+      if (userErr || !userData?.user?.id) {
         return res.status(401).json({
           success: false,
-          error: "Invalid email or password.",
+          error: "Recovery link is invalid or has expired. Please request a new reset email.",
         });
       }
-      const userId = data.user.id;
-      const { data: profile } = await adminClient
-        .from("staff_profiles")
-        .select("role, status, full_name")
-        .eq("user_id", userId)
-        .maybeSingle();
-
-      const isAdminRole =
-        (profile &&
-          profile.status === "active" &&
-          (profile.role === "admin" || profile.role === "superadmin")) ||
-        AUTHORIZED_ADMIN_EMAILS.has(email);
-
-      if (!isAdminRole) {
-        return res.status(403).json({
+      const { error: updateErr } = await adminClient.auth.admin.updateUserById(userData.user.id, {
+        password: newPassword,
+      });
+      if (updateErr) {
+        return res.status(400).json({
           success: false,
-          error: "Access denied. This account does not have admin privileges.",
+          error: updateErr.message || "Could not update password.",
         });
       }
-
       return res.json({
         success: true,
-        accessToken: data.session.access_token,
-        expiresAt: data.session.expires_at,
-        user: {
-          id: userId,
-          email,
-          fullName: profile?.full_name || data.user.user_metadata?.full_name || email,
-          role: profile?.role || "admin",
-        },
+        message: "Password updated successfully. You can now sign in with your new password.",
       });
     } catch (err: any) {
       return res.status(500).json({
         success: false,
-        error: err?.message || "Admin sign-in failed.",
+        error: err?.message || "Failed to reset password.",
       });
     }
   });
@@ -3535,6 +3871,7 @@ async function startServer() {
       email: check.actorEmail,
       userId: check.actorUserId || null,
       role: check.role || "admin",
+      expiresAt: check.expiresAt || null,
       authMethod: check.authMethod,
       supabaseConfigured: isSupabaseServerConfigured(),
     });

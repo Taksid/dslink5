@@ -30,12 +30,22 @@ import { AdminKnowledgeBasePanel } from '../components/AdminKnowledgeBasePanel';
 import { AdminSupportTicketsPanel } from '../components/AdminSupportTicketsPanel';
 import { AdminStaffAgentsPanel } from '../components/AdminStaffAgentsPanel';
 import { AdminAIOperationsPanel } from '../components/AdminAIOperationsPanel';
+import { AdminLoginScreen, type VerifiedAdminAuthResult } from '../components/AdminLoginScreen';
 import { syncAdminProductPriceToServer, useCentralPricing, formatBdt } from '../lib/pricingConfig';
 import {
   supabaseBrowser,
-  isSupabaseBrowserConfigured,
   getAdminAuthHeaders,
+  getAdminAuthHeadersSync,
+  getAdminAccessToken,
+  getAdminSessionEmail,
+  setAdminSession,
+  clearAdminSession,
 } from '../lib/supabaseBrowser';
+import {
+  resolveAdminSectionFromLocation,
+  sanitizeAdminNextPath,
+  type AdminSectionId,
+} from '../lib/adminAccessMode';
 
 interface AdminGlobalHubProps {
   onNavigate?: (path: string) => void;
@@ -48,17 +58,16 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
 }) => {
   const { standard4xPrice, miniKitPrice, rentalKitPrice, refreshPricing } = useCentralPricing();
 
-  const [adminEmail, setAdminEmail] = useState(() =>
-    typeof window !== 'undefined'
-      ? window.localStorage.getItem('dslink_admin_email') || 'taksidwalid150@gmail.com'
-      : 'taksidwalid150@gmail.com'
-  );
-  const [adminJwt, setAdminJwt] = useState(() =>
-    typeof window !== 'undefined' ? window.sessionStorage.getItem('dslink_admin_jwt') || '' : ''
-  );
-  const [adminPassword, setAdminPassword] = useState('');
-  const [signingIn, setSigningIn] = useState(false);
+  const [authStatus, setAuthStatus] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
+  const [authConfig, setAuthConfig] = useState<{
+    supabaseConfigured: boolean;
+    needsInitialSetup: boolean;
+  }>({ supabaseConfigured: false, needsInitialSetup: false });
+  const [adminEmail, setAdminEmail] = useState<string>(() => getAdminSessionEmail());
+  const [adminRole, setAdminRole] = useState<string>('admin');
+  const [adminExpiresAt, setAdminExpiresAt] = useState<number>(0);
   const [overview, setOverview] = useState<any | null>(null);
+  const [warrantySearch, setWarrantySearch] = useState('');
   const [resellerAdminData, setResellerAdminData] = useState<{
     applications: any[];
     resellerOrders: any[];
@@ -79,79 +88,9 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     },
   });
 
-  const [activeSection, setActiveSection] = useState<
-    | 'ai-operations'
-    | 'staff-agents'
-    | 'support-tickets'
-    | 'knowledge-base'
-    | 'retailer-applications'
-    | 'retailer-accounts'
-    | 'retailer-orders'
-    | 'activation-queue'
-    | 'commission-ledger'
-    | 'payout-requests'
-    | 'subscriber-billing'
-    | 'subscribers'
-    | 'packages-catalogs'
-    | 'top-up-fulfillment'
-    | 'dslink-pay'
-    | 'thermal-printer'
-    | 'reseller-management'
-    | 'applications'
-    | 'pending-reseller-orders'
-    | 'print-labels'
-    | 'withdrawals'
-    | 'payout-history'
-    | 'global-operations'
-  >(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const tabParam = params.get('tab');
-      const pathname = window.location.pathname.toLowerCase();
-      if (
-        tabParam === 'ai-operations' ||
-        tabParam === 'ai-ops' ||
-        pathname.includes('/admin/ai-ops')
-      ) {
-        return 'ai-operations';
-      }
-      if (
-        tabParam === 'staff-agents' ||
-        tabParam === 'agents' ||
-        tabParam === 'staff' ||
-        tabParam === 'users' ||
-        pathname.includes('/admin/agents') ||
-        pathname.includes('/admin/staff') ||
-        pathname.includes('/admin/users')
-      ) {
-        return 'staff-agents';
-      }
-      if (
-        tabParam === 'support-tickets' ||
-        tabParam === 'tickets' ||
-        Boolean(params.get('ticket'))
-      ) {
-        return 'support-tickets';
-      }
-      if (tabParam === 'knowledge-base' || tabParam === 'kb' || tabParam === 'ai-support' || pathname.includes('/admin/knowledge')) return 'knowledge-base';
-      if (tabParam === 'retailer-applications') return 'retailer-applications';
-      if (tabParam === 'retailer-accounts') return 'retailer-accounts';
-      if (tabParam === 'retailer-orders') return 'retailer-orders';
-      if (tabParam === 'activation-queue') return 'activation-queue';
-      if (tabParam === 'commission-ledger') return 'commission-ledger';
-      if (tabParam === 'payout-requests') return 'payout-requests';
-      if (tabParam === 'subscriber-billing' || tabParam === 'billing') return 'subscriber-billing';
-      if (tabParam === 'subscribers') return 'subscribers';
-      if (tabParam === 'packages' || tabParam === 'packages-catalogs') return 'packages-catalogs';
-      if (tabParam === 'top-up' || tabParam === 'top-up-fulfillment') return 'top-up-fulfillment';
-      if (tabParam === 'dslink-pay') return 'dslink-pay';
-      if (tabParam === 'thermal-printer' || tabParam === 'sticker' || tabParam === 'sticker-maker') return 'thermal-printer';
-      if (tabParam === 'print-labels') return 'print-labels';
-      if (tabParam === 'pending-reseller-orders') return 'pending-reseller-orders';
-      if (tabParam === 'reseller-management') return 'reseller-management';
-    }
-    return 'knowledge-base';
-  });
+  const [activeSection, setActiveSection] = useState<AdminSectionId>(() =>
+    resolveAdminSectionFromLocation()
+  );
 
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -200,118 +139,180 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     robotsMeta.content = 'noindex, nofollow';
   }, []);
 
+  const redirectToAdminLogin = (reason?: string) => {
+    clearAdminSession();
+    setAdminEmail('');
+    setAdminRole('admin');
+    setAdminExpiresAt(0);
+    setOverview(null);
+    setResellerAdminData({
+      applications: [],
+      resellerOrders: [],
+      withdrawals: [],
+      settings: {
+        hardwareDiscountPercent: 15,
+        enabledCurrencies: ['BDT', 'USD', 'GBP', 'EUR', 'AED', 'SGD', 'MYR', 'MMK', 'CNY'],
+        enabledPayoutMethods: ['bKash', 'Nagad', 'Rocket', 'Bank Payout via NPSB'],
+      },
+    });
+    if (reason) setAuthError(reason);
+    setAuthStatus('unauthenticated');
+    if (typeof window !== 'undefined') {
+      const p = window.location.pathname;
+      if (p !== '/admin/login' && p !== '/admin/reset-password') {
+        const currentTarget = `${window.location.pathname}${window.location.search}`;
+        const nextUrl = `/admin/login?next=${encodeURIComponent(sanitizeAdminNextPath(currentTarget))}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    }
+  };
+
+  // Strict auth bootstrap: verify existing session with server before rendering ANY admin UI
   useEffect(() => {
-    const sb = supabaseBrowser;
-    if (!sb) return;
-    sb.auth
-      .getSession()
-      .then(({ data }) => {
-        if (data?.session?.access_token) {
-          setAdminJwt(data.session.access_token);
-          if (typeof window !== 'undefined') {
-            window.sessionStorage.setItem('dslink_admin_jwt', data.session.access_token);
-          }
-          if (data.session.user?.email) {
-            setAdminEmail(data.session.user.email);
+    let active = true;
+    const bootstrap = async () => {
+      try {
+        const statusRes = await fetch('/api/admin/auth/status', { cache: 'no-store' });
+        const statusData = await statusRes.json().catch(() => null);
+        if (active && statusData) {
+          setAuthConfig({
+            supabaseConfigured: Boolean(statusData.supabaseConfigured),
+            needsInitialSetup: Boolean(statusData.needsInitialSetup),
+          });
+        }
+
+        // Check recovery link URL — never auto-bypass into dashboard
+        if (typeof window !== 'undefined') {
+          const isRecovery =
+            window.location.pathname === '/admin/reset-password' ||
+            window.location.hash.includes('type=recovery');
+          if (isRecovery) {
+            if (active) setAuthStatus('unauthenticated');
+            return;
           }
         }
-      })
-      .catch(() => {});
+
+        let token = getAdminAccessToken();
+        if (!token && supabaseBrowser) {
+          const { data } = await supabaseBrowser.auth.getSession().catch(() => ({ data: { session: null } }));
+          if (data?.session?.access_token) {
+            token = data.session.access_token;
+          }
+        }
+
+        if (!token) {
+          if (active) redirectToAdminLogin();
+          return;
+        }
+
+        const meRes = await fetch('/api/admin/me', {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+        const meData = await meRes.json().catch(() => null);
+        if (!meRes.ok || !meData?.authenticated) {
+          if (supabaseBrowser) await supabaseBrowser.auth.signOut().catch(() => {});
+          if (active) redirectToAdminLogin('Your admin session has expired. Please sign in again.');
+          return;
+        }
+
+        const verifiedEmail = String(meData.email || '');
+        const expMs = Number(meData.expiresAt || 0);
+        setAdminSession(token, verifiedEmail, expMs);
+        if (active) {
+          setAdminEmail(verifiedEmail);
+          setAdminRole(String(meData.role || 'admin'));
+          setAdminExpiresAt(expMs);
+          setAuthError(null);
+          setAuthStatus('authenticated');
+        }
+      } catch {
+        if (active) redirectToAdminLogin('Unable to verify admin session. Please sign in.');
+      }
+    };
+    bootstrap();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const buildSyncAdminHeaders = (extra?: Record<string, string>): Record<string, string> => {
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-      'x-admin-email': adminEmail.trim(),
-      ...(extra || {}),
+  // Periodic session expiration check while authenticated
+  useEffect(() => {
+    if (authStatus !== 'authenticated') return;
+    const interval = window.setInterval(() => {
+      if (adminExpiresAt > 0 && Date.now() >= adminExpiresAt) {
+        redirectToAdminLogin('Your admin session has expired. Please sign in again.');
+      }
+    }, 30_000);
+    return () => window.clearInterval(interval);
+  }, [authStatus, adminExpiresAt]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      setActiveSection(resolveAdminSectionFromLocation());
     };
-    const token =
-      adminJwt ||
-      (typeof window !== 'undefined' ? window.sessionStorage.getItem('dslink_admin_jwt') || '' : '');
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const handleSelectSection = (nextSection: AdminSectionId) => {
+    setActiveSection(nextSection);
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', nextSection);
+        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+      } catch {
+        // ignore history error
+      }
     }
-    return headers;
   };
 
-  const handleSupabaseAdminSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanEmail = adminEmail.trim().toLowerCase();
-    if (!cleanEmail || !adminPassword) {
-      setAuthError('Please enter both your authorized admin email and password.');
-      return;
-    }
-    setSigningIn(true);
+  const buildSyncAdminHeaders = (extra?: Record<string, string>): Record<string, string> =>
+    getAdminAuthHeadersSync(adminEmail, extra);
+
+  const handleAuthenticated = (auth: VerifiedAdminAuthResult) => {
+    setAdminSession(auth.token, auth.email, auth.expiresAt);
+    setAdminEmail(auth.email);
+    setAdminRole(auth.role);
+    setAdminExpiresAt(auth.expiresAt);
     setAuthError(null);
     setStatusMsg(null);
-    try {
-      let token = '';
-      if (supabaseBrowser && isSupabaseBrowserConfigured) {
-        const { data, error } = await supabaseBrowser.auth.signInWithPassword({
-          email: cleanEmail,
-          password: adminPassword,
-        });
-        if (error || !data?.session?.access_token) {
-          setAuthError(error?.message || 'Invalid admin email or password.');
-          return;
-        }
-        token = data.session.access_token;
-      } else {
-        const res = await fetch('/api/admin/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: cleanEmail, password: adminPassword }),
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data?.success || !data?.accessToken) {
-          setAuthError(data?.error || 'Admin sign-in failed.');
-          return;
-        }
-        token = data.accessToken;
-      }
+    setAuthConfig((prev) => ({ ...prev, needsInitialSetup: false }));
+    setAuthStatus('authenticated');
 
-      const meRes = await fetch('/api/admin/me', {
-        headers: { Authorization: `Bearer ${token}`, 'x-admin-email': cleanEmail },
-      });
-      const meData = await meRes.json().catch(() => null);
-      if (!meRes.ok || !meData?.authenticated) {
-        if (supabaseBrowser) await supabaseBrowser.auth.signOut().catch(() => {});
-        setAuthError(meData?.error || 'This account does not have admin permission.');
-        return;
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const nextTarget = sanitizeAdminNextPath(params.get('next'));
+      if (
+        window.location.pathname === '/admin/login' ||
+        window.location.pathname === '/admin/reset-password'
+      ) {
+        window.history.replaceState({}, '', nextTarget);
+        setActiveSection(resolveAdminSectionFromLocation(nextTarget.split('?')[0], nextTarget.split('?')[1] || ''));
       }
-
-      setAdminJwt(token);
-      if (typeof window !== 'undefined') {
-        window.sessionStorage.setItem('dslink_admin_jwt', token);
-        window.localStorage.setItem('dslink_admin_email', cleanEmail);
-      }
-      setAdminPassword('');
-      setStatusMsg(
-        `Signed in as verified ${meData.role === 'superadmin' ? 'Super Admin' : 'Admin'} (${meData.email || cleanEmail}).`
-      );
-      await loadAllAdminData(cleanEmail, token);
-    } catch (err: any) {
-      setAuthError(err?.message || 'Admin sign-in failed.');
-    } finally {
-      setSigningIn(false);
     }
   };
 
-  const handleSupabaseAdminSignOut = async () => {
+  const handleAdminSignOut = async () => {
+    const token = getAdminAccessToken();
+    try {
+      await fetch('/api/admin/logout', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+    } catch {
+      // Proceed with local cleanup even if network call fails
+    }
     if (supabaseBrowser) {
       await supabaseBrowser.auth.signOut().catch(() => {});
     }
-    if (typeof window !== 'undefined') {
-      window.sessionStorage.removeItem('dslink_admin_jwt');
-    }
-    setAdminJwt('');
-    setStatusMsg('Signed out of admin session.');
-    await loadAllAdminData(adminEmail, '');
+    setStatusMsg(null);
+    redirectToAdminLogin();
   };
 
-  const loadAllAdminData = async (emailOverride?: string, tokenOverride?: string) => {
-    const email = (emailOverride ?? adminEmail).trim();
-    if (!email) return;
+  const loadAllAdminData = async () => {
     setLoading(true);
     setAuthError(null);
     const parseJsonSafe = async (res: Response) => {
@@ -323,14 +324,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       }
     };
     try {
-      const headers = await getAdminAuthHeaders(email);
-      if (tokenOverride !== undefined) {
-        if (tokenOverride) {
-          headers.Authorization = `Bearer ${tokenOverride}`;
-        } else {
-          delete headers.Authorization;
-        }
-      }
+      const headers = await getAdminAuthHeaders(adminEmail);
       const [overviewRes, resellerRes] = await Promise.all([
         fetch('/api/admin/overview', {
           headers,
@@ -341,6 +335,12 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           cache: 'no-store',
         }).catch(() => null),
       ]);
+
+      if (overviewRes.status === 401 || overviewRes.status === 403) {
+        redirectToAdminLogin('Your session expired or lacks permission. Please sign in again.');
+        return;
+      }
+
       const overviewData = await parseJsonSafe(overviewRes);
       const resellerData = resellerRes ? await parseJsonSafe(resellerRes) : null;
 
@@ -348,7 +348,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         const statusHint = !overviewData ? ` (HTTP ${overviewRes.status})` : '';
         setAuthError(
           overviewData?.error ||
-            `Admin API returned an unexpected response${statusHint}. Sign in with your admin password above and click Verify & Refresh.`
+            `Admin API returned an unexpected response${statusHint}. Please retry.`
         );
         setOverview(null);
       } else {
@@ -367,11 +367,6 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             setSelectedOrderIdsForPrint([resellerData.resellerOrders[0].id]);
           }
         }
-        try {
-          window.localStorage.setItem('dslink_admin_email', email);
-        } catch {
-          // ignore
-        }
       }
     } catch (err: any) {
       setAuthError(
@@ -383,8 +378,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
   };
 
   useEffect(() => {
-    if (adminEmail) loadAllAdminData(adminEmail);
-  }, []);
+    if (authStatus === 'authenticated') {
+      loadAllAdminData();
+    }
+  }, [authStatus]);
 
   const handleApplicationDecision = async (applicationId: string, status: string) => {
     setStatusMsg(null);
@@ -394,6 +391,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       headers,
       body: JSON.stringify({ status }),
     });
+    if (res.status === 401) {
+      redirectToAdminLogin('Your session has expired. Please sign in again.');
+      return;
+    }
     const data = await res.json();
     if (res.ok && data?.success) {
       setStatusMsg(`Application ${data.application.referenceNumber} updated to ${status}.`);
@@ -419,6 +420,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
       headers,
       body: JSON.stringify(updates),
     });
+    if (res.status === 401) {
+      redirectToAdminLogin('Your session has expired. Please sign in again.');
+      return;
+    }
     const data = await res.json();
     if (res.ok && data?.success) {
       setStatusMsg(
@@ -446,6 +451,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         callbackIdempotencyKey: `ADM-WD-${withdrawalId}-${status}`,
       }),
     });
+    if (res.status === 401) {
+      redirectToAdminLogin('Your session has expired. Please sign in again.');
+      return;
+    }
     const data = await res.json();
     if (res.ok && data?.success) {
       setStatusMsg(`Withdrawal ${data.withdrawal.reference} marked ${status}.`);
@@ -466,6 +475,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         hardwareDiscountPercent: Number(discountPercentInput),
       }),
     });
+    if (res.status === 401) {
+      redirectToAdminLogin('Your session has expired. Please sign in again.');
+      return;
+    }
     const data = await res.json();
     if (res.ok && data?.success) {
       setStatusMsg(`Reseller hardware discount updated to ${discountPercentInput}% across catalog.`);
@@ -520,6 +533,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     const res = await fetch('/api/admin/backup', {
       headers,
     });
+    if (res.status === 401) {
+      redirectToAdminLogin('Your session has expired. Please sign in again.');
+      return;
+    }
     if (!res.ok) return;
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -569,6 +586,46 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     );
   };
 
+  if (authStatus === 'checking') {
+    return (
+      <div className="min-h-[100dvh] bg-black text-neutral-200 font-sans flex flex-col">
+        <SiteHeader
+          sectionLabel="Private Admin Portal"
+          onNavigate={onNavigate}
+          onBackToMainSite={onBackToMainSite}
+        />
+        <main className="flex-1 flex items-center justify-center px-4">
+          <div className="text-center space-y-3">
+            <Lock className="w-7 h-7 text-emerald-400 mx-auto animate-pulse" />
+            <p className="text-xs font-mono text-neutral-400">Verifying administrator session...</p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (authStatus !== 'authenticated') {
+    return (
+      <div className="min-h-[100dvh] bg-black text-neutral-200 font-sans flex flex-col">
+        <SiteHeader
+          sectionLabel="Private Admin Sign In"
+          onNavigate={onNavigate}
+          onBackToMainSite={onBackToMainSite}
+        />
+        <main className="flex-1 flex items-center justify-center">
+          <AdminLoginScreen
+            needsInitialSetup={authConfig.needsInitialSetup}
+            supabaseConfigured={authConfig.supabaseConfigured}
+            initialError={authError}
+            onAuthenticated={handleAuthenticated}
+          />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-[100dvh] bg-black text-neutral-200 font-sans flex flex-col">
       <SiteHeader
@@ -581,7 +638,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/15 pb-5 print:hidden">
           <div>
             <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-emerald-400">
-              RBAC PROTECTED · RESELLER PORTAL, BRANDED LABELS &amp; GLOBAL E-COMMERCE CONTROL CENTER
+              AUTHENTICATED · PRIVATE DEVSPARKLINK ADMINISTRATION
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold text-white mt-1">
               DSLink Admin Global &amp; Reseller Operations Hub
@@ -593,12 +650,6 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
               className="px-3.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-950/30 text-xs font-bold text-emerald-300 hover:bg-emerald-900/40"
             >
               Open Retailer Portal →
-            </a>
-            <a
-              href="/admin"
-              className="px-3.5 py-2 rounded-lg border border-white/20 text-xs font-semibold text-white hover:bg-white/10"
-            >
-              Classic Admin Panel
             </a>
             {overview && (
               <button
@@ -613,66 +664,39 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           </div>
         </div>
 
-        {/* Admin Auth Verification Bar (Supabase JWT + Authorized Admin Email) */}
-        <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-4 space-y-3 text-xs print:hidden">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            <div className="flex items-center gap-2 text-neutral-300 shrink-0">
-              <Lock className="w-4 h-4 text-emerald-400" />
-              <span>Admin Email:</span>
-            </div>
-            <input
-              type="email"
-              value={adminEmail}
-              onChange={(e) => setAdminEmail(e.target.value)}
-              className="flex-1 bg-black border border-white/20 rounded-lg px-3 py-2 text-white font-mono outline-none"
-            />
-            {adminJwt ? (
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-semibold">
-                  Supabase JWT Active
-                </span>
-                <button
-                  type="button"
-                  onClick={handleSupabaseAdminSignOut}
-                  className="px-3 py-2 rounded-lg border border-white/20 text-neutral-200 hover:bg-white/10 cursor-pointer"
-                >
-                  Sign Out
-                </button>
-              </div>
-            ) : null}
+        {/* Authenticated Admin Session Bar */}
+        <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-3.5 text-xs print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-semibold">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>{adminRole === 'superadmin' ? 'Super Admin' : 'Verified Admin'}</span>
+            </span>
+            <span className="font-mono text-white">{adminEmail}</span>
+            {adminExpiresAt > 0 && (
+              <span className="text-neutral-400">
+                Session expires {new Date(adminExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => loadAllAdminData()}
               disabled={loading}
-              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer disabled:opacity-60"
             >
-              {loading ? 'Loading...' : 'Verify & Refresh'}
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>{loading ? 'Loading...' : 'Refresh'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleAdminSignOut}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-500/40 bg-red-950/30 text-red-200 hover:bg-red-900/40 font-semibold cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
             </button>
           </div>
-          {!adminJwt && (
-            <form
-              onSubmit={handleSupabaseAdminSignIn}
-              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-2 border-t border-white/10"
-            >
-              <span className="text-neutral-400 shrink-0">
-                Production Admin Sign-In (Supabase Auth):
-              </span>
-              <input
-                type="password"
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-                placeholder="Admin Supabase password"
-                className="flex-1 bg-black border border-white/20 rounded-lg px-3 py-2 text-white outline-none"
-              />
-              <button
-                type="submit"
-                disabled={signingIn}
-                className="px-4 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold cursor-pointer shrink-0 disabled:opacity-60"
-              >
-                {signingIn ? 'Signing in...' : 'Sign In with Supabase'}
-              </button>
-            </form>
-          )}
         </div>
 
         {authError && (
@@ -686,7 +710,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           </div>
         )}
 
-        {/* Admin Navigation Tabs (Retailer & Activation Hub + Subscriber Billing + DSLink Pay + Legacy Ops) */}
+        {/* Admin Navigation Tabs */}
         <div className="flex flex-wrap gap-2 bg-[#0b0b0e] p-2 rounded-xl border border-white/15 print:hidden">
           {(
             [
@@ -712,7 +736,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             <button
               key={nav.id}
               type="button"
-              onClick={() => setActiveSection(nav.id)}
+              onClick={() => handleSelectSection(nav.id)}
               className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 activeSection === nav.id
                   ? 'bg-cyan-400 text-[#04131a]'
@@ -724,6 +748,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           ))}
         </div>
 
+        <>
         {/* ================= SECTION: OWNER AI OPERATIONS CONTROL CENTER ================= */}
         {activeSection === 'ai-operations' && (
           <AdminAIOperationsPanel
@@ -739,16 +764,12 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
 
         {/* ================= SECTION: AI SUPPORT TICKETS & WHATSAPP ESCALATION DASHBOARD ================= */}
         {activeSection === 'support-tickets' && (
-          <AdminSupportTicketsPanel
-            adminHeaders={() => buildSyncAdminHeaders()}
-          />
+          <AdminSupportTicketsPanel adminHeaders={() => buildSyncAdminHeaders()} />
         )}
 
         {/* ================= SECTION: KNOWLEDGE BASE & AI SUPPORT AGENT STUDIO ================= */}
         {activeSection === 'knowledge-base' && (
-          <AdminKnowledgeBasePanel
-            adminHeaders={() => buildSyncAdminHeaders()}
-          />
+          <AdminKnowledgeBasePanel adminHeaders={() => buildSyncAdminHeaders()} />
         )}
 
         {/* ================= SECTION: RETAILER, DROPSHIPPING & ACTIVATION HUB ================= */}
@@ -794,9 +815,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           />
         )}
         {activeSection === 'top-up-fulfillment' && (
-          <AdminTopUpFulfillmentPanel
-            adminHeaders={buildSyncAdminHeaders()}
-          />
+          <AdminTopUpFulfillmentPanel adminHeaders={buildSyncAdminHeaders()} />
         )}
 
         {/* ================= SECTION 0: DSLINK PAY & CUSTOMER ORDERS ================= */}
@@ -1493,7 +1512,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         )}
 
         {/* ================= SECTION 7: GLOBAL OPERATIONS ================= */}
-        {activeSection === 'global-operations' && overview && (
+        {activeSection === 'global-operations' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <form
@@ -1579,8 +1598,79 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
                 </button>
               </form>
             </div>
+
+            {/* Warranty Registrations & Claims Preview */}
+            <div className="rounded-xl border border-white/15 bg-[#0b0b0e] p-5 space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                  <FileCheck className="w-4 h-4 text-emerald-400" />
+                  <span>
+                    Warranty Registrations ({(overview?.warrantyRegistrations || []).length}) &amp; Claims (
+                    {(overview?.warrantyClaims || []).length})
+                  </span>
+                </h2>
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={warrantySearch}
+                    onChange={(e) => setWarrantySearch(e.target.value)}
+                    placeholder="Search serial, customer, product..."
+                    className="w-full bg-black border border-white/20 rounded-lg pl-8 pr-3 py-1.5 text-white outline-none"
+                  />
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-white/15 text-neutral-400 uppercase">
+                      <th className="py-2 px-3">Serial / ID</th>
+                      <th className="py-2 px-3">Customer</th>
+                      <th className="py-2 px-3">Product</th>
+                      <th className="py-2 px-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {(overview?.warrantyRegistrations || [])
+                      .filter((w: any) => {
+                        const q = warrantySearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return `${w.serialNumber || ''} ${w.customerName || ''} ${w.productName || ''}`
+                          .toLowerCase()
+                          .includes(q);
+                      })
+                      .map((w: any, i: number) => (
+                        <tr key={w.id || i}>
+                          <td className="py-2.5 px-3 font-mono text-cyan-300">
+                            {w.serialNumber || w.id}
+                          </td>
+                          <td className="py-2.5 px-3 text-white">
+                            {w.customerName || '—'}
+                          </td>
+                          <td className="py-2.5 px-3 text-neutral-300">
+                            {w.productName || 'Starlink Kit'}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/40 font-semibold">
+                              {w.status || 'Active'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    {(overview?.warrantyRegistrations || []).length === 0 && (
+                      <tr>
+                        <td colSpan={4} className="py-6 text-center text-neutral-400">
+                          No warranty registrations recorded yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         )}
+        </>
       </main>
 
       <Footer />

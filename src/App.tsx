@@ -24,6 +24,7 @@ import {
 } from './lib/domainConfig';
 import { getLocalizedRouteSeo } from './lib/multilingualSeo';
 import { buildLocalePath, isKnownSiteRoute, parseLocalePath } from './lib/localeRouting';
+import { isAdminGlobalPathname } from './lib/adminAccessMode';
 import { LANGUAGE_LABELS } from './lib/i18n';
 import './lib/pricingConfig';
 import './lib/shippingConfig';
@@ -628,13 +629,7 @@ export default function App() {
     ? rawPayPath.slice('/pay/'.length).split('/')[0] || ''
     : null;
   const isPayRootRoute = normalizedPath === '/pay';
-  const isAdminGlobalRoute =
-    normalizedPath === '/admin' ||
-    normalizedPath === '/admin/global' ||
-    normalizedPath === '/admin/knowledge' ||
-    normalizedPath === '/admin/users' ||
-    normalizedPath === '/admin/agents' ||
-    normalizedPath === '/admin/staff';
+  const isAdminGlobalRoute = isAdminGlobalPathname(normalizedPath);
   const isUnifiedSupportRoute = normalizedPath === '/support';
   const isKnowledgeBaseFaqRoute =
     normalizedPath === '/faq' ||
