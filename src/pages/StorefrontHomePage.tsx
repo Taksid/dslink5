@@ -123,8 +123,8 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
         id="main-content"
         className={`flex-1 w-full max-w-[1240px] mx-auto ${
           isForcedMobileOnDesktop
-            ? 'px-2.5 py-4 space-y-6'
-            : 'px-2.5 sm:px-6 py-4 sm:py-8 space-y-8 sm:space-y-12'
+            ? 'px-3 py-3 space-y-5'
+            : 'px-3 sm:px-6 py-3 sm:py-8 space-y-6 sm:space-y-12'
         }`}
       >
         {/* Hero Cover / Slider directly below Header & Menu */}
@@ -142,28 +142,34 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
         <section
           aria-labelledby="home-products-heading"
           data-testid="home-starlink-kits-section"
-          className="space-y-4 sm:space-y-6"
+          className="space-y-3 sm:space-y-6"
         >
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div className="min-w-0">
               <h1
                 id="home-products-heading"
-                className="text-lg sm:text-2xl font-bold text-white tracking-tight"
+                className={`${
+                  isForcedMobileOnDesktop ? 'text-lg' : 'text-lg sm:text-2xl'
+                } font-bold text-white tracking-tight`}
               >
                 Starlink Kits
               </h1>
-              <p className="text-[11px] sm:text-sm text-slate-400 mt-0.5">
+              <p
+                className={`${
+                  isForcedMobileOnDesktop ? 'text-[11px]' : 'text-[11px] sm:text-sm'
+                } text-slate-400 mt-0.5`}
+              >
                 {isBn
-                  ? 'কিটের এককালীন দাম নিচে দেওয়া আছে। মাসিক Starlink প্ল্যান ফি আলাদাভাবে প্রযোজ্য।'
-                  : 'One-time hardware prices below. Monthly Starlink subscription fees are billed separately.'}
+                  ? 'কিটের এককালীন দাম নিচে দেওয়া আছে। মাসিক Starlink প্ল্যান ফি আলাদা।'
+                  : 'One-time hardware prices. Monthly plan billed separately.'}
               </p>
             </div>
             <a
               href={hrefFor('/kits')}
               onClick={(e) => handleLinkClick(e, '/kits')}
-              className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-cyan-300 hover:text-cyan-200 transition-colors shrink-0"
+              className="inline-flex items-center gap-1 min-h-[36px] text-xs sm:text-sm font-semibold text-cyan-300 hover:text-cyan-200 transition-colors shrink-0 whitespace-nowrap"
             >
-              <span>{isBn ? 'সব কিট দেখুন' : 'All kits & accessories'}</span>
+              <span>{isBn ? 'সব কিট দেখুন' : 'All kits'}</span>
               <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
             </a>
           </div>
@@ -195,7 +201,11 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
                   <a
                     href={hrefFor(detailPath)}
                     onClick={(e) => handleLinkClick(e, detailPath)}
-                    className="group flex flex-col h-full min-w-0 p-1.5 sm:p-3 gap-1.5 sm:gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    className={`group flex flex-col h-full min-w-0 ${
+                      isForcedMobileOnDesktop
+                        ? 'p-1.5 gap-1.5'
+                        : 'p-1.5 sm:p-3 gap-1.5 sm:gap-2.5'
+                    } focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400`}
                   >
                     <ProductImageFrame
                       productId={product.id}
@@ -206,7 +216,7 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
                       variantImage={product.image}
                       alt={product.imageAlt || displayName}
                       aspectClass="aspect-square"
-                      paddingClass="p-1 sm:p-2"
+                      paddingClass={isForcedMobileOnDesktop ? 'p-1' : 'p-1 sm:p-2'}
                       sizes="(max-width: 640px) 30vw, (max-width: 1024px) 30vw, 360px"
                       compact
                       eager={index < 3}
@@ -214,14 +224,24 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
                     />
 
                     <div className="min-w-0 flex-1 flex flex-col justify-between gap-1 px-0.5">
-                      <h2 className="text-[11px] min-[390px]:text-xs sm:text-sm lg:text-base font-semibold text-white group-hover:text-cyan-300 transition-colors leading-snug line-clamp-2 break-words">
+                      <h2
+                        className={`${
+                          isForcedMobileOnDesktop
+                            ? 'text-[11px]'
+                            : 'text-[11px] min-[390px]:text-xs sm:text-sm lg:text-base'
+                        } font-semibold text-white group-hover:text-cyan-300 transition-colors leading-snug line-clamp-2 break-words`}
+                      >
                         {displayName}
                       </h2>
 
                       <div className="pt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                         <span
                           data-testid={`home-product-price-${product.id}`}
-                          className="text-xs min-[390px]:text-sm sm:text-base lg:text-lg font-bold font-mono tabular-nums text-cyan-300"
+                          className={`${
+                            isForcedMobileOnDesktop
+                              ? 'text-xs'
+                              : 'text-xs min-[390px]:text-sm sm:text-base lg:text-lg'
+                          } font-bold font-mono tabular-nums text-cyan-300`}
                         >
                           {formattedPrice}
                         </span>
@@ -242,13 +262,13 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
         {/* Compact Service Links: Rental, Roaming, Delivery, Warranty */}
         <section
           aria-label="Key DSLink services"
-          className="border-t border-slate-800/80 pt-6 sm:pt-8"
+          className="border-t border-slate-800/80 pt-5 sm:pt-8"
         >
           <div
             className={`grid ${
               isForcedMobileOnDesktop
-                ? 'grid-cols-1 gap-3'
-                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4'
+                ? 'grid-cols-2 gap-2.5'
+                : 'grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4'
             }`}
           >
             {quickLinks.map((item) => {
@@ -258,27 +278,32 @@ export const StorefrontHomePage: React.FC<StorefrontHomePageProps> = ({
                   key={item.path}
                   href={hrefFor(item.path)}
                   onClick={(e) => handleLinkClick(e, item.path)}
-                  className="group rounded-xl border border-slate-800 bg-[#0b0f17] hover:border-cyan-400/50 p-4 flex items-start gap-3 transition-colors"
+                  className={`group rounded-xl border border-slate-800 bg-[#0b0f17] hover:border-cyan-400/50 ${
+                    isForcedMobileOnDesktop ? 'p-3' : 'p-3 sm:p-4'
+                  } flex flex-col gap-2 min-w-0 transition-colors`}
                 >
-                  <div className="w-9 h-9 rounded-lg bg-cyan-400/10 border border-cyan-400/25 flex items-center justify-center shrink-0">
-                    <Icon className="w-4 h-4 text-cyan-300" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0 space-y-2">
-                    <div className="text-sm font-bold text-white group-hover:text-cyan-300 transition-colors flex items-center gap-1">
-                      <span>{item.label}</span>
-                      <ArrowRight className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-cyan-400/10 border border-cyan-400/25 flex items-center justify-center shrink-0">
+                      <Icon className="w-4 h-4 text-cyan-300" aria-hidden="true" />
                     </div>
-                    <p className="text-xs text-slate-400 leading-relaxed">{item.desc}</p>
-                    {item.path === '/worldwide-delivery' && (
+                    <div className="text-xs sm:text-sm font-bold text-white group-hover:text-cyan-300 transition-colors flex items-center gap-1 min-w-0 truncate">
+                      <span className="truncate">{item.label}</span>
+                      <ArrowRight className="w-3 h-3 opacity-70 shrink-0" aria-hidden="true" />
+                    </div>
+                  </div>
+                  <p className="text-[11px] sm:text-xs text-slate-400 leading-snug line-clamp-2">
+                    {item.desc}
+                  </p>
+                  {item.path === '/worldwide-delivery' && !isForcedMobileOnDesktop && (
+                    <div className="hidden sm:block pt-0.5">
                       <BrandLogoStrip
                         brands={['steadfast', 'pathao', 'dhl', 'fedex']}
                         size="xs"
                         surface="dark"
-                        showLabels
                         ariaLabel="Delivery Couriers"
                       />
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </a>
               );
             })}

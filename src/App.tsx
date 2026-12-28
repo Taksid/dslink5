@@ -806,13 +806,13 @@ export default function App() {
           isPreloadingPage ? 'opacity-0 pointer-events-none' : 'opacity-100'
         } ${
           isForcedMobileOnDesktop
-            ? 'max-w-[430px] mx-auto min-h-[100dvh] border-x border-slate-800/90 shadow-2xl shadow-black/70 bg-[#04070c] relative'
+            ? 'max-w-[430px] mx-auto min-h-[100dvh] border-x border-slate-800/90 shadow-2xl shadow-black/70 bg-[#04070c] relative overflow-x-clip'
             : ''
         } ${
           showMobileBottomNav
             ? isForcedMobileOnDesktop
-              ? 'pb-[calc(4rem+env(safe-area-inset-bottom,0px))]'
-              : 'pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0'
+              ? 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'
+              : 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0'
             : ''
         }`}
       >

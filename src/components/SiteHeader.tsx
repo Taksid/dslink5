@@ -6,6 +6,7 @@ import { useCart } from '../lib/cartStore';
 import { buildLocalePath, parseLocalePath } from '../lib/localeRouting';
 import { useViewMode } from '../lib/viewMode';
 import { ViewModeSwitcher } from './ViewModeSwitcher';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SiteHeaderProps {
   sectionLabel?: string;
@@ -259,11 +260,14 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
               </a>
             </div>
 
-            <div className="mt-4 pt-3.5 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-xs font-medium text-slate-400">
-                {language === 'bn' ? 'ভিউ মোড' : 'View Mode'}
-              </span>
-              <ViewModeSwitcher compact />
+            <div className="mt-4 pt-3.5 border-t border-slate-800 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-medium text-slate-400">
+                  {language === 'bn' ? 'ভিউ মোড' : 'View Mode'}
+                </span>
+                <ViewModeSwitcher compact />
+              </div>
+              <PWAInstallButton variant="inline" appName="DSLink" className="w-full min-h-[44px]" />
             </div>
           </nav>
         )}

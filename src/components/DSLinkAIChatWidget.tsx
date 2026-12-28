@@ -3237,21 +3237,28 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         <div
           className={`fixed z-40 transition-all ${
             isForcedMobileOnDesktop
-              ? 'right-[calc(50%-203px)] bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'
+              ? 'right-[calc(50%-203px)] bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))]'
               : hasMobileBottomNav
-              ? 'right-3.5 sm:right-6 bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-5'
-              : 'right-3.5 sm:right-6 bottom-4 sm:bottom-5'
+              ? 'right-3 sm:right-5 bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:bottom-5'
+              : 'right-3 sm:right-5 bottom-4 sm:bottom-5'
           }`}
         >
           <button
             type="button"
             onClick={handleFloatingSupportButtonClick}
             aria-label="Open DSLink Support"
+            title="DSLink Support"
             data-testid="open-dslink-support-btn"
-            className="min-h-[48px] flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-[#0B1220]/95 hover:bg-[#131F36] text-white font-semibold text-sm shadow-xl border border-cyan-400/30 hover:border-cyan-400/60 transition-colors cursor-pointer"
+            className={`${
+              isForcedMobileOnDesktop
+                ? 'w-12 h-12 p-0 rounded-full justify-center'
+                : 'w-12 h-12 p-0 rounded-full justify-center sm:w-auto sm:h-auto sm:min-h-[46px] sm:px-4 sm:py-2.5 sm:gap-2'
+            } flex items-center bg-[#0B1220]/95 hover:bg-[#131F36] active:scale-[0.95] text-white font-semibold text-sm shadow-xl shadow-black/50 border border-cyan-400/40 hover:border-cyan-400/70 transition-all cursor-pointer`}
           >
-            <MessageSquare className="w-4 h-4 text-cyan-400 shrink-0" />
-            <span>DSLink Support</span>
+            <MessageSquare className="w-5 h-5 sm:w-4 sm:h-4 text-cyan-400 shrink-0" aria-hidden="true" />
+            <span className={isForcedMobileOnDesktop ? 'sr-only' : 'hidden sm:inline whitespace-nowrap'}>
+              DSLink Support
+            </span>
           </button>
         </div>
       )}

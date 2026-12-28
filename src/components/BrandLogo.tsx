@@ -516,7 +516,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           className={`${spec.img} w-auto object-contain block ${imgClassName}`}
         />
       </span>
-      <span className={`${spec.text} font-semibold leading-tight whitespace-nowrap`}>
+      <span className={`${spec.text} font-semibold leading-tight whitespace-nowrap truncate`}>
         {accessibleName}
       </span>
     </span>
@@ -528,6 +528,7 @@ export interface GenericMethodBadgeProps {
   label?: string;
   surface?: 'dark' | 'light';
   size?: 'xs' | 'sm';
+  compactTile?: boolean;
   className?: string;
 }
 
@@ -543,6 +544,7 @@ export const GenericMethodBadge: React.FC<GenericMethodBadgeProps> = ({
   label,
   surface = 'dark',
   size = 'sm',
+  compactTile = false,
   className = '',
 }) => {
   const text = label || GENERIC_DEFAULTS[method].label;
@@ -571,8 +573,9 @@ export const GenericMethodBadge: React.FC<GenericMethodBadgeProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 ${
-        size === 'xs' ? 'text-[11px]' : 'text-xs'
+      title={GENERIC_DEFAULTS[method].label}
+      className={`inline-flex items-center justify-center gap-1 rounded-md border ${
+        compactTile ? 'w-full h-8 px-1.5 text-[10px] whitespace-nowrap' : `px-2 py-1 ${size === 'xs' ? 'text-[11px]' : 'text-xs'}`
       } font-semibold leading-tight shrink-0 ${surfaceClass} ${className}`}
     >
       {method === 'cod' && <Banknote className={`${iconClass} ${iconColor}`} aria-hidden="true" />}
@@ -581,7 +584,7 @@ export const GenericMethodBadge: React.FC<GenericMethodBadgeProps> = ({
       )}
       {method === 'bangla-qr' && <QrCode className={`${iconClass} ${iconColor}`} aria-hidden="true" />}
       {method === 'card' && <CreditCard className={`${iconClass} ${iconColor}`} aria-hidden="true" />}
-      <span>{text}</span>
+      <span className="truncate">{text}</span>
     </span>
   );
 };
@@ -592,6 +595,7 @@ export interface BrandLogoStripProps {
   size?: 'xs' | 'sm' | 'md';
   surface?: 'dark' | 'light';
   showLabels?: boolean;
+  uniformGrid?: boolean;
   ariaLabel?: string;
   className?: string;
 }
@@ -602,9 +606,66 @@ export const BrandLogoStrip: React.FC<BrandLogoStripProps> = ({
   size = 'sm',
   surface = 'dark',
   showLabels = false,
+  uniformGrid = false,
   ariaLabel,
   className = '',
 }) => {
+  if (uniformGrid) {
+    return (
+      <div
+        role={ariaLabel ? 'list' : undefined}
+        aria-label={ariaLabel}
+        className={
+          className ||
+          (showLabels
+            ? 'grid grid-cols-2 sm:grid-cols-4 gap-1.5'
+            : 'grid grid-cols-4 min-[380px]:grid-cols-5 sm:flex sm:flex-wrap gap-1.5')
+        }
+      >
+        {brands.map((brandId) => (
+          <span
+            key={brandId}
+            role={ariaLabel ? 'listitem' : undefined}
+            className="flex min-w-0"
+          >
+            <BrandLogo
+              brand={brandId}
+              size={size}
+              surface={surface}
+              showLabel={showLabels}
+              className={
+                showLabels
+                  ? 'w-full h-9 px-2 justify-start'
+                  : 'w-full sm:w-[56px] h-8 px-1.5 rounded-md'
+              }
+              imgClassName={showLabels ? 'h-4 max-w-[34px]' : 'h-4 max-w-[44px]'}
+            />
+          </span>
+        ))}
+        {genericMethods.map((item) => {
+          const id = typeof item === 'string' ? item : item.id;
+          const label = typeof item === 'string' ? undefined : item.label;
+          return (
+            <span
+              key={`${id}-${label || ''}`}
+              role={ariaLabel ? 'listitem' : undefined}
+              className="flex min-w-0"
+            >
+              <GenericMethodBadge
+                method={id}
+                label={label}
+                surface={surface}
+                size="xs"
+                compactTile
+                className="sm:w-auto sm:min-w-[68px] sm:px-2"
+              />
+            </span>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div
       role={ariaLabel ? 'list' : undefined}

@@ -639,15 +639,15 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-[1220px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8"
+        className="flex-1 w-full max-w-[1220px] mx-auto px-3 sm:px-6 py-4 sm:py-10 space-y-5 sm:space-y-8 min-w-0"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-800 pb-4">
           <div className="min-w-0">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300">
+            <p className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.12em] text-cyan-300">
               CART → DELIVERY ADDRESS → DSLINK PAY → PAYMENT STATUS
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold text-white mt-1 break-words">
-              কার্ট ও ডেলিভারি ঠিকানা — Cart &amp; Delivery Checkout ({itemCount})
+            <h1 className="text-lg sm:text-3xl font-bold text-white mt-1 break-words">
+              কার্ট ও ডেলিভারি ঠিকানা — Cart &amp; Checkout ({itemCount})
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">

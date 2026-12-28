@@ -161,15 +161,15 @@ export const TrackOrderPage: React.FC<TrackOrderPageProps> = ({
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8"
+        className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-6 py-5 sm:py-10 space-y-5 sm:space-y-8 min-w-0"
       >
-        <section className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-5 sm:p-8 space-y-5">
-          <div className="space-y-2">
+        <section className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-4 sm:p-7 space-y-4">
+          <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-cyan-300">
               <Truck className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>DSLink Order &amp; Courier Tracking</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            <h1 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight">
               Track Your Starlink Order
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">

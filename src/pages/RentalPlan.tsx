@@ -372,7 +372,7 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-8"
+        className="flex-1 w-full max-w-[1200px] mx-auto px-3 sm:px-6 py-4 sm:py-10 space-y-5 sm:space-y-8 min-w-0"
       >
         {/* Full-Frame Uncropped /rental Hero Banner */}
         <FullFrameArtworkHero
@@ -427,9 +427,9 @@ export const RentalPlanPage: React.FC<RentalPlanPageProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-6 rounded-[4px] border border-white bg-[#121216] p-4 sm:p-5 flex flex-col sm:flex-row gap-4 items-center sm:items-stretch">
-              <div className="w-full max-w-[180px] sm:w-40 aspect-square shrink-0 rounded-[4px] bg-[#141418] border border-white/10 p-2 flex items-center justify-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+            <div className="lg:col-span-6 rounded-xl border border-slate-700 bg-[#0b0f17] p-3.5 sm:p-5 flex flex-col sm:flex-row gap-3.5 sm:gap-4 items-center sm:items-stretch min-w-0">
+              <div className="w-full max-w-[160px] sm:w-40 aspect-square shrink-0 rounded-lg bg-[#111827] border border-slate-800 p-2 flex items-center justify-center">
                 <img
                   src={activeKit.image}
                   alt={activeKit.imageAlt}

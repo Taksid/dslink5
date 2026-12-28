@@ -24,6 +24,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   const { language, t } = useGeoLanguage();
   const { mode, isForcedMobileOnDesktop } = useViewMode();
   const isBn = language === 'bn';
+  const isAr = language === 'ar';
+  const isZh = language === 'zh-CN' || language === 'zh-TW';
 
   // Never show mobile bottom bar when user explicitly switched to PC Mode
   if (mode === 'pc') {
@@ -53,10 +55,17 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     }
   };
 
+  const labelFor = (en: string, bn: string, ar: string, zh: string) => {
+    if (isBn) return bn;
+    if (isAr) return ar;
+    if (isZh) return zh;
+    return en;
+  };
+
   const tabs = [
     {
       path: '/',
-      label: isBn ? 'হোম' : 'Home',
+      label: labelFor('Home', 'হোম', 'الرئيسية', '首页'),
       icon: Home,
       isActive:
         activeBasePath === '/' ||
@@ -65,7 +74,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     },
     {
       path: '/kits',
-      label: isBn ? 'কিটস' : 'Kits',
+      label: labelFor('Kits', 'কিটস', 'الأجهزة', '设备'),
       icon: Package,
       isActive:
         activeBasePath === '/kits' ||
@@ -75,19 +84,19 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     },
     {
       path: '/rental',
-      label: isBn ? 'রেন্টাল' : t('nav.rental', 'Rental'),
+      label: labelFor(t('nav.rental', 'Rental'), 'রেন্টাল', 'الإيجار', '租赁'),
       icon: RefreshCw,
       isActive: activeBasePath === '/rental' || activeBasePath === '/rental-policy',
     },
     {
       path: '/track',
-      label: isBn ? 'ট্র্যাক' : 'Track',
+      label: labelFor('Track', 'ট্র্যাক', 'تتبع', '追踪'),
       icon: Search,
       isActive: activeBasePath === '/track' || activeBasePath === '/track-order',
     },
     {
       path: '/cart',
-      label: isBn ? 'কার্ট' : t('nav.cart', 'Cart'),
+      label: labelFor(t('nav.cart', 'Cart'), 'কার্ট', 'السلة', '购物车'),
       icon: ShoppingBag,
       isActive: activeBasePath === '/cart' || activeBasePath === '/checkout',
       badgeCount: itemCount,
@@ -104,7 +113,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           : 'md:hidden inset-x-0'
       } fixed bottom-0 z-40 border-t border-slate-800/90 bg-[#04070c]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom,0px)] print:hidden`}
     >
-      <div className="grid grid-cols-5 items-center h-[56px] max-w-lg mx-auto px-1">
+      <div className="grid grid-cols-5 items-center h-[56px] max-w-lg mx-auto px-0.5">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           return (
@@ -113,7 +122,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               href={hrefFor(tab.path)}
               onClick={(e) => handleNavClick(e, tab.path)}
               aria-current={tab.isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center min-h-[44px] min-w-[44px] py-1 rounded-lg transition-colors active:scale-[0.96] select-none ${
+              className={`relative flex flex-col items-center justify-center min-h-[44px] min-w-0 py-1 px-0.5 rounded-lg transition-colors active:scale-[0.96] select-none ${
                 tab.isActive
                   ? 'text-cyan-300'
                   : 'text-slate-400 hover:text-slate-200'
@@ -127,7 +136,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               )}
               <span className="relative inline-flex items-center justify-center">
                 <Icon
-                  className={`w-[20px] h-[20px] shrink-0 ${
+                  className={`w-[19px] h-[19px] shrink-0 ${
                     tab.isActive ? 'stroke-[2.25]' : 'stroke-[1.75]'
                   }`}
                   aria-hidden="true"
@@ -141,7 +150,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                   </span>
                 )}
               </span>
-              <span className="mt-1 text-[10px] font-medium tracking-tight leading-none whitespace-nowrap">
+              <span className="mt-1 max-w-full truncate text-[10px] font-medium tracking-tight leading-none whitespace-nowrap">
                 {tab.label}
               </span>
             </a>

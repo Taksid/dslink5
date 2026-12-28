@@ -67,6 +67,7 @@ export default defineConfig(({ command }) => {
               /^\/api\//i,
               /^\/pay(\/|$)/i,
               /^\/admin(\/|$)/i,
+              /^\/hugli(\/|$)/i,
               /^\/cart(\/|$)/i,
               /^\/checkout(\/|$)/i,
               /^\/account(\/|$)/i,
@@ -87,6 +88,7 @@ export default defineConfig(({ command }) => {
                   /^\/api\//i.test(url.pathname) ||
                   /^\/pay(\/|$)/i.test(url.pathname) ||
                   /^\/admin(\/|$)/i.test(url.pathname) ||
+                  /^\/hugli(\/|$)/i.test(url.pathname) ||
                   /^\/cart(\/|$)/i.test(url.pathname) ||
                   /^\/checkout(\/|$)/i.test(url.pathname) ||
                   /^\/account(\/|$)/i.test(url.pathname) ||
@@ -102,7 +104,7 @@ export default defineConfig(({ command }) => {
                 // Network-first so installed PWAs always receive fresh deploys, and NEVER cache redirect responses.
                 urlPattern: ({ request, url }) =>
                   request.mode === 'navigate' &&
-                  !/^\/(api|pay|admin|cart|checkout|account|track)(\/|$)/i.test(url.pathname) &&
+                  !/^\/(api|pay|admin|hugli|cart|checkout|account|track)(\/|$)/i.test(url.pathname) &&
                   !/^\/retailer\/(portal|login|set-password)(\/|$)/i.test(url.pathname),
                 handler: 'NetworkFirst',
                 options: {

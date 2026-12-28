@@ -12,6 +12,7 @@ import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { useGeoLanguage } from '../lib/geoLanguage';
 import { buildLocalePath } from '../lib/localeRouting';
+import { useViewMode } from '../lib/viewMode';
 
 interface CompanyProfilePageProps {
   onNavigate?: (path: string) => void;
@@ -29,6 +30,7 @@ export const CompanyProfilePage: React.FC<CompanyProfilePageProps> = ({
   onBackToMainSite,
 }) => {
   const { language, t3 } = useGeoLanguage();
+  const { isForcedMobileOnDesktop } = useViewMode();
   const isBn = language === 'bn';
 
   useEffect(() => {
@@ -155,7 +157,11 @@ export const CompanyProfilePage: React.FC<CompanyProfilePageProps> = ({
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8"
+        className={`flex-1 w-full max-w-4xl mx-auto ${
+          isForcedMobileOnDesktop
+            ? 'px-3 py-5 space-y-5'
+            : 'px-3 sm:px-6 py-5 sm:py-10 space-y-5 sm:space-y-8'
+        } min-w-0 overflow-x-clip`}
       >
         {/* Breadcrumb */}
         <nav aria-label="Breadcrumb" className="text-xs sm:text-sm text-slate-400">
@@ -191,43 +197,43 @@ export const CompanyProfilePage: React.FC<CompanyProfilePageProps> = ({
         </nav>
 
         {/* Header & Key Credentials Summary */}
-        <section className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 sm:p-8 space-y-6">
+        <section className={`rounded-2xl border border-slate-800 bg-[#0b0f17] ${isForcedMobileOnDesktop ? 'p-4 space-y-4' : 'p-4 sm:p-8 space-y-4 sm:space-y-6'} min-w-0`}>
           <div className="space-y-2">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-cyan-300">
-              CORPORATE PROFILE &amp; VERIFIED BUSINESS IDENTITY
+            <p className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.14em] text-cyan-300">
+              CORPORATE PROFILE &amp; VERIFIED IDENTITY
             </p>
-            <h1 className="text-2xl sm:text-4xl font-bold text-white tracking-tight">
+            <h1 className={`${isForcedMobileOnDesktop ? 'text-xl' : 'text-xl sm:text-3xl'} font-bold text-white tracking-tight`}>
               DS Softbank Corp. — International Company Profile
             </h1>
             {isBn && (
-              <p className="text-sm text-slate-300">
+              <p className="text-xs sm:text-sm text-slate-300">
                 DS Softbank Corp. — আন্তর্জাতিক কোম্পানি প্রোফাইল ও কর্পোরেট পরিচয় বিবরণী
               </p>
             )}
           </div>
 
-          <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2 border-t border-slate-800/80 text-xs sm:text-sm">
-            <div className="rounded-xl border border-slate-800 bg-[#06090f] p-4 space-y-1">
-              <dt className="text-slate-400 font-mono text-xs uppercase">Official Business Name</dt>
-              <dd className="text-white font-bold text-base">DS Softbank Corp.</dd>
+          <dl className={`grid ${isForcedMobileOnDesktop ? 'grid-cols-1 gap-2.5' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4'} pt-2 border-t border-slate-800/80 text-xs sm:text-sm`}>
+            <div className="rounded-xl border border-slate-800 bg-[#06090f] p-3.5 space-y-0.5 min-w-0">
+              <dt className="text-slate-400 font-mono text-[11px] uppercase">Official Business Name</dt>
+              <dd className="text-white font-bold text-sm sm:text-base break-words">DS Softbank Corp.</dd>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-[#06090f] p-4 space-y-1">
-              <dt className="text-slate-400 font-mono text-xs uppercase">Parent Company</dt>
-              <dd className="text-white font-bold text-base">DEV SPARK SOFT LIMITED</dd>
+            <div className="rounded-xl border border-slate-800 bg-[#06090f] p-3.5 space-y-0.5 min-w-0">
+              <dt className="text-slate-400 font-mono text-[11px] uppercase">Parent Company</dt>
+              <dd className="text-white font-bold text-sm sm:text-base break-words">DEV SPARK SOFT LIMITED</dd>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-[#06090f] p-4 space-y-1">
-              <dt className="text-slate-400 font-mono text-xs uppercase">
+            <div className="rounded-xl border border-slate-800 bg-[#06090f] p-3.5 space-y-0.5 min-w-0">
+              <dt className="text-slate-400 font-mono text-[11px] uppercase">
                 Bangladesh Operating Brand
               </dt>
-              <dd className="text-cyan-300 font-bold text-base">DSLink</dd>
+              <dd className="text-cyan-300 font-bold text-sm sm:text-base">DSLink</dd>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-[#06090f] p-4 space-y-1">
-              <dt className="text-slate-400 font-mono text-xs uppercase">Technology Brand</dt>
-              <dd className="text-white font-bold text-base">DevSpark Soft</dd>
+            <div className="rounded-xl border border-slate-800 bg-[#06090f] p-3.5 space-y-0.5 min-w-0">
+              <dt className="text-slate-400 font-mono text-[11px] uppercase">Technology Brand</dt>
+              <dd className="text-white font-bold text-sm sm:text-base">DevSpark Soft</dd>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-[#06090f] p-4 space-y-1 sm:col-span-2">
-              <dt className="text-slate-400 font-mono text-xs uppercase">Official Website</dt>
-              <dd className="font-mono text-sm sm:text-base">
+            <div className={`rounded-xl border border-slate-800 bg-[#06090f] p-3.5 space-y-0.5 min-w-0 ${isForcedMobileOnDesktop ? '' : 'sm:col-span-2'}`}>
+              <dt className="text-slate-400 font-mono text-[11px] uppercase">Official Website</dt>
+              <dd className="font-mono text-xs sm:text-sm">
                 <a
                   href={OFFICIAL_WEBSITE_URL}
                   className="text-cyan-300 hover:text-cyan-200 underline underline-offset-4 break-all"
@@ -240,8 +246,8 @@ export const CompanyProfilePage: React.FC<CompanyProfilePageProps> = ({
         </section>
 
         {/* Corporate Structure & Corporate Reference */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 space-y-4">
+        <section className={`grid grid-cols-1 ${isForcedMobileOnDesktop ? 'gap-4' : 'lg:grid-cols-12 gap-4 sm:gap-6'}`}>
+          <div className={`${isForcedMobileOnDesktop ? 'p-4' : 'lg:col-span-7 p-4 sm:p-6'} rounded-2xl border border-slate-800 bg-[#0b0f17] space-y-3 min-w-0`}>
             <div className="flex items-center gap-2.5 text-cyan-300">
               <Building2 className="w-5 h-5 shrink-0" aria-hidden="true" />
               <h2 className="text-lg sm:text-xl font-bold text-white">Corporate Structure</h2>
@@ -272,7 +278,7 @@ export const CompanyProfilePage: React.FC<CompanyProfilePageProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-5 rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 space-y-4">
+          <div className={`${isForcedMobileOnDesktop ? 'p-4' : 'lg:col-span-5 p-4 sm:p-6'} rounded-2xl border border-slate-800 bg-[#0b0f17] space-y-3 min-w-0`}>
             <div className="flex items-center gap-2.5 text-cyan-300">
               <ShieldCheck className="w-5 h-5 shrink-0" aria-hidden="true" />
               <h3 className="text-lg sm:text-xl font-bold text-white">Corporate Reference</h3>
@@ -324,7 +330,7 @@ export const CompanyProfilePage: React.FC<CompanyProfilePageProps> = ({
         </section>
 
         {/* Starlink Business Profile */}
-        <section className="rounded-2xl border border-cyan-500/30 bg-[#08121e] p-6 sm:p-7 space-y-3">
+        <section className={`rounded-2xl border border-cyan-500/30 bg-[#08121e] ${isForcedMobileOnDesktop ? 'p-4' : 'p-4 sm:p-7'} space-y-3 min-w-0`}>
           <div className="flex items-center gap-2.5 text-cyan-300">
             <Globe className="w-5 h-5 shrink-0" aria-hidden="true" />
             <h2 className="text-lg sm:text-xl font-bold text-white">Starlink Business Profile</h2>
@@ -346,8 +352,8 @@ export const CompanyProfilePage: React.FC<CompanyProfilePageProps> = ({
         </section>
 
         {/* Business Overview & DSLink Bangladesh Operations */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 space-y-4">
+        <section className={`grid grid-cols-1 ${isForcedMobileOnDesktop ? 'gap-4' : 'lg:grid-cols-12 gap-4 sm:gap-6'}`}>
+          <div className={`${isForcedMobileOnDesktop ? 'p-4' : 'lg:col-span-7 p-4 sm:p-6'} rounded-2xl border border-slate-800 bg-[#0b0f17] space-y-3 min-w-0`}>
             <div className="flex items-center gap-2.5 text-cyan-300">
               <Layers className="w-5 h-5 shrink-0" aria-hidden="true" />
               <h2 className="text-lg sm:text-xl font-bold text-white">Business Overview</h2>
@@ -375,7 +381,7 @@ export const CompanyProfilePage: React.FC<CompanyProfilePageProps> = ({
             </ul>
           </div>
 
-          <div className="lg:col-span-5 rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 flex flex-col justify-between space-y-4">
+          <div className={`${isForcedMobileOnDesktop ? 'p-4' : 'lg:col-span-5 p-4 sm:p-6'} rounded-2xl border border-slate-800 bg-[#0b0f17] flex flex-col justify-between space-y-4 min-w-0`}>
             <div className="space-y-4">
               <h2 className="text-lg sm:text-xl font-bold text-white">
                 DSLink — Bangladesh Operations
@@ -417,21 +423,21 @@ export const CompanyProfilePage: React.FC<CompanyProfilePageProps> = ({
         </section>
 
         {/* Brand and Corporate Identity Table */}
-        <section className="rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 space-y-4">
+        <section className={`rounded-2xl border border-slate-800 bg-[#0b0f17] ${isForcedMobileOnDesktop ? 'p-4' : 'p-4 sm:p-6'} space-y-3 min-w-0`}>
           <h2 className="text-lg sm:text-xl font-bold text-white">Brand and Corporate Identity</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 font-mono uppercase">
-                  <th className="py-3 px-4">Name</th>
-                  <th className="py-3 px-4">Role</th>
+                  <th className="py-2.5 px-3">Name</th>
+                  <th className="py-2.5 px-3">Role</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
                 {corporateIdentityRows.map((row) => (
                   <tr key={row.name} className="hover:bg-white/[0.02]">
-                    <td className="py-3.5 px-4 font-bold text-white">{row.name}</td>
-                    <td className="py-3.5 px-4 text-slate-300">
+                    <td className="py-3 px-3 font-bold text-white">{row.name}</td>
+                    <td className="py-3 px-3 text-slate-300">
                       {isBn ? row.roleBn : row.roleEn}
                     </td>
                   </tr>
@@ -442,8 +448,8 @@ export const CompanyProfilePage: React.FC<CompanyProfilePageProps> = ({
         </section>
 
         {/* Official Online Presence & Corporate Identity Statement */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-6 rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 space-y-4">
+        <section className={`grid grid-cols-1 ${isForcedMobileOnDesktop ? 'gap-4' : 'lg:grid-cols-12 gap-4 sm:gap-6'}`}>
+          <div className={`${isForcedMobileOnDesktop ? 'p-4' : 'lg:col-span-6 p-4 sm:p-6'} rounded-2xl border border-slate-800 bg-[#0b0f17] space-y-3 min-w-0`}>
             <h2 className="text-lg sm:text-xl font-bold text-white">Official Online Presence</h2>
             <ul className="space-y-3 text-xs sm:text-sm">
               <li className="space-y-1">
@@ -482,7 +488,7 @@ export const CompanyProfilePage: React.FC<CompanyProfilePageProps> = ({
             </ul>
           </div>
 
-          <div className="lg:col-span-6 rounded-2xl border border-slate-800 bg-[#0b0f17] p-6 flex flex-col justify-center space-y-3">
+          <div className={`${isForcedMobileOnDesktop ? 'p-4' : 'lg:col-span-6 p-4 sm:p-6'} rounded-2xl border border-slate-800 bg-[#0b0f17] flex flex-col justify-center space-y-3 min-w-0`}>
             <p className="text-xs font-mono uppercase tracking-wider text-cyan-300">
               Corporate Identity Statement
             </p>

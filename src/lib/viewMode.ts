@@ -7,7 +7,8 @@ const VIEW_MODE_STORAGE_KEY = 'dslink_view_mode_v1';
 const VIEW_MODE_CHANGE_EVENT = 'dslink:view-mode-change';
 const MOBILE_BREAKPOINT_PX = 768;
 
-const DEFAULT_VIEWPORT_CONTENT = 'width=device-width, initial-scale=1, viewport-fit=cover';
+const DEFAULT_VIEWPORT_CONTENT =
+  'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
 const DESKTOP_FORCED_VIEWPORT_CONTENT = 'width=1280, initial-scale=0.35, user-scalable=yes';
 
 function isTouchPhoneDevice(): boolean {

@@ -150,7 +150,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
 
       <main
         id="main-content"
-        className="flex-1 w-full max-w-[1240px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-12"
+        className="flex-1 w-full max-w-[1240px] mx-auto px-3 sm:px-6 py-4 sm:py-10 space-y-6 sm:space-y-12 min-w-0"
       >
         {/* Breadcrumb */}
         <nav
@@ -587,7 +587,7 @@ export const KitsCatalogPage: React.FC<KitsCatalogPageProps> = ({
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-5 right-5 z-50 rounded-xl border border-cyan-400/50 bg-[#0b0f17] px-4 py-3 text-sm font-semibold text-cyan-100 shadow-2xl font-bengali flex items-center gap-3"
+            className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-5 left-3 right-16 sm:left-auto sm:right-5 z-50 rounded-xl border border-cyan-400/50 bg-[#0b0f17] px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-cyan-100 shadow-2xl font-bengali flex items-center justify-between gap-3"
           >
             <span>{cartNotice}</span>
             {retryProductId && (

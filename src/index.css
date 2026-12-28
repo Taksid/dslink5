@@ -369,6 +369,11 @@ body.dslink-pay-light {
 html.ds-force-mobile-shell,
 html.ds-force-mobile-shell body {
   background-color: #020409;
+  overflow-x: clip;
+}
+
+html[dir="rtl"] body {
+  text-align: right;
 }
 
 
