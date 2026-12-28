@@ -68,6 +68,11 @@ const AdminAIOperationsPanel = lazy(() =>
     default: m.AdminAIOperationsPanel,
   }))
 );
+const AdminSeoPreviewCard = lazy(() =>
+  import('../components/AdminSeoPreviewCard').then((m) => ({
+    default: m.AdminSeoPreviewCard,
+  }))
+);
 import { syncAdminProductPriceToServer, useCentralPricing, formatBdt } from '../lib/pricingConfig';
 import {
   supabaseBrowser,
@@ -771,6 +776,7 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
               { id: 'dslink-pay', label: 'DSLink Pay ও অর্ডার' },
               { id: 'thermal-printer', label: '50mm Sticker & Thermal Printer' },
               { id: 'rental-christmas', label: 'Rental & Christmas 2026' },
+              { id: 'seo-settings', label: 'SEO & Share Preview' },
               { id: 'global-operations', label: 'Storefront Pricing & Warranty' },
             ] as const
           ).map((nav) => (
@@ -1565,9 +1571,15 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           <AdminRentalChristmasPanel adminEmail={adminEmail} />
         )}
 
+        {/* ================= SECTION: SEO & OPENGRAPH SHARE SETTINGS ================= */}
+        {activeSection === 'seo-settings' && (
+          <AdminSeoPreviewCard defaultRoutePath="/" />
+        )}
+
         {/* ================= SECTION 7: GLOBAL OPERATIONS ================= */}
         {activeSection === 'global-operations' && (
           <div className="space-y-6">
+            <AdminSeoPreviewCard defaultRoutePath="/" />
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <form
                 onSubmit={handleSavePricing}

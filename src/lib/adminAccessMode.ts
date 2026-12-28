@@ -22,6 +22,7 @@ export type AdminSectionId =
   | 'withdrawals'
   | 'payout-history'
   | 'rental-christmas'
+  | 'seo-settings'
   | 'global-operations';
 
 /**
@@ -112,6 +113,15 @@ export function resolveAdminSectionFromLocation(
     return 'rental-christmas';
   }
   if (
+    key === 'seo' ||
+    key === 'seo-settings' ||
+    key === 'seo-preview' ||
+    key === 'opengraph' ||
+    key === 'settings'
+  ) {
+    return 'seo-settings';
+  }
+  if (
     key === 'global-operations' ||
     key === 'pricing' ||
     key === 'warranty' ||
@@ -165,6 +175,10 @@ export const ALL_ADMIN_GLOBAL_ROUTES: ReadonlySet<string> = new Set([
   '/hugli/rental-christmas',
   '/hugli/rental-orders',
   '/hugli/christmas-offers',
+  '/hugli/seo',
+  '/hugli/seo-settings',
+  '/hugli/seo-preview',
+  '/hugli/settings',
   '/hugli/global-operations',
 ]);
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   CheckCircle2,
@@ -28,6 +28,12 @@ import {
 import { testConnection } from '../lib/firebase';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
+
+const AdminSeoPreviewCard = lazy(() =>
+  import('../components/AdminSeoPreviewCard').then((m) => ({
+    default: m.AdminSeoPreviewCard,
+  }))
+);
 
 interface WifiBillSuperAdminPageProps {
   onNavigate: (path: string) => void;
@@ -454,67 +460,89 @@ export const WifiBillSuperAdminPage: React.FC<WifiBillSuperAdminPageProps> = ({ 
         )}
 
         {tab === 'settings' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                await wifiBillingApi.adminUpdateSettings(settingsForm);
-                setNotice('Platform & SEO settings saved.');
-                await loadOverview();
-              }}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1220] p-6 space-y-4 text-xs"
-            >
-              <h2 className="text-base font-bold">Platform &amp; SEO Settings</h2>
-              <div>
-                <label className="block font-semibold mb-1">SEO Title</label>
-                <input type="text" value={settingsForm.seoTitle} onChange={(e) => setSettingsForm({ ...settingsForm, seoTitle: e.target.value })} className="w-full min-h-[40px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">SEO Description</label>
-                <textarea rows={2} value={settingsForm.seoDescription} onChange={(e) => setSettingsForm({ ...settingsForm, seoDescription: e.target.value })} className="w-full p-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold mb-1">DSLink Pay Fee (%)</label>
-                  <input type="number" step="0.5" value={settingsForm.dslinkPayFeePercent} onChange={(e) => setSettingsForm({ ...settingsForm, dslinkPayFeePercent: Number(e.target.value) })} className="w-full min-h-[40px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-mono" />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Default Free Trial (Months)</label>
-                  <input type="number" min={1} value={settingsForm.defaultTrialMonths} onChange={(e) => setSettingsForm({ ...settingsForm, defaultTrialMonths: Number(e.target.value) })} className="w-full min-h-[40px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-mono" />
-                </div>
-              </div>
-              <button type="submit" className="min-h-[42px] px-5 rounded-lg bg-sky-600 text-white font-bold cursor-pointer">
-                Save Platform Settings
-              </button>
-            </form>
-
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1220] p-6 space-y-4 text-xs">
-              <div className="flex items-center gap-2 font-bold text-sm">
-                <Database className="w-4 h-4 text-sky-500" />
-                <span>Cloud &amp; Firestore Connectivity Check</span>
-              </div>
-              <p className="text-slate-500 dark:text-slate-400">
-                Verify client Firebase Firestore security rules &amp; read connectivity for synchronized DSLink collections.
-              </p>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await testConnection();
-                    setFirestoreCheckStatus('Firestore connection verified cleanly.');
-                  } catch (err: any) {
-                    setFirestoreCheckStatus(`Firestore check notice: ${err?.message || 'Checked'}`);
-                  }
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await wifiBillingApi.adminUpdateSettings(settingsForm);
+                  setNotice('Platform & SEO settings saved.');
+                  await loadOverview();
                 }}
-                className="min-h-[40px] px-4 rounded-lg border border-slate-300 dark:border-slate-700 font-bold inline-flex items-center gap-2 cursor-pointer"
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1220] p-6 space-y-4 text-xs"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Verify Firestore Connection</span>
-              </button>
-              {firestoreCheckStatus && (
-                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 font-mono">{firestoreCheckStatus}</div>
-              )}
+                <h2 className="text-base font-bold">Platform &amp; SEO Settings</h2>
+                <div>
+                  <label className="block font-semibold mb-1">SEO Title</label>
+                  <input type="text" value={settingsForm.seoTitle} onChange={(e) => setSettingsForm({ ...settingsForm, seoTitle: e.target.value })} className="w-full min-h-[40px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">SEO Description</label>
+                  <textarea rows={2} value={settingsForm.seoDescription} onChange={(e) => setSettingsForm({ ...settingsForm, seoDescription: e.target.value })} className="w-full p-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900" />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold mb-1">DSLink Pay Fee (%)</label>
+                    <input type="number" step="0.5" value={settingsForm.dslinkPayFeePercent} onChange={(e) => setSettingsForm({ ...settingsForm, dslinkPayFeePercent: Number(e.target.value) })} className="w-full min-h-[40px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-mono" />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">Default Free Trial (Months)</label>
+                    <input type="number" min={1} value={settingsForm.defaultTrialMonths} onChange={(e) => setSettingsForm({ ...settingsForm, defaultTrialMonths: Number(e.target.value) })} className="w-full min-h-[40px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-mono" />
+                  </div>
+                </div>
+                <button type="submit" className="min-h-[42px] px-5 rounded-lg bg-sky-600 text-white font-bold cursor-pointer">
+                  Save Platform Settings
+                </button>
+              </form>
+
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1220] p-6 space-y-4 text-xs">
+                <div className="flex items-center gap-2 font-bold text-sm">
+                  <Database className="w-4 h-4 text-sky-500" />
+                  <span>Cloud &amp; Firestore Connectivity Check</span>
+                </div>
+                <p className="text-slate-500 dark:text-slate-400">
+                  Verify client Firebase Firestore security rules &amp; read connectivity for synchronized DSLink collections.
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await testConnection();
+                      setFirestoreCheckStatus('Firestore connection verified cleanly.');
+                    } catch (err: any) {
+                      setFirestoreCheckStatus(`Firestore check notice: ${err?.message || 'Checked'}`);
+                    }
+                  }}
+                  className="min-h-[40px] px-4 rounded-lg border border-slate-300 dark:border-slate-700 font-bold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Verify Firestore Connection</span>
+                </button>
+                {firestoreCheckStatus && (
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 font-mono">{firestoreCheckStatus}</div>
+                )}
+              </div>
             </div>
+
+            <Suspense
+              fallback={
+                <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-6 text-xs font-mono text-slate-400">
+                  Loading SEO &amp; OpenGraph preview card...
+                </div>
+              }
+            >
+              <AdminSeoPreviewCard
+                defaultRoutePath="/wifibill"
+                controlledTitle={settingsForm.seoTitle}
+                controlledDescription={settingsForm.seoDescription}
+                onTitleChange={(nextTitle) =>
+                  setSettingsForm((prev) => ({ ...prev, seoTitle: nextTitle }))
+                }
+                onDescriptionChange={(nextDescription) =>
+                  setSettingsForm((prev) => ({ ...prev, seoDescription: nextDescription }))
+                }
+              />
+            </Suspense>
           </div>
         )}
 
