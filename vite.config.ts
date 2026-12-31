@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -6,6 +7,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({ command }) => {
   const isBuild = command === 'build';
+  const offlineRevision = createHash('md5')
+    .update(readFileSync(new URL('./public/offline.html', import.meta.url)))
+    .digest('hex');
   return {
     plugins: [
       {
@@ -43,7 +47,6 @@ export default defineConfig(({ command }) => {
             'apple-touch-icon.png',
             'manifest.json',
             'retailer-manifest.json',
-            'offline.html',
             'assets/brand/dslink-mark.webp',
             'assets/brand/devspark-logo.webp',
             'assets/pwa/retailer-icon-192.png',
@@ -80,8 +83,10 @@ export default defineConfig(({ command }) => {
             cleanupOutdatedCaches: true,
             clientsClaim: true,
             skipWaiting: true,
+            // Precache /offline (cleanUrls HTTP 200) instead of /offline.html (HTTP 308 redirect on Vercel)
+            additionalManifestEntries: [{ url: '/offline', revision: offlineRevision }],
             // CRITICAL: Disable Workbox's default NavigationRoute so it NEVER intercepts online
-            // navigations with /offline.html ahead of our NetworkFirst runtimeCaching route.
+            // navigations with the offline page ahead of our NetworkFirst runtimeCaching route.
             navigateFallback: null,
             runtimeCaching: [
               {
@@ -104,16 +109,15 @@ export default defineConfig(({ command }) => {
               },
               {
                 // All public SPA navigations (/, /retailer, /kits/*, /rental, /BD, /bn, etc.):
-                // Network-first so browsers/PWAs always load live pages, NEVER cache redirects,
-                // and serve /offline.html ONLY when both the network and page cache fail.
+                // Network-first without an aggressive timeout so slow mobile links still load live pages,
+                // NEVER cache redirects, and serve /offline ONLY when the network truly fails.
                 urlPattern: ({ request, url }) =>
                   request.mode === 'navigate' &&
-                  !/^\/(api|pay|admin|hugli|cart|checkout|account|track)(\/|$)/i.test(url.pathname) &&
+                  !/^\/(api|pay|admin|hugli|cart|checkout|account|track|offline)(\/|$)/i.test(url.pathname) &&
                   !/^\/retailer\/(portal|login|set-password)(\/|$)/i.test(url.pathname),
                 handler: 'NetworkFirst',
                 options: {
-                  cacheName: 'dslink-public-pages-v4',
-                  networkTimeoutSeconds: 5,
+                  cacheName: 'dslink-public-pages-v5',
                   expiration: {
                     maxEntries: 30,
                     maxAgeSeconds: 60 * 60 * 24, // 24 hours max fallback
@@ -135,7 +139,7 @@ export default defineConfig(({ command }) => {
                         return response;
                       },
                       handlerDidError: async () => {
-                        const fallback = await self.caches.match('/offline.html', {
+                        const fallback = await self.caches.match('/offline', {
                           ignoreSearch: true,
                         });
                         return fallback || Response.error();
@@ -156,7 +160,7 @@ export default defineConfig(({ command }) => {
                   !url.pathname.startsWith('/api/'),
                 handler: 'StaleWhileRevalidate',
                 options: {
-                  cacheName: 'dslink-public-media-v4',
+                  cacheName: 'dslink-public-media-v5',
                   expiration: {
                     maxEntries: 60,
                     maxAgeSeconds: 60 * 60 * 24 * 14, // 14 days

@@ -2544,6 +2544,20 @@ async function startServer() {
     res.status(200).send(generateSitemapXml(domain));
   });
 
+  // Clean offline fallback page (HTTP 200 with no redirect, matching sw.js precache and Vercel cleanUrls)
+  app.get(["/offline", "/offline.html"], (_req, res) => {
+    const distOffline = path.join(process.cwd(), "dist", "offline.html");
+    const publicOffline = path.join(process.cwd(), "public", "offline.html");
+    const target = fs.existsSync(distOffline) ? distOffline : publicOffline;
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    if (fs.existsSync(target)) {
+      return res.status(200).sendFile(target);
+    }
+    return res.status(404).send("Offline page not found");
+  });
+
   // SEO Verification API endpoint for automated inspection
   app.get("/api/seo-verify", (req, res) => {
     const domain = getRequestDomain(req);

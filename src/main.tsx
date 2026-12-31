@@ -30,7 +30,7 @@ async function cleanupLegacyAppCaches(): Promise<void> {
   if (typeof window === 'undefined' || !('caches' in window)) return;
   try {
     const legacyBucketPattern =
-      /^dslink-public-(pages|media)-v[123]$|^dslink-redirect|^dslink-domain/i;
+      /^dslink-public-(pages|media)-v[1-4]$|^dslink-redirect|^dslink-domain/i;
     const keys = await window.caches.keys();
     await Promise.all(
       keys.filter((key) => legacyBucketPattern.test(key)).map((key) => window.caches.delete(key))
