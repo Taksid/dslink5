@@ -114,7 +114,7 @@
   <div class="card">
     <div class="brand-row">
       <span class="brand-mark">
-        <img src="/assets/brand/dslink-mark.png?v=20261129" alt="DSLink" width="40" height="40" />
+        <img src="/assets/brand/dslink-mark.webp" alt="DSLink" width="40" height="40" />
       </span>
       <span class="brand-name">DSLink · DEVSPARK LINK</span>
     </div>
@@ -126,7 +126,7 @@
       An active internet connection is required for retailer portal sign-in, orders, KYC, live pricing, and payment links.
     </p>
     <div class="actions">
-      <button class="btn" onclick="window.location.reload()">পুনরায় চেষ্টা করুন · Retry</button>
+      <button class="btn" id="dslink-retry-btn" type="button">পুনরায় চেষ্টা করুন · Retry</button>
       <div class="links">
         <a class="btn btn-secondary" href="/retailer">রিটেইলার হোম</a>
         <a class="btn btn-secondary" href="/">স্টোরফ্রন্ট</a>
@@ -134,8 +134,30 @@
     </div>
   </div>
   <script>
+    function refreshServiceWorker() {
+      if (!('serviceWorker' in navigator)) return Promise.resolve();
+      return navigator.serviceWorker.getRegistrations().then(function (regs) {
+        return Promise.all(regs.map(function (r) { return r.update().catch(function () {}); }));
+      }).catch(function () {});
+    }
+    var retryBtn = document.getElementById('dslink-retry-btn');
+    if (retryBtn) {
+      retryBtn.addEventListener('click', function () {
+        Promise.race([
+          refreshServiceWorker(),
+          new Promise(function (resolve) { setTimeout(resolve, 1500); })
+        ]).finally(function () {
+          window.location.reload();
+        });
+      });
+    }
+    if (navigator.onLine) {
+      refreshServiceWorker();
+    }
     window.addEventListener('online', function () {
-      window.location.reload();
+      refreshServiceWorker().finally(function () {
+        window.location.reload();
+      });
     });
   </script>
 </body>

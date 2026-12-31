@@ -51,13 +51,10 @@ export default defineConfig(({ command }) => {
           ],
           workbox: {
             maximumFileSizeToCacheInBytes: 512 * 1024,
-            // Precache only essential app shell CSS/JS and PWA metadata; media & admin chunks load dynamically
+            // Precache only essential app shell CSS/JS; includeAssets handles offline.html, manifests, and icons
             globPatterns: [
               '**/*.css',
               'assets/*.js',
-              'offline.html',
-              'manifest.json',
-              'retailer-manifest.json',
             ],
             globIgnores: [
               '**/assets/aistudio/**',
@@ -83,24 +80,9 @@ export default defineConfig(({ command }) => {
             cleanupOutdatedCaches: true,
             clientsClaim: true,
             skipWaiting: true,
-            navigateFallback: '/offline.html',
-            navigateFallbackDenylist: [
-              /^\/api\//i,
-              /^\/pay(\/|$)/i,
-              /^\/admin(\/|$)/i,
-              /^\/hugli(\/|$)/i,
-              /^\/cart(\/|$)/i,
-              /^\/checkout(\/|$)/i,
-              /^\/account(\/|$)/i,
-              /^\/track(\/|$)/i,
-              /^\/retailer\/(portal|login|set-password)(\/|$)/i,
-              /^\/robots\.txt$/i,
-              /^\/sitemap\.xml$/i,
-              /^\/manifest\.json$/i,
-              /^\/retailer-manifest\.json$/i,
-              /^\/sw\.js$/i,
-              /^\/workbox-/i,
-            ],
+            // CRITICAL: Disable Workbox's default NavigationRoute so it NEVER intercepts online
+            // navigations with /offline.html ahead of our NetworkFirst runtimeCaching route.
+            navigateFallback: null,
             runtimeCaching: [
               {
                 // STRICT PRIVACY & FRESHNESS: Never cache APIs, DSLink Pay, checkout, cart,
@@ -121,16 +103,17 @@ export default defineConfig(({ command }) => {
                 handler: 'NetworkOnly',
               },
               {
-                // All public SPA navigations (/, /retailer, /kits/*, /rental, /BD/*, /bn/*, etc.):
-                // Network-first so installed PWAs always receive fresh deploys, and NEVER cache redirect responses.
+                // All public SPA navigations (/, /retailer, /kits/*, /rental, /BD, /bn, etc.):
+                // Network-first so browsers/PWAs always load live pages, NEVER cache redirects,
+                // and serve /offline.html ONLY when both the network and page cache fail.
                 urlPattern: ({ request, url }) =>
                   request.mode === 'navigate' &&
                   !/^\/(api|pay|admin|hugli|cart|checkout|account|track)(\/|$)/i.test(url.pathname) &&
                   !/^\/retailer\/(portal|login|set-password)(\/|$)/i.test(url.pathname),
                 handler: 'NetworkFirst',
                 options: {
-                  cacheName: 'dslink-public-pages-v3',
-                  networkTimeoutSeconds: 4,
+                  cacheName: 'dslink-public-pages-v4',
+                  networkTimeoutSeconds: 5,
                   expiration: {
                     maxEntries: 30,
                     maxAgeSeconds: 60 * 60 * 24, // 24 hours max fallback
@@ -151,6 +134,12 @@ export default defineConfig(({ command }) => {
                         }
                         return response;
                       },
+                      handlerDidError: async () => {
+                        const fallback = await self.caches.match('/offline.html', {
+                          ignoreSearch: true,
+                        });
+                        return fallback || Response.error();
+                      },
                     },
                   ],
                 },
@@ -167,7 +156,7 @@ export default defineConfig(({ command }) => {
                   !url.pathname.startsWith('/api/'),
                 handler: 'StaleWhileRevalidate',
                 options: {
-                  cacheName: 'dslink-public-media-v3',
+                  cacheName: 'dslink-public-media-v4',
                   expiration: {
                     maxEntries: 60,
                     maxAgeSeconds: 60 * 60 * 24 * 14, // 14 days
