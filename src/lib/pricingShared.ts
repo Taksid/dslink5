@@ -154,11 +154,11 @@ export function isCodEligibleLocation(districtOrCountry?: string, isRental = fal
 export const CORE_FEATURED_VARIANT_IDS = [
   'starlink-mini-kit',
   'starlink-standard-4x',
-  'starlink-standard-4x-bd-residential',
   'starlink-rental-kit',
 ] as const;
 
 export const RETIRED_PRODUCT_IDS = [
+  'starlink-standard-4x-bd-residential',
   'starlink-mini-bd-residential',
   'starlink-standard-v5',
   'standard-v5',
@@ -167,9 +167,18 @@ export const RETIRED_PRODUCT_IDS = [
 export function resolveRetiredProductId(
   productIdInput?: string | null,
   variantQueryInput?: string | null
-): 'starlink-mini-bd-residential' | 'starlink-standard-v5' | null {
+): 'starlink-standard-4x-bd-residential' | 'starlink-mini-bd-residential' | 'starlink-standard-v5' | null {
   const pid = (productIdInput || '').trim().toLowerCase();
   const vq = (variantQueryInput || '').trim().toLowerCase();
+
+  if (
+    pid === 'starlink-standard-4x-bd-residential' ||
+    pid === 'standard-4x-bd-residential' ||
+    (pid === 'starlink-standard-4x' &&
+      (vq === 'bd-residential' || vq === 'bd_residential' || vq === 'residential' || vq === 'bangladesh'))
+  ) {
+    return 'starlink-standard-4x-bd-residential';
+  }
 
   if (
     pid === 'starlink-standard-v5' ||
@@ -295,9 +304,10 @@ export const DEFAULT_CENTRAL_PRODUCTS: Record<string, CentralProductPrice> = {
     awaitingApprovedPhoto: false,
     imageAlt: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!.alt.en,
     officialSourceUrl: PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].officialSourceUrl,
-    detailUrl: '/kits/starlink-standard-4x-bd-residential',
-    stock: 40,
-    active: true,
+    detailUrl: '/kits',
+    stock: 0,
+    active: false,
+    retired: true,
   },
   'starlink-rental-kit': {
     id: 'starlink-rental-kit',

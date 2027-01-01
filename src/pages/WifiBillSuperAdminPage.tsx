@@ -37,9 +37,13 @@ const AdminSeoPreviewCard = lazy(() =>
 
 interface WifiBillSuperAdminPageProps {
   onNavigate: (path: string) => void;
+  embedded?: boolean;
 }
 
-export const WifiBillSuperAdminPage: React.FC<WifiBillSuperAdminPageProps> = ({ onNavigate }) => {
+export const WifiBillSuperAdminPage: React.FC<WifiBillSuperAdminPageProps> = ({
+  onNavigate,
+  embedded = false,
+}) => {
   const [needsFirstRunSetup, setNeedsFirstRunSetup] = useState(false);
   const [authenticated, setAuthenticated] = useState(Boolean(getWifiSuperAdminToken()));
   const [passwordInput, setPasswordInput] = useState('');
@@ -116,10 +120,16 @@ export const WifiBillSuperAdminPage: React.FC<WifiBillSuperAdminPageProps> = ({ 
 
   if (!authenticated || !overview) {
     return (
-      <div className="min-h-[100dvh] bg-[#04070c] text-slate-100 font-sans flex flex-col overflow-x-clip">
-        <SiteHeader sectionLabel="WiFi Super-Admin" onNavigate={onNavigate} />
+      <div
+        className={
+          embedded
+            ? 'rounded-xl border border-slate-800 bg-[#04070c] text-slate-100 font-sans py-10 px-4 flex items-center justify-center'
+            : 'min-h-[100dvh] bg-[#04070c] text-slate-100 font-sans flex flex-col overflow-x-clip'
+        }
+      >
+        {!embedded && <SiteHeader sectionLabel="WiFi Super-Admin" onNavigate={onNavigate} />}
 
-        <main className="flex-1 flex items-center justify-center p-6">
+        <main className={embedded ? 'w-full flex items-center justify-center' : 'flex-1 flex items-center justify-center p-6'}>
           <form
             onSubmit={handleAuthSubmit}
             className="max-w-md w-full rounded-xl border border-slate-800 bg-[#0b0f17] p-6 sm:p-8 space-y-5 shadow-xl"
@@ -168,14 +178,20 @@ export const WifiBillSuperAdminPage: React.FC<WifiBillSuperAdminPageProps> = ({ 
           </form>
         </main>
 
-        <Footer />
+        {!embedded && <Footer />}
       </div>
     );
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#04070c] text-slate-100 font-sans flex flex-col overflow-x-clip">
-      <SiteHeader sectionLabel="WiFi Super-Admin" onNavigate={onNavigate} />
+    <div
+      className={
+        embedded
+          ? 'rounded-xl border border-slate-800 bg-[#04070c] text-slate-100 font-sans flex flex-col overflow-hidden'
+          : 'min-h-[100dvh] bg-[#04070c] text-slate-100 font-sans flex flex-col overflow-x-clip'
+      }
+    >
+      {!embedded && <SiteHeader sectionLabel="WiFi Super-Admin" onNavigate={onNavigate} />}
 
       <div className="bg-[#070b12] border-b border-slate-800 px-4 sm:px-6 py-3">
         <div className="max-w-[1400px] mx-auto flex flex-wrap items-center justify-between gap-4">
@@ -561,7 +577,7 @@ export const WifiBillSuperAdminPage: React.FC<WifiBillSuperAdminPageProps> = ({ 
         )}
       </main>
 
-      <Footer />
+      {!embedded && <Footer />}
     </div>
   );
 };

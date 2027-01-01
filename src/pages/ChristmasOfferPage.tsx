@@ -56,7 +56,7 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
   const [orderError, setOrderError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  // Cancellation request form (after 3-month commitment)
+  // Cancellation request form (after 6-month commitment)
   const [cancelOrderId, setCancelOrderId] = useState('');
   const [cancelPhone, setCancelPhone] = useState('');
   const [cancelReason, setCancelReason] = useState('');
@@ -65,7 +65,7 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = 'Christmas Special Offer 2026 — Free Starlink Standard 4X Kit | DSLink';
+    document.title = 'New Year Offer — Free Starlink Kit on 6-Month Pack (Bangladesh Home Only) | DSLink';
     let active = true;
     fetch('/api/christmas-offer/config', { cache: 'no-store' })
       .then((res) => res.json())
@@ -132,7 +132,7 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
           setFieldErrors(data.fieldErrors);
         }
         setOrderError(
-          data?.error || 'Could not process your Christmas Offer claim. Please check your details.'
+          data?.error || 'Could not process your New Year Offer claim. Please check your details.'
         );
         return;
       }
@@ -226,11 +226,14 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
             <div className="md:col-span-8 lg:col-span-9 min-w-0 space-y-3.5">
               <div>
                 <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
-                  Christmas Special Offer 2026
+                  New Year Offer · Only Bangladesh · Home Use Only
                 </div>
                 <h1 className="text-xl sm:text-3xl font-bold text-white tracking-tight leading-tight mt-0.5">
-                  Free Starlink Standard 4X Kit
+                  Free Starlink Kit with 6-Month Pack
                 </h1>
+                <p className="text-xs sm:text-sm text-slate-300 mt-1">
+                  6 মাসের হোম প্যাক নিলে Starlink Standard 4X কিট সম্পূর্ণ ফ্রি — শুধুমাত্র বাংলাদেশের ভেতরে বাসায় (Home) ব্যবহারের জন্য।
+                </p>
               </div>
 
               <div className="grid grid-cols-3 gap-2 sm:gap-3 font-mono tabular-nums">
@@ -241,12 +244,12 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
                   </div>
                 </div>
                 <div className="rounded-lg bg-[#04070c] px-3 py-2">
-                  <div className="text-[10px] text-slate-400 truncate">Res. Lite · 3 Mo</div>
-                  <div className="text-sm sm:text-base font-bold text-white">৳12,600</div>
+                  <div className="text-[10px] text-slate-400 truncate">Res. Lite · 6 Mo</div>
+                  <div className="text-sm sm:text-base font-bold text-white">৳25,200</div>
                 </div>
                 <div className="rounded-lg bg-[#04070c] px-3 py-2">
-                  <div className="text-[10px] text-slate-400 truncate">Residential · 3 Mo</div>
-                  <div className="text-sm sm:text-base font-bold text-white">৳18,000</div>
+                  <div className="text-[10px] text-slate-400 truncate">Residential · 6 Mo</div>
+                  <div className="text-sm sm:text-base font-bold text-white">৳36,000</div>
                 </div>
               </div>
 
@@ -275,14 +278,14 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
-                  1. Select Eligible Plan
+                  1. Select Eligible Home Plan (BD Only)
                 </h2>
                 <span className="text-[11px] font-mono text-cyan-300">
-                  Kit ৳0 · 3-Mo Advance
+                  Kit ৳0 · 6-Mo Pack
                 </span>
               </div>
 
-              <div role="radiogroup" aria-label="Eligible Christmas 2026 Plans" className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div role="radiogroup" aria-label="Eligible New Year Offer Plans (Bangladesh Home Only)" className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {CHRISTMAS_OFFER_2026.eligiblePlans.map((plan) => {
                   const active = selectedPlanId === plan.id;
                   return (
@@ -319,8 +322,8 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
                           <span className="text-cyan-300 font-bold">৳0</span>
                         </div>
                         <div className="flex justify-between text-white font-bold text-sm pt-1">
-                          <span>3-Mo Advance</span>
-                          <span>{formatBdt(plan.threeMonthServiceBdt)}</span>
+                          <span>6-Mo Advance</span>
+                          <span>{formatBdt(plan.sixMonthServiceBdt)}</span>
                         </div>
                       </div>
                     </button>
@@ -334,7 +337,7 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
               <summary className="flex items-center justify-between gap-2 px-4 py-3 cursor-pointer list-none text-xs sm:text-sm font-bold text-white">
                 <span className="inline-flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" aria-hidden="true" />
-                  <span>Offer Conditions &amp; 3-Month Commitment</span>
+                  <span>Offer Conditions · Bangladesh Only (Home) &amp; 6-Month Commitment</span>
                 </span>
                 <ChevronDown className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180 shrink-0" aria-hidden="true" />
               </summary>
@@ -470,7 +473,7 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
                   </div>
                   <div className="flex justify-between gap-2 text-slate-200">
                     <span>
-                      {breakdown.planName} ({formatBdt(breakdown.monthlyFeeBdt)} × 3 mo)
+                      {breakdown.planName} ({formatBdt(breakdown.monthlyFeeBdt)} × 6 mo)
                     </span>
                     <span>{formatBdt(breakdown.serviceAdvanceTotalBdt)}</span>
                   </div>
@@ -519,10 +522,10 @@ export const ChristmasOfferPage: React.FC<ChristmasOfferPageProps> = ({ onNaviga
           </div>
         </section>
 
-        {/* Collapsible Cancellation Request (After 3-Month Commitment) */}
+        {/* Collapsible Cancellation Request (After 6-Month Commitment) */}
         <details className="group rounded-xl border border-slate-800 bg-[#0b0f17]">
           <summary className="flex items-center justify-between gap-2 px-5 py-4 cursor-pointer list-none text-sm sm:text-base font-bold text-white">
-            <span>Request Cancellation (After 3-Month Commitment)</span>
+            <span>Request Cancellation (After 6-Month Commitment)</span>
             <ChevronDown className="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180 shrink-0" aria-hidden="true" />
           </summary>
           <div className="px-5 pb-5 pt-2 border-t border-slate-800/80 space-y-4">

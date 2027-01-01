@@ -285,6 +285,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
 
   if (retiredVariantId) {
     const isStandardV5 = retiredVariantId === 'starlink-standard-v5';
+    const isStd4xBd = retiredVariantId === 'starlink-standard-4x-bd-residential';
     return (
       <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
         <SiteHeader
@@ -329,17 +330,21 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
           >
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md border border-amber-400/40 bg-amber-950/40 text-amber-200 text-xs font-mono uppercase tracking-wider">
               <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
-              <span>Retired Offer · Unavailable for New Orders</span>
+              <span>Removed Offer · Unavailable for New Orders</span>
             </div>
 
             <div className="space-y-3">
               <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                {isStandardV5
+                {isStd4xBd
+                  ? 'Starlink Standard 4X Bangladesh Residential Has Been Removed'
+                  : isStandardV5
                   ? 'Starlink Standard V5 is No Longer Available'
                   : 'Starlink Mini Bangladesh Residential (৳9,500) is No Longer Available'}
               </h1>
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                {isStandardV5
+                {isStd4xBd
+                  ? 'This Bangladesh-only Starlink Standard 4X listing has been removed from the DSLink catalog. Please view our active Starlink Standard 4X Global or Starlink Mini Global kits.'
+                  : isStandardV5
                   ? 'Starlink Standard V5 has been retired from the DSLink catalog and is unavailable for new purchase or rental orders. Existing customer orders and historical invoices remain preserved.'
                   : 'The ৳9,500 Bangladesh-only Starlink Mini offer has been retired and is unavailable for new orders. Existing customer orders and historical invoices remain preserved.'}
               </p>
@@ -355,7 +360,16 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                 <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Back to Active Starlink Kits (/kits)</span>
               </a>
-              {!isStandardV5 && (
+              {isStd4xBd ? (
+                <a
+                  href={hrefFor('/kits/starlink-standard-4x')}
+                  onClick={(e) => handleLinkClick(e, '/kits/starlink-standard-4x')}
+                  className="min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg border border-slate-600 bg-slate-900 hover:bg-slate-800 hover:border-cyan-400 text-sm font-semibold text-white transition-colors"
+                >
+                  <span>View Starlink Standard 4X Global</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </a>
+              ) : !isStandardV5 ? (
                 <a
                   href={hrefFor('/kits/starlink-mini-kit')}
                   onClick={(e) => handleLinkClick(e, '/kits/starlink-mini-kit')}
@@ -364,7 +378,7 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
                   <span>View Starlink Mini Global (৳21,500)</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
-              )}
+              ) : null}
             </div>
           </section>
         </main>
@@ -397,7 +411,6 @@ export const KitDetailPage: React.FC<KitDetailPageProps> = ({
     family === 'standard-4x'
       ? [
           pricing.products['starlink-standard-4x'],
-          pricing.products['starlink-standard-4x-bd-residential'],
         ].filter((v): v is CentralProductPrice => Boolean(v && v.active && !v.retired))
       : family === 'mini'
       ? [pricing.products['starlink-mini-kit']].filter((v): v is CentralProductPrice =>

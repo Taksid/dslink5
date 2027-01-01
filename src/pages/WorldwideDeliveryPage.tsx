@@ -196,15 +196,6 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
     ...(countryCode === 'BD'
       ? [
           {
-            id: 'starlink-standard-4x-bd-residential',
-            name: 'Starlink Standard 4X Bangladesh',
-            price: standard4xBdResidentialPrice,
-            tag: 'Bangladesh Only',
-            category: 'purchase' as const,
-            detailPath: '/kits/starlink-standard-4x-bd-residential',
-            ctaPath: '/cart',
-          },
-          {
             id: 'starlink-rental-kit',
             name: 'Starlink Standard 4X Rental',
             price: rentalKitPrice,
@@ -596,9 +587,6 @@ export const WorldwideDeliveryPage: React.FC<WorldwideDeliveryPageProps> = ({
                 </option>
                 <option value="starlink-standard-4x">
                   Starlink Standard 4X Global — Global Roaming — Roam Unlimited (৳41,500)
-                </option>
-                <option value="starlink-standard-4x-bd-residential">
-                  Starlink Standard 4X Bangladesh — Bangladesh Only (৳26,000)
                 </option>
                 <option value="starlink-high-performance">Starlink Flat High Performance</option>
               </select>

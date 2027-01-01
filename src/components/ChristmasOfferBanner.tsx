@@ -11,7 +11,7 @@ interface ChristmasOfferBannerProps {
 }
 
 /**
- * Compact option-first DSLink promotional card for Christmas Special Offer 2026.
+ * Compact option-first DSLink promotional card for New Year Offer (6-Month Pack, Free Kit — Bangladesh Home Only).
  * Shows only visual kit photo, title, 3 price metrics, Order Now CTA, and collapsible Info toggle.
  */
 export const ChristmasOfferBanner: React.FC<ChristmasOfferBannerProps> = ({ onNavigate }) => {
@@ -65,10 +65,10 @@ export const ChristmasOfferBanner: React.FC<ChristmasOfferBannerProps> = ({ onNa
               id="christmas-2026-heading"
               className="text-lg sm:text-2xl font-bold text-white tracking-tight"
             >
-              {isBn ? 'ফ্রি Starlink Standard 4X কিট' : 'Free Starlink Standard 4X Kit'}
+              {isBn ? 'ফ্রি Starlink কিট — ৬ মাসের প্যাক' : 'Free Starlink Kit — 6-Month Pack'}
             </h2>
             <span className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
-              {isBn ? 'ক্রিসমাস ২০২৬' : 'Christmas 2026'}
+              {isBn ? 'নিউ ইয়ার অফার · শুধু বাংলাদেশ হোম' : 'New Year Offer · BD Home Only'}
             </span>
           </div>
 
@@ -89,19 +89,19 @@ export const ChristmasOfferBanner: React.FC<ChristmasOfferBannerProps> = ({ onNa
 
             <div className="min-w-0">
               <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">
-                {isBn ? 'Res. Lite · ৩ মাস' : 'Res. Lite · 3 mo'}
+                {isBn ? 'Res. Lite · ৬ মাস' : 'Res. Lite · 6 mo'}
               </div>
               <div className="mt-0.5 text-base sm:text-xl font-bold font-mono tabular-nums text-white truncate">
-                {formatMoney(12600)}
+                {formatMoney(25200)}
               </div>
             </div>
 
             <div className="min-w-0">
               <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">
-                {isBn ? 'Residential · ৩ মাস' : 'Residential · 3 mo'}
+                {isBn ? 'Residential · ৬ মাস' : 'Residential · 6 mo'}
               </div>
               <div className="mt-0.5 text-base sm:text-xl font-bold font-mono tabular-nums text-white truncate">
-                {formatMoney(18000)}
+                {formatMoney(36000)}
               </div>
             </div>
           </div>
@@ -124,8 +124,8 @@ export const ChristmasOfferBanner: React.FC<ChristmasOfferBannerProps> = ({ onNa
               </summary>
               <div className="mt-1.5 text-[11px] text-slate-300">
                 {isBn
-                  ? 'Residential / Residential Lite ৩ মাসের অগ্রিম বিল · COD প্রযোজ্য নয় · কোনো কুপন কোড ছাড়াই।'
-                  : 'Requires 3-month advance on Residential or Residential Lite · Advance only (No COD) · Auto-validated.'}
+                  ? 'শুধুমাত্র বাংলাদেশের হোম/রেসিডেনশিয়াল প্যাক · ৬ মাসের অগ্রিম বিল নিলে কিট ফ্রি · COD প্রযোজ্য নয়।'
+                  : 'Bangladesh Only (Home/Residential) · Free kit with 6-month advance pack · Advance only (No COD).'}
               </div>
             </details>
           </div>

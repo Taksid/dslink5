@@ -23,6 +23,7 @@ export type AdminSectionId =
   | 'payout-history'
   | 'rental-christmas'
   | 'seo-settings'
+  | 'wifibill-admin'
   | 'global-operations';
 
 /**
@@ -122,6 +123,14 @@ export function resolveAdminSectionFromLocation(
     return 'seo-settings';
   }
   if (
+    key === 'wifibill' ||
+    key === 'wifibill-admin' ||
+    key === 'wifi-billing' ||
+    key === 'wifibill/admin'
+  ) {
+    return 'wifibill-admin';
+  }
+  if (
     key === 'global-operations' ||
     key === 'pricing' ||
     key === 'warranty' ||
@@ -137,6 +146,7 @@ export const ADMIN_BASE_PATH = '/hugli';
 export const ALL_ADMIN_GLOBAL_ROUTES: ReadonlySet<string> = new Set([
   '/hugli',
   '/hugli/login',
+  '/hugli/auth',
   '/hugli/reset-password',
   '/hugli/global',
   '/hugli/ai-ops',
@@ -179,6 +189,9 @@ export const ALL_ADMIN_GLOBAL_ROUTES: ReadonlySet<string> = new Set([
   '/hugli/seo-settings',
   '/hugli/seo-preview',
   '/hugli/settings',
+  '/hugli/wifibill',
+  '/hugli/wifibill-admin',
+  '/hugli/wifi-billing',
   '/hugli/global-operations',
 ]);
 
@@ -190,7 +203,11 @@ export function isAdminGlobalPathname(normalizedPath: string): boolean {
 export function sanitizeAdminNextPath(candidate?: string | null): string {
   const raw = String(candidate || '').trim();
   if (!raw || !raw.startsWith('/hugli')) return '/hugli';
-  if (raw.startsWith('/hugli/login') || raw.startsWith('/hugli/reset-password')) {
+  if (
+    raw.startsWith('/hugli/login') ||
+    raw.startsWith('/hugli/auth') ||
+    raw.startsWith('/hugli/reset-password')
+  ) {
     return '/hugli';
   }
   if (raw.startsWith('//') || raw.includes('\\')) return '/hugli';

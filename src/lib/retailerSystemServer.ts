@@ -667,6 +667,7 @@ export interface RegisterRetailerSystemOptions {
   state: RetailerSystemState;
   persistState: () => void;
   isAdminRequest: (req: Request) => boolean;
+  createAdminAuthLink?: (nextPath: string) => string;
   sendTransactionalEmail: (params: { to: string; subject: string; html: string; text: string }) => Promise<{ ok: boolean; error?: string }>;
   getLiveCatalogProducts: () => Record<string, { price: number; name: string; category: string; image?: string }>;
   onSyncOrderToMainQueue?: (order: RetailerDropshipOrder) => void;
@@ -741,6 +742,7 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
     state,
     persistState,
     isAdminRequest,
+    createAdminAuthLink,
     sendTransactionalEmail,
     getLiveCatalogProducts,
     onSyncOrderToMainQueue,
@@ -1136,7 +1138,9 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
         countryName: record.countryName,
         email: record.email,
         whatsapp: record.whatsapp,
-        adminReviewUrl: `${origin}/hugli/global?tab=retailer-applications&app=${encodeURIComponent(record.id)}`,
+        adminReviewUrl: createAdminAuthLink
+          ? createAdminAuthLink(`/hugli/retailer-applications?app=${encodeURIComponent(record.id)}`)
+          : `${origin}/hugli/retailer-applications?app=${encodeURIComponent(record.id)}`,
       })
     );
 
@@ -1681,7 +1685,9 @@ export function registerRetailerSystemRoutes(opts: RegisterRetailerSystemOptions
         productName: order.productName,
         customerTotalFormatted: formatMinorCurrency(order.pricing.customerTotalMinor, order.currency),
         commissionFormatted: formatMinorCurrency(order.pricing.commissionMinor, order.currency),
-        adminOrderUrl: `${origin}/hugli/global?tab=retailer-orders&order=${encodeURIComponent(order.id)}`,
+        adminOrderUrl: createAdminAuthLink
+          ? createAdminAuthLink(`/hugli/retailer-orders?order=${encodeURIComponent(order.id)}`)
+          : `${origin}/hugli/retailer-orders?order=${encodeURIComponent(order.id)}`,
       })
     );
 

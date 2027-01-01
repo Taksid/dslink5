@@ -146,7 +146,7 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
   const [orderMode, setOrderMode] = useState<'kit_with_activation' | 'kit_only' | 'bd_rental'>(
     'kit_with_activation'
   );
-  const [selectedKitId, setSelectedKitId] = useState<string>('starlink-standard-4x-bd-residential');
+  const [selectedKitId, setSelectedKitId] = useState<string>('starlink-standard-4x');
   const [selectedPlanId, setSelectedPlanId] = useState<string>('residential-lite');
   const [destinationCountryIso2, setDestinationCountryIso2] = useState<string>('BD');
   const [sellingPriceBdt, setSellingPriceBdt] = useState<string>('14000');
@@ -298,7 +298,7 @@ export const RetailerPortalPage: React.FC<RetailerPortalPageProps> = ({
       setSellingPriceBdt('8000');
       setPaymentMethod('prepaid_bangla_qr');
     } else if (selectedKitId === 'starlink-rental-kit') {
-      setSelectedKitId('starlink-standard-4x-bd-residential');
+      setSelectedKitId('starlink-standard-4x');
       setSellingPriceBdt('26000');
     }
   }, [orderMode, selectedKitId]);

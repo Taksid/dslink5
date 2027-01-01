@@ -56,6 +56,7 @@ export interface SubscriberBillingStoreState {
 export interface SubscriberBillingExternalCallbacks {
   persistStore: () => void;
   getAppOrigin: () => string;
+  createAdminAuthLink?: (nextPath: string) => string;
   ensureDSLinkPayCheckoutRequest: (
     invoice: SubscriberBillingInvoice,
     tenPercentConfig: DSLinkPayTenPercentConfig
@@ -474,14 +475,35 @@ export async function dispatchSubscriberBillingEmailPair(params: {
       job.hasPdfAttachment = Boolean(pdfBase64 && pdfFilename);
     }
 
+    let emailHtml = rendered.html;
+    let emailText = rendered.text;
+    if (rec.role === "internal" && callbacks.createAdminAuthLink) {
+      const targetNext = targetInvoice?.invoiceNumber
+        ? `/hugli/subscriber-billing?invoice=${encodeURIComponent(targetInvoice.invoiceNumber)}`
+        : "/hugli/subscriber-billing";
+      const authUrl = callbacks.createAdminAuthLink(targetNext);
+      const safeUrl = authUrl
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+      const ctaBlock = `<div style="max-width:600px;margin:16px auto 0 auto;padding:16px 18px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;"><div style="font-size:11px;font-weight:700;color:#0f766e;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px;">DSLink Admin Quick Access · Single-Use Auth Link</div><a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 22px;background:#0891b2;color:#ffffff;font-weight:700;font-size:13px;text-decoration:none;border-radius:8px;">Open Billing in Admin Panel (/hugli)</a></div>`;
+      emailHtml = emailHtml.includes("<!-- Footer -->")
+        ? emailHtml.replace("<!-- Footer -->", `${ctaBlock}\n          <!-- Footer -->`)
+        : emailHtml.includes("</body>")
+        ? emailHtml.replace("</body>", `${ctaBlock}</body>`)
+        : `${emailHtml}${ctaBlock}`;
+      emailText = `${emailText}\n\n---\nOne-Click Admin Login (/hugli):\n${authUrl}\n`;
+    }
+
     job.attempts += 1;
     job.lastAttemptAt = nowIso;
 
     const sendRes = await callbacks.sendEmailMessage({
       to: rec.email,
       subject: rec.subjectLine,
-      html: rendered.html,
-      text: rendered.text,
+      html: emailHtml,
+      text: emailText,
       replyTo: SUBSCRIBER_BILLING_REPLY_TO,
       attachments:
         pdfBase64 && pdfFilename

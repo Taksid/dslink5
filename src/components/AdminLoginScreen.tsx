@@ -23,6 +23,7 @@ export interface VerifiedAdminAuthResult {
   role: string;
   expiresAt: number;
   authMethod: string;
+  nextPath?: string;
 }
 
 interface AdminLoginScreenProps {
@@ -32,7 +33,7 @@ interface AdminLoginScreenProps {
   onAuthenticated: (auth: VerifiedAdminAuthResult) => void;
 }
 
-type LoginViewMode = 'login' | 'setup' | 'forgot' | 'recovery';
+type LoginViewMode = 'magic' | 'login' | 'setup' | 'forgot' | 'recovery';
 
 function extractRecoveryTokenFromUrl(): string {
   if (typeof window === 'undefined') return '';
@@ -59,8 +60,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
 }) => {
   const [mode, setMode] = useState<LoginViewMode>(() => {
     if (extractRecoveryTokenFromUrl()) return 'recovery';
-    if (needsInitialSetup) return 'setup';
-    return 'login';
+    return 'magic';
   });
 
   const [email, setEmail] = useState('');
@@ -68,6 +68,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [verifyingMagic, setVerifyingMagic] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(initialError || null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [recoveryToken, setRecoveryToken] = useState(() => extractRecoveryTokenFromUrl());
@@ -82,12 +83,111 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
       setMode('recovery');
       return;
     }
-    if (needsInitialSetup && mode === 'login') {
-      setMode('setup');
-    } else if (!needsInitialSetup && mode === 'setup') {
-      setMode('login');
+    if (!needsInitialSetup && mode === 'setup') {
+      setMode('magic');
     }
   }, [needsInitialSetup]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let magicToken = '';
+    try {
+      const params = new URLSearchParams(window.location.search);
+      magicToken = (params.get('magic_token') || '').trim();
+      if (magicToken) {
+        params.delete('magic_token');
+        const nextSearch = params.toString();
+        window.history.replaceState(
+          {},
+          '',
+          `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`
+        );
+      }
+    } catch {
+      return;
+    }
+    if (!magicToken) return;
+
+    let active = true;
+    setVerifyingMagic(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    fetch('/api/admin/magic-link/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: magicToken }),
+    })
+      .then(async (res) => ({ ok: res.ok, data: await res.json().catch(() => null) }))
+      .then(({ ok, data }) => {
+        if (!active) return;
+        if (!ok || !data?.success || !data?.accessToken) {
+          setErrorMsg(
+            data?.error || 'This login link is invalid, expired, or has already been used. Request a new link below.'
+          );
+          setMode('magic');
+          return;
+        }
+        onAuthenticated({
+          token: String(data.accessToken),
+          email: String(data.user?.email || ''),
+          role: String(data.user?.role || 'admin'),
+          expiresAt: Number(data.expiresAt || 0),
+          authMethod: String(data.authMethod || 'magic_link'),
+          nextPath: typeof data.nextPath === 'string' ? data.nextPath : undefined,
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setErrorMsg('Could not verify your sign-in link right now. Please request a new link.');
+        setMode('magic');
+      })
+      .finally(() => {
+        if (active) setVerifyingMagic(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleMagicLinkSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg('Please enter a valid authorized admin email address.');
+      return;
+    }
+    setSubmitting(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const nextParam =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('next') || '/hugli'
+          : '/hugli';
+      const res = await fetch('/api/admin/magic-link/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, next: nextParam }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setErrorMsg(
+          data?.error || 'Unable to send login link. Please confirm your email is authorized.'
+        );
+        return;
+      }
+      setSuccessMsg(
+        data.message ||
+          'A single-use authentication link has been sent to your email. Click the link in your inbox to sign in automatically.'
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Network error while sending login link. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -336,24 +436,39 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
             DEVSPARKLINK PRIVATE ADMIN
           </p>
           <h1 className="text-xl sm:text-2xl font-bold text-white">
-            {mode === 'setup'
+            {verifyingMagic
+              ? 'Verifying Sign-In Link'
+              : mode === 'setup'
               ? 'Create Owner Admin Account'
               : mode === 'forgot'
               ? 'Reset Admin Password'
               : mode === 'recovery'
               ? 'Set New Admin Password'
+              : mode === 'magic'
+              ? 'Admin Email Sign In'
               : 'Administrator Sign In'}
           </h1>
           <p className="text-xs text-slate-400 leading-relaxed">
-            {mode === 'setup'
+            {verifyingMagic
+              ? 'Checking your single-use authentication token with the server...'
+              : mode === 'setup'
               ? 'No admin password is configured yet. Create your private owner credentials to lock down all admin modules.'
               : mode === 'forgot'
               ? 'Enter your authorized admin email address to receive a password recovery link.'
               : mode === 'recovery'
               ? 'Choose a strong new password (at least 8 characters) for your admin account.'
+              : mode === 'magic'
+              ? 'Enter your authorized admin email to receive a one-click authentication link via email.'
               : 'Authentication is strictly required to access DEVSPARKLINK administration, orders, billing, and support tools.'}
           </p>
         </div>
+
+        {verifyingMagic && (
+          <div className="rounded-xl border border-cyan-500/35 bg-cyan-950/25 p-5 text-center space-y-2.5">
+            <Loader2 className="w-6 h-6 text-cyan-400 animate-spin mx-auto" />
+            <p className="text-xs text-cyan-200">Verifying sign-in link...</p>
+          </div>
+        )}
 
         {errorMsg && (
           <div
@@ -375,7 +490,62 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
           </div>
         )}
 
-        {mode === 'login' && (
+        {!verifyingMagic && mode === 'magic' && (
+          <form onSubmit={handleMagicLinkSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="admin-magic-email" className="block text-xs font-semibold text-slate-300">
+                Authorized Admin Email
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-magic-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter authorized admin email"
+                  className="w-full bg-[#04070c] border border-slate-700 focus:border-emerald-400 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white outline-none transition-colors"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-sm transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Sending Login Link...</span>
+                </>
+              ) : (
+                <>
+                  <Mail className="w-4 h-4" />
+                  <span>Send Login Link</span>
+                </>
+              )}
+            </button>
+
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setSuccessMsg(null);
+                  setMode(needsInitialSetup ? 'setup' : 'login');
+                }}
+                className="text-xs text-slate-400 hover:text-cyan-300 transition-colors cursor-pointer"
+              >
+                {needsInitialSetup ? 'Set up password instead' : 'Use password instead'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {!verifyingMagic && mode === 'login' && (
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="admin-login-email" className="block text-xs font-semibold text-slate-300">
@@ -453,6 +623,20 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
                 </>
               )}
             </button>
+
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setSuccessMsg(null);
+                  setMode('magic');
+                }}
+                className="text-xs text-cyan-400 hover:text-cyan-300 transition-colors cursor-pointer"
+              >
+                Use email login link
+              </button>
+            </div>
           </form>
         )}
 

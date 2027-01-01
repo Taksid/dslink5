@@ -40,7 +40,6 @@ interface PromosCheckoutProps {
 const PROMO_PURCHASE_IDS = [
   'starlink-mini-kit',
   'starlink-standard-4x',
-  'starlink-standard-4x-bd-residential',
 ] as const;
 
 type PromoPurchaseId = (typeof PROMO_PURCHASE_IDS)[number];
@@ -50,7 +49,6 @@ export function PromosCheckoutPage({ onNavigate }: PromosCheckoutProps) {
     pricing,
     standard4xPrice,
     miniKitPrice,
-    standard4xBdResidentialPrice,
   } = useCentralPricing();
   const { countryCode, setCountryCode } = useSelectedShippingCountry();
   const { currency, formatPrice } = useGlobalCurrency();
@@ -60,13 +58,12 @@ export function PromosCheckoutPage({ onNavigate }: PromosCheckoutProps) {
       ? (new URLSearchParams(window.location.search).get('product') || '').toLowerCase()
       : '';
   const requestedRetiredOffer =
+    initialProductParam === 'starlink-standard-4x-bd-residential' ||
     initialProductParam === 'starlink-mini-bd-residential' ||
     initialProductParam === 'starlink-standard-v5' ||
     initialProductParam === 'standard-v5';
   const initialSelected: PromoPurchaseId =
-    initialProductParam === 'starlink-standard-4x-bd-residential'
-      ? 'starlink-standard-4x-bd-residential'
-      : initialProductParam.includes('mini')
+    initialProductParam.includes('mini')
       ? 'starlink-mini-kit'
       : 'starlink-standard-4x';
 
@@ -315,16 +312,15 @@ export function PromosCheckoutPage({ onNavigate }: PromosCheckoutProps) {
             </h1>
           </div>
           <div className="text-xs font-mono text-slate-300 tabular-nums">
-            Mini {formatBdt(miniKitPrice)} · 4X Global {formatBdt(standard4xPrice)} · 4X BD{' '}
-            {formatBdt(standard4xBdResidentialPrice)}
+            Mini {formatBdt(miniKitPrice)} · 4X Global {formatBdt(standard4xPrice)}
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Left Column: Product Overview */}
           <div className="lg:col-span-7 space-y-6 min-w-0">
-            {/* Kit Variant Selector (3 Active Purchase Variants) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* Kit Variant Selector */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {PROMO_PURCHASE_IDS.map((pid) => {
                 const prod = pricing.products[pid];
                 if (!prod) return null;

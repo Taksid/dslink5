@@ -66,12 +66,25 @@ export function stripLegacyAiIntroPrefixes(raw: string): string {
     .trim();
 }
 
+const KB_READY_WELCOME_BN =
+  'হ্যালো! DSLink সাপোর্ট নলেজ বেসে স্বাগতম। আপনার প্রশ্ন লিখুন — আমাদের সাপোর্ট এজেন্ট চ্যাটে যুক্ত হয়ে উত্তর দেবেন।';
+const KB_READY_WELCOME_EN =
+  'Hi! Welcome to DSLink Support Knowledge Base. Send a message and a support agent will join to help you.';
+
+function buildKbReadyWelcome(lang: 'bn' | 'en'): string {
+  return lang === 'en' ? KB_READY_WELCOME_EN : KB_READY_WELCOME_BN;
+}
+
 function isLegacyOrCurrentWelcomeText(text: string): boolean {
   const t = String(text || '').trim();
   if (!t) return false;
   return (
+    t === KB_READY_WELCOME_BN ||
+    t === KB_READY_WELCOME_EN ||
     t === CUSTOMER_WELCOME_GREETING_BN ||
     t === CUSTOMER_WELCOME_GREETING_EN ||
+    /^হ্যালো!\s*DSLink\s*সাপোর্ট\s*নলেজ\s*বেসে\s*স্বাগতম/.test(t) ||
+    /^Hi!\s*Welcome\s*to\s*DSLink\s*Support\s*Knowledge\s*Base/i.test(t) ||
     /^হ্যালো!\s*আমি\s+.+,\s*DSLink Customer Support থেকে বলছি[।.]/.test(t) ||
     /^Hi!\s*I'm\s+.+\s+from\s+DSLink Customer Support\./i.test(t) ||
     /^হ্যালো,\s*আমি\s+Nadia,\s*DSLink(?:-এর\s+AI\s*লাইভ\s*সাপোর্ট|\s+Support\s+থেকে)[।.]\s*(?:কী\s+সমস্যা\s+হচ্ছে\s+বলবেন|কীভাবে\s+সাহায্য\s+করতে\s+পারি)\??$/i.test(
@@ -641,10 +654,10 @@ class LiveSupportCoordinatorRuntime {
           role: 'assistant',
           sender: 'assistant',
           isWelcomeGreeting: true,
-          text: buildVirtualPersonaWelcome(persona.name, looksEnglish ? 'en' : 'bn'),
-          agentName: persona.name,
-          displaySenderName: persona.name,
-          agentRoleTitle: persona.roleTitle,
+          text: buildKbReadyWelcome(looksEnglish ? 'en' : 'bn'),
+          agentName: 'DSLink Support',
+          displaySenderName: 'DSLink Support',
+          agentRoleTitle: 'Knowledge Base',
           isAi: true,
           isAiGenerated: true,
         });
@@ -807,6 +820,10 @@ class LiveSupportCoordinatorRuntime {
         chat.lastCustomerMessageAt || chat.createdAt,
       ).getTime();
       if (Number.isFinite(lastCustMs) && nowMs - lastCustMs >= timeoutMs) {
+        if (this.isAgentCurrentlyInThread(chat)) {
+          const inferredLang = this.inferThreadLanguage(chat);
+          this.appendAgentSystemEvent(chat, 'left', inferredLang, nowMs);
+        }
         chat.status = 'archived';
         chat.archivedAt = nowIso;
         archivedConversationIds.push(chat.conversationId);
@@ -1069,13 +1086,13 @@ class LiveSupportCoordinatorRuntime {
       role: 'assistant',
       sender: 'assistant',
       isWelcomeGreeting: true,
-      text: buildVirtualPersonaWelcome(assignedPersona.name, params.language),
+      text: buildKbReadyWelcome(params.language),
       createdAt: nowIso,
       timestamp: nowIso,
       agentId: nadia.agentId,
-      agentName: assignedPersona.name,
-      displaySenderName: assignedPersona.name,
-      agentRoleTitle: assignedPersona.roleTitle,
+      agentName: 'DSLink Support',
+      displaySenderName: 'DSLink Support',
+      agentRoleTitle: 'Knowledge Base',
       isAi: true,
       isAiGenerated: true,
     };
@@ -1118,17 +1135,105 @@ class LiveSupportCoordinatorRuntime {
     };
   }
 
+  private inferThreadLanguage(thread: WebsiteChatThreadRecord): 'bn' | 'en' {
+    const msgs = Array.isArray(thread.messages) ? thread.messages : [];
+    for (let i = msgs.length - 1; i >= 0; i -= 1) {
+      const m = msgs[i];
+      if ((m.role || m.sender) === 'user' && m.text) {
+        return /[\u0980-\u09FF]/.test(String(m.text)) ? 'bn' : 'en';
+      }
+    }
+    const welcome = msgs.find((m) => m.id === 'welcome-msg' || m.isWelcomeGreeting);
+    if (welcome?.text) {
+      return /[\u0980-\u09FF]/.test(String(welcome.text)) ? 'bn' : 'en';
+    }
+    return 'bn';
+  }
+
+  public isAgentCurrentlyInThread(thread: WebsiteChatThreadRecord): boolean {
+    if (thread.status !== 'active') return false;
+    const msgs = Array.isArray(thread.messages) ? thread.messages : [];
+    for (let i = msgs.length - 1; i >= 0; i -= 1) {
+      const m = msgs[i];
+      if ((m.role || m.sender) !== 'system') continue;
+      const id = String(m.id || '');
+      const text = String(m.text || '');
+      if (
+        id.startsWith('SYS-LEAVE-') ||
+        /left the chat|বের হয়েছেন|লিভ নিয়েছেন/i.test(text)
+      ) {
+        return false;
+      }
+      if (
+        id.startsWith('SYS-JOIN-') ||
+        /joined the chat|যুক্ত হয়েছেন|জয়েন করেছেন/i.test(text)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public appendAgentSystemEvent(
+    thread: WebsiteChatThreadRecord,
+    eventType: 'joined' | 'left',
+    language: 'bn' | 'en',
+    nowMs = Date.now(),
+  ): WebsiteChatMessageItem {
+    const persona = this.getOrAssignThreadPersona(thread);
+    const nowIso = new Date(nowMs).toISOString();
+    const idPrefix = eventType === 'joined' ? 'SYS-JOIN' : 'SYS-LEAVE';
+    const text =
+      eventType === 'joined'
+        ? language === 'en'
+          ? `${persona.name} joined the chat`
+          : `${persona.name} চ্যাটে যুক্ত হয়েছেন`
+        : language === 'en'
+        ? `${persona.name} left the chat · Send a message anytime to connect again`
+        : `${persona.name} চ্যাট থেকে বের হয়েছেন · আবার মেসেজ দিলে সাপোর্ট এজেন্ট যুক্ত হবেন`;
+
+    const sysMsg: WebsiteChatMessageItem = {
+      id: `${idPrefix}-${nowMs.toString(36).toUpperCase()}-${crypto
+        .randomBytes(2)
+        .toString('hex')
+        .toUpperCase()}`,
+      role: 'system',
+      sender: 'system',
+      text,
+      createdAt: nowIso,
+      timestamp: nowIso,
+      staffName: persona.name,
+      agentName: persona.name,
+      displaySenderName: persona.name,
+      agentRoleTitle: 'DSLink Customer Support',
+      isAi: false,
+      isAiGenerated: false,
+    };
+
+    thread.messages.push(sysMsg);
+    thread.lastActivityAt = nowIso;
+    return sysMsg;
+  }
+
   /**
    * Appends a customer message and updates `lastCustomerMessageAt` (server timestamp).
+   * If no support agent is currently in the chat, automatically joins the thread's assigned persona right after the user message.
    */
   public recordCustomerMessageOnWebsiteChat(params: {
     thread: WebsiteChatThreadRecord;
     messageText: string;
+    language?: 'bn' | 'en';
     nowMs?: number;
-  }): WebsiteChatMessageItem {
-    const nowIso = new Date(params.nowMs ?? Date.now()).toISOString();
+  }): {
+    userMessage: WebsiteChatMessageItem;
+    agentJoinedEvent: WebsiteChatMessageItem | null;
+  } {
+    const nowMs = params.nowMs ?? Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const shouldAgentJoin = !this.isAgentCurrentlyInThread(params.thread);
+
     const item: WebsiteChatMessageItem = {
-      id: `MSG-USR-${Date.now().toString(36).toUpperCase()}-${crypto
+      id: `MSG-USR-${nowMs.toString(36).toUpperCase()}-${crypto
         .randomBytes(2)
         .toString('hex')
         .toUpperCase()}`,
@@ -1141,6 +1246,22 @@ class LiveSupportCoordinatorRuntime {
     params.thread.messages.push(item);
     params.thread.lastCustomerMessageAt = nowIso;
     params.thread.lastActivityAt = nowIso;
+
+    let agentJoinedEvent: WebsiteChatMessageItem | null = null;
+    if (shouldAgentJoin) {
+      const eventLang: 'bn' | 'en' =
+        params.language === 'en' || params.language === 'bn'
+          ? params.language
+          : /[\u0980-\u09FF]/.test(item.text)
+          ? 'bn'
+          : this.inferThreadLanguage(params.thread);
+      agentJoinedEvent = this.appendAgentSystemEvent(
+        params.thread,
+        'joined',
+        eventLang,
+        nowMs + 1,
+      );
+    }
 
     if (
       !params.thread.topic ||
@@ -1172,7 +1293,7 @@ class LiveSupportCoordinatorRuntime {
       .catch(() => {});
 
     this.persistToDisk();
-    return item;
+    return { userMessage: item, agentJoinedEvent };
   }
 
   /**
@@ -1319,6 +1440,58 @@ class LiveSupportCoordinatorRuntime {
     this.persistToDisk();
 
     return { ok: true, thread };
+  }
+
+  /**
+   * Ends the current agent session cleanly by appending an agent-left system notice
+   * and archiving the thread. Sending a new message later connects a support agent again.
+   */
+  public leaveWebsiteChatSession(params: {
+    conversationId: string;
+    ownerAccountId?: string;
+    ownerBrowserSessionHash?: string;
+    language?: 'bn' | 'en';
+    nowMs?: number;
+  }): {
+    ok: boolean;
+    status?: number;
+    error?: string;
+    thread?: WebsiteChatThreadRecord;
+    leftEvent?: WebsiteChatMessageItem | null;
+  } {
+    const thread = this.state.websiteChats.find(
+      (c) =>
+        c.conversationId === params.conversationId && c.status !== 'deleted',
+    );
+    if (!thread) {
+      return { ok: false, status: 404, error: 'Conversation not found.' };
+    }
+
+    const ownership = this.verifyChatThreadOwnership(thread, {
+      ownerAccountId: params.ownerAccountId,
+      ownerBrowserSessionHash: params.ownerBrowserSessionHash,
+    });
+    if (!ownership.allowed) {
+      return { ok: false, status: 403, error: ownership.reason };
+    }
+
+    const nowMs = params.nowMs ?? Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    let leftEvent: WebsiteChatMessageItem | null = null;
+    if (this.isAgentCurrentlyInThread(thread)) {
+      const lang: 'bn' | 'en' =
+        params.language === 'en' || params.language === 'bn'
+          ? params.language
+          : this.inferThreadLanguage(thread);
+      leftEvent = this.appendAgentSystemEvent(thread, 'left', lang, nowMs);
+    }
+
+    thread.status = 'archived';
+    thread.archivedAt = nowIso;
+    thread.lastActivityAt = nowIso;
+    this.persistToDisk();
+
+    return { ok: true, thread, leftEvent };
   }
 
   /**

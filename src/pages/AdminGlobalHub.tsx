@@ -73,6 +73,11 @@ const AdminSeoPreviewCard = lazy(() =>
     default: m.AdminSeoPreviewCard,
   }))
 );
+const WifiBillSuperAdminPage = lazy(() =>
+  import('./WifiBillSuperAdminPage').then((m) => ({
+    default: m.WifiBillSuperAdminPage,
+  }))
+);
 import { syncAdminProductPriceToServer, useCentralPricing, formatBdt } from '../lib/pricingConfig';
 import {
   supabaseBrowser,
@@ -201,7 +206,8 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     setAuthStatus('unauthenticated');
     if (typeof window !== 'undefined') {
       const p = window.location.pathname;
-      if (p !== '/hugli/login' && p !== '/hugli/reset-password') {
+      const hasMagic = new URLSearchParams(window.location.search).has('magic_token');
+      if (p !== '/hugli/login' && p !== '/hugli/auth' && p !== '/hugli/reset-password' && !hasMagic) {
         const currentTarget = `${window.location.pathname}${window.location.search}`;
         const nextUrl = `/hugli/login?next=${encodeURIComponent(sanitizeAdminNextPath(currentTarget))}`;
         window.history.replaceState({}, '', nextUrl);
@@ -230,6 +236,56 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             window.location.hash.includes('type=recovery');
           if (isRecovery) {
             if (active) setAuthStatus('unauthenticated');
+            return;
+          }
+
+          // Check single-use magic_token BEFORE redirecting — strip immediately from URL
+          const params = new URLSearchParams(window.location.search);
+          const magicToken = (params.get('magic_token') || '').trim();
+          if (magicToken) {
+            const fallbackNext = sanitizeAdminNextPath(params.get('next'));
+            params.delete('magic_token');
+            const strippedSearch = params.toString();
+            window.history.replaceState(
+              {},
+              '',
+              `${window.location.pathname}${strippedSearch ? `?${strippedSearch}` : ''}${window.location.hash}`
+            );
+            const verifyRes = await fetch('/api/admin/magic-link/verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ token: magicToken }),
+            });
+            const verifyData = await verifyRes.json().catch(() => null);
+            if (!verifyRes.ok || !verifyData?.success || !verifyData?.accessToken) {
+              if (active) {
+                redirectToAdminLogin(
+                  verifyData?.error ||
+                    'This sign-in link is invalid, expired, or has already been used. Please request a new link.'
+                );
+              }
+              return;
+            }
+            const verifiedToken = String(verifyData.accessToken);
+            const verifiedEmail = String(verifyData.user?.email || '');
+            const verifiedRole = String(verifyData.user?.role || 'admin');
+            const expMs = Number(verifyData.expiresAt || 0);
+            const targetPath = sanitizeAdminNextPath(
+              typeof verifyData.nextPath === 'string' && verifyData.nextPath
+                ? verifyData.nextPath
+                : fallbackNext
+            );
+            setAdminSession(verifiedToken, verifiedEmail, expMs);
+            if (active) {
+              window.history.replaceState({}, '', targetPath);
+              const [tp, tq = ''] = targetPath.split('?');
+              setActiveSection(resolveAdminSectionFromLocation(tp, tq));
+              setAdminEmail(verifiedEmail);
+              setAdminRole(verifiedRole);
+              setAdminExpiresAt(expMs);
+              setAuthError(null);
+              setAuthStatus('authenticated');
+            }
             return;
           }
         }
@@ -303,7 +359,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     if (typeof window !== 'undefined') {
       try {
         const url = new URL(window.location.href);
-        url.searchParams.set('tab', nextSection);
+        url.pathname = `/hugli/${nextSection}`;
+        url.searchParams.delete('tab');
+        url.searchParams.delete('magic_token');
+        url.searchParams.delete('next');
         window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
       } catch {
         // ignore history error
@@ -326,13 +385,16 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
 
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      const nextTarget = sanitizeAdminNextPath(params.get('next'));
+      const nextTarget = sanitizeAdminNextPath(auth.nextPath || params.get('next'));
       if (
         window.location.pathname === '/hugli/login' ||
-        window.location.pathname === '/hugli/reset-password'
+        window.location.pathname === '/hugli/auth' ||
+        window.location.pathname === '/hugli/reset-password' ||
+        Boolean(auth.nextPath)
       ) {
         window.history.replaceState({}, '', nextTarget);
-        setActiveSection(resolveAdminSectionFromLocation(nextTarget.split('?')[0], nextTarget.split('?')[1] || ''));
+        const [np, nq = ''] = nextTarget.split('?');
+        setActiveSection(resolveAdminSectionFromLocation(np, nq));
       }
     }
   };
@@ -775,8 +837,9 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
               { id: 'top-up-fulfillment', label: 'Starlink Top-Up & Chat' },
               { id: 'dslink-pay', label: 'DSLink Pay ও অর্ডার' },
               { id: 'thermal-printer', label: '50mm Sticker & Thermal Printer' },
-              { id: 'rental-christmas', label: 'Rental & Christmas 2026' },
+              { id: 'rental-christmas', label: 'Rental & New Year Offer' },
               { id: 'seo-settings', label: 'SEO & Share Preview' },
+              { id: 'wifibill-admin', label: 'WiFi Billing Super Admin' },
               { id: 'global-operations', label: 'Storefront Pricing & Warranty' },
             ] as const
           ).map((nav) => (
@@ -1574,6 +1637,17 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         {/* ================= SECTION: SEO & OPENGRAPH SHARE SETTINGS ================= */}
         {activeSection === 'seo-settings' && (
           <AdminSeoPreviewCard defaultRoutePath="/" />
+        )}
+
+        {/* ================= SECTION: WIFI BILLING SUPER ADMIN ================= */}
+        {activeSection === 'wifibill-admin' && (
+          <WifiBillSuperAdminPage
+            embedded
+            onNavigate={(path) => {
+              if (onNavigate) onNavigate(path);
+              else if (typeof window !== 'undefined') window.location.assign(path);
+            }}
+          />
         )}
 
         {/* ================= SECTION 7: GLOBAL OPERATIONS ================= */}

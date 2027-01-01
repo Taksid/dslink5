@@ -156,6 +156,13 @@ export interface DSLinkAIChatResponsePayload {
   dynamicCards?: DSLinkDynamicChatCards;
   whatsappSalesUrl: string;
   announcementVideoUrl?: string;
+  agentJoinedEvent?: {
+    id: string;
+    text: string;
+    staffName?: string;
+    agentRoleTitle?: string;
+    timestamp: string;
+  } | null;
 }
 
 const BANGLISH_MARKERS = new Set([
@@ -3518,6 +3525,47 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
     });
   });
 
+  // Explicitly end the current agent session so the agent leaves the chat cleanly
+  app.post('/api/support/chats/:conversationId/leave', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const conversationId = String(req.params.conversationId || '').trim();
+    const caller = liveSupportCoordinator.extractCallerIdentity(req);
+    const reqLang =
+      req.body?.language === 'en' || req.body?.language === 'bn'
+        ? req.body.language
+        : undefined;
+
+    const leaveRes = liveSupportCoordinator.leaveWebsiteChatSession({
+      conversationId,
+      ownerAccountId: caller.ownerAccountId,
+      ownerBrowserSessionHash: caller.ownerBrowserSessionHash,
+      language: reqLang,
+    });
+
+    if (!leaveRes.ok || !leaveRes.thread) {
+      return res.status(leaveRes.status || 400).json({
+        success: false,
+        code: leaveRes.status === 403 ? 'CHAT_OWNERSHIP_DENIED' : 'CHAT_LEAVE_FAILED',
+        error: leaveRes.error,
+      });
+    }
+
+    const linkedTicket = leaveRes.thread.linkedTicketId
+      ? ticketsList().find(
+          (t) =>
+            t.ticketId.toUpperCase() ===
+            leaveRes.thread?.linkedTicketId?.toUpperCase(),
+        )
+      : undefined;
+
+    return res.json({
+      success: true,
+      thread: liveSupportCoordinator.sanitizeThreadForCustomerView(leaveRes.thread),
+      leftEvent: leaveRes.leftEvent || null,
+      ticket: linkedTicket,
+    });
+  });
+
   // Separate "Delete Chat" action for customers who want to remove a conversation from their history (separate from auto-archive)
   app.delete('/api/support/chats/:conversationId', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -4734,13 +4782,26 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
     const alreadyIntroducedAgents = [...activeThread.introducedAgents];
 
     // Save the customer's message immediately so closing the browser tab preserves the transcript
-    // and updates lastCustomerMessageAt (server timestamp).
+    // and updates lastCustomerMessageAt (server timestamp). Auto-joins the support agent if not currently present.
+    let agentJoinedEventPayload: DSLinkAIChatResponsePayload['agentJoinedEvent'] = null;
     if (message) {
-      liveSupportCoordinator.recordCustomerMessageOnWebsiteChat({
+      const recorded = liveSupportCoordinator.recordCustomerMessageOnWebsiteChat({
         thread: activeThread,
         messageText: message,
+        language,
         nowMs: simulatedNowMs,
       });
+      if (recorded.agentJoinedEvent) {
+        agentJoinedEventPayload = {
+          id: recorded.agentJoinedEvent.id,
+          text: recorded.agentJoinedEvent.text,
+          staffName: recorded.agentJoinedEvent.staffName,
+          agentRoleTitle: recorded.agentJoinedEvent.agentRoleTitle,
+          timestamp:
+            recorded.agentJoinedEvent.timestamp ||
+            recorded.agentJoinedEvent.createdAt,
+        };
+      }
     }
 
     // Check if an escalated ticket linked to this conversation has active Staff Takeover / paused automated replies
@@ -5080,6 +5141,7 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         specialistWhatsappDigits: teamSettings.specialistWhatsappDigits,
         whatsappButtonLabelBn: `WhatsApp Support – +8801326-370218`,
         whatsappButtonLabelEn: `WhatsApp Support – +8801326-370218`,
+        ...(agentJoinedEventPayload ? { agentJoinedEvent: agentJoinedEventPayload } : {}),
       };
     };
 
@@ -5426,8 +5488,22 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         baselineReply = buildFaqFallbackReply(matchedFaqs, language, activeKb.brand.whatsappUrl);
         answeredFromPublishedFaq = true;
       } else if (ragResult.matches.length > 0 && ragResult.confidence !== 'low') {
-        const topMatch = ragResult.matches[0];
-        baselineReply = topMatch.snippet;
+        const distinctSnippets: string[] = [];
+        for (const match of ragResult.matches.slice(0, 2)) {
+          const cleanSnippet = String(match.snippet || '').trim();
+          if (
+            cleanSnippet &&
+            !distinctSnippets.some(
+              (existing) =>
+                existing.includes(cleanSnippet) || cleanSnippet.includes(existing),
+            )
+          ) {
+            distinctSnippets.push(cleanSnippet);
+          }
+        }
+        baselineReply =
+          distinctSnippets.join('\n\n') ||
+          buildFaqFallbackReply([], language, activeKb.brand.whatsappUrl);
       } else {
         baselineReply = buildFaqFallbackReply([], language, activeKb.brand.whatsappUrl);
       }
@@ -5438,15 +5514,7 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
     const isUrduOrHindiRequested =
       detectedMultilingual === 'ur' || detectedMultilingual === 'hi';
 
-    const isGreetingOrExactCatalogQuery =
-      !isUrduOrHindiRequested &&
-      (answeredFromPublishedFaq ||
-        matchedSpecificRule ||
-        /^(hello|hi|hey|good morning|good afternoon|good evening|assalamu alaikum|salam|slm|hlw|আসসালামু আলাইকুম|সালাম|হ্যালো|হাই|কেমন আছেন|কি অবস্থা|ভাই|হেল্প|help)$/i.test(
-          message.replace(/[?!.,।]/g, '').trim(),
-        ));
-
-    if (isUrduOrHindiRequested && !geminiApiKey) {
+    if (isUrduOrHindiRequested) {
       baselineReply =
         detectedMultilingual === 'ur'
           ? `السلام علیکم! میں ${threadPersona.name}، DSLink Customer Support سے ہوں۔\n• Starlink Mini: ৳15,000 | انٹرنیشنل: ৳21,500\n• Starlink Standard 4X: ৳25,000 | انٹرنیشنل: ৳41,500\n• رینٹل کٹ: ایڈوانس فیس ৳3,000 | ماہانہ پلان: Residential Lite ৳4,200 یا Residential ৳6,000۔`
@@ -5525,13 +5593,9 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
       /(problem|issue|not working|offline|slow|disconnect|payment|paid|refund|cancel|broken|damaged|complaint|late|delay|help|starlink|signal|obstruction|router|dish|cable|red light|booting|searching|activation|verify|trxid|অর্ডার|ডিশ|রাউটার|সিগন্যাল|তার|কেবল|অ্যাক্টিভেশন|লাল বাতি|সমস্যা|অফলাইন|কাজ করছে না|পেমেন্ট|রিফান্ড|বাতিল|অভিযোগ|ভাঙা|নষ্ট)/i.test(
         message,
       );
-    const shouldUseGemini =
-      Boolean(geminiApiKey) &&
-      !explicitOrderRequest &&
-      (isProblemDiagnosticTurn ||
-        !isGreetingOrExactCatalogQuery ||
-        isUrduOrHindiRequested ||
-        ragResult.confidence === 'low');
+    // Knowledge-Base-First mode: answer strictly from DSLink Knowledge Base, live catalog,
+    // published FAQs, RAG documents, and deterministic rules (zero external LLM delay or dependency).
+    const shouldUseGemini = false;
 
     // TRUE LOW-LATENCY SSE STREAMING PATH (headers flush IMMEDIATELY — never blocks waiting for full LLM response!)
     if (wantsStream) {
@@ -5559,6 +5623,7 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         senderName: threadPersona.name,
         persona: threadPersona,
         ragSources: ragResult.matches.map((m) => m.title),
+        ...(agentJoinedEventPayload ? { agentJoinedEvent: agentJoinedEventPayload } : {}),
       });
 
       let streamedText = '';

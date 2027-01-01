@@ -120,9 +120,6 @@ const WifiBillCaptivePortalPage = lazy(() =>
     default: m.WifiBillCaptivePortalPage,
   }))
 );
-const WifiBillSuperAdminPage = lazy(() =>
-  import('./pages/WifiBillSuperAdminPage').then((m) => ({ default: m.WifiBillSuperAdminPage }))
-);
 
 function RouteLoadingFallback() {
   return (
@@ -728,6 +725,11 @@ export default function App() {
       : 'overview';
   const isWifiBillAdminRoute =
     normalizedPath === '/wifibill/admin' || normalizedPath.startsWith('/wifibill/admin/');
+  useEffect(() => {
+    if (!isWifiBillAdminRoute || typeof window === 'undefined') return;
+    window.history.replaceState({}, '', `/hugli/wifibill-admin${window.location.search}`);
+    setCurrentPath(`/hugli/wifibill-admin${window.location.search}`);
+  }, [isWifiBillAdminRoute]);
   const wifiBillPortalSlug = isWifiBillSubdomainPortal
     ? '_host'
     : normalizedPath.startsWith('/wifibill/portal/')
@@ -952,7 +954,7 @@ export default function App() {
             onNavigate={navigateTo}
           />
         ) : isWifiBillAdminRoute ? (
-          <WifiBillSuperAdminPage onNavigate={navigateTo} />
+          <AdminGlobalHubPage onNavigate={navigateTo} />
         ) : wifiBillPortalSlug !== null ? (
           <WifiBillCaptivePortalPage slug={wifiBillPortalSlug || '_host'} onNavigate={navigateTo} />
         ) : isPromoRoute ? (

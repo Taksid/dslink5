@@ -85,7 +85,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
   const secondaryNavItems = [
     {
       path: '/christmas-offer',
-      label: language === 'bn' ? 'ক্রিসমাস অফার ২০২৬' : 'Christmas Offer 2026',
+      label: language === 'bn' ? 'নিউ ইয়ার অফার (৬ মাস)' : 'New Year Offer',
     },
     { path: '/worldwide-delivery', label: t('nav.delivery', 'Delivery') },
     { path: '/warranty', label: t('nav.warranty', 'Warranty') },

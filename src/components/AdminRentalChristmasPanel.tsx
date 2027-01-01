@@ -212,10 +212,10 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
         <div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-cyan-300 shrink-0" aria-hidden="true" />
-            <span>Rental Kits & Christmas Special Offer 2026</span>
+            <span>Rental Kits &amp; New Year Offer (6-Mo Free Kit)</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            ৳7,000 Rental Advance (No COD) · Christmas 2026: ৳0 Standard 4X on Residential/Lite
+            ৳7,000 Rental Advance (No COD) · New Year Offer: ৳0 Standard 4X on 6-mo BD Home Residential/Lite
           </p>
         </div>
         <button
@@ -233,10 +233,10 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
       {summary && (
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
           {[
-            { label: 'Christmas Claims', value: summary.christmasClaimsCount, sub: `${summary.christmasPaidAwaitingAllocation} awaiting kit` },
+            { label: 'New Year Claims', value: summary.christmasClaimsCount, sub: `${summary.christmasPaidAwaitingAllocation} awaiting kit` },
             { label: 'Free Kit Stock', value: summary.availableFreeKits, sub: 'Serial-tracked' },
             { label: 'Rental Orders', value: summary.rentalOrdersCount, sub: `${summary.rentalPaidCount} paid` },
-            { label: 'Active Commitments', value: summary.activeCommitmentsCount, sub: '3-month tracking' },
+            { label: 'Active Commitments', value: summary.activeCommitmentsCount, sub: '6-month tracking' },
             { label: 'Cancellations / Refunds', value: `${summary.pendingCancellationsCount} / ${summary.pendingRefundsCount}`, sub: 'Pending review' },
           ].map((stat) => (
             <div key={stat.label} className="rounded-xl border border-slate-800 bg-[#0b0f17] p-4">
@@ -269,10 +269,10 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
         <div className="flex flex-wrap gap-1.5">
           {(
             [
-              { id: 'christmas', label: 'Christmas Offers & Allocation' },
+              { id: 'christmas', label: 'New Year Offers & Allocation' },
               { id: 'rental', label: 'Rental Kit Orders' },
               { id: 'inventory', label: 'Kit Serial Inventory' },
-              { id: 'commitments', label: '3-Month Commitments' },
+              { id: 'commitments', label: '6-Month Commitments' },
               { id: 'cancellations', label: 'Cancellation Requests' },
               { id: 'refunds', label: 'Refunds' },
               { id: 'audit', label: 'Audit Logs' },
@@ -456,12 +456,12 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
                                 `/api/admin/rental-christmas/orders/${encodeURIComponent(c.orderId)}/activate`,
                                 'POST',
                                 { kitSerial: serialDraft || undefined },
-                                `Activated ${c.orderId} and started 3-month commitment.`
+                                `Activated ${c.orderId} and started 6-month commitment.`
                               )
                             }
                             className="rounded bg-cyan-400 hover:bg-cyan-300 text-[#04131a] font-bold px-2.5 py-1 text-[11px] cursor-pointer"
                           >
-                            Activate & Start 3-Mo
+                            Activate &amp; Start 6-Mo
                           </button>
                         )}
                       </td>
@@ -471,7 +471,7 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
               {(data?.christmasClaims || []).length === 0 && (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-slate-400">
-                    No Christmas Special Offer 2026 claims yet.
+                    No New Year Offer claims yet.
                   </td>
                 </tr>
               )}
@@ -638,7 +638,7 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
                 onChange={(e) => setNewPool(e.target.value as KitPoolType)}
                 className="w-full min-h-[40px] rounded-lg bg-[#04070c] border border-slate-700 px-3 text-xs text-white outline-none"
               >
-                <option value="christmas_2026">Christmas 2026 (Free)</option>
+                <option value="christmas_2026">New Year Offer (Free BD Home)</option>
                 <option value="rental">Rental</option>
                 <option value="purchase">Purchase</option>
               </select>
@@ -747,7 +747,7 @@ export const AdminRentalChristmasPanel: React.FC<AdminRentalChristmasPanelProps>
               {(data?.commitments || []).length === 0 && (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-slate-400">
-                    No active commitments yet. Activate a paid Christmas 2026 or Rental order to start tracking.
+                    No active commitments yet. Activate a paid New Year Offer or Rental order to start tracking.
                   </td>
                 </tr>
               )}

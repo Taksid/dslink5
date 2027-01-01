@@ -24,69 +24,75 @@ export interface ChristmasEligiblePlan {
   name: string;
   nameBn: string;
   monthlyFeeBdt: number;
-  advanceMonths: 3;
+  advanceMonths: 6;
   threeMonthServiceBdt: number;
+  sixMonthServiceBdt: number;
   speedLabel: string;
   dataCapLabel: string;
   description: string;
 }
 
 export const CHRISTMAS_OFFER_2026 = {
-  offerId: 'christmas-2026-free-std4x',
-  title: 'Christmas Special Offer 2026',
-  subtitle: 'FREE Starlink Standard 4X Kit',
+  offerId: 'new-year-2027-free-std4x',
+  title: 'New Year Offer',
+  subtitle: 'FREE Starlink Standard 4X Kit — Bangladesh Only (Home)',
   brandLine: 'DSLink by DEVSPARK LINK.',
   tagline: 'Connect Beyond Limits.',
   productId: 'starlink-standard-4x-bd-residential',
-  productName: 'Starlink Standard 4X Kit (Christmas 2026 Free Kit)',
+  productName: 'Starlink Standard 4X Kit (New Year Offer Free Kit — Bangladesh Home Only)',
   referenceHardwarePriceBdt: 25000,
   hardwarePriceBdt: 0,
-  commitmentMonths: 3,
+  commitmentMonths: 6,
   codAllowed: false,
   couponRequired: false,
+  bangladeshOnly: true,
+  homeOnly: true,
   defaultShippingFeeBdt: 0,
   eligiblePlanIds: ['residential-lite', 'residential'] as readonly ChristmasEligiblePlanId[],
   eligiblePlans: [
     {
       id: 'residential-lite',
-      name: 'Residential Lite',
-      nameBn: 'Residential Lite (ফিক্সড লোকেশন)',
+      name: 'Residential Lite (Home)',
+      nameBn: 'Residential Lite (শুধু বাংলাদেশ · হোম)',
       monthlyFeeBdt: 4200,
-      advanceMonths: 3,
-      threeMonthServiceBdt: 12600,
-      speedLabel: '50–150 Mbps',
-      dataCapLabel: 'Fixed location Residential',
-      description: 'Ideal for homes, remote work, and everyday streaming in Bangladesh.',
+      advanceMonths: 6,
+      threeMonthServiceBdt: 25200,
+      sixMonthServiceBdt: 25200,
+      speedLabel: '50–150 Mbps · Home Fixed Location',
+      dataCapLabel: 'Bangladesh Only — Fixed Home Residential',
+      description: 'Bangladesh home use only. Fixed location Residential Lite plan with 6-month advance.',
     },
     {
       id: 'residential',
-      name: 'Residential',
-      nameBn: 'Residential (স্ট্যান্ডার্ড হোম ও অফিস)',
+      name: 'Residential (Home)',
+      nameBn: 'Residential (শুধু বাংলাদেশ · হোম)',
       monthlyFeeBdt: 6000,
-      advanceMonths: 3,
-      threeMonthServiceBdt: 18000,
-      speedLabel: '100–250 Mbps',
-      dataCapLabel: 'Unlimited Residential (fair usage applies)',
-      description: 'Priority speed for families, heavy downloads, and small offices.',
+      advanceMonths: 6,
+      threeMonthServiceBdt: 36000,
+      sixMonthServiceBdt: 36000,
+      speedLabel: '100–250 Mbps · Home Fixed Location',
+      dataCapLabel: 'Bangladesh Only — Unlimited Home Residential',
+      description: 'Bangladesh home use only. Priority Residential speed with 6-month advance.',
     },
   ] as readonly ChristmasEligiblePlan[],
   conditions: [
-    'Eligible plans: Residential Lite (৳4,200/month) and Residential (৳6,000/month) ONLY.',
-    'Pay 3 months of service bills in advance (৳12,600 for Residential Lite or ৳18,000 for Residential).',
-    'Starlink Standard 4X hardware kit price is ৳0 (FREE) under this promotion.',
-    'Minimum service commitment is 3 months from activation. Cancellation may be requested after completing 3 months.',
+    'New Year Offer is valid ONLY for Bangladesh home/residential users (fixed location inside Bangladesh). Global roaming, travel, and international orders are excluded.',
+    'Eligible plans: Residential Lite (৳4,200/month) and Residential (৳6,000/month) home plans ONLY.',
+    'Pay 6 months of service bills in advance (৳25,200 for Residential Lite or ৳36,000 for Residential) to get the kit FREE.',
+    'Starlink Standard 4X hardware kit price is ৳0 (FREE) under this New Year Offer.',
+    'Minimum service commitment is 6 months from activation. Cancellation may be requested after completing 6 months.',
     'No coupon, promo code, or order code required. Eligibility is verified automatically.',
-    'Advance online payment required (Bangla QR, NPSB Bank, or Card when enabled). No Cash on Delivery (COD).',
-    'Limited to one active Christmas 2026 claim per customer (verified by mobile number and email).',
+    'Advance online payment required (bKash, Nagad, Rocket, Upay, Bangla QR, NPSB Bank, or Card when enabled). No Cash on Delivery (COD).',
+    'Limited to one active New Year Offer claim per customer (verified by Bangladesh mobile number and email).',
   ],
   conditionsBn: [
-    'প্রযোজ্য প্ল্যান: শুধুমাত্র Residential Lite (৳৪,২০০/মাস) এবং Residential (৳৬,০০০/মাস)।',
-    '৩ মাসের সার্ভিস বিল অগ্রিম পরিশোধ করতে হবে (Residential Lite: ৳১২,৬০০ অথবা Residential: ৳১৮,০০০)।',
-    'এই অফারে Starlink Standard 4X হার্ডওয়্যার কিটের দাম ৳০ (সম্পূর্ণ ফ্রি)।',
-    'ন্যূনতম ৩ মাসের সার্ভিস কমিটমেন্ট প্রযোজ্য। ৩ মাস পূর্ণ হওয়ার পর বাতিলের অনুরোধ করা যাবে।',
+    'নিউ ইয়ার অফারটি শুধুমাত্র বাংলাদেশের হোম/রেসিডেনশিয়াল (ফিক্সড লোকেশন) ব্যবহারকারীদের জন্য প্রযোজ্য। রোমিং বা আন্তর্জাতিক অর্ডার অন্তর্ভুক্ত নয়।',
+    'প্রযোজ্য প্ল্যান: শুধুমাত্র Residential Lite (৳৪,২০০/মাস) এবং Residential (৳৬,০০০/মাস) হোম প্যাক।',
+    '৬ মাসের প্যাক অগ্রিম নিলে (Residential Lite: ৳২৫,২০০ অথবা Residential: ৳৩৬,০০০) Starlink Standard 4X কিট সম্পূর্ণ ফ্রি (৳০)।',
+    'ন্যূনতম ৬ মাসের সার্ভিস কমিটমেন্ট প্রযোজ্য। ৬ মাস পূর্ণ হওয়ার পর বাতিলের অনুরোধ করা যাবে।',
     'কোনো কুপন বা প্রোমো কোডের প্রয়োজন নেই — যোগ্যতা স্বয়ংক্রিয়ভাবে যাচাই হয়।',
-    'অগ্রিম অনলাইন পেমেন্ট আবশ্যক (Bangla QR, NPSB Bank বা Card)। Cash on Delivery (COD) নেই।',
-    'প্রতি কাস্টমার (মোবাইল নম্বর ও ইমেইল অনুযায়ী) সর্বোচ্চ ১টি ফ্রি কিট ক্লেইম করতে পারবেন।',
+    'অগ্রিম অনলাইন পেমেন্ট আবশ্যক (bKash, Nagad, Rocket, Upay, Bangla QR, NPSB Bank বা Card)। Cash on Delivery (COD) নেই।',
+    'প্রতি কাস্টমার (বাংলাদেশি মোবাইল নম্বর ও ইমেইল অনুযায়ী) সর্বোচ্চ ১টি ফ্রি কিট ক্লেইম করতে পারবেন।',
   ],
 } as const;
 
@@ -105,13 +111,13 @@ export interface ChristmasOfferBreakdown {
   planId: ChristmasEligiblePlanId;
   planName: string;
   monthlyFeeBdt: number;
-  advanceMonths: 3;
+  advanceMonths: 6;
   hardwarePriceBdt: 0;
   referenceHardwarePriceBdt: number;
   serviceAdvanceTotalBdt: number;
   shippingFeeBdt: number;
   totalPayableBdt: number;
-  commitmentMonths: 3;
+  commitmentMonths: 6;
   codAllowed: false;
 }
 
@@ -122,19 +128,19 @@ export function calculateChristmasOfferBreakdown(
   const plan = getChristmasPlanById(planId);
   if (!plan) return null;
   const safeShipping = Math.max(0, Math.round(Number(shippingFeeBdt) || 0));
-  const serviceAdvanceTotalBdt = plan.monthlyFeeBdt * 3;
+  const serviceAdvanceTotalBdt = plan.monthlyFeeBdt * 6;
   return {
     offerId: CHRISTMAS_OFFER_2026.offerId,
     planId: plan.id,
     planName: plan.name,
     monthlyFeeBdt: plan.monthlyFeeBdt,
-    advanceMonths: 3,
+    advanceMonths: 6,
     hardwarePriceBdt: 0,
     referenceHardwarePriceBdt: CHRISTMAS_OFFER_2026.referenceHardwarePriceBdt,
     serviceAdvanceTotalBdt,
     shippingFeeBdt: safeShipping,
     totalPayableBdt: serviceAdvanceTotalBdt + safeShipping,
-    commitmentMonths: 3,
+    commitmentMonths: 6,
     codAllowed: false,
   };
 }
@@ -209,7 +215,7 @@ export interface ChristmasClaimRecord {
   planId: ChristmasEligiblePlanId;
   planName: string;
   monthlyFeeBdt: number;
-  advanceMonths: 3;
+  advanceMonths: number;
   hardwarePriceBdt: 0;
   serviceAdvanceBdt: number;
   shippingFeeBdt: number;
@@ -223,7 +229,7 @@ export interface ChristmasClaimRecord {
   allocatedBy?: string;
   commitmentStartAt?: string;
   commitmentEndAt?: string;
-  commitmentMonths: 3;
+  commitmentMonths: number;
   shippingCarrier?: string;
   trackingNumber?: string;
   shippingStatus?: string;

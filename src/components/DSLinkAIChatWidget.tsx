@@ -10,6 +10,7 @@ import {
   Download,
   ExternalLink,
   Globe,
+  LogOut,
   Maximize2,
   MessageSquare,
   Minimize2,
@@ -69,6 +70,7 @@ export const CHAT_UI_STRINGS = {
     welcome: WELCOME_GREETING_BN,
     newChat: 'নতুন চ্যাট',
     recentChats: 'Recent Chats',
+    endChat: 'এজেন্ট লিভ / চ্যাট শেষ করুন',
     languageLabel: 'ভাষা: বাংলা',
     switchLangAction: 'English-এ পরিবর্তন করুন',
     continueChat: 'Continue chat',
@@ -116,6 +118,7 @@ export const CHAT_UI_STRINGS = {
     welcome: WELCOME_GREETING_EN,
     newChat: 'New Chat',
     recentChats: 'Recent Chats',
+    endChat: 'End chat (agent leaves)',
     languageLabel: 'Language: English',
     switchLangAction: 'Switch to বাংলা',
     continueChat: 'Continue chat',
@@ -253,12 +256,55 @@ function stripLegacyAiPrefixForRender(raw: string): string {
     .trim();
 }
 
+const KB_READY_WELCOME_BN =
+  'হ্যালো! DSLink সাপোর্ট নলেজ বেসে স্বাগতম। আপনার প্রশ্ন লিখুন — আমাদের সাপোর্ট এজেন্ট চ্যাটে যুক্ত হয়ে উত্তর দেবেন।';
+const KB_READY_WELCOME_EN =
+  'Hi! Welcome to DSLink Support Knowledge Base. Send a message and a support agent will join to help you.';
+
+function buildKbReadyWelcome(lang: 'bn' | 'en'): string {
+  return lang === 'en' ? KB_READY_WELCOME_EN : KB_READY_WELCOME_BN;
+}
+
+function isLeftSystemMessage(msg: ChatMessageItem): boolean {
+  if (msg.sender !== 'system') return false;
+  return (
+    String(msg.id || '').startsWith('SYS-LEAVE-') ||
+    /left the chat|বের হয়েছেন|লিভ নিয়েছেন/i.test(String(msg.text || ''))
+  );
+}
+
+function isJoinSystemMessage(msg: ChatMessageItem): boolean {
+  if (msg.sender !== 'system') return false;
+  return (
+    String(msg.id || '').startsWith('SYS-JOIN-') ||
+    /joined the chat|যুক্ত হয়েছেন|জয়েন করেছেন/i.test(String(msg.text || ''))
+  );
+}
+
+function isAgentCurrentlyJoined(
+  msgs: ChatMessageItem[],
+  status?: 'active' | 'archived',
+): boolean {
+  if (status === 'archived') return false;
+  for (let i = msgs.length - 1; i >= 0; i -= 1) {
+    const m = msgs[i];
+    if (m.sender !== 'system') continue;
+    if (isLeftSystemMessage(m)) return false;
+    if (isJoinSystemMessage(m)) return true;
+  }
+  return false;
+}
+
 function isWelcomeGreetingText(text: string): boolean {
   const t = String(text || '').trim();
   if (!t) return false;
   return (
+    t === KB_READY_WELCOME_BN ||
+    t === KB_READY_WELCOME_EN ||
     t === WELCOME_GREETING_BN ||
     t === WELCOME_GREETING_EN ||
+    /^হ্যালো!\s*DSLink\s*সাপোর্ট\s*নলেজ\s*বেসে\s*স্বাগতম/.test(t) ||
+    /^Hi!\s*Welcome\s*to\s*DSLink\s*Support\s*Knowledge\s*Base/i.test(t) ||
     /^হ্যালো!\s*আমি\s+.+,\s*DSLink Customer Support থেকে বলছি[।.]/.test(t) ||
     /^Hi!\s*I'm\s+.+\s+from\s+DSLink Customer Support\./i.test(t) ||
     /^হ্যালো!\s*আমি DSLink AI Support/.test(t) ||
@@ -352,14 +398,15 @@ function resolvePersonaFromServerData(
 
 function createInitialWelcomeMessage(
   lang: 'bn' | 'en',
-  persona: VirtualAgentPersona,
+  _persona: VirtualAgentPersona,
 ): ChatMessageItem {
   return {
     id: 'welcome-msg',
     sender: 'assistant',
-    senderLabel: persona.name,
+    senderLabel: 'DSLink Support',
+    agentRoleTitle: 'Knowledge Base',
     isWelcomeGreeting: true,
-    text: buildVirtualPersonaWelcome(persona.name, lang),
+    text: buildKbReadyWelcome(lang),
     timestamp: new Date().toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
@@ -931,12 +978,10 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             normalizedMessages.push({
               id: 'welcome-msg',
               sender: 'assistant',
-              senderLabel: threadPersona.name,
+              senderLabel: 'DSLink Support',
+              agentRoleTitle: 'Knowledge Base',
               isWelcomeGreeting: true,
-              text: buildVirtualPersonaWelcome(
-                threadPersona.name,
-                looksEnglish ? 'en' : 'bn',
-              ),
+              text: buildKbReadyWelcome(looksEnglish ? 'en' : 'bn'),
               timestamp: ts,
             });
             continue;
@@ -1151,11 +1196,9 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         m.id === 'welcome-msg' || m.isWelcomeGreeting
           ? {
               ...m,
-              senderLabel: prev.persona?.name || VIRTUAL_SUPPORT_PERSONAS[0].name,
-              text: buildVirtualPersonaWelcome(
-                prev.persona?.name || VIRTUAL_SUPPORT_PERSONAS[0].name,
-                nextLang,
-              ),
+              senderLabel: 'DSLink Support',
+              agentRoleTitle: 'Knowledge Base',
+              text: buildKbReadyWelcome(nextLang),
             }
           : m,
       ),
@@ -1395,6 +1438,25 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
 
       const automationAlreadyPaused = Boolean(activeSession.staffTakeoverActive);
       const currentPersona = activeSession.persona || VIRTUAL_SUPPORT_PERSONAS[0];
+      const shouldOptimisticallyJoin = !isAgentCurrentlyJoined(
+        messages,
+        activeSession.status,
+      );
+      const localJoinMsgId = `SYS-JOIN-LOCAL-${uniqueBase}`;
+      const optimisticJoinMsg: ChatMessageItem | null = shouldOptimisticallyJoin
+        ? {
+            id: localJoinMsgId,
+            sender: 'system',
+            staffName: currentPersona.name,
+            senderLabel: currentPersona.name,
+            agentRoleTitle: 'DSLink Customer Support',
+            text:
+              browserLang === 'en'
+                ? `${currentPersona.name} joined the chat`
+                : `${currentPersona.name} চ্যাটে যুক্ত হয়েছেন`,
+            timestamp: nowTime,
+          }
+        : null;
       const assistantMsgId = `a-${uniqueBase + 1}`;
       const placeholderAssistantMsg: ChatMessageItem = {
         id: assistantMsgId,
@@ -1411,7 +1473,7 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         ...messages,
         ...(options?.skipAddingUserBubble ? [] : [userMsg]),
       ]
-        .filter((m) => m.text.trim().length > 0 && !m.hasError)
+        .filter((m) => m.text.trim().length > 0 && !m.hasError && m.sender !== 'system')
         .slice(-14)
         .map((m) => ({
           id: m.id,
@@ -1435,9 +1497,11 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
         (prev) => [
           ...prev,
           ...(options?.skipAddingUserBubble ? [] : [userMsg]),
+          ...(optimisticJoinMsg ? [optimisticJoinMsg] : []),
           ...(automationAlreadyPaused ? [] : [placeholderAssistantMsg]),
         ],
         {
+          status: 'active',
           title:
             activeSession.title === 'নতুন চ্যাট' ||
             activeSession.title === 'New Chat'
@@ -1533,9 +1597,44 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
           streamedText ||
           '';
 
+        const syncServerJoinedEvent = (
+          prev: ChatMessageItem[],
+          evt?: DSLinkAIChatResponsePayload['agentJoinedEvent'],
+        ): ChatMessageItem[] => {
+          if (!evt || !evt.id) return prev;
+          const alreadyExists = prev.some((m) => m.id === evt.id);
+          const formattedEvt: ChatMessageItem = {
+            id: evt.id,
+            sender: 'system',
+            staffName: evt.staffName || resolvedPersona.name,
+            senderLabel: evt.staffName || resolvedPersona.name,
+            agentRoleTitle: evt.agentRoleTitle || 'DSLink Customer Support',
+            text: evt.text,
+            timestamp: evt.timestamp
+              ? new Date(evt.timestamp).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : nowTime,
+          };
+          if (alreadyExists) {
+            return prev.filter((m) => m.id !== localJoinMsgId);
+          }
+          if (prev.some((m) => m.id === localJoinMsgId)) {
+            return prev.map((m) => (m.id === localJoinMsgId ? formattedEvt : m));
+          }
+          const assistantIdx = prev.findIndex((m) => m.id === assistantMsgId);
+          if (assistantIdx >= 0) {
+            const copy = [...prev];
+            copy.splice(assistantIdx, 0, formattedEvt);
+            return copy;
+          }
+          return [...prev, formattedEvt];
+        };
+
         updateActiveSessionMessages(
           (prev) =>
-            prev.map((m) =>
+            syncServerJoinedEvent(prev, finalPayload.agentJoinedEvent).map((m) =>
               m.id === assistantMsgId
                 ? {
                     ...m,
@@ -1589,21 +1688,59 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             if (parsed.language === 'bn' || parsed.language === 'en') {
               setSupportLanguage(parsed.language);
             }
-            if (parsed.persona) {
-              const serverPersona = resolvePersonaFromServerData(
-                parsed.persona,
-                parsed.persona.id,
-                parsed.persona.name,
-              );
-              setActiveSession((prev) => ({
-                ...prev,
-                persona: serverPersona,
-                messages: prev.messages.map((m) =>
+            if (parsed.persona || parsed.agentJoinedEvent) {
+              const serverPersona = parsed.persona
+                ? resolvePersonaFromServerData(
+                    parsed.persona,
+                    parsed.persona.id,
+                    parsed.persona.name,
+                  )
+                : currentPersona;
+              setActiveSession((prev) => {
+                let nextMsgs = prev.messages.map((m) =>
                   m.id === assistantMsgId
                     ? { ...m, senderLabel: serverPersona.name }
                     : m,
-                ),
-              }));
+                );
+                if (parsed.agentJoinedEvent?.id) {
+                  const evt = parsed.agentJoinedEvent;
+                  const formattedEvt: ChatMessageItem = {
+                    id: evt.id,
+                    sender: 'system',
+                    staffName: evt.staffName || serverPersona.name,
+                    senderLabel: evt.staffName || serverPersona.name,
+                    agentRoleTitle: evt.agentRoleTitle || 'DSLink Customer Support',
+                    text: evt.text,
+                    timestamp: evt.timestamp
+                      ? new Date(evt.timestamp).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : nowTime,
+                  };
+                  if (nextMsgs.some((m) => m.id === evt.id)) {
+                    nextMsgs = nextMsgs.filter((m) => m.id !== localJoinMsgId);
+                  } else if (nextMsgs.some((m) => m.id === localJoinMsgId)) {
+                    nextMsgs = nextMsgs.map((m) =>
+                      m.id === localJoinMsgId ? formattedEvt : m,
+                    );
+                  } else {
+                    const assistantIdx = nextMsgs.findIndex(
+                      (m) => m.id === assistantMsgId,
+                    );
+                    if (assistantIdx >= 0) {
+                      nextMsgs.splice(assistantIdx, 0, formattedEvt);
+                    } else {
+                      nextMsgs.push(formattedEvt);
+                    }
+                  }
+                }
+                return {
+                  ...prev,
+                  persona: serverPersona,
+                  messages: nextMsgs,
+                };
+              });
             }
           } else if (
             parsed.type === 'status' &&
@@ -1926,6 +2063,55 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
     } catch {
       // ignore
     }
+  };
+
+  const handleLeaveAgentChat = async () => {
+    setShowHeaderMenu(false);
+    if (isStreamingRef.current) {
+      handleStopStreaming();
+    }
+    try {
+      const res = await fetch(
+        `/api/support/chats/${encodeURIComponent(activeSession.id)}/leave`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...buildAuthHeaders(),
+          },
+          body: JSON.stringify({ language: browserLang }),
+        },
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.success && data?.thread) {
+          setActiveSession(convertServerThreadToSession(data.thread, data.ticket));
+          syncChatsWithServer({ adoptActiveIfPresent: false });
+          return;
+        }
+      }
+    } catch {
+      // Fallback locally below if offline/unreachable
+    }
+    const personaName = activeSession.persona?.name || VIRTUAL_SUPPORT_PERSONAS[0].name;
+    const leaveMsg: ChatMessageItem = {
+      id: `SYS-LEAVE-LOCAL-${Date.now().toString(36).toUpperCase()}`,
+      sender: 'system',
+      staffName: personaName,
+      senderLabel: personaName,
+      agentRoleTitle: 'DSLink Customer Support',
+      text:
+        browserLang === 'en'
+          ? `${personaName} left the chat · Send a message anytime to connect again`
+          : `${personaName} চ্যাট থেকে বের হয়েছেন · আবার মেসেজ দিলে সাপোর্ট এজেন্ট যুক্ত হবেন`,
+      timestamp: new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    };
+    updateActiveSessionMessages((prev) => [...prev, leaveMsg], {
+      status: 'archived',
+    });
   };
 
   const handleDeleteCustomerChat = async (
@@ -2405,12 +2591,30 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
             )}
 
             <div className="min-w-0 leading-tight">
-              <h1 className="font-semibold text-[15px] text-white tracking-tight truncate">
-                {activeSession.persona?.name || VIRTUAL_SUPPORT_PERSONAS[0].name}
-              </h1>
-              <p className="text-[11px] text-slate-400 truncate">
-                DSLink Customer Support
-              </p>
+              {isAgentCurrentlyJoined(messages, activeSession.status) ? (
+                <>
+                  <h1 className="font-semibold text-[15px] text-white tracking-tight truncate flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                    <span className="truncate">
+                      {activeSession.persona?.name || VIRTUAL_SUPPORT_PERSONAS[0].name}
+                    </span>
+                  </h1>
+                  <p className="text-[11px] text-emerald-300/85 truncate">
+                    DSLink Customer Support
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h1 className="font-semibold text-[15px] text-white tracking-tight truncate">
+                    DSLink Support
+                  </h1>
+                  <p className="text-[11px] text-slate-400 truncate">
+                    {browserLang === 'bn'
+                      ? 'নলেজ বেস · মেসেজ দিলে এজেন্ট যুক্ত হবেন'
+                      : 'Knowledge Base · Agent joins when you message'}
+                  </p>
+                </>
+              )}
             </div>
           </div>
 
@@ -2516,6 +2720,18 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
                     </span>
                   )}
                 </button>
+
+                {isAgentCurrentlyJoined(messages, activeSession.status) && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleLeaveAgentChat}
+                    className="w-full min-h-[44px] px-3.5 text-left text-sm text-amber-200 hover:bg-amber-500/10 flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span>{uiStrings.endChat}</span>
+                  </button>
+                )}
 
                 <div className="my-1 border-t border-white/[0.07]" />
 
@@ -2739,29 +2955,56 @@ export const DSLinkAIChatWidget: React.FC<DSLinkAIChatWidgetProps> = ({
               }
 
               if (msg.sender === 'system') {
+                const isLeaveBanner = isLeftSystemMessage(msg);
                 return (
                   <div
                     key={msg.id}
-                    data-testid="expert-joined-system-message"
-                    className="my-2 rounded-xl bg-emerald-950/45 border border-emerald-500/35 px-3.5 py-2.5 text-center space-y-1"
+                    data-testid={
+                      isLeaveBanner
+                        ? 'agent-left-system-message'
+                        : 'expert-joined-system-message'
+                    }
+                    className={`my-2 rounded-xl border px-3.5 py-2 text-center space-y-0.5 ${
+                      isLeaveBanner
+                        ? 'bg-slate-900/80 border-slate-700/60'
+                        : 'bg-emerald-950/45 border-emerald-500/35'
+                    }`}
                   >
-                    <div className="text-[12.5px] font-medium text-emerald-200">
+                    <div
+                      className={`text-[12.5px] font-medium ${
+                        isLeaveBanner ? 'text-slate-200' : 'text-emerald-200'
+                      }`}
+                    >
                       {msg.text}
                     </div>
                     {(msg.staffName || msg.agentRoleTitle) && (
-                      <div className="text-[11.5px] text-emerald-300/90 flex flex-wrap items-center justify-center gap-1.5">
+                      <div
+                        className={`text-[11px] flex flex-wrap items-center justify-center gap-1.5 ${
+                          isLeaveBanner ? 'text-slate-400' : 'text-emerald-300/90'
+                        }`}
+                      >
                         {msg.staffName && (
-                          <span className="font-semibold text-white">
+                          <span
+                            className={`font-semibold ${
+                              isLeaveBanner ? 'text-slate-300' : 'text-white'
+                            }`}
+                          >
                             {msg.staffName}
                           </span>
                         )}
                         {msg.staffName && msg.agentRoleTitle && (
-                          <span className="text-emerald-400/70">•</span>
+                          <span
+                            className={
+                              isLeaveBanner
+                                ? 'text-slate-600'
+                                : 'text-emerald-400/70'
+                            }
+                          >
+                            •
+                          </span>
                         )}
                         {msg.agentRoleTitle && (
-                          <span className="text-emerald-200/90">
-                            {msg.agentRoleTitle}
-                          </span>
+                          <span>{msg.agentRoleTitle}</span>
                         )}
                       </div>
                     )}

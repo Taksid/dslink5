@@ -756,6 +756,131 @@ const revokeAdminSessionToken = (rawToken: string): boolean => {
   return activeAdminSessions.delete(hashAdminSessionToken(clean));
 };
 
+// Single-use expiring admin magic-link tokens (persisted as SHA-256 hashes only; raw tokens never saved)
+interface AdminMagicLoginTokenRecord {
+  email: string;
+  nextPath: string;
+  expiresAt: number;
+  used: boolean;
+  purpose: "login" | "order_alert";
+  createdAt: string;
+}
+
+const ADMIN_MAGIC_TOKENS_FILE = path.join(os.tmpdir(), "dslink-admin-magic-tokens.json");
+const adminMagicLoginTokens = new Map<string, AdminMagicLoginTokenRecord>();
+
+const loadAdminMagicTokensFromDisk = () => {
+  try {
+    if (!fs.existsSync(ADMIN_MAGIC_TOKENS_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(ADMIN_MAGIC_TOKENS_FILE, "utf8"));
+    const now = Date.now();
+    if (raw && typeof raw === "object") {
+      for (const [hash, rec] of Object.entries(raw)) {
+        const entry = rec as AdminMagicLoginTokenRecord;
+        if (entry && entry.email && entry.expiresAt > now && !entry.used) {
+          adminMagicLoginTokens.set(hash, entry);
+        }
+      }
+    }
+  } catch {
+    // ignore corrupt/missing token store
+  }
+};
+
+const persistAdminMagicTokensToDisk = () => {
+  try {
+    const now = Date.now();
+    const out: Record<string, AdminMagicLoginTokenRecord> = {};
+    for (const [hash, rec] of adminMagicLoginTokens.entries()) {
+      if (rec.expiresAt > now && !rec.used) {
+        out[hash] = rec;
+      } else if (rec.expiresAt <= now) {
+        adminMagicLoginTokens.delete(hash);
+      }
+    }
+    fs.writeFileSync(ADMIN_MAGIC_TOKENS_FILE, JSON.stringify(out), "utf8");
+  } catch {
+    // non-blocking
+  }
+};
+
+loadAdminMagicTokensFromDisk();
+
+const sanitizeAdminRedirectPath = (candidate?: unknown): string => {
+  const raw = String(candidate || "").trim();
+  if (!raw || !raw.startsWith("/hugli")) return "/hugli";
+  if (raw.startsWith("/hugli/login") || raw.startsWith("/hugli/reset-password")) return "/hugli";
+  if (raw.startsWith("//") || raw.includes("\\")) return "/hugli";
+  return raw;
+};
+
+const resolveTrustedAdminAppOrigin = (req?: express.Request): string => {
+  const isTrustedHost = (host: string) => {
+    const h = host.toLowerCase();
+    return (
+      h === "devsparksoft.com.bd" ||
+      h.endsWith(".devsparksoft.com.bd") ||
+      h === "dslink.cyou" ||
+      h.endsWith(".dslink.cyou") ||
+      h.endsWith(".vercel.app") ||
+      h.endsWith(".run.app") ||
+      h === "localhost" ||
+      h === "127.0.0.1"
+    );
+  };
+  if (req) {
+    const originHeader = String(req.headers.origin || "").trim();
+    if (originHeader) {
+      try {
+        const parsed = new URL(originHeader);
+        if (isTrustedHost(parsed.hostname)) {
+          return parsed.origin.replace(/\/+$/, "");
+        }
+      } catch {
+        // ignore invalid origin
+      }
+    }
+    const fwdHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+    const cleanHostname = fwdHost.split(":")[0].toLowerCase();
+    if (cleanHostname && isTrustedHost(cleanHostname)) {
+      const proto =
+        cleanHostname === "localhost" || cleanHostname === "127.0.0.1"
+          ? String(req.headers["x-forwarded-proto"] || req.protocol || "http").split(",")[0].trim()
+          : "https";
+      return `${proto}://${fwdHost}`.replace(/\/+$/, "");
+    }
+  }
+  return "https://devsparksoft.com.bd";
+};
+
+const createAdminMagicLoginUrl = (
+  nextPath = "/hugli",
+  opts?: {
+    email?: string;
+    ttlMs?: number;
+    purpose?: "login" | "order_alert";
+    origin?: string;
+  }
+): string => {
+  const email = String(opts?.email || "taksidwalid150@gmail.com").trim().toLowerCase();
+  const safeNext = sanitizeAdminRedirectPath(nextPath);
+  const ttlMs = opts?.ttlMs ?? (opts?.purpose === "login" ? 15 * 60 * 1000 : 48 * 60 * 60 * 1000);
+  const rawToken = `dsmag_${crypto.randomBytes(32).toString("hex")}`;
+  const hash = hashAdminSessionToken(rawToken);
+  const now = Date.now();
+  adminMagicLoginTokens.set(hash, {
+    email,
+    nextPath: safeNext,
+    expiresAt: now + ttlMs,
+    used: false,
+    purpose: opts?.purpose || "order_alert",
+    createdAt: new Date(now).toISOString(),
+  });
+  persistAdminMagicTokensToDisk();
+  const baseOrigin = String(opts?.origin || "https://devsparksoft.com.bd").replace(/\/+$/, "");
+  return `${baseOrigin}/hugli/login?magic_token=${encodeURIComponent(rawToken)}&next=${encodeURIComponent(safeNext)}`;
+};
+
 interface CheckoutConfirmationRecord {
   ref: string;
   paymentRequestId: string;
@@ -1973,6 +2098,8 @@ const buildAdminNotificationHtml = (opts: {
   summary?: string;
   rows: Array<{ label: string; value: string; highlight?: boolean }>;
   dslinkPayUrl?: string;
+  adminAuthUrl?: string;
+  adminAuthButtonLabel?: string;
 }): string => {
   const rendered = buildWhiteEmailTemplate({
     customerName: "Admin",
@@ -1992,7 +2119,30 @@ const buildAdminNotificationHtml = (opts: {
     billingPolicyUrl: "https://devsparksoft.com.bd/billing-policy",
     appOrigin: "https://devsparksoft.com.bd",
   });
-  return rendered.html;
+  if (!opts.adminAuthUrl) {
+    return rendered.html;
+  }
+  const safeUrl = escapeEmailHtml(opts.adminAuthUrl);
+  const safeLabel = escapeEmailHtml(opts.adminAuthButtonLabel || "One-Click Login to Admin Panel (/hugli)");
+  const ctaBlock = `
+<div style="max-width:600px;margin:16px auto 0 auto;padding:18px 20px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <div style="font-size:12px;font-weight:700;color:#0f766e;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px;">
+    DSLink Admin Quick Access · Single-Use Auth Link
+  </div>
+  <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 24px;background:#0891b2;color:#ffffff;font-weight:700;font-size:14px;text-decoration:none;border-radius:8px;">
+    ${safeLabel}
+  </a>
+  <div style="margin-top:10px;font-size:11px;color:#475569;word-break:break-all;">
+    Direct link: <a href="${safeUrl}" style="color:#0e7490;text-decoration:underline;">${safeUrl}</a>
+  </div>
+</div>`;
+  if (rendered.html.includes("<!-- Footer -->")) {
+    return rendered.html.replace("<!-- Footer -->", `${ctaBlock}\n          <!-- Footer -->`);
+  }
+  if (rendered.html.includes("</body>")) {
+    return rendered.html.replace("</body>", `${ctaBlock}</body>`);
+  }
+  return `${rendered.html}${ctaBlock}`;
 };
 
 // Deduplication trackers to prevent duplicate Resend emails from rapid retries/double-fires
@@ -2229,6 +2379,8 @@ async function startServer() {
     "/logout",
     "/forgot-password",
     "/reset-password",
+    "/magic-link/request",
+    "/magic-link/verify",
     "/me",
   ]);
   app.use("/api/admin", (req, res, next) => {
@@ -3902,6 +4054,153 @@ async function startServer() {
     return res.json({ success: true });
   });
 
+  // Resend API Magic-Link Sign-In (only authorized admin emails, e.g. taksidwalid150@gmail.com)
+  app.post("/api/admin/magic-link/request", rateLimitMutation(10), async (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const requestedNext = sanitizeAdminRedirectPath(req.body?.next || "/hugli");
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        success: false,
+        error: "Please enter a valid administrator email address.",
+      });
+    }
+
+    if (!AUTHORIZED_ADMIN_EMAILS.has(email)) {
+      recordAuditLog("admin_magic_link_denied", email, "admin_auth", { reason: "unauthorized_email" }, extractClientIp(req));
+      return res.status(403).json({
+        success: false,
+        code: "ADMIN_EMAIL_NOT_AUTHORIZED",
+        error: "This email is not authorized for administrator access.",
+      });
+    }
+
+    if (!String(process.env.RESEND_API_KEY || "").trim()) {
+      return res.status(503).json({
+        success: false,
+        code: "RESEND_NOT_CONFIGURED",
+        error: "Resend API key (RESEND_API_KEY) is not configured on the server yet.",
+      });
+    }
+
+    const origin = resolveTrustedAdminAppOrigin(req);
+    const magicUrl = createAdminMagicLoginUrl(requestedNext, {
+      email,
+      ttlMs: 15 * 60 * 1000,
+      purpose: "login",
+      origin,
+    });
+
+    try {
+      const sendRes: any = await sendResendEmailSafe({
+        to: email,
+        subject: "DSLink Admin Login Link — /hugli (Expires in 15 min)",
+        html: buildAdminNotificationHtml({
+          badge: "DSLINK ADMIN · ONE-TIME LOGIN LINK",
+          heading: "Sign In to DSLink Admin Panel (/hugli)",
+          summary:
+            "Click the button below to automatically sign in to your DSLink Admin Panel. This link is single-use and expires in 15 minutes.",
+          rows: [
+            { label: "Authorized Email", value: email, highlight: true },
+            { label: "Destination", value: requestedNext },
+            { label: "Expires In", value: "15 minutes (single-use)" },
+          ],
+          adminAuthUrl: magicUrl,
+          adminAuthButtonLabel: "Auto-Login to Admin Panel (/hugli)",
+        }),
+        text: `Sign in to DSLink Admin Panel (${requestedNext}):\n${magicUrl}\n\nThis link is single-use and expires in 15 minutes.`,
+      });
+      if (sendRes?.error) {
+        return res.status(502).json({
+          success: false,
+          error: `Resend email failed: ${String(sendRes.error?.message || sendRes.error)}`,
+        });
+      }
+      recordAuditLog("admin_magic_link_sent", email, "admin_auth", { nextPath: requestedNext }, extractClientIp(req));
+      return res.json({
+        success: true,
+        message: "Authentication link sent via Resend API. Open your email and click the link to auto-login.",
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Failed to send authentication email.",
+      });
+    }
+  });
+
+  app.post("/api/admin/magic-link/verify", rateLimitMutation(20), (req, res) => {
+    res.setHeader("Cache-Control", "no-store, private");
+    const rawToken = String(req.body?.token || "").trim();
+    if (!rawToken || !rawToken.startsWith("dsmag_") || rawToken.length < 20) {
+      return res.status(400).json({
+        success: false,
+        code: "INVALID_MAGIC_TOKEN",
+        error: "Invalid authentication link.",
+      });
+    }
+
+    const tokenHash = hashAdminSessionToken(rawToken);
+    const record = adminMagicLoginTokens.get(tokenHash);
+    if (!record) {
+      return res.status(401).json({
+        success: false,
+        code: "MAGIC_TOKEN_NOT_FOUND",
+        error: "This authentication link is invalid or has already been used. Please request a new link.",
+      });
+    }
+    if (record.used) {
+      return res.status(401).json({
+        success: false,
+        code: "MAGIC_TOKEN_USED",
+        error: "This authentication link has already been used. Please request a new link.",
+      });
+    }
+    if (Date.now() >= record.expiresAt) {
+      adminMagicLoginTokens.delete(tokenHash);
+      persistAdminMagicTokensToDisk();
+      return res.status(401).json({
+        success: false,
+        code: "MAGIC_TOKEN_EXPIRED",
+        error: "This authentication link has expired. Please request a new link.",
+      });
+    }
+    if (!AUTHORIZED_ADMIN_EMAILS.has(record.email)) {
+      return res.status(403).json({
+        success: false,
+        error: "This account is no longer authorized for admin access.",
+      });
+    }
+
+    // Consume atomically (strictly single-use)
+    record.used = true;
+    adminMagicLoginTokens.delete(tokenHash);
+    persistAdminMagicTokensToDisk();
+
+    const session = issueAdminSessionToken(record.email, "superadmin", "magic-link-admin");
+    recordAuditLog(
+      "admin_magic_link_login_success",
+      record.email,
+      "admin_auth",
+      { purpose: record.purpose, nextPath: record.nextPath },
+      extractClientIp(req)
+    );
+    return res.json({
+      success: true,
+      accessToken: session.token,
+      expiresAt: session.expiresAt,
+      nextPath: sanitizeAdminRedirectPath(record.nextPath),
+      authMethod: "admin_session",
+      user: {
+        id: "magic-link-admin",
+        email: record.email,
+        fullName: record.email,
+        role: "superadmin",
+      },
+    });
+  });
+
   app.post("/api/admin/forgot-password", rateLimitMutation(10), async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     const email = String(req.body?.email || "").trim().toLowerCase();
@@ -5228,6 +5527,11 @@ async function startServer() {
       persistLocalStore();
       return { token: created.token, requestId: created.id };
     },
+    createAdminAuthLink: (nextPath: string) =>
+      createAdminMagicLoginUrl(nextPath, {
+        email: ADMIN_NOTIFICATION_EMAIL,
+        purpose: "order_alert",
+      }),
     sendEmailMessage: async ({ to, subject, html, text, replyTo, attachments }) => {
       try {
         const res: any = await sendResendEmailSafe({
@@ -5656,8 +5960,8 @@ async function startServer() {
       ...(recipientRole === "admin"
         ? [
             {
-              label: "Admin Portal Link",
-              value: `https://devsparksoft.com.bd/hugli?tab=dslink-pay&ref=${encodeURIComponent(refNo)}`,
+              label: "One-Click Admin Order Link",
+              value: `https://devsparksoft.com.bd/hugli/dslink-pay?ref=${encodeURIComponent(refNo)}`,
             },
           ]
         : [
@@ -5668,6 +5972,14 @@ async function startServer() {
           ]),
     ];
 
+    const adminMagicLink =
+      recipientRole === "admin"
+        ? createAdminMagicLoginUrl(`/hugli/dslink-pay?ref=${encodeURIComponent(refNo)}`, {
+            email: ADMIN_NOTIFICATION_EMAIL,
+            purpose: "order_alert",
+          })
+        : undefined;
+
     return {
       subject,
       html: buildAdminNotificationHtml({
@@ -5675,6 +5987,12 @@ async function startServer() {
         heading,
         summary,
         rows,
+        ...(adminMagicLink
+          ? {
+              adminAuthUrl: adminMagicLink,
+              adminAuthButtonLabel: `Open Order #${refNo} in Admin (/hugli)`,
+            }
+          : {}),
       }),
     };
   };
@@ -5711,6 +6029,14 @@ async function startServer() {
       };
     }
 
+    const ticketAdminMagicLink =
+      params.recipientRole === "admin"
+        ? createAdminMagicLoginUrl(`/hugli/support-tickets?ticket=${encodeURIComponent(params.ticketId)}`, {
+            email: ADMIN_NOTIFICATION_EMAIL,
+            purpose: "order_alert",
+          })
+        : undefined;
+
     return {
       subject: `[ADMIN] New Support Ticket #${params.ticketId} — ${params.subject}`,
       html: buildAdminNotificationHtml({
@@ -5726,9 +6052,14 @@ async function startServer() {
           ...(params.customerEmail ? [{ label: "Customer Email", value: params.customerEmail }] : []),
           ...(params.orderId ? [{ label: "Order Reference", value: `#${params.orderId}` }] : []),
           { label: "Message / Description", value: params.message || "N/A" },
-          { label: "Authenticated Admin Link", value: adminLink, highlight: true },
           { label: "Opened At (Dhaka)", value: getDhakaTimestamp() },
         ],
+        ...(ticketAdminMagicLink
+          ? {
+              adminAuthUrl: ticketAdminMagicLink,
+              adminAuthButtonLabel: `Open Ticket #${params.ticketId} in Admin (/hugli)`,
+            }
+          : {}),
       }),
     };
   }
@@ -10930,7 +11261,7 @@ async function startServer() {
         success: false,
         eligible: false,
         code: "INELIGIBLE_PLAN",
-        error: "Christmas Special Offer 2026 is ONLY eligible for Residential Lite and Residential plans.",
+        error: "New Year Offer is valid ONLY for Bangladesh home plans: Residential Lite (৳4,200/mo) and Residential (৳6,000/mo).",
       });
     }
 
@@ -10941,7 +11272,7 @@ async function startServer() {
         eligible: false,
         code: "DUPLICATE_CLAIM",
         existingOrderId: dup.orderId,
-        error: "An active Christmas Special Offer 2026 claim already exists for this phone number or email address.",
+        error: "An active New Year Offer claim already exists for this phone number or email address.",
       });
     }
 
@@ -10972,7 +11303,7 @@ async function startServer() {
         return res.status(400).json({
           success: false,
           code: "COD_NOT_ALLOWED",
-          error: "Cash on Delivery (COD) is not available for Christmas Special Offer 2026. Advance online payment of 3 months service is required.",
+          error: "Cash on Delivery (COD) is not available for the New Year Offer. Advance online payment of 6 months service is required (Bangladesh Home Only).",
         });
       }
 
@@ -10982,7 +11313,7 @@ async function startServer() {
         return res.status(400).json({
           success: false,
           code: "INELIGIBLE_PLAN",
-          error: "Christmas Special Offer 2026 is ONLY eligible for Residential Lite (৳4,200/mo) and Residential (৳6,000/mo) plans.",
+          error: "New Year Offer is ONLY eligible for Bangladesh Home Residential Lite (৳4,200/mo) and Residential (৳6,000/mo) 6-month packs.",
         });
       }
 
@@ -11014,7 +11345,7 @@ async function startServer() {
           success: false,
           code: "DUPLICATE_CLAIM",
           existingOrderId: duplicate.orderId,
-          error: "You already have an active Christmas Special Offer 2026 claim registered with this mobile number or email.",
+          error: "You already have an active New Year Offer claim registered with this mobile number or email.",
         });
       }
 
@@ -11071,17 +11402,17 @@ async function startServer() {
         remainingBalanceBdt: breakdown.totalPayableBdt,
         codAmountToCollectBdt: 0,
         productId: CHRISTMAS_OFFER_2026.productId,
-        productName: `Free Starlink Standard 4X Kit + ${plan.name} (3-Month Advance)`,
-        kitName: `Free Starlink Standard 4X Kit (৳0) + ${plan.name} × 3 Months`,
+        productName: `Free Starlink Standard 4X Kit + ${plan.name} (6-Month Advance · BD Home Only)`,
+        kitName: `Free Starlink Standard 4X Kit (৳0) + ${plan.name} × 6 Months`,
         servicePlanId: plan.id,
         servicePlanName: plan.name,
         servicePlanFeeBdt: plan.monthlyFeeBdt,
-        commitmentMonths: 3,
+        commitmentMonths: 6,
         items: [
           {
             productId: CHRISTMAS_OFFER_2026.productId,
-            name: "Starlink Standard 4X Kit (Christmas 2026 Free Kit)",
-            variantLabel: "FREE Hardware Offer",
+            name: "Starlink Standard 4X Kit (New Year Offer Free Kit — BD Home Only)",
+            variantLabel: "FREE Hardware Offer (6-Mo Pack)",
             productClass: "bd_residential",
             quantity: 1,
             unitPriceBdt: 0,
@@ -11091,11 +11422,11 @@ async function startServer() {
             currency: "BDT",
           },
           {
-            productId: `christmas-plan-${plan.id}`,
-            name: `${plan.name} — 3 Months Advance Service`,
-            variantLabel: `৳${plan.monthlyFeeBdt.toLocaleString("en-US")}/mo × 3`,
+            productId: `new-year-plan-${plan.id}`,
+            name: `${plan.name} — 6 Months Advance Service (Bangladesh Home Only)`,
+            variantLabel: `৳${plan.monthlyFeeBdt.toLocaleString("en-US")}/mo × 6`,
             productClass: "bd_residential",
-            quantity: 3,
+            quantity: 6,
             unitPriceBdt: plan.monthlyFeeBdt,
             lineTotalBdt: breakdown.serviceAdvanceTotalBdt,
             unitPrice: plan.monthlyFeeBdt,
@@ -11135,14 +11466,14 @@ async function startServer() {
         planId: plan.id,
         planName: plan.name,
         monthlyFeeBdt: plan.monthlyFeeBdt,
-        advanceMonths: 3,
+        advanceMonths: 6,
         hardwarePriceBdt: 0,
         serviceAdvanceBdt: breakdown.serviceAdvanceTotalBdt,
         shippingFeeBdt: breakdown.shippingFeeBdt,
         totalPayableBdt: breakdown.totalPayableBdt,
         paymentVerified: false,
         status: "awaiting_payment",
-        commitmentMonths: 3,
+        commitmentMonths: 6,
         createdAt: nowIso,
         updatedAt: nowIso,
       };
@@ -11253,13 +11584,13 @@ async function startServer() {
     const isChristmas = Boolean(claim || order.isChristmasOffer2026);
     const isRental = Boolean(isOrderRental(order));
     const commitmentEndAt = claim?.commitmentEndAt || commitment?.endsAt;
-    const commitmentMonths = isChristmas ? 3 : commitment?.commitmentMonths || 0;
+    const commitmentMonths = claim?.commitmentMonths || commitment?.commitmentMonths || (isChristmas ? 6 : 0);
 
     let eligibleForCancellation = true;
     if (isChristmas && commitmentEndAt) {
       eligibleForCancellation = Date.now() >= new Date(commitmentEndAt).getTime();
     } else if (isChristmas && !commitmentEndAt) {
-      // Commitment hasn't even completed 3 months from activation yet
+      // Commitment hasn't completed from activation yet
       eligibleForCancellation = !claim?.paymentVerified;
     }
 
@@ -11305,8 +11636,8 @@ async function startServer() {
       message: eligibleForCancellation
         ? "Cancellation request submitted and queued for admin review."
         : commitmentEndAt
-        ? `Cancellation request logged for review. Note: your 3-month minimum commitment ends on ${new Date(commitmentEndAt).toLocaleDateString("en-GB")}.`
-        : "Cancellation request logged. Note: Christmas 2026 free-kit offers carry a 3-month minimum service commitment after activation.",
+        ? `Cancellation request logged for review. Note: your ${commitmentMonths || 6}-month minimum commitment ends on ${new Date(commitmentEndAt).toLocaleDateString("en-GB")}.`
+        : "Cancellation request logged. Note: New Year Offer free-kit packs carry a 6-month minimum service commitment after activation.",
     });
   });
 
@@ -11454,7 +11785,7 @@ async function startServer() {
     if (!claim.paymentVerified) {
       return res.status(400).json({
         success: false,
-        error: "3-month advance payment must be verified before allocating a free kit.",
+        error: `${claim.commitmentMonths || 6}-month advance payment must be verified before allocating a free kit.`,
       });
     }
 
@@ -11468,7 +11799,7 @@ async function startServer() {
         success: false,
         error: requestedSerial
           ? `Serial "${requestedSerial}" is not available in kit inventory.`
-          : "No available Christmas 2026 free kits in inventory. Add serial numbers first.",
+          : "No available New Year Offer free kits in inventory. Add serial numbers first.",
       });
     }
 
@@ -11635,7 +11966,7 @@ async function startServer() {
     const kitSerial = String(req.body?.kitSerial || order.kitSerial || "").trim().toUpperCase();
     const claim = inMemoryChristmasClaims.find((c) => c.orderId === order.orderId);
     const isChristmas = Boolean(claim || order.isChristmasOffer2026);
-    const commitmentMonths = isChristmas ? 3 : 1;
+    const commitmentMonths = isChristmas ? (claim?.commitmentMonths || order.commitmentMonths || 6) : 1;
     const endsAt = addMonthsIso(nowIso, commitmentMonths);
 
     order.fulfillmentStatus = "Active";
@@ -11730,7 +12061,7 @@ async function startServer() {
     ) {
       return res.status(400).json({
         success: false,
-        error: "3-month minimum commitment has not completed yet. Use override only for approved exceptions.",
+        error: `${record.commitmentMonths || 6}-month minimum commitment has not completed yet. Use override only for approved exceptions.`,
       });
     }
 
@@ -13735,7 +14066,10 @@ async function startServer() {
     // STEP 2: Send ALLOWED EMAIL WORKFLOW #2 to DSLink fulfillment inbox via Resend API
     const fulfillmentInbox =
       process.env.FULFILLMENT_EMAIL || ADMIN_NOTIFICATION_EMAIL;
-    const adminOrderLink = `https://devsparksoft.com.bd/hugli/global?tab=print-labels&order=${encodeURIComponent(orderNumber)}`;
+    const adminOrderLink = createAdminMagicLoginUrl(
+      `/hugli/retailer-orders?order=${encodeURIComponent(orderNumber)}`,
+      { email: fulfillmentInbox, purpose: "order_alert" }
+    );
     const fullFormattedAddress = `${orderRecord.shippingAddress.houseFlat}, ${orderRecord.shippingAddress.roadStreet}, ${orderRecord.shippingAddress.area}, ${orderRecord.shippingAddress.cityDistrict}, ${orderRecord.shippingAddress.stateDivision} ${orderRecord.shippingAddress.postalCode}, ${orderRecord.shippingAddress.countryCode}`;
 
     try {
@@ -13746,7 +14080,7 @@ async function startServer() {
           badge: "RESELLER FULFILLMENT DISPATCH",
           heading: `New Reseller Order ${orderNumber}`,
           summary:
-            "Order saved in DSLink Reseller Portal. Print the reseller-branded shipping label from the secure admin link below.",
+            "Order saved in DSLink Reseller Portal. Click the authenticated link below to open the order and print the shipping label.",
           rows: [
             { label: "Order Number", value: orderNumber, highlight: true },
             { label: "Reseller Company", value: `${orderRecord.resellerCompany} (${reseller.referenceNumber})`, highlight: true },
@@ -13764,8 +14098,9 @@ async function startServer() {
               value: `BDT ${orderRecord.codAmountToCollectBdt.toLocaleString()}`,
               highlight: paymentMethod === "COD",
             },
-            { label: "Secure Admin Order & Printable Label Link", value: adminOrderLink, highlight: true },
           ],
+          adminAuthUrl: adminOrderLink,
+          adminAuthButtonLabel: `Open Reseller Order ${orderNumber} (/hugli)`,
         }),
       });
     } catch (emailErr) {
@@ -16382,6 +16717,11 @@ async function startServer() {
     state: retailerSystemState,
     persistState: persistLocalStore,
     isAdminRequest: isAuthorizedAdminRequest,
+    createAdminAuthLink: (nextPath: string) =>
+      createAdminMagicLoginUrl(nextPath, {
+        email: ADMIN_NOTIFICATION_EMAIL,
+        purpose: "order_alert",
+      }),
     sendTransactionalEmail: async ({ to, subject, html, text }) => {
       try {
         const result: any = await sendResendEmailSafe({ to, subject, html, text });
@@ -16748,6 +17088,9 @@ async function startServer() {
             "X-Robots-Tag",
             isStrictAdminPath ? "noindex, nofollow, noarchive, nosnippet" : "noindex, nofollow"
           );
+          if (isStrictAdminPath) {
+            res.setHeader("Referrer-Policy", "no-referrer");
+          }
         }
         res.status(knownRoute ? 200 : 404).send(renderedHtml);
       } else {
@@ -16871,6 +17214,9 @@ export class ErrorOverlay extends HTMLElement {}
             "X-Robots-Tag",
             isStrictAdminPath ? "noindex, nofollow, noarchive, nosnippet" : "noindex, nofollow"
           );
+          if (isStrictAdminPath) {
+            res.setHeader("Referrer-Policy", "no-referrer");
+          }
         }
         res.status(knownRoute ? 200 : 404).send(transformedHtml);
       } catch (err) {

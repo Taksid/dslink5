@@ -325,13 +325,11 @@ export function buildCatalogSchemasForRoute(
   const origin = config.origin;
   const sellerName = config.legalName;
 
-  const stdBd = DEFAULT_CENTRAL_PRODUCTS['starlink-standard-4x-bd-residential'];
   const stdGlobal = DEFAULT_CENTRAL_PRODUCTS['starlink-standard-4x'];
   const miniGlobal = DEFAULT_CENTRAL_PRODUCTS['starlink-mini-kit'];
   const rental = DEFAULT_CENTRAL_PRODUCTS['starlink-rental-kit'];
 
   const stdPath = buildLocalePath('/kits/starlink-standard-4x', locale);
-  const stdBdPath = buildLocalePath('/kits/starlink-standard-4x-bd-residential', locale);
   const miniPath = buildLocalePath('/kits/starlink-mini-kit', locale);
   const rentalPath = buildLocalePath('/rental', locale);
 
@@ -343,14 +341,12 @@ export function buildCatalogSchemasForRoute(
     category: stdGlobal.variantLabel || 'Global Roaming — Roam Unlimited',
     image: [
       absoluteAssetUrl(origin, stdGlobal.image),
-      absoluteAssetUrl(origin, stdBd.image),
     ],
-    description: `${stdGlobal.description} Starlink Standard 4X Bangladesh is also available at BDT ${stdBd.price.toLocaleString('en-US')}.`,
+    description: stdGlobal.description,
     sku: 'DSL-SL-STD4X',
     brand: { '@type': 'Brand', name: 'Starlink' },
     offers: [
       buildOfferSchema(origin, 'starlink-standard-4x', stdPath, sellerName),
-      buildOfferSchema(origin, 'starlink-standard-4x-bd-residential', stdBdPath, sellerName),
     ].filter(Boolean),
   });
 
@@ -401,9 +397,7 @@ export function buildCatalogSchemasForRoute(
 
   if (
     normalizedBasePath === '/kits/starlink-standard-4x' ||
-    normalizedBasePath === '/products/starlink-standard-4x' ||
-    normalizedBasePath === '/kits/starlink-standard-4x-bd-residential' ||
-    normalizedBasePath === '/products/starlink-standard-4x-bd-residential'
+    normalizedBasePath === '/products/starlink-standard-4x'
   ) {
     return [buildStandard4xProduct()];
   }
@@ -568,7 +562,6 @@ export interface SitemapBaseEntry {
  */
 export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBaseEntry[] {
   const std4xGlobalImg = PRODUCT_MEDIA_REGISTRY['starlink-standard-4x'].primaryPhoto!;
-  const std4xBdImg = PRODUCT_MEDIA_REGISTRY['starlink-standard-4x-bd-residential'].primaryPhoto!;
   const miniGlobalImg = PRODUCT_MEDIA_REGISTRY['starlink-mini-kit'].primaryPhoto!;
   const rentalImg = PRODUCT_MEDIA_REGISTRY['starlink-rental-kit'].primaryPhoto!;
 
@@ -580,7 +573,6 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
       images: [
         { loc: miniGlobalImg.fallbackSrc, title: 'Starlink Mini Global' },
         { loc: std4xGlobalImg.fallbackSrc, title: 'Starlink Standard 4X Global' },
-        { loc: std4xBdImg.fallbackSrc, title: 'Starlink Standard 4X Bangladesh' },
         { loc: rentalImg.fallbackSrc, title: 'Starlink Standard 4X Rental' },
       ],
     },
@@ -591,7 +583,6 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
       images: [
         { loc: miniGlobalImg.fallbackSrc, title: 'Starlink Mini Global' },
         { loc: std4xGlobalImg.fallbackSrc, title: 'Starlink Standard 4X Global' },
-        { loc: std4xBdImg.fallbackSrc, title: 'Starlink Standard 4X Bangladesh' },
       ],
     },
     {
@@ -600,7 +591,6 @@ export function getIndexableSitemapBasePages(domain: SupportedDomain): SitemapBa
       changefreq: 'weekly',
       images: [
         { loc: std4xGlobalImg.fallbackSrc, title: 'Starlink Standard 4X Global', caption: std4xGlobalImg.alt.en },
-        { loc: std4xBdImg.fallbackSrc, title: 'Starlink Standard 4X Bangladesh', caption: std4xBdImg.alt.en },
       ],
     },
     {
@@ -1031,32 +1021,38 @@ export function generateServerRenderedBodyHtml(
   }
 
   if (
-    normalizedPath === '/kits/starlink-standard-4x' ||
-    normalizedPath === '/products/starlink-standard-4x' ||
     normalizedPath === '/kits/starlink-standard-4x-bd-residential' ||
     normalizedPath === '/products/starlink-standard-4x-bd-residential'
   ) {
-    const bd = DEFAULT_CENTRAL_PRODUCTS['starlink-standard-4x-bd-residential'];
+    return `
+      <div class="min-h-screen bg-black text-neutral-100 px-6 py-12 max-w-3xl mx-auto space-y-4">
+        <p class="text-xs font-mono text-neutral-400">DEVSPARK LINK (DSLINK)</p>
+        <h1 class="text-2xl font-bold text-white">Product Removed</h1>
+        <p>This Starlink Standard 4X Bangladesh Residential offer has been removed and is no longer available.</p>
+        <p><a href="${locLink('/kits')}">Browse available Starlink kits</a> · <a href="${locLink('/kits/starlink-standard-4x')}">View Starlink Standard 4X Global</a></p>
+        <nav aria-label="Language switcher">${languageNavLinks}</nav>
+        ${socialFooterHtml}
+      </div>
+    `.trim();
+  }
+
+  if (
+    normalizedPath === '/kits/starlink-standard-4x' ||
+    normalizedPath === '/products/starlink-standard-4x'
+  ) {
     const gl = DEFAULT_CENTRAL_PRODUCTS['starlink-standard-4x'];
     return `
       <div class="min-h-screen bg-black text-neutral-100 px-6 py-12 max-w-4xl mx-auto space-y-6">
-        <p class="text-xs font-mono text-neutral-400">DEVSPARK LINK (DSLINK) · GLOBAL ROAMING &amp; BANGLADESH ONLY</p>
-        <h1 class="text-3xl font-bold text-white">Starlink Standard 4X Global (BDT 41,500) &amp; Starlink Standard 4X Bangladesh (BDT 26,000)</h1>
+        <p class="text-xs font-mono text-neutral-400">DEVSPARK LINK (DSLINK) · GLOBAL ROAMING</p>
+        <h1 class="text-3xl font-bold text-white">Starlink Standard 4X Global (BDT ${formatBdt(gl.price)})</h1>
         <p>${escapeHtmlAttr(seo.description)}</p>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 gap-4">
           <article class="p-4 border border-white/15 rounded-lg space-y-2">
             <img src="${escapeHtmlAttr(gl.image)}" alt="${escapeHtmlAttr(gl.imageAlt || gl.name)}" width="800" height="800" />
             <p class="text-xs font-mono uppercase">${escapeHtmlAttr(gl.variantLabel || 'Global Roaming — Roam Unlimited')}</p>
             <h2>${escapeHtmlAttr(gl.name)}</h2>
             <p>${formatBdt(gl.price)} BDT (Reference price: ${formatBdt(gl.referencePrice || 48000)})</p>
             <p>${escapeHtmlAttr(gl.description)}</p>
-          </article>
-          <article class="p-4 border border-white/15 rounded-lg space-y-2">
-            <img src="${escapeHtmlAttr(bd.image)}" alt="${escapeHtmlAttr(bd.imageAlt || bd.name)}" width="800" height="800" />
-            <p class="text-xs font-mono uppercase">${escapeHtmlAttr(bd.variantLabel || 'Bangladesh Only')}</p>
-            <h2>${escapeHtmlAttr(bd.name)}</h2>
-            <p>${formatBdt(bd.price)} BDT (Reference price: ${formatBdt(bd.referencePrice || 48000)})</p>
-            <p>${escapeHtmlAttr(bd.description)}</p>
           </article>
         </div>
         <p><a href="${locLink('/rental')}">Looking for Starlink Standard 4X Rental (BDT 3,000 one-time activation fee)? View Rental Offer</a></p>
