@@ -119,6 +119,7 @@ import {
   registerRetailerSystemRoutes,
   type RetailerSystemState,
 } from "./src/lib/retailerSystemServer";
+import { registerDSLinkPayAdminOpsRoutes } from "./src/lib/dslinkPayAdminOpsServer";
 import {
   registerSteadfastCourierRoutes,
   type SteadfastOrderLike,
@@ -16836,6 +16837,31 @@ async function startServer() {
         entry.details || {}
       );
     },
+  });
+
+  // Register DSLink Pay Complete Admin Operations APIs (Merchants, Agents, Customers, Deposits, Withdrawals, Gateways, API Keys, Commissions, Reports, Notifications, RBAC, Activity Logs, Cleanup)
+  registerDSLinkPayAdminOpsRoutes({
+    app,
+    isAuthorizedAdminRequest,
+    getAuthorizedAdminEmails: () => AUTHORIZED_ADMIN_EMAILS,
+    getOrders: () => inMemoryOrders,
+    getPaymentRequests: () => inMemoryPaymentRequests,
+    getCheckoutDrafts: () => inMemoryCheckoutDrafts,
+    getEmailJobs: () => inMemoryEmailJobs,
+    persistMainStore: persistLocalStore,
+    mainStoreFilePath: LOCAL_STORE_PATH,
+    sendEmail: async ({ to, subject, html, text }) => {
+      try {
+        const result: any = await sendResendEmailSafe({ to, subject, html, text });
+        if (result?.error) {
+          return { ok: false, error: String(result.error?.message || result.error) };
+        }
+        return { ok: true };
+      } catch (err: any) {
+        return { ok: false, error: err?.message || "Email send failed" };
+      }
+    },
+    extractClientIp,
   });
 
   // Steadfast Courier Booking & Tracking (Bangladesh Local Delivery — Server-Side Env Credentials Only)

@@ -18,10 +18,34 @@ import {
   Search,
   Filter,
   Building2,
+  Menu,
+  X,
+  Sun,
+  Moon,
+  Bell,
+  ChevronLeft,
+  ChevronRight,
+  LayoutDashboard,
+  Clock,
+  Smartphone,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Percent,
+  BarChart3,
+  Settings,
+  Activity,
+  KeyRound,
+  LogOut,
+  Headphones,
+  BookOpen,
+  Globe,
+  Layers,
+  Sparkles,
 } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
 import { AdminLoginScreen, type VerifiedAdminAuthResult } from '../components/AdminLoginScreen';
+import type { PayAdminModuleId } from '../components/payAdmin/types';
 const AdminDSLinkPayPanel = lazy(() =>
   import('../components/AdminDSLinkPayPanel').then((m) => ({ default: m.AdminDSLinkPayPanel }))
 );
@@ -139,6 +163,25 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     resolveAdminSectionFromLocation()
   );
 
+  // Classic SaaS Shell State (Sidebar, Mobile Drawer, Dual Theme, DSLink Pay Sub-Module)
+  const [paySubModule, setPaySubModule] = useState<PayAdminModuleId>('dashboard');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try { return localStorage.getItem('dslink_admin_sidebar_collapsed') === '1'; } catch { return false; }
+  });
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [adminTheme, setAdminTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = localStorage.getItem('dslink_admin_theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch { /* ignore */ }
+    return 'dark';
+  });
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [topbarBadges, setTopbarBadges] = useState<{ pending: number; unread: number }>({
+    pending: 0,
+    unread: 0,
+  });
+
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -173,10 +216,10 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     setRentalPriceInput(String(rentalKitPrice));
   }, [standard4xPrice, miniKitPrice, rentalKitPrice]);
 
-  // Apply noindex to admin panel
+  // Apply noindex to admin panel & sync Light/Dark theme class (restore dark on exit for public storefront)
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = 'Admin Global Operations & Reseller Hub | DSLink';
+    document.title = 'Admin Global Operations & DSLink Pay | DSLink';
     let robotsMeta = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
     if (!robotsMeta) {
       robotsMeta = document.createElement('meta');
@@ -185,6 +228,41 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     }
     robotsMeta.content = 'noindex, nofollow, noarchive';
   }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (adminTheme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
+    try { localStorage.setItem('dslink_admin_theme', adminTheme); } catch { /* ignore */ }
+    return () => {
+      root.classList.add('dark');
+    };
+  }, [adminTheme]);
+
+  useEffect(() => {
+    try { localStorage.setItem('dslink_admin_sidebar_collapsed', sidebarCollapsed ? '1' : '0'); } catch { /* ignore */ }
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !adminEmail.trim()) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const headers = await getAdminAuthHeaders(adminEmail.trim());
+        const res = await fetch('/api/admin/pay-ops/overview', { headers, cache: 'no-store' });
+        const data = await res.json().catch(() => null);
+        if (!cancelled && res.ok && data?.success && data.stats) {
+          setTopbarBadges({
+            pending: Number(data.stats.pendingCount || 0),
+            unread: Number(data.stats.unreadNotifications || 0),
+          });
+        }
+      } catch {
+        // non-blocking badge fetch
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [authStatus, adminEmail, activeSection, paySubModule]);
 
   const redirectToAdminLogin = (reason?: string) => {
     clearAdminSession();
@@ -730,142 +808,363 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     );
   }
 
-  return (
-    <div className="min-h-[100dvh] bg-[#04070c] text-slate-200 font-sans flex flex-col">
-      <SiteHeader
-        sectionLabel="Admin Global & Reseller Hub"
-        onNavigate={onNavigate}
-        onBackToMainSite={onBackToMainSite}
-      />
+  const payNavItems: Array<{ id: PayAdminModuleId; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }> = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'pending', label: 'Pending Payments', icon: Clock, badge: topbarBadges.pending || undefined },
+    { id: 'payments', label: 'Payment Management', icon: CreditCard },
+    { id: 'transactions', label: 'Transactions', icon: ClipboardList },
+    { id: 'merchants', label: 'Merchants', icon: Building2 },
+    { id: 'agents', label: 'Agents', icon: Smartphone },
+    { id: 'customers', label: 'Customers', icon: Users },
+    { id: 'deposits', label: 'Deposits', icon: ArrowDownLeft },
+    { id: 'withdrawals', label: 'Withdrawals', icon: ArrowUpRight },
+    { id: 'commissions', label: 'Commissions', icon: Percent },
+    { id: 'reports', label: 'Reports', icon: BarChart3 },
+    { id: 'gateway-settings', label: 'Gateway Settings', icon: ShieldCheck },
+    { id: 'api-management', label: 'API & Webhooks', icon: KeyRound },
+    { id: 'notifications', label: 'Notifications', icon: Bell, badge: topbarBadges.unread || undefined },
+    { id: 'admins', label: 'Admin Roles', icon: Lock },
+    { id: 'activity-logs', label: 'Activity Logs', icon: Activity },
+    { id: 'system-settings', label: 'System Settings', icon: Settings },
+  ];
 
-      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5 print:hidden">
-          <div>
-            <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-emerald-400">
-              AUTHENTICATED · PRIVATE DEVSPARKLINK ADMINISTRATION
-            </p>
-            <h1 className="text-2xl sm:text-3xl font-bold text-white mt-1">
-              DSLink Admin Global &amp; Reseller Operations Hub
-            </h1>
+  const otherGroups: Array<{
+    title: string;
+    items: Array<{ id: AdminSectionId; label: string; icon: React.ComponentType<{ className?: string }> }>;
+  }> = [
+    {
+      title: 'Operations',
+      items: [
+        { id: 'ai-operations', label: 'AI Operations', icon: Sparkles },
+        { id: 'support-tickets', label: 'Support Tickets', icon: Headphones },
+        { id: 'knowledge-base', label: 'Knowledge Base', icon: BookOpen },
+        { id: 'top-up-fulfillment', label: 'Starlink Top-Up', icon: RefreshCw },
+        { id: 'thermal-printer', label: 'Thermal Printer', icon: Printer },
+      ],
+    },
+    {
+      title: 'Commerce & Partners',
+      items: [
+        { id: 'retailer-applications', label: 'Retailer Applications', icon: FileCheck },
+        { id: 'retailer-accounts', label: 'Retailer Accounts', icon: Users },
+        { id: 'retailer-orders', label: 'Retailer Orders', icon: Package },
+        { id: 'activation-queue', label: 'Activation Queue', icon: CheckCircle2 },
+        { id: 'commission-ledger', label: 'Commission Ledger', icon: DollarSign },
+        { id: 'payout-requests', label: 'Payout Requests', icon: ArrowUpRight },
+        { id: 'subscriber-billing', label: 'Subscriber Billing', icon: CreditCard },
+        { id: 'subscribers', label: 'Subscribers', icon: Users },
+        { id: 'packages-catalogs', label: 'Packages & Kits', icon: Layers },
+        { id: 'rental-christmas', label: 'Rental & New Year', icon: Package },
+        { id: 'global-operations', label: 'Pricing & Warranty', icon: Globe },
+      ],
+    },
+    {
+      title: 'Platform',
+      items: [
+        { id: 'staff-agents', label: 'Staff & Agents', icon: ShieldCheck },
+        { id: 'seo-settings', label: 'SEO & Preview', icon: Globe },
+        { id: 'wifibill-admin', label: 'WiFi Billing Admin', icon: Truck },
+      ],
+    },
+  ];
+
+  const selectPayModule = (mod: PayAdminModuleId) => {
+    setPaySubModule(mod);
+    handleSelectSection('dslink-pay');
+    setMobileMenuOpen(false);
+  };
+
+  const selectGlobalSection = (sec: AdminSectionId) => {
+    handleSelectSection(sec);
+    setMobileMenuOpen(false);
+  };
+
+  const activeBreadcrumb = (() => {
+    if (activeSection === 'dslink-pay') {
+      const m = payNavItems.find((p) => p.id === paySubModule);
+      return `DSLink Pay / ${m?.label || 'Dashboard'}`;
+    }
+    for (const g of otherGroups) {
+      const hit = g.items.find((i) => i.id === activeSection);
+      if (hit) return `${g.title} / ${hit.label}`;
+    }
+    return 'Admin Operations';
+  })();
+
+  const renderSidebarContent = (collapsed: boolean) => (
+    <div className="flex h-full flex-col">
+      {/* Brand Header */}
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 dark:border-slate-800 px-3">
+        {!collapsed ? (
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-600 text-white font-bold text-xs">
+              DS
+            </div>
+            <div className="min-w-0 leading-tight">
+              <div className="truncate text-xs font-bold text-slate-900 dark:text-white">DSLink Pay</div>
+              <div className="truncate text-[10px] font-medium text-slate-500 dark:text-slate-400">Admin Console</div>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              href="/retailer/portal"
-              className="px-3.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-950/30 text-xs font-bold text-emerald-300 hover:bg-emerald-900/40"
+        ) : (
+          <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-lg bg-sky-600 text-white font-bold text-xs">
+            DS
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed((v) => !v)}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+        >
+          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+        </button>
+      </div>
+
+      {/* Scrollable Navigation Groups */}
+      <div className="flex-1 overflow-y-auto px-2 py-3 space-y-5">
+        <div>
+          {!collapsed ? (
+            <div className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              DSLink Pay
+            </div>
+          ) : null}
+          <div className="space-y-0.5">
+            {payNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeSection === 'dslink-pay' && paySubModule === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => selectPayModule(item.id)}
+                  title={collapsed ? item.label : undefined}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                    isActive
+                      ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+                  } ${collapsed ? 'justify-center px-0' : ''}`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {!collapsed ? <span className="min-w-0 flex-1 truncate text-left">{item.label}</span> : null}
+                  {!collapsed && item.badge ? (
+                    <span className="font-mono text-[10px] font-bold tabular-nums text-amber-700 dark:text-amber-400">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {otherGroups.map((group) => (
+          <div key={group.title}>
+            {!collapsed ? (
+              <div className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                {group.title}
+              </div>
+            ) : (
+              <div className="my-2 border-t border-slate-200 dark:border-slate-800" />
+            )}
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectGlobalSection(item.id)}
+                    title={collapsed ? item.label : undefined}
+                    className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+                    } ${collapsed ? 'justify-center px-0' : ''}`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {!collapsed ? <span className="min-w-0 flex-1 truncate text-left">{item.label}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Footer Quick Links */}
+      <div className="shrink-0 border-t border-slate-200 dark:border-slate-800 p-2 space-y-1">
+        <a
+          href="/"
+          className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70 ${collapsed ? 'justify-center px-0' : ''}`}
+        >
+          <Globe className="h-4 w-4 shrink-0" />
+          {!collapsed ? <span className="truncate">Storefront</span> : null}
+        </a>
+        <button
+          type="button"
+          onClick={handleAdminSignOut}
+          className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 ${collapsed ? 'justify-center px-0' : ''}`}
+        >
+          <LogOut className="h-4 w-4 shrink-0" />
+          {!collapsed ? <span className="truncate">Sign Out</span> : null}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-[100dvh] bg-slate-50 dark:bg-[#070b12] text-slate-900 dark:text-slate-100 font-sans flex">
+      {/* Desktop Sidebar */}
+      <aside
+        className={`hidden lg:flex shrink-0 flex-col sticky top-0 h-[100dvh] border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b101a] transition-[width] duration-200 print:hidden ${
+          sidebarCollapsed ? 'w-[68px]' : 'w-[256px]'
+        }`}
+      >
+        {renderSidebarContent(sidebarCollapsed)}
+      </aside>
+
+      {/* Mobile Slide-Over Drawer */}
+      {mobileMenuOpen ? (
+        <div className="fixed inset-0 z-[100] flex lg:hidden print:hidden">
+          <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs" onClick={() => setMobileMenuOpen(false)} />
+          <aside className="relative z-10 flex h-full w-[268px] flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b101a] shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close navigation"
+              className="absolute right-2.5 top-3 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
-              Open Retailer Portal →
-            </a>
-            {overview && (
+              <X className="h-4 w-4" />
+            </button>
+            {renderSidebarContent(false)}
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Main Column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Sticky Top Bar */}
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0b101a]/95 px-4 backdrop-blur-sm sm:px-6 print:hidden">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 lg:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div className="min-w-0 truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
+              {activeBreadcrumb}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {topbarBadges.pending > 0 ? (
               <button
                 type="button"
-                onClick={handleExportBackup}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-[#04131a] text-xs font-bold cursor-pointer"
+                onClick={() => selectPayModule('pending')}
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 whitespace-nowrap"
               >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export JSON Backup</span>
+                <Clock className="h-3.5 w-3.5" />
+                <span className="font-mono tabular-nums">{topbarBadges.pending}</span> Pending
               </button>
-            )}
-          </div>
-        </div>
+            ) : null}
 
-        {/* Authenticated Admin Session Bar */}
-        <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-3.5 text-xs print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-semibold">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>{adminRole === 'superadmin' ? 'Super Admin' : 'Verified Admin'}</span>
-            </span>
-            <span className="font-mono text-white">{adminEmail}</span>
-            {adminExpiresAt > 0 && (
-              <span className="text-slate-400">
-                Session expires {new Date(adminExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </span>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => loadAllAdminData()}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer disabled:opacity-60"
+              onClick={() => selectPayModule('notifications')}
+              title="Notifications"
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>{loading ? 'Loading...' : 'Refresh'}</span>
+              <Bell className="h-4 w-4" />
+              {topbarBadges.unread > 0 ? (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 font-mono text-[9px] font-bold text-white">
+                  {topbarBadges.unread > 9 ? '9+' : topbarBadges.unread}
+                </span>
+              ) : null}
             </button>
+
             <button
               type="button"
-              onClick={handleAdminSignOut}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-500/40 bg-red-950/30 text-red-200 hover:bg-red-900/40 font-semibold cursor-pointer"
+              onClick={() => setAdminTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              title={adminTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
-              <Lock className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
+              {adminTheme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
             </button>
-          </div>
-        </div>
 
-        {authError && (
-          <div className="rounded-xl border border-red-500/40 bg-red-950/30 p-4 text-xs text-red-200 print:hidden">
-            {authError}
-          </div>
-        )}
-        {statusMsg && (
-          <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-3.5 text-xs text-emerald-200 print:hidden">
-            {statusMsg}
-          </div>
-        )}
-
-        {/* Admin Navigation Tabs — swipeable single row on mobile, wrapping grid on desktop */}
-        <nav
-          aria-label="Admin panel sections"
-          className="flex md:flex-wrap gap-1.5 bg-[#0b0f17] p-2 rounded-xl border border-slate-800 overflow-x-auto no-scrollbar snap-x print:hidden"
-        >
-          {(
-            [
-              { id: 'ai-operations', label: 'AI Operations Control Center' },
-              { id: 'staff-agents', label: 'Staff & Agents (Supabase)' },
-              { id: 'support-tickets', label: 'AI Support Tickets & Escalation' },
-              { id: 'knowledge-base', label: 'Knowledge Base & AI Support (/faq)' },
-              { id: 'retailer-applications', label: 'Retailer Applications' },
-              { id: 'retailer-accounts', label: 'Retailer Accounts' },
-              { id: 'retailer-orders', label: 'Retailer Orders' },
-              { id: 'activation-queue', label: 'Activation Queue' },
-              { id: 'commission-ledger', label: 'Commission Ledger' },
-              { id: 'payout-requests', label: 'Payout Requests' },
-              { id: 'subscriber-billing', label: 'Billing Dashboard & Payments' },
-              { id: 'subscribers', label: 'Subscribers' },
-              { id: 'packages-catalogs', label: 'Packages & Kit Categories' },
-              { id: 'top-up-fulfillment', label: 'Starlink Top-Up & Chat' },
-              { id: 'dslink-pay', label: 'DSLink Pay ও অর্ডার' },
-              { id: 'thermal-printer', label: '50mm Sticker & Thermal Printer' },
-              { id: 'rental-christmas', label: 'Rental & New Year Offer' },
-              { id: 'seo-settings', label: 'SEO & Share Preview' },
-              { id: 'wifibill-admin', label: 'WiFi Billing Super Admin' },
-              { id: 'global-operations', label: 'Storefront Pricing & Warranty' },
-            ] as const
-          ).map((nav) => (
             <button
-              key={nav.id}
               type="button"
-              onClick={() => handleSelectSection(nav.id)}
-              aria-current={activeSection === nav.id ? 'page' : undefined}
-              className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 snap-start ${
-                activeSection === nav.id
-                  ? 'bg-cyan-400 text-[#04131a] font-bold'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-              }`}
+              onClick={() => selectPayModule('system-settings')}
+              title="System Settings"
+              className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
-              {nav.label}
+              <Settings className="h-4 w-4" />
             </button>
-          ))}
-        </nav>
 
-        <Suspense
-          fallback={
-            <div className="rounded-xl border border-slate-800 bg-[#0b0f17] p-8 text-center text-xs font-mono text-slate-400">
-              Loading module...
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((v) => !v)}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sky-600 text-[10px] font-bold text-white uppercase">
+                  {(adminEmail || 'A').charAt(0)}
+                </span>
+                <span className="hidden md:inline max-w-[140px] truncate">{adminEmail}</span>
+              </button>
+              {profileMenuOpen ? (
+                <div
+                  className="absolute right-0 mt-1.5 w-60 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0d1320] p-1.5 shadow-xl z-50 text-xs"
+                  onMouseLeave={() => setProfileMenuOpen(false)}
+                >
+                  <div className="border-b border-slate-100 dark:border-slate-800 px-2.5 py-2">
+                    <div className="font-semibold text-slate-900 dark:text-white truncate">{adminEmail}</div>
+                    <div className="text-[11px] text-slate-500 capitalize">
+                      {adminRole}{adminExpiresAt > 0 ? ` · Expires ${new Date(adminExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => { setProfileMenuOpen(false); loadAllAdminData(); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <RefreshCw className="h-3.5 w-3.5" /> Refresh Data
+                  </button>
+                  {overview ? (
+                    <button type="button" onClick={() => { setProfileMenuOpen(false); handleExportBackup(); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                      <Download className="h-3.5 w-3.5" /> Export JSON Backup
+                    </button>
+                  ) : null}
+                  <button type="button" onClick={() => { setProfileMenuOpen(false); selectPayModule('system-settings'); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <Settings className="h-3.5 w-3.5" /> System Settings
+                  </button>
+                  <button type="button" onClick={() => { setProfileMenuOpen(false); handleAdminSignOut(); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40">
+                    <LogOut className="h-3.5 w-3.5" /> Sign Out
+                  </button>
+                </div>
+              ) : null}
             </div>
-          }
-        >
+          </div>
+        </header>
+
+        <main className="min-w-0 flex-1 overflow-x-hidden px-4 py-5 sm:px-6 sm:py-6 space-y-5">
+          {authError && (
+            <div className="rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/30 p-3.5 text-xs text-rose-700 dark:text-rose-200 print:hidden">
+              {authError}
+            </div>
+          )}
+          {statusMsg && (
+            <div className="rounded-xl border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/20 p-3.5 text-xs text-emerald-700 dark:text-emerald-200 print:hidden">
+              {statusMsg}
+            </div>
+          )}
+
+          <Suspense
+            fallback={
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b101a] p-8 text-center text-xs font-mono text-slate-500 dark:text-slate-400">
+                Loading module...
+              </div>
+            }
+          >
         <>
         {/* ================= SECTION: OWNER AI OPERATIONS CONTROL CENTER ================= */}
         {activeSection === 'ai-operations' && (
@@ -938,7 +1237,12 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
 
         {/* ================= SECTION 0: DSLINK PAY & CUSTOMER ORDERS ================= */}
         {activeSection === 'dslink-pay' && (
-          <AdminDSLinkPayPanel adminEmail={adminEmail} onNavigate={onNavigate} />
+          <AdminDSLinkPayPanel
+            adminEmail={adminEmail}
+            onNavigate={onNavigate}
+            activeSubModule={paySubModule}
+            onSelectSubModule={setPaySubModule}
+          />
         )}
 
         {/* ================= SECTION 0B: 50MM STICKER MAKER & THERMAL PRINTER HUB ================= */}
@@ -1812,9 +2116,8 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
         )}
         </>
         </Suspense>
-      </main>
-
-      <Footer />
+        </main>
+      </div>
     </div>
   );
 };
