@@ -23,6 +23,7 @@ import { Footer } from '../components/Footer';
 import { CompactShippingNotice } from '../components/CompactShippingNotice';
 import { ProductImageFrame } from '../components/ProductImageFrame';
 import { BrandLogoStrip } from '../components/BrandLogo';
+import { DSLinkManualPaymentsPanel } from '../components/DSLinkManualPaymentsPanel';
 import { useCart } from '../lib/cartStore';
 import { SHIPPING_COUNTRIES, useSelectedShippingCountry } from '../lib/shippingConfig';
 import { useGlobalCurrency } from '../lib/currencyConfig';
@@ -219,8 +220,10 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
       ];
     }
     const list = [
-      { id: 'bangla_qr', label: 'Bangla QR', sub: 'Instant · Zero fee', icon: QrCode },
-      { id: 'mfs', label: 'bKash / Nagad / Rocket', sub: 'Mobile wallet', icon: Smartphone },
+      { id: 'bangla_qr', label: 'Bangla QR', sub: 'SCAN & PAY · Manual verify', icon: QrCode },
+      { id: 'bkash_personal', label: 'bKash Personal', sub: 'SEND MONEY ONLY', icon: Smartphone },
+      { id: 'nagad_personal', label: 'Nagad Personal', sub: 'SEND MONEY ONLY · 01862109990', icon: Smartphone },
+      { id: 'rocket_personal', label: 'Rocket Personal', sub: 'SEND MONEY ONLY · 01326370218', icon: Smartphone },
       { id: 'bank_transfer', label: 'NPSB Bank Transfer', sub: 'Direct bank transfer', icon: Landmark },
     ];
     if (codAvailable && !hasRental) {
@@ -1340,6 +1343,18 @@ export const CartCheckoutPage: React.FC<CartCheckoutPageProps> = ({
                       surface="dark"
                       ariaLabel="Supported payment brands"
                     />
+
+                    {checkoutEval.isBangladesh &&
+                      ['bangla_qr', 'bkash_personal', 'nagad_personal', 'rocket_personal'].includes(preferredPayMethod) && (
+                        <DSLinkManualPaymentsPanel
+                          amountBdt={checkoutEval.payableNowAmount}
+                          customerName={fullName}
+                          customerPhone={phone}
+                          initialMethodId={preferredPayMethod}
+                          theme="dark"
+                          compact
+                        />
+                      )}
 
                     <div className="flex items-center gap-2.5 pt-2">
                       <button

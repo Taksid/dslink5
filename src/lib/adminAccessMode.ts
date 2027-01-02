@@ -24,6 +24,13 @@ export type AdminSectionId =
   | 'rental-christmas'
   | 'seo-settings'
   | 'wifibill-admin'
+  | 'whatsapp-control'
+  | 'api-config'
+  | 'reports-analytics'
+  | 'owner-dashboard'
+  | 'unified-inbox'
+  | 'team-ops'
+  | 'calling-payments'
   | 'global-operations';
 
 /**
@@ -131,6 +138,40 @@ export function resolveAdminSectionFromLocation(
     return 'wifibill-admin';
   }
   if (
+    key === 'whatsapp' ||
+    key === 'whatsapp-control' ||
+    key === 'whatsapp-center' ||
+    key === 'messenger'
+  ) {
+    return 'whatsapp-control';
+  }
+  if (
+    key === 'api-config' ||
+    key === 'integrations' ||
+    key === 'api-settings'
+  ) {
+    return 'api-config';
+  }
+  if (
+    key === 'reports-analytics' ||
+    key === 'reports' ||
+    key === 'analytics'
+  ) {
+    return 'reports-analytics';
+  }
+  if (key === 'owner-dashboard' || key === 'owner' || key === 'business') {
+    return 'owner-dashboard';
+  }
+  if (key === 'unified-inbox' || key === 'inbox') {
+    return 'unified-inbox';
+  }
+  if (key === 'team-ops' || key === 'employees' || key === 'attendance' || key === 'shifts' || key === 'tasks') {
+    return 'team-ops';
+  }
+  if (key === 'calling-payments' || key === 'calling' || key === 'pbx' || key === 'manual-payments' || key === 'satisfaction') {
+    return 'calling-payments';
+  }
+  if (
     key === 'global-operations' ||
     key === 'pricing' ||
     key === 'warranty' ||
@@ -192,6 +233,28 @@ export const ALL_ADMIN_GLOBAL_ROUTES: ReadonlySet<string> = new Set([
   '/hugli/wifibill',
   '/hugli/wifibill-admin',
   '/hugli/wifi-billing',
+  '/hugli/whatsapp',
+  '/hugli/whatsapp-control',
+  '/hugli/whatsapp-center',
+  '/hugli/messenger',
+  '/hugli/api-config',
+  '/hugli/integrations',
+  '/hugli/api-settings',
+  '/hugli/reports',
+  '/hugli/reports-analytics',
+  '/hugli/analytics',
+  '/hugli/owner-dashboard',
+  '/hugli/owner',
+  '/hugli/unified-inbox',
+  '/hugli/inbox',
+  '/hugli/team-ops',
+  '/hugli/employees',
+  '/hugli/attendance',
+  '/hugli/shifts',
+  '/hugli/tasks',
+  '/hugli/calling-payments',
+  '/hugli/calling',
+  '/hugli/satisfaction',
   '/hugli/global-operations',
 ]);
 

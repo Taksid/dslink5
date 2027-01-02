@@ -74,6 +74,9 @@ const CartCheckoutPage = lazy(() =>
 const AdminGlobalHubPage = lazy(() =>
   import('./pages/AdminGlobalHub').then((m) => ({ default: m.AdminGlobalHubPage }))
 );
+const EmployeePortalPage = lazy(() =>
+  import('./pages/EmployeePortalPage').then((m) => ({ default: m.EmployeePortalPage }))
+);
 const RetailerPublicPage = lazy(() =>
   import('./pages/RetailerPublicPage').then((m) => ({ default: m.RetailerPublicPage }))
 );
@@ -582,6 +585,7 @@ export default function App() {
     : null;
   const isPayRootRoute = normalizedPath === '/pay';
   const isAdminGlobalRoute = isAdminGlobalPathname(normalizedPath);
+  const isEmployeePortalRoute = normalizedPath === '/employee' || normalizedPath.startsWith('/employee/');
   const isUnifiedSupportRoute = normalizedPath === '/support';
   const isKnowledgeBaseFaqRoute =
     normalizedPath === '/faq' ||
@@ -907,6 +911,8 @@ export default function App() {
             onNavigate={navigateTo}
             onBackToMainSite={() => navigateTo('/')}
           />
+        ) : isEmployeePortalRoute ? (
+          <EmployeePortalPage />
         ) : isAdminGlobalRoute ? (
           <AdminGlobalHubPage onNavigate={navigateTo} />
         ) : isUnifiedSupportRoute ? (

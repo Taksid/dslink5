@@ -120,6 +120,8 @@ import {
   type RetailerSystemState,
 } from "./src/lib/retailerSystemServer";
 import { registerDSLinkPayAdminOpsRoutes } from "./src/lib/dslinkPayAdminOpsServer";
+import { registerProductionAutomationRoutes } from "./src/lib/productionAutomationServer";
+import { registerBusinessAutomationRoutes } from "./src/lib/businessAutomationServer";
 import {
   registerSteadfastCourierRoutes,
   type SteadfastOrderLike,
@@ -670,8 +672,141 @@ interface ActiveAdminSessionRecord {
 }
 
 const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
+const ADMIN_SESSION_TTL_SEC = Math.floor(ADMIN_SESSION_TTL_MS / 1000);
+const ADMIN_SESSION_COOKIE_NAME = "dslink_admin_session";
 let adminPanelPasswordRecord: AdminPanelPasswordRecord | null = null;
 const activeAdminSessions = new Map<string, ActiveAdminSessionRecord>();
+const revokedAdminSessionJtis = new Map<string, number>();
+const EPHEMERAL_ADMIN_TOKEN_SECRET = crypto.randomBytes(32);
+
+const getAdminTokenSigningSecret = (): Buffer => {
+  const candidates = [
+    process.env.ADMIN_SESSION_SECRET,
+    process.env.SESSION_SECRET,
+    process.env.ADMIN_API_SECRET,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    process.env.RESEND_API_KEY,
+    process.env.ADMIN_PANEL_PASSWORD,
+    process.env.DSLINK_PAY_ADMIN_PASSWORD,
+    process.env.FIREBASE_PRIVATE_KEY,
+  ]
+    .map((v) => String(v || "").trim())
+    .filter(Boolean);
+
+  if (candidates.length > 0) {
+    return crypto
+      .createHmac("sha256", candidates[0])
+      .update("dslink-admin-token-signing-key-v2", "utf8")
+      .digest();
+  }
+  return EPHEMERAL_ADMIN_TOKEN_SECRET;
+};
+
+const signAdminPayload = (prefix: "dsadm2" | "dsmag2", payload: Record<string, any>): string => {
+  const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sigB64 = crypto
+    .createHmac("sha256", getAdminTokenSigningSecret())
+    .update(`${prefix}.${payloadB64}`, "utf8")
+    .digest("base64url");
+  return `${prefix}.${payloadB64}.${sigB64}`;
+};
+
+const verifySignedAdminPayload = <T = Record<string, any>>(
+  rawToken: string,
+  expectedPrefix: "dsadm2" | "dsmag2"
+): T | null => {
+  const clean = String(rawToken || "").trim();
+  const parts = clean.split(".");
+  if (parts.length !== 3 || parts[0] !== expectedPrefix) return null;
+  const [, payloadB64, sigB64] = parts;
+  if (!payloadB64 || !sigB64) return null;
+  try {
+    const expectedSigB64 = crypto
+      .createHmac("sha256", getAdminTokenSigningSecret())
+      .update(`${expectedPrefix}.${payloadB64}`, "utf8")
+      .digest("base64url");
+    const providedBuf = Buffer.from(sigB64, "utf8");
+    const expectedBuf = Buffer.from(expectedSigB64, "utf8");
+    if (providedBuf.length !== expectedBuf.length || providedBuf.length === 0) return null;
+    if (!crypto.timingSafeEqual(providedBuf, expectedBuf)) return null;
+    const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    if (!parsed || typeof parsed !== "object") return null;
+    return parsed as T;
+  } catch {
+    return null;
+  }
+};
+
+const parseRequestCookies = (cookieHeader?: string): Record<string, string> => {
+  const out: Record<string, string> = {};
+  const raw = String(cookieHeader || "");
+  if (!raw) return out;
+  for (const part of raw.split(";")) {
+    const eqIdx = part.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const k = part.slice(0, eqIdx).trim();
+    const v = part.slice(eqIdx + 1).trim();
+    if (!k) continue;
+    try {
+      out[k] = decodeURIComponent(v);
+    } catch {
+      out[k] = v;
+    }
+  }
+  return out;
+};
+
+const isAdminLocalHttpRequest = (req: express.Request): boolean => {
+  const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  const isHttps = req.secure || forwardedProto === "https";
+  if (isHttps) return false;
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim().toLowerCase();
+  return host.startsWith("localhost") || host.startsWith("127.0.0.1") || host.startsWith("[::1]");
+};
+
+const setAdminHttpOnlySessionCookie = (req: express.Request, res: express.Response, token: string): void => {
+  const encoded = encodeURIComponent(token);
+  const secureFlag = isAdminLocalHttpRequest(req) ? "" : "; Secure";
+  res.append(
+    "Set-Cookie",
+    `${ADMIN_SESSION_COOKIE_NAME}=${encoded}; HttpOnly; SameSite=Lax${secureFlag}; Path=/; Max-Age=${ADMIN_SESSION_TTL_SEC}`
+  );
+};
+
+const clearAdminHttpOnlySessionCookie = (req: express.Request, res: express.Response): void => {
+  const secureFlag = isAdminLocalHttpRequest(req) ? "" : "; Secure";
+  res.append(
+    "Set-Cookie",
+    `${ADMIN_SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax${secureFlag}; Path=/; Max-Age=0`
+  );
+};
+
+const verifyAdminCookieOriginSafety = (req: express.Request): boolean => {
+  const method = String(req.method || "GET").toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return true;
+  const expectedHost = String(req.headers["x-forwarded-host"] || req.headers.host || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  if (!expectedHost) return false;
+  const originHeader = String(req.headers.origin || "").trim();
+  if (originHeader) {
+    try {
+      return new URL(originHeader).host.toLowerCase() === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+  const refererHeader = String(req.headers.referer || "").trim();
+  if (refererHeader) {
+    try {
+      return new URL(refererHeader).host.toLowerCase() === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+};
 
 const hashAdminSessionToken = (rawToken: string): string =>
   crypto.createHash("sha256").update(rawToken).digest("hex");
@@ -722,14 +857,28 @@ const issueAdminSessionToken = (email: string, role = "admin", userId = "local-a
   expiresAt: number;
 } => {
   const now = Date.now();
-  // Prune expired sessions lazily
+  // Prune expired sessions and revocations lazily
   for (const [k, s] of activeAdminSessions.entries()) {
     if (s.expiresAt <= now) activeAdminSessions.delete(k);
   }
-  const token = `dsadm_${crypto.randomBytes(32).toString("hex")}`;
+  for (const [jti, exp] of revokedAdminSessionJtis.entries()) {
+    if (exp <= now) revokedAdminSessionJtis.delete(jti);
+  }
+  const cleanEmail = email.trim().toLowerCase();
   const expiresAt = now + ADMIN_SESSION_TTL_MS;
+  const jti = crypto.randomBytes(12).toString("hex");
+  const token = signAdminPayload("dsadm2", {
+    v: 2,
+    email: cleanEmail,
+    userId,
+    role,
+    authMethod: "admin_session",
+    iat: now,
+    exp: expiresAt,
+    jti,
+  });
   activeAdminSessions.set(hashAdminSessionToken(token), {
-    email: email.trim().toLowerCase(),
+    email: cleanEmail,
     userId,
     role,
     authMethod: "admin_session",
@@ -740,7 +889,38 @@ const issueAdminSessionToken = (email: string, role = "admin", userId = "local-a
 
 const verifyAdminSessionToken = (rawToken: string): ActiveAdminSessionRecord | null => {
   const clean = String(rawToken || "").trim();
-  if (!clean || !clean.startsWith("dsadm_")) return null;
+  if (!clean) return null;
+
+  if (clean.startsWith("dsadm2.")) {
+    const payload = verifySignedAdminPayload<{
+      v?: number;
+      email?: string;
+      userId?: string;
+      role?: string;
+      authMethod?: string;
+      exp?: number;
+      jti?: string;
+    }>(clean, "dsadm2");
+    if (!payload || payload.v !== 2) return null;
+    const email = String(payload.email || "").trim().toLowerCase();
+    const role = String(payload.role || "admin").trim().toLowerCase();
+    const exp = Number(payload.exp || 0);
+    const jti = String(payload.jti || "").trim();
+    if (!email || !Number.isFinite(exp) || Date.now() >= exp) return null;
+    if (jti && revokedAdminSessionJtis.has(jti)) return null;
+    if (role !== "admin" && role !== "superadmin" && !AUTHORIZED_ADMIN_EMAILS.has(email)) {
+      return null;
+    }
+    return {
+      email,
+      userId: String(payload.userId || "local-admin"),
+      role,
+      authMethod: "admin_session",
+      expiresAt: exp,
+    };
+  }
+
+  if (!clean.startsWith("dsadm_")) return null;
   const key = hashAdminSessionToken(clean);
   const session = activeAdminSessions.get(key);
   if (!session) return null;
@@ -754,10 +934,20 @@ const verifyAdminSessionToken = (rawToken: string): ActiveAdminSessionRecord | n
 const revokeAdminSessionToken = (rawToken: string): boolean => {
   const clean = String(rawToken || "").trim();
   if (!clean) return false;
+  if (clean.startsWith("dsadm2.")) {
+    const payload = verifySignedAdminPayload<{ exp?: number; jti?: string }>(clean, "dsadm2");
+    if (payload?.jti) {
+      revokedAdminSessionJtis.set(
+        String(payload.jti),
+        Number(payload.exp) || Date.now() + ADMIN_SESSION_TTL_MS
+      );
+      return true;
+    }
+  }
   return activeAdminSessions.delete(hashAdminSessionToken(clean));
 };
 
-// Single-use expiring admin magic-link tokens (persisted as SHA-256 hashes only; raw tokens never saved)
+// Single-use expiring admin magic-link tokens (signed cross-instance dsmag2.* + local replay cache)
 interface AdminMagicLoginTokenRecord {
   email: string;
   nextPath: string;
@@ -768,18 +958,33 @@ interface AdminMagicLoginTokenRecord {
 }
 
 const ADMIN_MAGIC_TOKENS_FILE = path.join(os.tmpdir(), "dslink-admin-magic-tokens.json");
+const ADMIN_MAGIC_USED_FILE = path.join(os.tmpdir(), "dslink-admin-magic-used.json");
 const adminMagicLoginTokens = new Map<string, AdminMagicLoginTokenRecord>();
+const consumedAdminMagicJtis = new Map<string, number>();
 
 const loadAdminMagicTokensFromDisk = () => {
   try {
-    if (!fs.existsSync(ADMIN_MAGIC_TOKENS_FILE)) return;
-    const raw = JSON.parse(fs.readFileSync(ADMIN_MAGIC_TOKENS_FILE, "utf8"));
-    const now = Date.now();
-    if (raw && typeof raw === "object") {
-      for (const [hash, rec] of Object.entries(raw)) {
-        const entry = rec as AdminMagicLoginTokenRecord;
-        if (entry && entry.email && entry.expiresAt > now && !entry.used) {
-          adminMagicLoginTokens.set(hash, entry);
+    if (fs.existsSync(ADMIN_MAGIC_TOKENS_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(ADMIN_MAGIC_TOKENS_FILE, "utf8"));
+      const now = Date.now();
+      if (raw && typeof raw === "object") {
+        for (const [hash, rec] of Object.entries(raw)) {
+          const entry = rec as AdminMagicLoginTokenRecord;
+          if (entry && entry.email && entry.expiresAt > now && !entry.used) {
+            adminMagicLoginTokens.set(hash, entry);
+          }
+        }
+      }
+    }
+    if (fs.existsSync(ADMIN_MAGIC_USED_FILE)) {
+      const usedRaw = JSON.parse(fs.readFileSync(ADMIN_MAGIC_USED_FILE, "utf8"));
+      const now = Date.now();
+      if (usedRaw && typeof usedRaw === "object") {
+        for (const [jti, exp] of Object.entries(usedRaw)) {
+          const expMs = Number(exp || 0);
+          if (jti && expMs > now) {
+            consumedAdminMagicJtis.set(jti, expMs);
+          }
         }
       }
     }
@@ -800,6 +1005,16 @@ const persistAdminMagicTokensToDisk = () => {
       }
     }
     fs.writeFileSync(ADMIN_MAGIC_TOKENS_FILE, JSON.stringify(out), "utf8");
+
+    const usedOut: Record<string, number> = {};
+    for (const [jti, expMs] of consumedAdminMagicJtis.entries()) {
+      if (expMs > now) {
+        usedOut[jti] = expMs;
+      } else {
+        consumedAdminMagicJtis.delete(jti);
+      }
+    }
+    fs.writeFileSync(ADMIN_MAGIC_USED_FILE, JSON.stringify(usedOut), "utf8");
   } catch {
     // non-blocking
   }
@@ -865,16 +1080,27 @@ const createAdminMagicLoginUrl = (
 ): string => {
   const email = String(opts?.email || "taksidwalid150@gmail.com").trim().toLowerCase();
   const safeNext = sanitizeAdminRedirectPath(nextPath);
-  const ttlMs = opts?.ttlMs ?? (opts?.purpose === "login" ? 15 * 60 * 1000 : 48 * 60 * 60 * 1000);
-  const rawToken = `dsmag_${crypto.randomBytes(32).toString("hex")}`;
-  const hash = hashAdminSessionToken(rawToken);
+  const purpose = opts?.purpose || "order_alert";
+  const ttlMs = opts?.ttlMs ?? (purpose === "login" ? 30 * 60 * 1000 : 48 * 60 * 60 * 1000);
   const now = Date.now();
+  const expiresAt = now + ttlMs;
+  const jti = crypto.randomBytes(12).toString("hex");
+  const rawToken = signAdminPayload("dsmag2", {
+    v: 2,
+    email,
+    nextPath: safeNext,
+    purpose,
+    iat: now,
+    exp: expiresAt,
+    jti,
+  });
+  const hash = hashAdminSessionToken(rawToken);
   adminMagicLoginTokens.set(hash, {
     email,
     nextPath: safeNext,
-    expiresAt: now + ttlMs,
+    expiresAt,
     used: false,
-    purpose: opts?.purpose || "order_alert",
+    purpose,
     createdAt: new Date(now).toISOString(),
   });
   persistAdminMagicTokensToDisk();
@@ -1957,7 +2183,7 @@ const verifyStrictAdminCaller = async (
   if (authHeader.toLowerCase().startsWith("bearer ")) {
     const token = authHeader.slice(7).trim();
 
-    // 1. Check server-issued password-verified admin session token
+    // 1. Check server-issued password-verified / magic-link admin session token
     const session = verifyAdminSessionToken(token);
     if (session) {
       return {
@@ -1971,7 +2197,7 @@ const verifyStrictAdminCaller = async (
     }
 
     // 2. Check cryptographic Supabase Admin JWT
-    if (token.split(".").length === 3) {
+    if (token.split(".").length === 3 && !token.startsWith("dsadm2.")) {
       const verified = await verifySupabaseBearerAdmin(authHeader, AUTHORIZED_ADMIN_EMAILS);
       if (verified.ok) {
         return {
@@ -1992,6 +2218,23 @@ const verifyStrictAdminCaller = async (
       authorized: false,
       error: "Invalid or expired admin session. Please sign in again.",
     };
+  }
+
+  // 2b. HttpOnly same-origin admin session cookie fallback
+  const cookies = parseRequestCookies(req.headers.cookie);
+  const cookieToken = String(cookies[ADMIN_SESSION_COOKIE_NAME] || "").trim();
+  if (cookieToken && verifyAdminCookieOriginSafety(req)) {
+    const cookieSession = verifyAdminSessionToken(cookieToken);
+    if (cookieSession) {
+      return {
+        authorized: true,
+        actorEmail: cookieSession.email,
+        actorUserId: cookieSession.userId,
+        role: cookieSession.role,
+        expiresAt: cookieSession.expiresAt,
+        authMethod: "admin_session",
+      };
+    }
   }
 
   // 3. Optional server-to-server ADMIN_API_SECRET (timing-safe)
@@ -2338,7 +2581,7 @@ async function startServer() {
     return jsonBodyParser(req, res, next);
   });
 
-  // Pre-verify admin Bearer tokens (server-issued session OR Supabase Admin JWT) once per API request
+  // Pre-verify admin Bearer tokens OR same-origin HttpOnly admin session cookie once per API request
   app.use("/api", async (req, _res, next) => {
     const authHeader = String(req.headers.authorization || "").trim();
     if (authHeader.toLowerCase().startsWith("bearer ")) {
@@ -2355,7 +2598,7 @@ async function startServer() {
         };
         (req as any).__verifiedAdmin = verified;
         (req as any).__supabaseAdminVerified = verified;
-      } else if (token.split(".").length === 3) {
+      } else if (token.split(".").length === 3 && !token.startsWith("dsadm2.")) {
         try {
           const verified = await verifySupabaseBearerAdmin(authHeader, AUTHORIZED_ADMIN_EMAILS);
           (req as any).__verifiedAdmin = verified;
@@ -2367,6 +2610,25 @@ async function startServer() {
       } else {
         (req as any).__verifiedAdmin = { ok: false };
         (req as any).__supabaseAdminVerified = { ok: false };
+      }
+      return next();
+    }
+
+    const cookies = parseRequestCookies(req.headers.cookie);
+    const cookieToken = String(cookies[ADMIN_SESSION_COOKIE_NAME] || "").trim();
+    if (cookieToken && verifyAdminCookieOriginSafety(req)) {
+      const cookieSession = verifyAdminSessionToken(cookieToken);
+      if (cookieSession) {
+        const verified = {
+          ok: true,
+          email: cookieSession.email,
+          userId: cookieSession.userId,
+          role: cookieSession.role,
+          expiresAt: cookieSession.expiresAt,
+          authMethod: "admin_session",
+        };
+        (req as any).__verifiedAdmin = verified;
+        (req as any).__supabaseAdminVerified = verified;
       }
     }
     next();
@@ -3923,6 +4185,7 @@ async function startServer() {
     };
     persistLocalStore();
     const session = issueAdminSessionToken(email, "superadmin", "owner-setup");
+    setAdminHttpOnlySessionCookie(req, res, session.token);
     recordAuditLog("admin_initial_setup_completed", email, "admin_auth", {}, extractClientIp(req));
     return res.status(201).json({
       success: true,
@@ -3972,6 +4235,7 @@ async function startServer() {
 
     if (authenticated) {
       const session = issueAdminSessionToken(identifier, role, "local-admin");
+      setAdminHttpOnlySessionCookie(req, res, session.token);
       recordAuditLog("admin_login_success", identifier, "admin_auth", { method: "server_password" }, extractClientIp(req));
       return res.json({
         success: true,
@@ -4052,6 +4316,12 @@ async function startServer() {
     if (authHeader.toLowerCase().startsWith("bearer ")) {
       revokeAdminSessionToken(authHeader.slice(7).trim());
     }
+    const cookies = parseRequestCookies(req.headers.cookie);
+    const cookieToken = String(cookies[ADMIN_SESSION_COOKIE_NAME] || "").trim();
+    if (cookieToken) {
+      revokeAdminSessionToken(cookieToken);
+    }
+    clearAdminHttpOnlySessionCookie(req, res);
     return res.json({ success: true });
   });
 
@@ -4088,7 +4358,7 @@ async function startServer() {
     const origin = resolveTrustedAdminAppOrigin(req);
     const magicUrl = createAdminMagicLoginUrl(requestedNext, {
       email,
-      ttlMs: 15 * 60 * 1000,
+      ttlMs: 30 * 60 * 1000,
       purpose: "login",
       origin,
     });
@@ -4096,21 +4366,21 @@ async function startServer() {
     try {
       const sendRes: any = await sendResendEmailSafe({
         to: email,
-        subject: "DSLink Admin Login Link — /hugli (Expires in 15 min)",
+        subject: "DSLink Admin Login Link — /hugli (Expires in 30 min)",
         html: buildAdminNotificationHtml({
           badge: "DSLINK ADMIN · ONE-TIME LOGIN LINK",
           heading: "Sign In to DSLink Admin Panel (/hugli)",
           summary:
-            "Click the button below to automatically sign in to your DSLink Admin Panel. This link is single-use and expires in 15 minutes.",
+            "Click the button below to automatically sign in to your DSLink Admin Panel. This link is single-use and expires in 30 minutes.",
           rows: [
             { label: "Authorized Email", value: email, highlight: true },
             { label: "Destination", value: requestedNext },
-            { label: "Expires In", value: "15 minutes (single-use)" },
+            { label: "Expires In", value: "30 minutes (single-use)" },
           ],
           adminAuthUrl: magicUrl,
           adminAuthButtonLabel: "Auto-Login to Admin Panel (/hugli)",
         }),
-        text: `Sign in to DSLink Admin Panel (${requestedNext}):\n${magicUrl}\n\nThis link is single-use and expires in 15 minutes.`,
+        text: `Sign in to DSLink Admin Panel (${requestedNext}):\n${magicUrl}\n\nThis link is single-use and expires in 30 minutes.`,
       });
       if (sendRes?.error) {
         return res.status(502).json({
@@ -4131,10 +4401,14 @@ async function startServer() {
     }
   });
 
-  app.post("/api/admin/magic-link/verify", rateLimitMutation(20), (req, res) => {
+  app.post("/api/admin/magic-link/verify", rateLimitMutation(20), async (req, res) => {
     res.setHeader("Cache-Control", "no-store, private");
     const rawToken = String(req.body?.token || "").trim();
-    if (!rawToken || !rawToken.startsWith("dsmag_") || rawToken.length < 20) {
+    if (
+      !rawToken ||
+      (!rawToken.startsWith("dsmag_") && !rawToken.startsWith("dsmag2.")) ||
+      rawToken.length < 20
+    ) {
       return res.status(400).json({
         success: false,
         code: "INVALID_MAGIC_TOKEN",
@@ -4142,6 +4416,99 @@ async function startServer() {
       });
     }
 
+    // 1. Cross-instance HMAC-signed magic token (`dsmag2.<payload>.<sig>`)
+    if (rawToken.startsWith("dsmag2.")) {
+      const payload = verifySignedAdminPayload<{
+        v?: number;
+        email?: string;
+        nextPath?: string;
+        purpose?: "login" | "order_alert";
+        exp?: number;
+        jti?: string;
+      }>(rawToken, "dsmag2");
+
+      if (!payload || payload.v !== 2 || !payload.email || !payload.jti) {
+        return res.status(401).json({
+          success: false,
+          code: "MAGIC_TOKEN_NOT_FOUND",
+          error: "This authentication link is invalid or has already been used. Please request a new link.",
+        });
+      }
+
+      const email = String(payload.email).trim().toLowerCase();
+      const exp = Number(payload.exp || 0);
+      const jti = String(payload.jti).trim();
+      const purpose = payload.purpose === "order_alert" ? "order_alert" : "login";
+      const safeNext = sanitizeAdminRedirectPath(payload.nextPath || "/hugli");
+
+      if (!Number.isFinite(exp) || Date.now() >= exp) {
+        return res.status(401).json({
+          success: false,
+          code: "MAGIC_TOKEN_EXPIRED",
+          error: "This authentication link has expired. Please request a new link.",
+        });
+      }
+      if (!AUTHORIZED_ADMIN_EMAILS.has(email)) {
+        return res.status(403).json({
+          success: false,
+          error: "This account is no longer authorized for admin access.",
+        });
+      }
+
+      // Single-use replay check (local memory/disk + distributed Upstash Redis SET NX when configured)
+      const localExp = consumedAdminMagicJtis.get(jti);
+      if (localExp && localExp > Date.now()) {
+        return res.status(401).json({
+          success: false,
+          code: "MAGIC_TOKEN_USED",
+          error: "This authentication link has already been used. Please request a new link.",
+        });
+      }
+
+      if (upstashRedis.isConfigured()) {
+        const remainingSec = Math.max(60, Math.ceil((exp - Date.now()) / 1000));
+        const claim = await upstashRedis.claimIdempotencyKey(`dslink:magic_used:${jti}`, remainingSec, email);
+        if (claim.mode === "upstash_rest" && claim.duplicate) {
+          consumedAdminMagicJtis.set(jti, exp);
+          persistAdminMagicTokensToDisk();
+          return res.status(401).json({
+            success: false,
+            code: "MAGIC_TOKEN_USED",
+            error: "This authentication link has already been used. Please request a new link.",
+          });
+        }
+      }
+
+      consumedAdminMagicJtis.set(jti, exp);
+      const tokenHash = hashAdminSessionToken(rawToken);
+      adminMagicLoginTokens.delete(tokenHash);
+      persistAdminMagicTokensToDisk();
+
+      const session = issueAdminSessionToken(email, "superadmin", "magic-link-admin");
+      setAdminHttpOnlySessionCookie(req, res, session.token);
+      recordAuditLog(
+        "admin_magic_link_login_success",
+        email,
+        "admin_auth",
+        { purpose, nextPath: safeNext },
+        extractClientIp(req)
+      );
+      return res.json({
+        success: true,
+        accessToken: session.token,
+        expiresAt: session.expiresAt,
+        nextPath: safeNext,
+        authMethod: "admin_session",
+        user: {
+          id: "magic-link-admin",
+          email,
+          fullName: email,
+          role: "superadmin",
+        },
+      });
+    }
+
+    // 2. Legacy in-memory/disk `dsmag_*` fallback
     const tokenHash = hashAdminSessionToken(rawToken);
     const record = adminMagicLoginTokens.get(tokenHash);
     if (!record) {
@@ -4180,6 +4547,7 @@ async function startServer() {
     persistAdminMagicTokensToDisk();
 
     const session = issueAdminSessionToken(record.email, "superadmin", "magic-link-admin");
+    setAdminHttpOnlySessionCookie(req, res, session.token);
     recordAuditLog(
       "admin_magic_link_login_success",
       record.email,
@@ -16860,6 +17228,40 @@ async function startServer() {
       } catch (err: any) {
         return { ok: false, error: err?.message || "Email send failed" };
       }
+    },
+    extractClientIp,
+  });
+
+  // Register Real Production AI Automation, WhatsApp Control Center, Integration Health & Business Analytics APIs
+  registerProductionAutomationRoutes({
+    app,
+    isAuthorizedAdminRequest,
+    getOrders: () => inMemoryOrders,
+    getPaymentRequests: () => inMemoryPaymentRequests,
+    getCatalogProducts: () => Object.values(serverPricingCatalog.products || {}),
+  });
+
+  // Register Complete DSLink Business Automation (3 Human Employees, Shifts, Attendance, Tasks & Evidence, Unified WA/FB/Web Inbox using existing free AI + KB, Manual Personal Payments, Company PBX Calling, Customer Satisfaction, AI Supervisor & Owner Dashboard)
+  registerBusinessAutomationRoutes({
+    app,
+    isAuthorizedAdminRequest,
+    getKnowledgeBasePublished: () => knowledgeBasePublished,
+    getOrders: () => inMemoryOrders,
+    addOrder: (order) => {
+      inMemoryOrders.unshift(order);
+    },
+    getPaymentRequests: () => inMemoryPaymentRequests,
+    addPaymentRequest: (pr) => {
+      inMemoryPaymentRequests.unshift(pr);
+    },
+    getCatalogProducts: () => Object.values(serverPricingCatalog.products || {}),
+    getSupportTickets: () => inMemorySupportTickets,
+    addSupportTicket: (ticket) => {
+      inMemorySupportTickets.unshift(ticket);
+    },
+    persistMainStore: persistLocalStore,
+    recordAuditLog: (action, actor, target, details) => {
+      recordAuditLog(action, actor, target, details || {});
     },
     extractClientIp,
   });

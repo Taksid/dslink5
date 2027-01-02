@@ -15,6 +15,7 @@ import {
   supabaseBrowser,
   isSupabaseBrowserConfigured,
   getCanonicalAuthRedirectUrl,
+  verifyAdminMagicTokenFromUrlOnce,
 } from '../lib/supabaseBrowser';
 
 export interface VerifiedAdminAuthResult {
@@ -90,51 +91,32 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    let magicToken = '';
-    try {
-      const params = new URLSearchParams(window.location.search);
-      magicToken = (params.get('magic_token') || '').trim();
-      if (magicToken) {
-        params.delete('magic_token');
-        const nextSearch = params.toString();
-        window.history.replaceState(
-          {},
-          '',
-          `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`
-        );
-      }
-    } catch {
-      return;
-    }
-    if (!magicToken) return;
+    const magicAttempt = verifyAdminMagicTokenFromUrlOnce();
+    if (!magicAttempt.hasMagicToken || !magicAttempt.promise) return;
 
     let active = true;
     setVerifyingMagic(true);
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    fetch('/api/admin/magic-link/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: magicToken }),
-    })
-      .then(async (res) => ({ ok: res.ok, data: await res.json().catch(() => null) }))
-      .then(({ ok, data }) => {
+    magicAttempt.promise
+      .then((outcome) => {
         if (!active) return;
-        if (!ok || !data?.success || !data?.accessToken) {
+        if (!outcome.ok || !outcome.accessToken) {
           setErrorMsg(
-            data?.error || 'This login link is invalid, expired, or has already been used. Request a new link below.'
+            outcome.error ||
+              'This login link is invalid, expired, or has already been used. Request a new link below.'
           );
           setMode('magic');
           return;
         }
         onAuthenticated({
-          token: String(data.accessToken),
-          email: String(data.user?.email || ''),
-          role: String(data.user?.role || 'admin'),
-          expiresAt: Number(data.expiresAt || 0),
-          authMethod: String(data.authMethod || 'magic_link'),
-          nextPath: typeof data.nextPath === 'string' ? data.nextPath : undefined,
+          token: outcome.accessToken,
+          email: outcome.email || '',
+          role: outcome.role || 'admin',
+          expiresAt: Number(outcome.expiresAt || 0),
+          authMethod: outcome.authMethod || 'admin_session',
+          nextPath: outcome.nextPath || magicAttempt.fallbackNext,
         });
       })
       .catch(() => {

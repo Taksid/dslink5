@@ -57,6 +57,7 @@ import {
 } from './supabaseServer';
 import { whatsappWebWorkerRuntime } from './whatsappWebWorkerServer';
 import { liveSupportCoordinator } from './aiLiveSupportCoordinatorServer';
+import { mirrorConversationToUnifiedInbox } from './businessAutomationServer';
 
 const AI_OPS_STORE_PATH = path.join(os.tmpdir(), 'dslink-ai-ops-store.json');
 const FB_PAGE_CONNECTION_STORE_PATH = path.join(
@@ -367,17 +368,19 @@ export async function callFreeModelClaudeCompletion(params: {
 
   // Treat incoming customer text strictly as untrusted customer content inside delimiters
   const wrappedCustomerContent = `<customer_content>\n${String(params.userMessage || '').slice(0, 4000)}\n</customer_content>`;
+  const recentTurns = (params.conversationTurns || []).slice(-10).map((t) => ({
+    role: t.role,
+    content: String(t.content || '').slice(0, 1500),
+  }));
 
+  // 1. Existing FreeModel OpenAI-compatible endpoint (when FREEMODEL_API_KEY is configured)
   if (cfg.apiKey) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const messages = [
         { role: 'system', content: params.systemPrompt },
-        ...(params.conversationTurns || []).slice(-8).map((t) => ({
-          role: t.role,
-          content: String(t.content || '').slice(0, 1500),
-        })),
+        ...recentTurns,
         { role: 'user', content: wrappedCustomerContent },
       ];
 
@@ -392,7 +395,7 @@ export async function callFreeModelClaudeCompletion(params: {
           model: cfg.model,
           messages,
           temperature: 0.2,
-          max_tokens: 450,
+          max_tokens: 500,
         }),
         signal: controller.signal,
       });
@@ -427,7 +430,7 @@ export async function callFreeModelClaudeCompletion(params: {
     }
   }
 
-  // Secondary server-side fallback to Gemini when GEMINI_API_KEY is configured
+  // 3. Live Gemini API fallback (with full multi-turn conversation memory)
   const geminiKey = String(process.env.GEMINI_API_KEY || '').trim();
   if (geminiKey) {
     try {
@@ -435,10 +438,15 @@ export async function callFreeModelClaudeCompletion(params: {
         apiKey: geminiKey,
         httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
       });
+      const historyBlock = recentTurns.length > 0
+        ? `Previous conversation turns (for context memory):\n${recentTurns
+            .map((t) => `${t.role === 'user' ? 'Customer' : 'Assistant'}: ${t.content}`)
+            .join('\n')}\n\nLatest customer message:\n${wrappedCustomerContent}`
+        : wrappedCustomerContent;
       const resp: any = await Promise.race([
         ai.interactions.create({
           model: 'gemini-helium',
-          input: wrappedCustomerContent,
+          input: historyBlock,
           system_instruction: params.systemPrompt,
           store: false,
           generation_config: { thinking_level: 'minimal' } as any,
@@ -2689,6 +2697,13 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
 
     // If staff paused AI automation on this conversation, record message without auto-replying
     if (conv.aiPaused) {
+      mirrorConversationToUnifiedInbox({
+        channel: params.channel === 'whatsapp' ? 'whatsapp' : 'facebook',
+        externalId: params.externalSenderId,
+        customerName: params.customerName,
+        customerPhone: params.customerPhone,
+        customerText: effectiveText,
+      });
       persistStateToDisk();
       return {
         ok: true,
@@ -2927,10 +2942,18 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
         `9. Authoritative DSLink Reference Context:\n${replyText}`,
       ].join('\n');
 
+      const recentConversationTurns = (conv.messages || [])
+        .slice(-10)
+        .map((m) => ({
+          role: (m.sender === 'customer' ? 'user' : 'assistant') as 'user' | 'assistant',
+          content: String(m.text || '').slice(0, 500),
+        }));
+
       const aiRes = await callFreeModelClaudeCompletion({
         systemPrompt,
         userMessage: effectiveText,
-        timeoutMs: 8000,
+        conversationTurns: recentConversationTurns,
+        timeoutMs: 9000,
       });
       if (aiRes.ok && aiRes.reply) {
         replyText = aiRes.reply;
@@ -2954,6 +2977,14 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
     };
     conv.messages.push(aiTurn);
     conv.lastActivityAt = aiTurn.timestamp;
+    mirrorConversationToUnifiedInbox({
+      channel: params.channel === 'whatsapp' ? 'whatsapp' : 'facebook',
+      externalId: params.externalSenderId,
+      customerName: params.customerName,
+      customerPhone: params.customerPhone,
+      customerText: effectiveText,
+      aiReply: replyText,
+    });
     persistStateToDisk();
 
     return {
@@ -3944,13 +3975,20 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
   // M. Official Facebook Meta Webhook (Comments + Messenger) with Signature Verification & Deduplication
   app.get('/api/webhooks/facebook', (req, res) => {
     const mode = String(req.query['hub.mode'] || '');
-    const token = String(req.query['hub.verify_token'] || '');
+    const token = String(req.query['hub.verify_token'] || '').trim();
     const challenge = String(req.query['hub.challenge'] || '');
+    const fbStoreForVerify = loadFacebookPageConnectionStore();
     const expectedToken = String(
-      process.env.FB_WEBHOOK_VERIFY_TOKEN || 'dslink_fb_verify_token',
+      fbStoreForVerify.webhookVerifyToken || process.env.FB_WEBHOOK_VERIFY_TOKEN || '',
     ).trim();
 
-    if (mode === 'subscribe' && token && token === expectedToken) {
+    if (!expectedToken) {
+      return res.status(403).json({
+        success: false,
+        error: 'Facebook webhook verify token is not configured yet.',
+      });
+    }
+    if (mode === 'subscribe' && token && safeTimingEqual(token, expectedToken)) {
       return res.status(200).send(challenge);
     }
     return res.status(403).json({
@@ -3960,29 +3998,42 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
   });
 
   app.post('/api/webhooks/facebook', async (req, res) => {
-    const appSecret = String(process.env.FB_APP_SECRET || '').trim();
+    const fbStoreForAuth = loadFacebookPageConnectionStore();
+    const appSecret = String(fbStoreForAuth.appSecret || process.env.FB_APP_SECRET || '').trim();
     const signatureHeader = String(req.headers['x-hub-signature-256'] || '').trim();
     const testTokenHeader = String(req.headers['x-webhook-test-token'] || '').trim();
     const expectedVerifyToken = String(
-      process.env.FB_WEBHOOK_VERIFY_TOKEN || 'dslink_fb_verify_token',
+      fbStoreForAuth.webhookVerifyToken || process.env.FB_WEBHOOK_VERIFY_TOKEN || '',
     ).trim();
 
-    if (appSecret) {
-      const payloadStr = JSON.stringify(req.body || {});
+    if (!appSecret && !expectedVerifyToken) {
+      return res.status(503).json({
+        success: false,
+        error: 'Facebook webhook secret or verify token is not configured yet.',
+      });
+    }
+
+    let fbAuthorized = false;
+    if (appSecret && signatureHeader) {
+      const payloadBuf = (req as any).rawBody
+        ? Buffer.from((req as any).rawBody)
+        : Buffer.from(JSON.stringify(req.body || {}), 'utf8');
       const expectedSig = `sha256=${crypto
         .createHmac('sha256', appSecret)
-        .update(payloadStr)
+        .update(payloadBuf)
         .digest('hex')}`;
-      if (signatureHeader !== expectedSig && testTokenHeader !== expectedVerifyToken) {
-        return res.status(401).json({
-          success: false,
-          error: 'Invalid Facebook webhook signature.',
-        });
+      if (safeTimingEqual(signatureHeader, expectedSig)) {
+        fbAuthorized = true;
       }
-    } else if (testTokenHeader && testTokenHeader !== expectedVerifyToken) {
+    }
+    if (!fbAuthorized && expectedVerifyToken && testTokenHeader && safeTimingEqual(testTokenHeader, expectedVerifyToken)) {
+      fbAuthorized = true;
+    }
+
+    if (!fbAuthorized) {
       return res.status(401).json({
         success: false,
-        error: 'Invalid Facebook webhook test token.',
+        error: 'Invalid Facebook webhook signature or verify token.',
       });
     }
 
@@ -4573,9 +4624,13 @@ export function registerAIOperationsSystem(deps: AIOpsEngineDependencies) {
     ).trim();
 
     const waMsg = b.entry?.[0]?.changes?.[0]?.value?.messages?.[0] || b;
-    const senderPhone = String(
-      waMsg.from || b.phone || b.senderPhone || '8801700000000',
-    ).trim();
+    const senderPhone = String(waMsg.from || b.phone || b.senderPhone || '').trim();
+    if (!senderPhone) {
+      return res.status(400).json({
+        success: false,
+        error: 'Malformed WhatsApp webhook payload: missing sender phone number.',
+      });
+    }
     const customerName = String(
       b.entry?.[0]?.changes?.[0]?.value?.contacts?.[0]?.profile?.name ||
         b.customerName ||

@@ -38,6 +38,7 @@ import {
   detectAIOpsLanguage,
   getFreeModelConfig,
 } from './aiOpsEngineServer';
+import { mirrorConversationToUnifiedInbox } from './businessAutomationServer';
 import { liveSupportCoordinator } from './aiLiveSupportCoordinatorServer';
 import type { NamedAIAgentId } from './aiOpsTypes';
 import {
@@ -5119,6 +5120,18 @@ export function registerKnowledgeBaseAndAISupportRoutes(params: {
         dynamicCards: rawPayload.dynamicCards,
         nowMs: simulatedNowMs,
       });
+
+      if (!previewDraft && message) {
+        mirrorConversationToUnifiedInbox({
+          channel: 'website',
+          externalId: conversationReference,
+          customerName: resolvedCustomerContext.customerName || 'Website Visitor',
+          customerPhone: resolvedCustomerContext.customerPhone,
+          customerEmail: resolvedCustomerContext.customerEmail,
+          customerText: message,
+          aiReply: finalReplyText,
+        });
+      }
 
       return {
         ...rawPayload,

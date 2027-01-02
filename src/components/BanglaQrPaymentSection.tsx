@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Download, CheckCircle2, Clock, ShieldCheck, Copy, Check, QrCode } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Download, CheckCircle2, Clock, ShieldCheck, Copy, Check, QrCode, Smartphone } from 'lucide-react';
+import { BanglaQrErrorReportModal } from './BanglaQrErrorReportModal';
 import {
   EXACT_BANGLA_QR_IMAGE_URL,
   VERIFIED_BANK_PROVIDERS,
@@ -28,6 +29,30 @@ export interface BanglaQrPaymentSectionProps {
   compact?: boolean;
   theme?: 'light' | 'dark';
   requireTrxId?: boolean;
+}
+
+interface ConfiguredManualMethod {
+  id: 'bkash_personal' | 'nagad_personal' | 'rocket_personal' | 'upay_personal' | 'bangla_qr';
+  label: string;
+  receivingNumber: string;
+  accountName: string;
+  enabled: boolean;
+  instructionsBn: string;
+  instructionsEn: string;
+  qrImageUrl?: string;
+}
+
+function safeBrowserQrUrl(raw?: string): string {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  if (val.startsWith('/')) return val;
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return val;
+  } catch {
+    return '';
+  }
+  return '';
 }
 
 interface PaymentOption {
@@ -64,10 +89,29 @@ export const BanglaQrPaymentSection: React.FC<BanglaQrPaymentSectionProps> = ({
   const { t3 } = useGeoLanguage();
   const [downloading, setDownloading] = useState(false);
   const [copiedAmount, setCopiedAmount] = useState(false);
+  const [copiedWalletId, setCopiedWalletId] = useState<string>('');
+  const [manualConfigMethods, setManualConfigMethods] = useState<ConfiguredManualMethod[]>([]);
+  const [qrLoadFailed, setQrLoadFailed] = useState(false);
+  const [issueModalOpen, setIssueModalOpen] = useState(false);
   const [failedLogoDomains, setFailedLogoDomains] = useState<Record<string, boolean>>({});
   const [internalOptionId, setInternalOptionId] = useState<string>(
     selectedInstitutionId || 'bangla-qr'
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/payments/manual-config', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data && Array.isArray(data.methods)) {
+          setManualConfigMethods(data.methods);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const resolvedOrderId = orderIdPreview || orderId || 'DSLINK';
   const resolvedAmountBdt = totalAmountBdt ?? amountBdt ?? 0;
@@ -146,10 +190,24 @@ export const BanglaQrPaymentSection: React.FC<BanglaQrPaymentSectionProps> = ({
 
   const isLight = theme === 'light';
 
+  const banglaQrConfig = manualConfigMethods.find((m) => m.id === 'bangla_qr');
+  const activeBanglaQrImageUrl = safeBrowserQrUrl(banglaQrConfig?.qrImageUrl) || EXACT_BANGLA_QR_IMAGE_URL;
+  const activePersonalWallets = manualConfigMethods.filter(
+    (m) => m.id !== 'bangla_qr' && m.enabled && Boolean(m.receivingNumber?.trim())
+  );
+
+  const handleCopyWalletNumber = (id: string, num: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && num) {
+      navigator.clipboard.writeText(num);
+      setCopiedWalletId(id);
+      setTimeout(() => setCopiedWalletId(''), 2000);
+    }
+  };
+
   const handleDownloadQr = async () => {
     setDownloading(true);
     try {
-      const response = await fetch(EXACT_BANGLA_QR_IMAGE_URL);
+      const response = await fetch(activeBanglaQrImageUrl);
       const blob = await response.blob();
       const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -161,7 +219,7 @@ export const BanglaQrPaymentSection: React.FC<BanglaQrPaymentSectionProps> = ({
       URL.revokeObjectURL(blobUrl);
     } catch {
       const link = document.createElement('a');
-      link.href = EXACT_BANGLA_QR_IMAGE_URL;
+      link.href = activeBanglaQrImageUrl;
       link.download = `DSLink-Bangla-QR-${resolvedOrderId || 'DEVSPARK-SOFT-LIMITED'}.jpg`;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
@@ -309,11 +367,13 @@ export const BanglaQrPaymentSection: React.FC<BanglaQrPaymentSectionProps> = ({
         <div className="p-3 sm:p-4 rounded-2xl bg-white border-2 border-slate-300 shadow-sm inline-flex flex-col items-center max-w-full">
           <img
             data-testid="bangla-qr-original-image"
-            src={EXACT_BANGLA_QR_IMAGE_URL}
+            src={activeBanglaQrImageUrl}
             onError={(e) => {
               if (e.currentTarget.dataset.fallbackApplied !== '1') {
                 e.currentTarget.dataset.fallbackApplied = '1';
                 e.currentTarget.src = '/assets/payments/bangla-qr-merchant.jpg';
+              } else {
+                setQrLoadFailed(true);
               }
             }}
             alt="DSLink Official Bangla QR Scan & Pay Code for Dev Spark Soft Limited"
@@ -329,7 +389,7 @@ export const BanglaQrPaymentSection: React.FC<BanglaQrPaymentSectionProps> = ({
           </div>
         </div>
 
-        {/* Download QR Button */}
+        {/* Download QR Button + Error Report Button */}
         <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
           <button
             type="button"
@@ -345,8 +405,103 @@ export const BanglaQrPaymentSection: React.FC<BanglaQrPaymentSectionProps> = ({
                 : t3('Download QR (কিউআর ডাউনলোড করুন)', 'Download QR', 'Download QR')}
             </span>
           </button>
+          <button
+            type="button"
+            onClick={() => setIssueModalOpen(true)}
+            className={`min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border font-bold text-xs cursor-pointer ${
+              qrLoadFailed
+                ? 'bg-rose-600 border-rose-600 text-white hover:bg-rose-700'
+                : 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+            }`}
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>BANGLA QR SERVER ERROR / REPORT ISSUE</span>
+          </button>
         </div>
       </div>
+
+      <BanglaQrErrorReportModal
+        open={issueModalOpen}
+        onClose={() => setIssueModalOpen(false)}
+        orderId={resolvedOrderId}
+        amountBdt={resolvedAmountBdt}
+        qrLoadFailed={qrLoadFailed}
+        theme={theme}
+      />
+
+      {/* Live Owner-Configured Personal MFS Accounts (Send Money) */}
+      {activePersonalWallets.length > 0 && (
+        <div
+          data-testid="personal-mfs-wallets-strip"
+          className={`rounded-xl border p-4 space-y-3 ${
+            isLight
+              ? 'bg-emerald-50/70 border-emerald-200 text-slate-900'
+              : 'bg-emerald-950/20 border-emerald-700/50 text-slate-100'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+              <h4 className="text-xs sm:text-sm font-bold">
+                {t3(
+                  'পার্সোনাল মোবাইল ওয়ালেট (Send Money Only) — ট্রানজেকশন আইডি নিচে জমা দিন',
+                  'Personal Mobile Wallets (Send Money Only) — Submit TrxID Below',
+                  'Personal Mobile Wallets (Send Money Only)'
+                )}
+              </h4>
+            </div>
+            <span className="rounded-md bg-amber-100 border border-amber-300 px-2 py-0.5 text-[10px] font-mono font-bold text-amber-900">
+              SEND MONEY ONLY · NEVER SHARE PIN/OTP
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {activePersonalWallets.map((wallet) => (
+              <div
+                key={wallet.id}
+                className={`rounded-xl border p-3 flex flex-col justify-between gap-2 ${
+                  isLight ? 'bg-white border-slate-200' : 'bg-[#04070c] border-slate-700'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold">{wallet.label}</div>
+                    {wallet.accountName && (
+                      <div className={`text-[11px] ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+                        {wallet.accountName}
+                      </div>
+                    )}
+                    <div className="mt-1 font-mono text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                      {wallet.receivingNumber}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyWalletNumber(wallet.id, wallet.receivingNumber)}
+                    className="min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    {copiedWalletId === wallet.id ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>{t3('কপি', 'Copied', 'Copied')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>{t3('নম্বর কপি', 'Copy', 'Copy')}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                {(wallet.instructionsBn || wallet.instructionsEn) && (
+                  <p className={`text-[11px] leading-relaxed ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                    {t3(wallet.instructionsBn, wallet.instructionsEn, wallet.instructionsEn)}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Payment Options Selection Grid */}
       <div className="space-y-4 pt-3 border-t border-slate-200/80 dark:border-slate-800/70">

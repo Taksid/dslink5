@@ -149,3 +149,105 @@ export async function getAdminAuthHeaders(
 
   return headers;
 }
+
+export interface AdminMagicLinkVerifyOutcome {
+  ok: boolean;
+  accessToken?: string;
+  email?: string;
+  role?: string;
+  expiresAt?: number;
+  authMethod?: string;
+  nextPath?: string;
+  error?: string;
+}
+
+const magicTokenVerifyCache = new Map<string, Promise<AdminMagicLinkVerifyOutcome>>();
+let activeUrlMagicVerifyPromise: Promise<AdminMagicLinkVerifyOutcome> | null = null;
+
+export function verifyAdminMagicTokenOnce(rawToken: string): Promise<AdminMagicLinkVerifyOutcome> {
+  const cleanToken = String(rawToken || '').trim();
+  const existing = magicTokenVerifyCache.get(cleanToken);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = (async (): Promise<AdminMagicLinkVerifyOutcome> => {
+    try {
+      const verifyRes = await fetch('/api/admin/magic-link/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({ token: cleanToken }),
+      });
+      const verifyData = await verifyRes.json().catch(() => null);
+      if (!verifyRes.ok || !verifyData?.success || !verifyData?.accessToken) {
+        return {
+          ok: false,
+          error:
+            verifyData?.error ||
+            'This authentication link is invalid or has already been used. Please request a new link.',
+        };
+      }
+      const verifiedToken = String(verifyData.accessToken);
+      const verifiedEmail = String(verifyData.user?.email || '').trim().toLowerCase();
+      const verifiedRole = String(verifyData.user?.role || 'admin');
+      const expMs = Number(verifyData.expiresAt || 0);
+      setAdminSession(verifiedToken, verifiedEmail, expMs);
+      return {
+        ok: true,
+        accessToken: verifiedToken,
+        email: verifiedEmail,
+        role: verifiedRole,
+        expiresAt: expMs,
+        authMethod: String(verifyData.authMethod || 'admin_session'),
+        nextPath: typeof verifyData.nextPath === 'string' ? verifyData.nextPath : undefined,
+      };
+    } catch {
+      return {
+        ok: false,
+        error: 'Could not verify your sign-in link right now. Please request a new link.',
+      };
+    }
+  })();
+
+  magicTokenVerifyCache.set(cleanToken, promise);
+  return promise;
+}
+
+export function verifyAdminMagicTokenFromUrlOnce(): {
+  hasMagicToken: boolean;
+  fallbackNext: string;
+  promise: Promise<AdminMagicLinkVerifyOutcome> | null;
+} {
+  if (typeof window === 'undefined') {
+    return { hasMagicToken: false, fallbackNext: '/hugli', promise: null };
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawNext = String(params.get('next') || '').trim();
+    const fallbackNext =
+      rawNext.startsWith('/hugli') && !rawNext.startsWith('/hugli/login') && !rawNext.startsWith('/hugli/reset-password')
+        ? rawNext
+        : '/hugli';
+    const magicToken = (params.get('magic_token') || '').trim();
+    if (magicToken) {
+      params.delete('magic_token');
+      const strippedSearch = params.toString();
+      window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}${strippedSearch ? `?${strippedSearch}` : ''}${window.location.hash}`
+      );
+      const promise = verifyAdminMagicTokenOnce(magicToken);
+      activeUrlMagicVerifyPromise = promise;
+      return { hasMagicToken: true, fallbackNext, promise };
+    }
+    if (activeUrlMagicVerifyPromise) {
+      return { hasMagicToken: true, fallbackNext, promise: activeUrlMagicVerifyPromise };
+    }
+  } catch {
+    // ignore URL parse error
+  }
+  return { hasMagicToken: false, fallbackNext: '/hugli', promise: null };
+}

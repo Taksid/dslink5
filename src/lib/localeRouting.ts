@@ -291,6 +291,7 @@ export function isPrivateOrNonIndexablePath(pathnameInput?: string | null): bool
 
   const exactNonIndexable = new Set([
     '/hugli',
+    '/employee',
     '/admin',
     '/account',
     '/profile',

@@ -41,6 +41,8 @@ import {
   Globe,
   Layers,
   Sparkles,
+  MessageSquare,
+  Phone,
 } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { Footer } from '../components/Footer';
@@ -92,6 +94,36 @@ const AdminAIOperationsPanel = lazy(() =>
     default: m.AdminAIOperationsPanel,
   }))
 );
+const AdminWhatsAppControlCenter = lazy(() =>
+  import('../components/AdminWhatsAppControlCenter').then((m) => ({
+    default: m.AdminWhatsAppControlCenter,
+  }))
+);
+const AdminApiConfigPanel = lazy(() =>
+  import('../components/AdminApiConfigPanel').then((m) => ({
+    default: m.AdminApiConfigPanel,
+  }))
+);
+const AdminOwnerDashboard = lazy(() =>
+  import('../components/AdminOwnerDashboard').then((m) => ({
+    default: m.AdminOwnerDashboard,
+  }))
+);
+const AdminUnifiedInbox = lazy(() =>
+  import('../components/AdminUnifiedInbox').then((m) => ({
+    default: m.AdminUnifiedInbox,
+  }))
+);
+const AdminTeamOperations = lazy(() =>
+  import('../components/AdminTeamOperations').then((m) => ({
+    default: m.AdminTeamOperations,
+  }))
+);
+const AdminCallingSatisfaction = lazy(() =>
+  import('../components/AdminCallingSatisfaction').then((m) => ({
+    default: m.AdminCallingSatisfaction,
+  }))
+);
 const AdminSeoPreviewCard = lazy(() =>
   import('../components/AdminSeoPreviewCard').then((m) => ({
     default: m.AdminSeoPreviewCard,
@@ -111,6 +143,7 @@ import {
   getAdminSessionEmail,
   setAdminSession,
   clearAdminSession,
+  verifyAdminMagicTokenFromUrlOnce,
 } from '../lib/supabaseBrowser';
 import {
   resolveAdminSectionFromLocation,
@@ -317,41 +350,25 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             return;
           }
 
-          // Check single-use magic_token BEFORE redirecting — strip immediately from URL
-          const params = new URLSearchParams(window.location.search);
-          const magicToken = (params.get('magic_token') || '').trim();
-          if (magicToken) {
-            const fallbackNext = sanitizeAdminNextPath(params.get('next'));
-            params.delete('magic_token');
-            const strippedSearch = params.toString();
-            window.history.replaceState(
-              {},
-              '',
-              `${window.location.pathname}${strippedSearch ? `?${strippedSearch}` : ''}${window.location.hash}`
-            );
-            const verifyRes = await fetch('/api/admin/magic-link/verify', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ token: magicToken }),
-            });
-            const verifyData = await verifyRes.json().catch(() => null);
-            if (!verifyRes.ok || !verifyData?.success || !verifyData?.accessToken) {
+          // Check single-use magic_token BEFORE redirecting — deduplicated across remounts
+          const magicAttempt = verifyAdminMagicTokenFromUrlOnce();
+          if (magicAttempt.hasMagicToken && magicAttempt.promise) {
+            const verifyOutcome = await magicAttempt.promise;
+            if (!verifyOutcome.ok || !verifyOutcome.accessToken) {
               if (active) {
                 redirectToAdminLogin(
-                  verifyData?.error ||
-                    'This sign-in link is invalid, expired, or has already been used. Please request a new link.'
+                  verifyOutcome.error ||
+                    'This authentication link is invalid or has already been used. Please request a new link.'
                 );
               }
               return;
             }
-            const verifiedToken = String(verifyData.accessToken);
-            const verifiedEmail = String(verifyData.user?.email || '');
-            const verifiedRole = String(verifyData.user?.role || 'admin');
-            const expMs = Number(verifyData.expiresAt || 0);
+            const verifiedToken = verifyOutcome.accessToken;
+            const verifiedEmail = verifyOutcome.email || '';
+            const verifiedRole = verifyOutcome.role || 'admin';
+            const expMs = Number(verifyOutcome.expiresAt || 0);
             const targetPath = sanitizeAdminNextPath(
-              typeof verifyData.nextPath === 'string' && verifyData.nextPath
-                ? verifyData.nextPath
-                : fallbackNext
+              verifyOutcome.nextPath || magicAttempt.fallbackNext
             );
             setAdminSession(verifiedToken, verifiedEmail, expMs);
             if (active) {
@@ -376,19 +393,21 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
           }
         }
 
-        if (!token) {
-          if (active) redirectToAdminLogin();
-          return;
-        }
-
         const meRes = await fetch('/api/admin/me', {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: 'same-origin',
           cache: 'no-store',
         });
         const meData = await meRes.json().catch(() => null);
         if (!meRes.ok || !meData?.authenticated) {
-          if (supabaseBrowser) await supabaseBrowser.auth.signOut().catch(() => {});
-          if (active) redirectToAdminLogin('Your admin session has expired. Please sign in again.');
+          if (token && supabaseBrowser) {
+            await supabaseBrowser.auth.signOut().catch(() => {});
+          }
+          if (active) {
+            redirectToAdminLogin(
+              token ? 'Your admin session has expired. Please sign in again.' : undefined
+            );
+          }
           return;
         }
 
@@ -833,9 +852,19 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     items: Array<{ id: AdminSectionId; label: string; icon: React.ComponentType<{ className?: string }> }>;
   }> = [
     {
+      title: 'Business Automation',
+      items: [
+        { id: 'owner-dashboard', label: 'Owner Dashboard', icon: LayoutDashboard },
+        { id: 'unified-inbox', label: 'Unified Inbox', icon: MessageSquare },
+        { id: 'team-ops', label: 'Team & Attendance', icon: Users },
+        { id: 'calling-payments', label: 'Calling & Payments', icon: Phone },
+      ],
+    },
+    {
       title: 'Operations',
       items: [
         { id: 'ai-operations', label: 'AI Operations', icon: Sparkles },
+        { id: 'whatsapp-control', label: 'WhatsApp & Messenger', icon: MessageSquare },
         { id: 'support-tickets', label: 'Support Tickets', icon: Headphones },
         { id: 'knowledge-base', label: 'Knowledge Base', icon: BookOpen },
         { id: 'top-up-fulfillment', label: 'Starlink Top-Up', icon: RefreshCw },
@@ -861,6 +890,8 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
     {
       title: 'Platform',
       items: [
+        { id: 'api-config', label: 'API & Integrations', icon: KeyRound },
+        { id: 'reports-analytics', label: 'Reports & Analytics', icon: BarChart3 },
         { id: 'staff-agents', label: 'Staff & Agents', icon: ShieldCheck },
         { id: 'seo-settings', label: 'SEO & Preview', icon: Globe },
         { id: 'wifibill-admin', label: 'WiFi Billing Admin', icon: Truck },
@@ -1172,6 +1203,40 @@ export const AdminGlobalHubPage: React.FC<AdminGlobalHubProps> = ({
             adminEmail={adminEmail}
             adminHeaders={() => buildSyncAdminHeaders()}
           />
+        )}
+
+        {/* ================= SECTION: WHATSAPP & MESSENGER AUTOMATION CONTROL CENTER ================= */}
+        {activeSection === 'whatsapp-control' && (
+          <AdminWhatsAppControlCenter
+            adminEmail={adminEmail}
+            onOpenAiOps={() => selectGlobalSection('ai-operations')}
+          />
+        )}
+
+        {/* ================= SECTION: API & INTEGRATIONS CREDENTIAL MATRIX ================= */}
+        {activeSection === 'api-config' && (
+          <AdminApiConfigPanel adminEmail={adminEmail} mode="api-config" />
+        )}
+
+        {activeSection === 'owner-dashboard' && (
+          <AdminOwnerDashboard adminEmail={adminEmail} />
+        )}
+
+        {activeSection === 'unified-inbox' && (
+          <AdminUnifiedInbox adminEmail={adminEmail} />
+        )}
+
+        {activeSection === 'team-ops' && (
+          <AdminTeamOperations adminEmail={adminEmail} />
+        )}
+
+        {activeSection === 'calling-payments' && (
+          <AdminCallingSatisfaction adminEmail={adminEmail} />
+        )}
+
+        {/* ================= SECTION: REPORTS & ANALYTICS ================= */}
+        {activeSection === 'reports-analytics' && (
+          <AdminApiConfigPanel adminEmail={adminEmail} mode="reports" />
         )}
 
         {/* ================= SECTION: SUPABASE STAFF & AGENT ACCOUNTS ================= */}

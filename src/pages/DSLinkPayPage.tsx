@@ -42,6 +42,8 @@ import { RENTAL_SHIPPING_EXCLUSION_NOTICE_BN } from '../lib/dslinkPayRules';
 import { StripeInlineCardForm } from '../components/StripeInlineCardForm';
 import { DSLinkLogo } from '../components/DSLinkLogo';
 import { BrandLogo, BrandId } from '../components/BrandLogo';
+import { DSLinkManualPaymentsPanel } from '../components/DSLinkManualPaymentsPanel';
+import { BanglaQrErrorReportModal } from '../components/BanglaQrErrorReportModal';
 const ManualPayAdminPortal = lazy(() =>
   import('../components/ManualPayAdminPortal').then((m) => ({
     default: m.ManualPayAdminPortal,
@@ -828,13 +830,22 @@ const DSLinkPayTokenView: React.FC<DSLinkPayPageProps> = ({ token, onNavigate })
   }, [paymentRequest?.merchant?.banglaQrImageUrl]);
 
   const [qrImgSrc, setQrImgSrc] = useState<string>(EXACT_BANGLA_QR_IMAGE_URL);
+  const [qrImgFailed, setQrImgFailed] = useState<boolean>(false);
+  const [qrIssueModalOpen, setQrIssueModalOpen] = useState<boolean>(false);
   useEffect(() => {
     setQrImgSrc(resolvedBanglaQrUrl);
+    setQrImgFailed(false);
   }, [resolvedBanglaQrUrl]);
 
   const handleQrImageError = useCallback(() => {
     const fallbackUrl = '/assets/payments/bangla-qr-merchant.jpg';
-    setQrImgSrc((prev) => (prev === fallbackUrl ? prev : fallbackUrl));
+    setQrImgSrc((prev) => {
+      if (prev === fallbackUrl) {
+        setQrImgFailed(true);
+        return prev;
+      }
+      return fallbackUrl;
+    });
   }, []);
 
   const handleDownloadBanglaQr = useCallback(async () => {
@@ -2269,10 +2280,52 @@ const DSLinkPayTokenView: React.FC<DSLinkPayPageProps> = ({ token, onNavigate })
                                       <Download className="w-3.5 h-3.5 text-sky-700 shrink-0" aria-hidden="true" />
                                       <span>{downloadingQr ? 'ডাউনলোড হচ্ছে...' : 'QR ডাউনলোড'}</span>
                                     </button>
+                                    <button
+                                      type="button"
+                                      data-testid="dslink-pay-qr-error-btn"
+                                      onClick={() => setQrIssueModalOpen(true)}
+                                      className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                                        qrImgFailed
+                                          ? 'bg-rose-600 border-rose-600 text-white hover:bg-rose-700'
+                                          : 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                                      }`}
+                                    >
+                                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                      <span>BANGLA QR SERVER ERROR / REPORT ISSUE</span>
+                                    </button>
                                   </div>
                                 </div>
                               </div>
                             )}
+
+                            {activeTab === 'mfs' && paymentRequest.currency === 'BDT' && (
+                              <DSLinkManualPaymentsPanel
+                                orderId={paymentRequest.orderId || paymentRequest.invoiceNumber || paymentRequest.requestRef}
+                                amountBdt={Number(paymentRequest.requestedAmount || 0)}
+                                theme="light"
+                                compact
+                                onPaymentSubmitted={() => {
+                                  fetchPaymentRequest(true);
+                                }}
+                              />
+                            )}
+
+                            <BanglaQrErrorReportModal
+                              open={qrIssueModalOpen}
+                              onClose={() => setQrIssueModalOpen(false)}
+                              orderId={paymentRequest.orderId || paymentRequest.invoiceNumber || paymentRequest.requestRef}
+                              amountBdt={Number(paymentRequest.requestedAmount || 0)}
+                              qrLoadFailed={qrImgFailed}
+                              theme="light"
+                              onSwitchToPersonal={() => {
+                                setQrIssueModalOpen(false);
+                                const el = document.querySelector('[data-testid="manual-method-btn-nagad_personal"]') as HTMLButtonElement | null;
+                                if (el) {
+                                  el.click();
+                                  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                }
+                              }}
+                            />
 
                             {/* Bilingual Search (Bangla & English) */}
                             <div className="relative">
